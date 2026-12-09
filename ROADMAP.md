@@ -62,7 +62,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 
 ### Home Screen Widgets & Car Integration
 - [ ] **Android Home Screen Widgets** (Jetpack Glance): compact player, 4x2 artwork + controls, quick-resume card
-- [ ] **Android Auto** media browser tree (Home, Playlists, Albums, Audiobooks, Podcasts)
+- [ ] **Android Auto** media browser tree (Home, Playlists, Albums, Audiobooks, Podcasts) *(low priority)*
 
 ### Podcasts (Direct RSS)
 - [x] In-app Podcast search (iTunes Search API) & one-tap subscribe

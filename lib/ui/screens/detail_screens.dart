@@ -5,14 +5,16 @@ import '../../core/models/media_models.dart';
 import '../../core/podcasts/podcast_service.dart';
 import '../../core/providers/app_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
 import '../widgets/playing_indicator.dart';
 
 class AlbumDetailScreen extends ConsumerStatefulWidget {
-  const AlbumDetailScreen({super.key, required this.album});
+  const AlbumDetailScreen({super.key, required this.album, this.heroTag});
 
   final AlbumItem album;
+  final String? heroTag;
 
   @override
   ConsumerState<AlbumDetailScreen> createState() => _AlbumDetailScreenState();
@@ -69,7 +71,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 310,
+            expandedHeight: 340,
             pinned: true,
             flexibleSpace: FlexibleSpaceBar(
               background: Container(
@@ -84,18 +86,23 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                   ),
                 ),
                 child: SafeArea(
+                  bottom: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 48, 20, 16),
+                    padding: const EdgeInsets.fromLTRB(20, 44, 20, 14),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        ArtworkImage(
-                          url: widget.album.artworkUrl,
-                          size: 164,
-                          radius: 14,
-                          kind: widget.album.kind,
+                        Hero(
+                          tag: widget.heroTag ?? 'album_art_${widget.album.id}',
+                          child: ArtworkImage(
+                            url: widget.album.artworkUrl,
+                            size: 164,
+                            radius: 12,
+                            kind: widget.album.kind,
+                          ),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
                         Text(
                           widget.album.title,
                           maxLines: 1,
@@ -105,7 +112,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 2),
                         InkWell(
                           borderRadius: BorderRadius.circular(6),
                           onTap: widget.album.artistId != null
@@ -128,6 +135,8 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                             ),
                             child: Text(
                               '${widget.album.artist}${widget.album.year != null ? ' • ${widget.album.year}' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: Theme.of(context)
                                     .colorScheme
@@ -362,12 +371,13 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                     separatorBuilder: (_, _) => const SizedBox(width: 12),
                     itemBuilder: (context, i) {
                       final album = albums[i];
+                      final tag = 'artist_album_${album.id}';
                       return InkWell(
                         borderRadius: BorderRadius.circular(12),
                         onTap: () => Navigator.push(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => AlbumDetailScreen(album: album),
+                          buildZoomFadeRoute(
+                            AlbumDetailScreen(album: album, heroTag: tag),
                           ),
                         ),
                         child: SizedBox(
@@ -375,10 +385,13 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              ArtworkImage(
-                                url: album.artworkUrl,
-                                size: 144,
-                                radius: 12,
+                              Hero(
+                                tag: tag,
+                                child: ArtworkImage(
+                                  url: album.artworkUrl,
+                                  size: 144,
+                                  radius: 12,
+                                ),
                               ),
                               const SizedBox(height: 8),
                               Text(

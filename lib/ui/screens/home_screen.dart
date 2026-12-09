@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
 import 'detail_screens.dart';
@@ -473,12 +474,13 @@ class _AlbumCarousel extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (context, i) {
           final album = albums[i];
+          final tag = 'home_${album.kind.name}_${album.id}';
           return InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => AlbumDetailScreen(album: album),
+              buildZoomFadeRoute(
+                AlbumDetailScreen(album: album, heroTag: tag),
               ),
             ),
             child: SizedBox(
@@ -486,11 +488,14 @@ class _AlbumCarousel extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ArtworkImage(
-                    url: album.artworkUrl,
-                    size: 144,
-                    radius: 12,
-                    kind: album.kind,
+                  Hero(
+                    tag: tag,
+                    child: ArtworkImage(
+                      url: album.artworkUrl,
+                      size: 144,
+                      radius: 12,
+                      kind: album.kind,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(

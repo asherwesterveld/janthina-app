@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
 import 'detail_screens.dart';
@@ -226,17 +227,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                 const _Header('Albums'),
                                 for (final album in _results.albums)
                                   ListTile(
-                                    leading: ArtworkImage(
-                                      url: album.artworkUrl,
-                                      size: 48,
+                                    leading: Hero(
+                                      tag: 'search_album_${album.id}',
+                                      child: ArtworkImage(
+                                        url: album.artworkUrl,
+                                        size: 48,
+                                      ),
                                     ),
                                     title: Text(album.title, maxLines: 1),
                                     subtitle: Text(album.artist, maxLines: 1),
                                     onTap: () => Navigator.push(
                                       context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            AlbumDetailScreen(album: album),
+                                      buildZoomFadeRoute(
+                                        AlbumDetailScreen(
+                                          album: album,
+                                          heroTag: 'search_album_${album.id}',
+                                        ),
                                       ),
                                     ),
                                   ),

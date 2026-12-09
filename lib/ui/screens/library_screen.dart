@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
 import 'detail_screens.dart';
@@ -142,12 +143,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             itemCount: albums.length,
             itemBuilder: (context, i) {
               final album = albums[i];
+              final tag = 'lib_album_${album.id}';
               return InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => AlbumDetailScreen(album: album),
+                  buildZoomFadeRoute(
+                    AlbumDetailScreen(album: album, heroTag: tag),
                   ),
                 ),
                 child: Column(
@@ -155,10 +157,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   children: [
                     Expanded(
                       child: LayoutBuilder(
-                        builder: (_, c) => ArtworkImage(
-                          url: album.artworkUrl,
-                          size: c.maxWidth,
-                          radius: 12,
+                        builder: (_, c) => Hero(
+                          tag: tag,
+                          child: ArtworkImage(
+                            url: album.artworkUrl,
+                            size: c.maxWidth,
+                            radius: 12,
+                          ),
                         ),
                       ),
                     ),

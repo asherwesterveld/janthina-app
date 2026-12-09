@@ -29,8 +29,8 @@ class _AppShellState extends ConsumerState<AppShell>
     GlobalKey<NavigatorState>(),
   ];
 
-  static const double _navHeight = 56;
-  static const double _miniPlayerHeight = 62;
+  static const double _navHeight = 54;
+  static const double _miniPlayerHeight = 60;
 
   @override
   void initState() {
@@ -158,7 +158,7 @@ class _AppShellState extends ConsumerState<AppShell>
               ],
             ),
 
-            // Compact Bottom Navigation Bar (no extra top safe-area padding)
+            // YouTube Music–style compact bottom bar
             AnimatedBuilder(
               animation: _playerController,
               builder: (context, child) {
@@ -172,30 +172,11 @@ class _AppShellState extends ConsumerState<AppShell>
                   ),
                 );
               },
-              child: MediaQuery.removePadding(
-                context: context,
-                removeTop: true,
-                child: NavigationBar(
-                  selectedIndex: _tabIndex,
-                  onDestinationSelected: _onTabSelected,
-                  destinations: const [
-                    NavigationDestination(
-                      icon: Icon(Icons.home_outlined, size: 22),
-                      selectedIcon: Icon(Icons.home_rounded, size: 22),
-                      label: 'Home',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.search_outlined, size: 22),
-                      selectedIcon: Icon(Icons.search_rounded, size: 22),
-                      label: 'Search',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.library_music_outlined, size: 22),
-                      selectedIcon: Icon(Icons.library_music_rounded, size: 22),
-                      label: 'Library',
-                    ),
-                  ],
-                ),
+              child: _YtmBottomBar(
+                selectedIndex: _tabIndex,
+                height: _navHeight,
+                bottomInset: bottomInset,
+                onSelected: _onTabSelected,
               ),
             ),
 
@@ -211,6 +192,82 @@ class _AppShellState extends ConsumerState<AppShell>
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _YtmBottomBar extends StatelessWidget {
+  const _YtmBottomBar({
+    required this.selectedIndex,
+    required this.height,
+    required this.bottomInset,
+    required this.onSelected,
+  });
+
+  final int selectedIndex;
+  final double height;
+  final double bottomInset;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final bg = Theme.of(context).navigationBarTheme.backgroundColor ??
+        scheme.surfaceContainerLow;
+    final activeColor = scheme.onSurface;
+    final inactiveColor = scheme.onSurfaceVariant.withValues(alpha: 0.72);
+
+    const items = [
+      (Icons.home_outlined, Icons.home_rounded, 'Home'),
+      (Icons.search_outlined, Icons.search_rounded, 'Search'),
+      (Icons.library_music_outlined, Icons.library_music_rounded, 'Library'),
+    ];
+
+    return Container(
+      height: height + bottomInset,
+      padding: EdgeInsets.only(bottom: bottomInset),
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(
+          top: BorderSide(
+            color: scheme.onSurface.withValues(alpha: 0.08),
+            width: 0.8,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++)
+            Expanded(
+              child: InkWell(
+                onTap: () => onSelected(i),
+                splashColor: Colors.transparent,
+                highlightColor: Colors.transparent,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      selectedIndex == i ? items[i].$2 : items[i].$1,
+                      size: 24,
+                      color: selectedIndex == i ? activeColor : inactiveColor,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      items[i].$3,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: selectedIndex == i
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: selectedIndex == i ? activeColor : inactiveColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
