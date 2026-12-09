@@ -444,6 +444,69 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
   }
 }
 
+class FavoritesDetailScreen extends ConsumerWidget {
+  const FavoritesDetailScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final favsAsync = ref.watch(favoriteTracksProvider);
+    final playback = ref.watch(playbackProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Favorites'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: () => ref.invalidate(favoriteTracksProvider),
+          ),
+        ],
+      ),
+      body: favsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Could not load favorites: $e')),
+        data: (tracks) {
+          if (tracks.isEmpty) {
+            return const Center(
+              child: Text('Tap the heart on any song to add it to Favorites.'),
+            );
+          }
+          return ListView.builder(
+            padding: const EdgeInsets.only(bottom: 160),
+            itemCount: tracks.length,
+            itemBuilder: (context, i) {
+              final track = tracks[i];
+              final isCurrent = playback.currentTrack?.id == track.id;
+              return ListTile(
+                leading: ArtworkImage(url: track.artworkUrl, size: 48),
+                title: Text(
+                  track.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isCurrent
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
+                    fontWeight: isCurrent ? FontWeight.w700 : null,
+                  ),
+                ),
+                subtitle: Text(track.artist, maxLines: 1),
+                trailing: IconButton(
+                  icon: const Icon(Icons.more_vert_rounded, size: 20),
+                  onPressed: () => showTrackOptionsSheet(context, ref, track),
+                ),
+                onTap: () => ref
+                    .read(audioHandlerProvider)
+                    .playQueue(tracks, initialIndex: i),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
 class PlaylistDetailScreen extends ConsumerStatefulWidget {
   const PlaylistDetailScreen({super.key, required this.playlist});
 

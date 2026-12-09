@@ -53,7 +53,11 @@ class CastManager {
     }
   }
 
-  Future<void> connect(CastDevice device, {AudioTrack? currentTrack}) async {
+  Future<void> connect(
+    CastDevice device, {
+    AudioTrack? currentTrack,
+    Duration position = Duration.zero,
+  }) async {
     stateNotifier.value = CastState(
       devices: state.devices,
       connectedDevice: state.connectedDevice,
@@ -86,7 +90,7 @@ class CastManager {
 
       if (currentTrack != null) {
         await Future<void>.delayed(const Duration(milliseconds: 900));
-        await loadTrack(currentTrack);
+        await loadTrack(currentTrack, position: position);
       }
     } catch (e) {
       debugPrint('Cast connect error: $e');

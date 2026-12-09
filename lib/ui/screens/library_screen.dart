@@ -339,9 +339,36 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           data: (playlists) => ListView.builder(
             key: const ValueKey('playlists_list'),
             padding: const EdgeInsets.only(bottom: 160),
-            itemCount: playlists.length,
+            itemCount: playlists.length + 1,
             itemBuilder: (context, i) {
-              final pl = playlists[i];
+              if (i == 0) {
+                return ListTile(
+                  leading: Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      Icons.favorite_rounded,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                  title: const Text(
+                    'Favorites',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text('Liked songs from Jellyfin'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const FavoritesDetailScreen(),
+                    ),
+                  ),
+                );
+              }
+              final pl = playlists[i - 1];
               return ListTile(
                 leading: ArtworkImage(url: pl.artworkUrl, size: 50),
                 title: Text(pl.name),

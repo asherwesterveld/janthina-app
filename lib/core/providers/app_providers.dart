@@ -306,6 +306,11 @@ final audiobooksProvider = FutureProvider<List<AlbumItem>>((ref) async {
   return fresh;
 });
 
+final favoriteTracksProvider = FutureProvider<List<AudioTrack>>((ref) async {
+  if (ref.watch(authProvider) == null) return [];
+  return ref.read(jellyfinClientProvider).getFavoriteTracks();
+});
+
 final lyricsProvider = FutureProvider.family<LyricsResult?, AudioTrack>(
   (ref, track) async {
     final svc = ref.read(lyricsServiceProvider);

@@ -121,10 +121,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
   ) {
     if (_panLockedHorizontal == null) {
       _panAccum += details.delta;
-      if (_panAccum.distance < 10) return;
-      // Bias slightly toward vertical collapse so swiping down never accidentally skips tracks
+      if (_panAccum.distance < 8) return;
       _panLockedHorizontal =
-          _panAccum.dx.abs() > _panAccum.dy.abs() * 1.45 &&
+          _panAccum.dx.abs() > _panAccum.dy.abs() * 1.15 &&
               playback.queue.length > 1;
     }
 
@@ -154,9 +153,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
       final hasPrev = playback.currentIndex > 0;
 
       final shouldNext =
-          hasNext && (dx < -screenWidth * 0.30 || vx < -550);
+          hasNext && (dx < -screenWidth * 0.18 || vx < -300);
       final shouldPrev =
-          hasPrev && (dx > screenWidth * 0.30 || vx > 550);
+          hasPrev && (dx > screenWidth * 0.18 || vx > 300);
 
       if (shouldNext) {
         _swipeDirection = 1;
@@ -285,17 +284,16 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final maxTravel =
         screenHeight - widget.minHeight - widget.bottomNavHeight - bottomInset;
 
-    // Large, bold YTM-proportioned album art, centered cleanly above track title
+    // Extra-large YTM-proportioned album art (10px left/right margin), balanced right above title
     final topBarBottom = topInset + 56.0;
-    final controlsTop = screenHeight - bottomInset - 262.0;
-    final availableArtHeight = (controlsTop - topBarBottom).clamp(240.0, 500.0);
-    final fullArtSize = (screenWidth - 32)
-        .clamp(260.0, availableArtHeight - 12)
-        .clamp(260.0, 420.0);
+    final controlsTop = screenHeight - bottomInset - 252.0;
+    final availableArtHeight = (controlsTop - topBarBottom).clamp(260.0, 560.0);
+    final fullArtSize = (screenWidth - 20)
+        .clamp(280.0, availableArtHeight - 8)
+        .clamp(280.0, 480.0);
     final fullArtLeft = (screenWidth - fullArtSize) / 2;
-    // Slight downward bias (+10px) so it sits balanced right above the title like YTM
     final fullArtTop =
-        topBarBottom + (availableArtHeight - fullArtSize) / 2 + 10.0;
+        topBarBottom + ((availableArtHeight - fullArtSize) * 0.68).clamp(16.0, 140.0);
 
     final prevTrack = _adjacentTrack(playback, -1);
     final nextTrack = _adjacentTrack(playback, 1);
@@ -312,7 +310,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final midColor = Color.lerp(miniSolid, fullMid, t)!;
         final botColor = Color.lerp(miniSolid, solidBase, t)!;
 
-        final artSize = lerpDouble(44, fullArtSize, t)!;
+        final artSize = lerpDouble(50, fullArtSize, t)!;
         final artLeft = lerpDouble(12, fullArtLeft, t)!;
         final artTop = lerpDouble(8, fullArtTop, t)!;
         final artRadius = lerpDouble(4, 14, t)!;
@@ -524,7 +522,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                 padding: const EdgeInsets.only(left: 12, right: 6),
                 child: Row(
                   children: [
-                    const SizedBox(width: 44 + 12),
+                    const SizedBox(width: 50 + 12),
                     Expanded(
                       child: ClipRect(
                         child: AnimatedSwitcher(
@@ -810,7 +808,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                           : Icons.favorite_border_rounded,
                       color: track.isFavorite ? accent : fgMuted,
                     ),
-                    onPressed: handler.toggleCurrentTrackFavorite,
+                    onPressed: () async {
+                      await handler.toggleCurrentTrackFavorite();
+                      ref.invalidate(favoriteTracksProvider);
+                      ref.invalidate(homeFeedProvider);
+                    },
                   ),
               ],
             ),

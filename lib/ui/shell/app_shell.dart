@@ -30,7 +30,7 @@ class _AppShellState extends ConsumerState<AppShell>
   ];
 
   static const double _navHeight = 54;
-  static const double _miniPlayerHeight = 60;
+  static const double _miniPlayerHeight = 68;
 
   @override
   void initState() {
