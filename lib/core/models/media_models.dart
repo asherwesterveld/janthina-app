@@ -92,6 +92,7 @@ class AudioTrack {
     this.description,
     this.publishedAt,
     this.trackNumber,
+    this.normalizationGain,
     this.headers = const {},
   });
 
@@ -111,6 +112,7 @@ class AudioTrack {
   final String? description;
   final DateTime? publishedAt;
   final int? trackNumber;
+  final double? normalizationGain;
   final Map<String, String> headers;
 
   AudioTrack copyWith({
@@ -135,6 +137,7 @@ class AudioTrack {
       description: description,
       publishedAt: publishedAt,
       trackNumber: trackNumber,
+      normalizationGain: normalizationGain,
       headers: headers,
     );
   }

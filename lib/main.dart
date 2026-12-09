@@ -8,6 +8,7 @@ import 'core/api/jellyfin_client.dart';
 import 'core/audio/app_audio_handler.dart';
 import 'core/providers/app_providers.dart';
 import 'core/storage/app_storage.dart';
+import 'core/storage/library_db.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/theme/app_theme.dart';
 
@@ -26,11 +27,13 @@ Future<void> main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final storage = AppStorage(prefs);
+  final libraryDb = await LibraryDb.open();
   final jellyfin = JellyfinClient();
   final existingSession = storage.loadSession();
   if (existingSession != null) {
     jellyfin.setSession(existingSession);
   }
+  jellyfin.setStreamingQuality(storage.loadSettings().streamingQuality);
 
   final audioHandler = await AudioService.init(
     builder: () => AppAudioHandler(storage: storage, jellyfin: jellyfin),
@@ -58,26 +61,31 @@ Future<void> main() async {
     ProviderScope(
       overrides: [
         appStorageProvider.overrideWithValue(storage),
+        libraryDbProvider.overrideWithValue(libraryDb),
         jellyfinClientProvider.overrideWithValue(jellyfin),
         audioHandlerProvider.overrideWithValue(audioHandler),
       ],
-      child: JfMusicApp(dynamicSeed: dynamicSeed),
+      child: JanthinaApp(dynamicSeed: dynamicSeed),
     ),
   );
 }
 
-class JfMusicApp extends StatelessWidget {
-  const JfMusicApp({super.key, this.dynamicSeed});
+class JanthinaApp extends ConsumerWidget {
+  const JanthinaApp({super.key, this.dynamicSeed});
 
   final Color? dynamicSeed;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
     return MaterialApp(
       title: 'Janthina',
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.dark,
-      darkTheme: AppTheme.buildDarkTheme(dynamicSeed),
+      darkTheme: AppTheme.buildDarkTheme(
+        dynamicSeed,
+        preset: settings.themePreset,
+      ),
       home: const AppShell(),
     );
   }

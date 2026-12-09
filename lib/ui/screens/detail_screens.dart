@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
@@ -6,6 +7,7 @@ import '../../core/providers/app_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
+import '../widgets/playing_indicator.dart';
 
 class AlbumDetailScreen extends ConsumerStatefulWidget {
   const AlbumDetailScreen({super.key, required this.album});
@@ -17,164 +19,200 @@ class AlbumDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
-  late Future<List<AudioTrack>> _tracksFuture;
+  List<AudioTrack>? _tracks;
+  bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _tracksFuture = ref.read(jellyfinClientProvider).getAlbumTracks(
-          widget.album.id,
-          kind: widget.album.kind,
-        );
+    _loadTracks();
+  }
+
+  Future<void> _loadTracks() async {
+    final db = ref.read(libraryDbProvider);
+    final jf = ref.read(jellyfinClientProvider);
+    final cached =
+        await db.getAlbumTracks(widget.album.id, headers: jf.streamHeaders);
+    if (cached.isNotEmpty && mounted) {
+      setState(() {
+        _tracks = cached;
+        _loading = false;
+      });
+    }
+    try {
+      final fresh = await jf.getAlbumTracks(
+        widget.album.id,
+        kind: widget.album.kind,
+      );
+      unawaited(db.upsertTracks(fresh));
+      if (mounted) {
+        setState(() {
+          _tracks = fresh;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final artScheme =
         ref.watch(albumArtSchemeProvider(widget.album.artworkUrl)).value;
+    final playback = ref.watch(playbackProvider);
     final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.35);
+    final tracks = _tracks ?? const <AudioTrack>[];
 
     return Scaffold(
-      body: FutureBuilder<List<AudioTrack>>(
-        future: _tracksFuture,
-        builder: (context, snap) {
-          final tracks = snap.data ?? const <AudioTrack>[];
-          return CustomScrollView(
-            slivers: [
-              SliverAppBar(
-                expandedHeight: 310,
-                pinned: true,
-                flexibleSpace: FlexibleSpaceBar(
-                  background: Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [headerTint, AppTheme.bgBase],
-                      ),
-                    ),
-                    child: SafeArea(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 48, 20, 16),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            ArtworkImage(
-                              url: widget.album.artworkUrl,
-                              size: 164,
-                              radius: 14,
-                              kind: widget.album.kind,
-                            ),
-                            const SizedBox(height: 14),
-                            Text(
-                              widget.album.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 21,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${widget.album.artist}${widget.album.year != null ? ' • ${widget.album.year}' : ''}',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.7),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: tracks.isEmpty
-                              ? null
-                              : () => ref
-                                  .read(audioHandlerProvider)
-                                  .playQueue(tracks, initialIndex: 0),
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          label: Text(
-                            widget.album.kind == MediaKind.audiobook
-                                ? 'Listen'
-                                : 'Play',
-                          ),
-                        ),
-                      ),
-                      if (widget.album.kind == MediaKind.music) ...[
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: FilledButton.tonalIcon(
-                            onPressed: tracks.isEmpty
-                                ? null
-                                : () {
-                                    final shuffled = List<AudioTrack>.from(tracks)
-                                      ..shuffle();
-                                    ref
-                                        .read(audioHandlerProvider)
-                                        .playQueue(shuffled, initialIndex: 0);
-                                  },
-                            icon: const Icon(Icons.shuffle_rounded),
-                            label: const Text('Shuffle'),
-                          ),
-                        ),
-                      ],
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            expandedHeight: 310,
+            pinned: true,
+            flexibleSpace: FlexibleSpaceBar(
+              background: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      headerTint,
+                      Theme.of(context).colorScheme.surface,
                     ],
                   ),
                 ),
-              ),
-              if (snap.connectionState == ConnectionState.waiting)
-                const SliverFillRemaining(
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else
-                SliverList.builder(
-                  itemCount: tracks.length,
-                  itemBuilder: (context, index) {
-                    final track = tracks[index];
-                    return ListTile(
-                      leading: SizedBox(
-                        width: 32,
-                        child: Center(
-                          child: Text(
-                            '${track.trackNumber ?? index + 1}',
-                            style: const TextStyle(color: Colors.white54),
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 48, 20, 16),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        ArtworkImage(
+                          url: widget.album.artworkUrl,
+                          size: 164,
+                          radius: 14,
+                          kind: widget.album.kind,
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          widget.album.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                      ),
-                      title: Text(
-                        track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        formatDuration(track.duration),
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.more_vert_rounded, size: 20),
-                        onPressed: () =>
-                            showTrackOptionsSheet(context, ref, track),
-                      ),
-                      onTap: () => ref
-                          .read(audioHandlerProvider)
-                          .playQueue(tracks, initialIndex: index),
-                    );
-                  },
+                        const SizedBox(height: 4),
+                        Text(
+                          '${widget.album.artist}${widget.album.year != null ? ' • ${widget.album.year}' : ''}',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              const SliverToBoxAdapter(child: SizedBox(height: 150)),
-            ],
-          );
-        },
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: tracks.isEmpty
+                          ? null
+                          : () => ref
+                              .read(audioHandlerProvider)
+                              .playQueue(tracks, initialIndex: 0),
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: Text(
+                        widget.album.kind == MediaKind.audiobook
+                            ? 'Listen'
+                            : 'Play',
+                      ),
+                    ),
+                  ),
+                  if (widget.album.kind == MediaKind.music) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        onPressed: tracks.isEmpty
+                            ? null
+                            : () {
+                                final shuffled = List<AudioTrack>.from(tracks)
+                                  ..shuffle();
+                                ref
+                                    .read(audioHandlerProvider)
+                                    .playQueue(shuffled, initialIndex: 0);
+                              },
+                        icon: const Icon(Icons.shuffle_rounded),
+                        label: const Text('Shuffle'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (_loading && tracks.isEmpty)
+            const SliverFillRemaining(
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else
+            SliverList.builder(
+              itemCount: tracks.length,
+              itemBuilder: (context, index) {
+                final track = tracks[index];
+                final isCurrent = playback.currentTrack?.id == track.id;
+                return ListTile(
+                  leading: SizedBox(
+                    width: 32,
+                    child: Center(
+                      child: isCurrent
+                          ? PlayingBarsIndicator(
+                              isPlaying: playback.isPlaying,
+                              size: 16,
+                            )
+                          : Text(
+                              '${track.trackNumber ?? index + 1}',
+                              style: const TextStyle(color: Colors.white54),
+                            ),
+                    ),
+                  ),
+                  title: Text(
+                    track.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isCurrent
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                      fontWeight: isCurrent ? FontWeight.w700 : null,
+                    ),
+                  ),
+                  subtitle: Text(
+                    formatDuration(track.duration),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.more_vert_rounded, size: 20),
+                    onPressed: () => showTrackOptionsSheet(context, ref, track),
+                  ),
+                  onTap: () => ref
+                      .read(audioHandlerProvider)
+                      .playQueue(tracks, initialIndex: index),
+                );
+              },
+            ),
+          const SliverToBoxAdapter(child: SizedBox(height: 150)),
+        ],
       ),
     );
   }

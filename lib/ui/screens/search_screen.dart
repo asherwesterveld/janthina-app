@@ -45,10 +45,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Future<void> _runSearch(String query) async {
     final gen = ++_searchGen;
-    setState(() => _loading = true);
-
     final jf = ref.read(jellyfinClientProvider);
+    final db = ref.read(libraryDbProvider);
     final podcastSvc = ref.read(podcastServiceProvider);
+
+    // 1. Instant 0ms local SQLite search first
+    final local = await db.searchLocal(query, headers: jf.streamHeaders);
+    if (!mounted || gen != _searchGen) return;
+    setState(() {
+      _results = local;
+      _loading = local.isEmpty;
+    });
 
     var jfDone = !jf.isAuthenticated;
     var podDone = false;
@@ -59,10 +66,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         jfDone = true;
         setState(() {
           _results = SearchResults(
-            songs: jfRes.songs,
-            albums: jfRes.albums,
-            artists: jfRes.artists,
-            audiobooks: jfRes.audiobooks,
+            songs: jfRes.songs.isNotEmpty ? jfRes.songs : _results.songs,
+            albums: jfRes.albums.isNotEmpty ? jfRes.albums : _results.albums,
+            artists: jfRes.artists.isNotEmpty ? jfRes.artists : _results.artists,
+            audiobooks: jfRes.audiobooks.isNotEmpty
+                ? jfRes.audiobooks
+                : _results.audiobooks,
             podcasts: _results.podcasts,
           );
           _loading = !(jfDone && podDone) && _results.isEmpty;

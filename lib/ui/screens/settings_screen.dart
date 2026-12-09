@@ -1,0 +1,221 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/models/app_settings.dart';
+import '../../core/providers/app_providers.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  bool _syncing = false;
+
+  Future<void> _syncNow() async {
+    setState(() => _syncing = true);
+    try {
+      final db = ref.read(libraryDbProvider);
+      final jf = ref.read(jellyfinClientProvider);
+      await db.clearAll();
+      if (jf.isAuthenticated) {
+        final results = await Future.wait([
+          jf.getAlbums(limit: 250),
+          jf.getArtists(limit: 250),
+          jf.getSongs(limit: 250),
+          jf.getPlaylists(),
+          jf.getAudiobooks(limit: 120),
+        ]);
+        await db.upsertAlbums(results[0] as dynamic);
+        await db.upsertArtists(results[1] as dynamic);
+        await db.upsertTracks(results[2] as dynamic);
+        await db.upsertPlaylists(results[3] as dynamic);
+        await db.upsertAlbums(results[4] as dynamic);
+      }
+      ref.invalidate(homeFeedProvider);
+      ref.invalidate(albumsProvider);
+      ref.invalidate(artistsProvider);
+      ref.invalidate(songsProvider);
+      ref.invalidate(playlistsProvider);
+      ref.invalidate(audiobooksProvider);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Library cache synced!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Sync failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(settingsProvider);
+    final notifier = ref.read(settingsProvider.notifier);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 160),
+        children: [
+          const _SettingsSection('Appearance'),
+          for (final preset in AppThemePreset.values)
+            ListTile(
+              title: Text(preset.label),
+              leading: Icon(
+                settings.themePreset == preset
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_off_rounded,
+                color: settings.themePreset == preset
+                    ? Theme.of(context).colorScheme.primary
+                    : null,
+              ),
+              onTap: () => notifier.update(
+                settings.copyWith(themePreset: preset),
+              ),
+            ),
+
+          const Divider(height: 24),
+          const _SettingsSection('Audio & Streaming'),
+          ListTile(
+            title: const Text('Streaming Quality'),
+            subtitle: Text(settings.streamingQuality.label),
+            leading: const Icon(Icons.high_quality_rounded),
+            onTap: () => _pickQuality(context, settings, notifier),
+          ),
+          SwitchListTile(
+            title: const Text('ReplayGain Normalization'),
+            subtitle: const Text('Balance volume across tracks using Jellyfin gain tags'),
+            secondary: const Icon(Icons.graphic_eq_rounded),
+            value: settings.replayGainEnabled,
+            onChanged: (v) =>
+                notifier.update(settings.copyWith(replayGainEnabled: v)),
+          ),
+          ListTile(
+            title: const Text('Auto-rewind on resume'),
+            subtitle: Text(
+              settings.autoRewindSeconds == 0
+                  ? 'Off'
+                  : 'Rewind ${settings.autoRewindSeconds}s for Audiobooks & Podcasts',
+            ),
+            leading: const Icon(Icons.replay_5_rounded),
+            onTap: () => _pickAutoRewind(context, settings, notifier),
+          ),
+
+          const Divider(height: 24),
+          const _SettingsSection('Library Cache'),
+          ListTile(
+            leading: _syncing
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync_rounded),
+            title: const Text('Refresh local SQLite cache'),
+            subtitle: const Text('Rebuild local library mirror from Jellyfin'),
+            onTap: _syncing ? null : _syncNow,
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _pickQuality(
+    BuildContext context,
+    AppSettings settings,
+    SettingsNotifier notifier,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text(
+                'Streaming Quality',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            for (final q in StreamingQuality.values)
+              ListTile(
+                title: Text(q.label),
+                trailing: settings.streamingQuality == q
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () {
+                  notifier.update(settings.copyWith(streamingQuality: q));
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _pickAutoRewind(
+    BuildContext context,
+    AppSettings settings,
+    SettingsNotifier notifier,
+  ) {
+    const options = [0, 5, 10, 15];
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text(
+                'Auto-rewind on resume',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            for (final secs in options)
+              ListTile(
+                title: Text(secs == 0 ? 'Off' : '$secs seconds'),
+                trailing: settings.autoRewindSeconds == secs
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () {
+                  notifier.update(settings.copyWith(autoRewindSeconds: secs));
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+      child: Text(
+        title.toUpperCase(),
+        style: TextStyle(
+          fontSize: 11,
+          letterSpacing: 1.1,
+          fontWeight: FontWeight.w700,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    );
+  }
+}

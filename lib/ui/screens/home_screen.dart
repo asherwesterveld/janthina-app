@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
 import 'detail_screens.dart';
+import 'settings_screen.dart';
 
 enum _HomeFilter { all, music, audiobooks, podcasts }
 
@@ -64,7 +65,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
                 onSelected: (value) {
-                  if (value == 'logout') {
+                  if (value == 'settings') {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SettingsScreen(),
+                      ),
+                    );
+                  } else if (value == 'logout') {
                     ref.read(authProvider.notifier).logout();
                   } else if (value == 'login') {
                     widget.onOpenLogin();
@@ -80,11 +88,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                     ),
                     const PopupMenuDivider(),
+                  ],
+                  const PopupMenuItem<String>(
+                    value: 'settings',
+                    child: Text('Settings'),
+                  ),
+                  if (session != null)
                     const PopupMenuItem<String>(
                       value: 'logout',
                       child: Text('Sign out'),
-                    ),
-                  ] else
+                    )
+                  else
                     const PopupMenuItem<String>(
                       value: 'login',
                       child: Text('Connect Jellyfin server'),

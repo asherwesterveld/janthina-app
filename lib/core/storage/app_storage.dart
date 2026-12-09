@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/app_settings.dart';
 import '../models/media_models.dart';
 
 class AppStorage {
@@ -12,6 +13,21 @@ class AppStorage {
   static const _podcastsKey = 'podcast_subs_v1';
   static const _audiobookSpeedKey = 'speed_audiobook_v1';
   static const _podcastSpeedKey = 'speed_podcast_v1';
+  static const _settingsKey = 'app_settings_v1';
+
+  AppSettings loadSettings() {
+    final raw = _prefs.getString(_settingsKey);
+    if (raw == null || raw.isEmpty) return const AppSettings();
+    try {
+      return AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return const AppSettings();
+    }
+  }
+
+  Future<void> saveSettings(AppSettings settings) async {
+    await _prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
+  }
 
   JellyfinSession? loadSession() {
     final raw = _prefs.getString(_sessionKey);

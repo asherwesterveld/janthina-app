@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../api/jellyfin_client.dart';
+import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../storage/app_storage.dart';
 
@@ -20,6 +22,7 @@ class PlaybackSnapshot {
     this.shuffleEnabled = false,
     this.repeatMode = LoopMode.off,
     this.sleepTimerEndsAt,
+    this.sleepAtEndOfTrack = false,
     this.lastError,
   });
 
@@ -34,7 +37,10 @@ class PlaybackSnapshot {
   final bool shuffleEnabled;
   final LoopMode repeatMode;
   final DateTime? sleepTimerEndsAt;
+  final bool sleepAtEndOfTrack;
   final String? lastError;
+
+  bool get hasSleepTimer => sleepTimerEndsAt != null || sleepAtEndOfTrack;
 
   PlaybackSnapshot copyWith({
     AudioTrack? currentTrack,
@@ -50,6 +56,7 @@ class PlaybackSnapshot {
     LoopMode? repeatMode,
     DateTime? sleepTimerEndsAt,
     bool clearSleepTimer = false,
+    bool? sleepAtEndOfTrack,
     String? lastError,
     bool clearError = false,
   }) {
@@ -68,6 +75,8 @@ class PlaybackSnapshot {
       sleepTimerEndsAt: clearSleepTimer
           ? null
           : (sleepTimerEndsAt ?? this.sleepTimerEndsAt),
+      sleepAtEndOfTrack:
+          clearSleepTimer ? false : (sleepAtEndOfTrack ?? this.sleepAtEndOfTrack),
       lastError: clearError ? null : (lastError ?? this.lastError),
     );
   }
@@ -78,6 +87,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     required this._storage,
     required this._jellyfin,
   }) {
+    _settings = _storage.loadSettings();
     _init();
   }
 
@@ -89,19 +99,52 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   final ValueNotifier<PlaybackSnapshot> snapshotNotifier =
       ValueNotifier<PlaybackSnapshot>(const PlaybackSnapshot());
   PlaybackSnapshot _snapshot = const PlaybackSnapshot();
+  late AppSettings _settings;
 
   PlaybackSnapshot get snapshot => _snapshot;
   Stream<PlaybackSnapshot> get snapshotStream => _stateController.stream;
 
   Timer? _persistTimer;
   Timer? _sleepTimer;
+  DateTime? _pausedAt;
   int _loadGeneration = 0;
+  bool _isGaplessPlaylist = false;
+
+  void updateSettings(AppSettings settings) {
+    _settings = settings;
+    final track = _snapshot.currentTrack;
+    if (track != null) {
+      unawaited(_applyReplayGain(track));
+    }
+  }
 
   Future<void> _init() async {
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
 
     _player.playbackEventStream.listen(_broadcastPlaybackState);
+
+    _player.currentIndexStream.listen((idx) {
+      if (!_isGaplessPlaylist || idx == null) return;
+      if (idx < 0 || idx >= _snapshot.queue.length) return;
+      if (idx == _snapshot.currentIndex) return;
+
+      // Sleep at end of track: pause cleanly at the start of the next track
+      if (_snapshot.sleepAtEndOfTrack) {
+        unawaited(_player.pause());
+        _emit(_snapshot.copyWith(clearSleepTimer: true));
+      }
+
+      final track = _snapshot.queue[idx];
+      mediaItem.add(_toMediaItem(track));
+      unawaited(_applyReplayGain(track));
+      _emit(_snapshot.copyWith(
+        currentIndex: idx,
+        currentTrack: track,
+        duration: track.duration,
+      ));
+    });
+
     _player.playerStateStream.listen((playerState) {
       final buffering = playerState.processingState == ProcessingState.loading ||
           playerState.processingState == ProcessingState.buffering;
@@ -135,6 +178,16 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (!_stateController.isClosed) {
       _stateController.add(next);
     }
+  }
+
+  Future<void> _applyReplayGain(AudioTrack track) async {
+    if (!_settings.replayGainEnabled || track.normalizationGain == null) {
+      await _player.setVolume(1.0);
+      return;
+    }
+    final db = track.normalizationGain!.clamp(-18.0, 6.0);
+    final linear = math.pow(10.0, db / 20.0).toDouble().clamp(0.25, 1.0);
+    await _player.setVolume(linear);
   }
 
   void _broadcastPlaybackState(PlaybackEvent event) {
@@ -175,51 +228,189 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     await _saveCurrentProgress();
     final safeIndex = initialIndex.clamp(0, tracks.length - 1);
     final updatedQueue = List<AudioTrack>.from(tracks);
+    final firstTrack = updatedQueue[safeIndex];
 
     queue.add(updatedQueue.map(_toMediaItem).toList());
     _emit(_snapshot.copyWith(
       queue: updatedQueue,
       currentIndex: safeIndex,
-      currentTrack: updatedQueue[safeIndex],
+      currentTrack: firstTrack,
+      clearError: true,
     ));
 
-    await _loadAndPlayIndex(safeIndex);
+    // Use native gapless playlist for music queues
+    if (!firstTrack.kind.isLongForm && updatedQueue.length > 1) {
+      await _loadGaplessQueue(updatedQueue, safeIndex);
+    } else {
+      _isGaplessPlaylist = false;
+      await _loadSingleIndex(safeIndex);
+    }
   }
 
   Future<void> playSingle(AudioTrack track) async {
     await playQueue([track], initialIndex: 0);
   }
 
-  void enqueueNext(AudioTrack track) {
+  Future<void> _loadGaplessQueue(
+    List<AudioTrack> tracks,
+    int initialIndex,
+  ) async {
+    final generation = ++_loadGeneration;
+    _isGaplessPlaylist = true;
+    final track = tracks[initialIndex];
+    mediaItem.add(_toMediaItem(track));
+
+    _emit(_snapshot.copyWith(
+      currentIndex: initialIndex,
+      currentTrack: track,
+      position: Duration.zero,
+      duration: track.duration,
+      speed: 1.0,
+      isBuffering: true,
+      clearError: true,
+    ));
+
+    try {
+      final sources = tracks
+          .map(
+            (t) => AudioSource.uri(
+              Uri.parse(t.streamUrl),
+              headers: t.headers.isEmpty ? null : t.headers,
+              tag: _toMediaItem(t),
+            ),
+          )
+          .toList();
+      await _player.setAudioSources(
+        sources,
+        initialIndex: initialIndex,
+        initialPosition: Duration.zero,
+      );
+      if (generation != _loadGeneration) return;
+      await _player.setLoopMode(_snapshot.repeatMode);
+      await _player.setSpeed(1.0);
+      await _applyReplayGain(track);
+      unawaited(_player.play());
+    } on PlayerInterruptedException {
+      return;
+    } catch (e) {
+      if (generation != _loadGeneration) return;
+      debugPrint('Janthina gapless load failed, falling back to single: $e');
+      _isGaplessPlaylist = false;
+      await _loadSingleIndex(initialIndex);
+    }
+  }
+
+  Future<void> enqueueNext(AudioTrack track) async {
     final current = List<AudioTrack>.from(_snapshot.queue);
     if (current.isEmpty) {
-      playSingle(track);
+      await playSingle(track);
       return;
     }
     final insertAt = (_snapshot.currentIndex + 1).clamp(0, current.length);
     current.insert(insertAt, track);
     queue.add(current.map(_toMediaItem).toList());
     _emit(_snapshot.copyWith(queue: current));
+    if (_isGaplessPlaylist) {
+      try {
+        await _player.insertAudioSource(
+          insertAt,
+          AudioSource.uri(
+            Uri.parse(track.streamUrl),
+            headers: track.headers.isEmpty ? null : track.headers,
+            tag: _toMediaItem(track),
+          ),
+        );
+      } catch (_) {}
+    }
   }
 
-  void enqueueLast(AudioTrack track) {
+  Future<void> enqueueLast(AudioTrack track) async {
     final current = List<AudioTrack>.from(_snapshot.queue);
     if (current.isEmpty) {
-      playSingle(track);
+      await playSingle(track);
       return;
     }
     current.add(track);
     queue.add(current.map(_toMediaItem).toList());
     _emit(_snapshot.copyWith(queue: current));
+    if (_isGaplessPlaylist) {
+      try {
+        await _player.addAudioSource(
+          AudioSource.uri(
+            Uri.parse(track.streamUrl),
+            headers: track.headers.isEmpty ? null : track.headers,
+            tag: _toMediaItem(track),
+          ),
+        );
+      } catch (_) {}
+    }
+  }
+
+  Future<void> reorderQueue(int oldIndex, int newIndex) async {
+    final list = List<AudioTrack>.from(_snapshot.queue);
+    if (oldIndex < 0 || oldIndex >= list.length) return;
+    if (newIndex < 0 || newIndex >= list.length || oldIndex == newIndex) return;
+
+    final moved = list.removeAt(oldIndex);
+    list.insert(newIndex, moved);
+
+    var nextCurrentIdx = _snapshot.currentIndex;
+    if (oldIndex == nextCurrentIdx) {
+      nextCurrentIdx = newIndex;
+    } else if (oldIndex < nextCurrentIdx && newIndex >= nextCurrentIdx) {
+      nextCurrentIdx -= 1;
+    } else if (oldIndex > nextCurrentIdx && newIndex <= nextCurrentIdx) {
+      nextCurrentIdx += 1;
+    }
+
+    queue.add(list.map(_toMediaItem).toList());
+    _emit(_snapshot.copyWith(queue: list, currentIndex: nextCurrentIdx));
+
+    if (_isGaplessPlaylist) {
+      try {
+        await _player.moveAudioSource(oldIndex, newIndex);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> removeFromQueue(int index) async {
+    final list = List<AudioTrack>.from(_snapshot.queue);
+    if (index < 0 || index >= list.length || list.length <= 1) return;
+    list.removeAt(index);
+
+    var nextIdx = _snapshot.currentIndex;
+    if (index < nextIdx) {
+      nextIdx -= 1;
+    } else if (index == nextIdx) {
+      nextIdx = nextIdx.clamp(0, list.length - 1);
+    }
+
+    queue.add(list.map(_toMediaItem).toList());
+    _emit(_snapshot.copyWith(
+      queue: list,
+      currentIndex: nextIdx,
+      currentTrack: list[nextIdx],
+    ));
+
+    if (_isGaplessPlaylist) {
+      try {
+        await _player.removeAudioSourceAt(index);
+      } catch (_) {}
+    }
   }
 
   Future<void> jumpToQueueIndex(int index) async {
     if (index < 0 || index >= _snapshot.queue.length) return;
     await _saveCurrentProgress();
-    await _loadAndPlayIndex(index);
+    if (_isGaplessPlaylist) {
+      await _player.seek(Duration.zero, index: index);
+      unawaited(_player.play());
+    } else {
+      await _loadSingleIndex(index);
+    }
   }
 
-  Future<void> _loadAndPlayIndex(int index) async {
+  Future<void> _loadSingleIndex(int index) async {
     final generation = ++_loadGeneration;
     final track = _snapshot.queue[index];
     mediaItem.add(_toMediaItem(track));
@@ -250,9 +441,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         speed,
         resumeAt,
         generation,
+        track,
       );
     } on PlayerInterruptedException {
-      // Another track load superseded this one — not an error.
       return;
     } catch (primaryErr) {
       if (generation != _loadGeneration) return;
@@ -260,20 +451,19 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       if (track.fallbackStreamUrl != null &&
           track.fallbackStreamUrl != track.streamUrl) {
         try {
-          debugPrint('Janthina retrying with direct stream URL...');
           await _setSourceAndPlay(
             track.fallbackStreamUrl!,
             track.headers,
             speed,
             resumeAt,
             generation,
+            track,
           );
           return;
         } on PlayerInterruptedException {
           return;
         } catch (fallbackErr) {
           if (generation != _loadGeneration) return;
-          debugPrint('Janthina playback fallback failed: $fallbackErr');
           _emit(_snapshot.copyWith(
             isBuffering: false,
             isPlaying: false,
@@ -296,10 +486,12 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     double speed,
     Duration resumeAt,
     int generation,
+    AudioTrack track,
   ) async {
     await _player.setUrl(url, headers: headers);
     if (generation != _loadGeneration) return;
     await _player.setSpeed(speed);
+    await _applyReplayGain(track);
     if (resumeAt > const Duration(seconds: 2)) {
       await _player.seek(resumeAt);
     }
@@ -313,17 +505,24 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       await _storage.saveResumePosition(current.id, Duration.zero);
     }
 
+    if (_snapshot.sleepAtEndOfTrack) {
+      _emit(_snapshot.copyWith(clearSleepTimer: true));
+      return;
+    }
+
+    if (_isGaplessPlaylist) return;
+
     if (_snapshot.repeatMode == LoopMode.one) {
       await _player.seek(Duration.zero);
-      await _player.play();
+      unawaited(_player.play());
       return;
     }
 
     if (_snapshot.currentIndex + 1 < _snapshot.queue.length) {
-      await _loadAndPlayIndex(_snapshot.currentIndex + 1);
+      await _loadSingleIndex(_snapshot.currentIndex + 1);
     } else if (_snapshot.repeatMode == LoopMode.all &&
         _snapshot.queue.isNotEmpty) {
-      await _loadAndPlayIndex(0);
+      await _loadSingleIndex(0);
     }
   }
 
@@ -358,10 +557,22 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   @override
-  Future<void> play() => _player.play();
+  Future<void> play() async {
+    final track = _snapshot.currentTrack;
+    if (track != null &&
+        track.kind.isLongForm &&
+        _pausedAt != null &&
+        _settings.autoRewindSeconds > 0 &&
+        DateTime.now().difference(_pausedAt!).inSeconds >= 60) {
+      await skipBy(Duration(seconds: -_settings.autoRewindSeconds));
+    }
+    _pausedAt = null;
+    unawaited(_player.play());
+  }
 
   @override
   Future<void> pause() async {
+    _pausedAt = DateTime.now();
     await _player.pause();
     await _saveCurrentProgress();
   }
@@ -373,11 +584,15 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> skipToNext() async {
     if (_snapshot.queue.isEmpty) return;
     await _saveCurrentProgress();
+    if (_isGaplessPlaylist && _player.hasNext) {
+      await _player.seekToNext();
+      return;
+    }
     final next = _snapshot.currentIndex + 1;
     if (next < _snapshot.queue.length) {
-      await _loadAndPlayIndex(next);
+      await _loadSingleIndex(next);
     } else if (_snapshot.repeatMode == LoopMode.all) {
-      await _loadAndPlayIndex(0);
+      await _loadSingleIndex(0);
     }
   }
 
@@ -389,9 +604,13 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       return;
     }
     await _saveCurrentProgress();
+    if (_isGaplessPlaylist && _player.hasPrevious) {
+      await _player.seekToPrevious();
+      return;
+    }
     final prev = _snapshot.currentIndex - 1;
     if (prev >= 0) {
-      await _loadAndPlayIndex(prev);
+      await _loadSingleIndex(prev);
     } else {
       await _player.seek(Duration.zero);
     }
@@ -435,8 +654,14 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         currentIndex: 0,
         shuffleEnabled: true,
       ));
+      if (_isGaplessPlaylist) {
+        unawaited(_player.setShuffleModeEnabled(true));
+      }
     } else {
       _emit(_snapshot.copyWith(shuffleEnabled: nextShuffle));
+      if (_isGaplessPlaylist) {
+        unawaited(_player.setShuffleModeEnabled(false));
+      }
     }
   }
 
@@ -447,6 +672,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       LoopMode.one => LoopMode.off,
     };
     _emit(_snapshot.copyWith(repeatMode: next));
+    if (_isGaplessPlaylist) {
+      unawaited(_player.setLoopMode(next));
+    }
   }
 
   void setSleepTimer(Duration? duration) {
@@ -456,11 +684,26 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       return;
     }
     final endsAt = DateTime.now().add(duration);
-    _emit(_snapshot.copyWith(sleepTimerEndsAt: endsAt));
+    _emit(_snapshot.copyWith(
+      sleepTimerEndsAt: endsAt,
+      sleepAtEndOfTrack: false,
+    ));
     _sleepTimer = Timer(duration, () async {
       await pause();
       _emit(_snapshot.copyWith(clearSleepTimer: true));
     });
+  }
+
+  void setSleepAtEndOfTrack(bool enabled) {
+    _sleepTimer?.cancel();
+    if (!enabled) {
+      _emit(_snapshot.copyWith(clearSleepTimer: true));
+      return;
+    }
+    _emit(_snapshot.copyWith(
+      clearSleepTimer: true,
+      sleepAtEndOfTrack: true,
+    ));
   }
 
   @override

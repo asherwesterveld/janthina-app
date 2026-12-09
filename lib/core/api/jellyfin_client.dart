@@ -1,4 +1,6 @@
 import 'package:dio/dio.dart';
+import '../lyrics/lyrics_service.dart';
+import '../models/app_settings.dart';
 import '../models/media_models.dart';
 
 class JellyfinClient {
@@ -13,12 +15,17 @@ class JellyfinClient {
 
   final Dio _dio;
   JellyfinSession? _session;
+  StreamingQuality _streamingQuality = StreamingQuality.original;
 
   String? _musicLibraryId;
   String? _audiobookLibraryId;
 
   JellyfinSession? get session => _session;
   bool get isAuthenticated => _session != null;
+
+  void setStreamingQuality(StreamingQuality quality) {
+    _streamingQuality = quality;
+  }
 
   void setSession(JellyfinSession? session) {
     _session = session;
@@ -262,7 +269,7 @@ class JellyfinClient {
           queryParameters: {
             'UserId': s.userId,
             'DeviceId': s.deviceId,
-            'MaxStreamingBitrate': '140000000',
+            'MaxStreamingBitrate': '${_streamingQuality.maxBitrate}',
             'Container': 'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg',
             'TranscodingContainer': 'mp3',
             'TranscodingProtocol': 'http',
@@ -285,7 +292,7 @@ class JellyfinClient {
         .toString();
   }
 
-  Map<String, String> get _streamHeaders {
+  Map<String, String> get streamHeaders {
     final s = _session;
     if (s == null) return const {};
     return {
@@ -354,7 +361,8 @@ class JellyfinClient {
       kind: resolvedKind,
       isFavorite: isFav,
       trackNumber: item['IndexNumber'] as int?,
-      headers: _streamHeaders,
+      normalizationGain: (item['NormalizationGain'] as num?)?.toDouble(),
+      headers: streamHeaders,
     );
   }
 
@@ -451,6 +459,7 @@ class JellyfinClient {
     String sortBy = 'SortName',
     String sortOrder = 'Ascending',
     int limit = 60,
+    int startIndex = 0,
     String? parentId,
     String? filters,
   }) async {
@@ -463,6 +472,7 @@ class JellyfinClient {
         'Recursive': true,
         'SortBy': sortBy,
         'SortOrder': sortOrder,
+        'StartIndex': startIndex,
         'Limit': limit,
         'EnableTotalRecordCount': false,
         'ImageTypeLimit': 1,
@@ -478,15 +488,23 @@ class JellyfinClient {
         .toList();
   }
 
-  Future<List<AudioTrack>> getSongs({int limit = 100}) async {
+  Future<List<AudioTrack>> getSongs({
+    int limit = 100,
+    int startIndex = 0,
+  }) async {
     await _ensureLibraryIds();
-    return _fetchTracks(limit: limit, parentId: _musicLibraryId);
+    return _fetchTracks(
+      limit: limit,
+      startIndex: startIndex,
+      parentId: _musicLibraryId,
+    );
   }
 
   Future<List<AlbumItem>> getAlbums({
     String sortBy = 'SortName',
     String sortOrder = 'Ascending',
     int limit = 80,
+    int startIndex = 0,
   }) async {
     final s = _session;
     if (s == null) return [];
@@ -498,6 +516,7 @@ class JellyfinClient {
         'Recursive': true,
         'SortBy': sortBy,
         'SortOrder': sortOrder,
+        'StartIndex': startIndex,
         'Limit': limit,
         'EnableTotalRecordCount': false,
         'ImageTypeLimit': 1,
@@ -510,7 +529,10 @@ class JellyfinClient {
     return items.map((e) => _parseAlbum(e as Map<String, dynamic>)).toList();
   }
 
-  Future<List<ArtistItem>> getArtists({int limit = 80}) async {
+  Future<List<ArtistItem>> getArtists({
+    int limit = 80,
+    int startIndex = 0,
+  }) async {
     final s = _session;
     if (s == null) return [];
     await _ensureLibraryIds();
@@ -518,11 +540,14 @@ class JellyfinClient {
       '${s.serverUrl}/Artists/AlbumArtists',
       queryParameters: {
         'UserId': s.userId,
+        'StartIndex': startIndex,
         'Limit': limit,
         'SortBy': 'SortName',
         'SortOrder': 'Ascending',
-        'Fields': 'PrimaryImageAspectRatio,ChildCount',
-        if (_musicLibraryId != null) 'ParentId': _musicLibraryId,
+        'EnableTotalRecordCount': false,
+        'ImageTypeLimit': 1,
+        'EnableImageTypes': 'Primary',
+        'ParentId': ?_musicLibraryId,
       },
       options: _authedOptions(),
     );
@@ -749,6 +774,62 @@ class JellyfinClient {
     } else {
       await _dio.delete<void>(url, options: _authedOptions());
     }
+  }
+
+  Future<LyricsResult?> getLyrics(String itemId) async {
+    final s = _session;
+    if (s == null) return null;
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '${s.serverUrl}/Audio/$itemId/Lyrics',
+        options: _authedOptions(),
+      );
+      final rawLines = (res.data?['Lyrics'] as List<dynamic>?) ?? [];
+      if (rawLines.isEmpty) return null;
+      var hasTimestamps = false;
+      final lines = <LyricLine>[];
+      for (final raw in rawLines) {
+        final m = raw as Map<String, dynamic>;
+        final text = (m['Text'] as String?)?.trim() ?? '';
+        if (text.isEmpty) continue;
+        final startTicks = m['Start'] as int?;
+        if (startTicks != null) hasTimestamps = true;
+        lines.add(
+          LyricLine(
+            text: text,
+            start: startTicks != null
+                ? Duration(microseconds: startTicks ~/ 10)
+                : null,
+          ),
+        );
+      }
+      if (lines.isEmpty) return null;
+      return LyricsResult(
+        lines: lines,
+        isSynced: hasTimestamps,
+        source: 'Jellyfin',
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> createPlaylist({
+    required String name,
+    required List<String> itemIds,
+  }) async {
+    final s = _session;
+    if (s == null || itemIds.isEmpty) return;
+    await _dio.post<void>(
+      '${s.serverUrl}/Playlists',
+      data: {
+        'Name': name,
+        'Ids': itemIds,
+        'UserId': s.userId,
+        'MediaType': 'Audio',
+      },
+      options: _authedOptions(),
+    );
   }
 
   Future<void> reportProgress({
