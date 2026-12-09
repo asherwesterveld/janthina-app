@@ -5,6 +5,7 @@ import '../../core/providers/app_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/cast_sheet.dart';
 import '../widgets/external_links.dart';
 import 'detail_screens.dart';
 import 'settings_screen.dart';
@@ -50,6 +51,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ],
             ),
             actions: [
+              IconButton(
+                icon: Icon(
+                  ref.watch(castStateProvider).isConnected
+                      ? Icons.cast_connected_rounded
+                      : Icons.cast_rounded,
+                  color: ref.watch(castStateProvider).isConnected
+                      ? scheme.primary
+                      : null,
+                ),
+                tooltip: 'Cast',
+                onPressed: () => showCastPickerSheet(context, ref),
+              ),
               PopupMenuButton<String>(
                 icon: CircleAvatar(
                   radius: 15,

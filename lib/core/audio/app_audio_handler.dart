@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import '../api/jellyfin_client.dart';
+import '../downloads/download_manager.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../storage/app_storage.dart';
@@ -86,13 +88,17 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   AppAudioHandler({
     required this._storage,
     required this._jellyfin,
+    this._downloads,
   }) {
     _settings = _storage.loadSettings();
     _init();
   }
 
+  static const _widgetChannel = MethodChannel('app.janthina.player/widget');
+
   final AppStorage _storage;
   final JellyfinClient _jellyfin;
+  final DownloadManager? _downloads;
   final AudioPlayer _player = AudioPlayer();
 
   final _stateController = StreamController<PlaybackSnapshot>.broadcast();
@@ -173,11 +179,39 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   void _emit(PlaybackSnapshot next) {
+    final prevTrackId = _snapshot.currentTrack?.id;
+    final prevPlaying = _snapshot.isPlaying;
     _snapshot = next;
     snapshotNotifier.value = next;
     if (!_stateController.isClosed) {
       _stateController.add(next);
     }
+    if (next.currentTrack?.id != prevTrackId || next.isPlaying != prevPlaying) {
+      _syncHomeWidget(next);
+    }
+  }
+
+  void _syncHomeWidget(PlaybackSnapshot snap) {
+    final t = snap.currentTrack;
+    unawaited(
+      _widgetChannel.invokeMethod<void>('updateWidget', {
+        'title': t?.title ?? 'Janthina',
+        'artist': t?.artist ?? 'Nothing playing',
+        'isPlaying': snap.isPlaying,
+      }).catchError((_) {}),
+    );
+  }
+
+  AudioSource _buildAudioSource(AudioTrack t) {
+    final localPath = _downloads?.getLocalPath(t.id);
+    if (localPath != null) {
+      return AudioSource.file(localPath, tag: _toMediaItem(t));
+    }
+    return AudioSource.uri(
+      Uri.parse(t.streamUrl),
+      headers: t.headers.isEmpty ? null : t.headers,
+      tag: _toMediaItem(t),
+    );
   }
 
   Future<void> _applyReplayGain(AudioTrack track) async {
@@ -271,15 +305,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     ));
 
     try {
-      final sources = tracks
-          .map(
-            (t) => AudioSource.uri(
-              Uri.parse(t.streamUrl),
-              headers: t.headers.isEmpty ? null : t.headers,
-              tag: _toMediaItem(t),
-            ),
-          )
-          .toList();
+      final sources = tracks.map(_buildAudioSource).toList();
       await _player.setAudioSources(
         sources,
         initialIndex: initialIndex,
@@ -488,7 +514,12 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     int generation,
     AudioTrack track,
   ) async {
-    await _player.setUrl(url, headers: headers);
+    final localPath = _downloads?.getLocalPath(track.id);
+    if (localPath != null) {
+      await _player.setFilePath(localPath);
+    } else {
+      await _player.setUrl(url, headers: headers);
+    }
     if (generation != _loadGeneration) return;
     await _player.setSpeed(speed);
     await _applyReplayGain(track);
@@ -503,6 +534,12 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final current = _snapshot.currentTrack;
     if (current != null && current.kind.isLongForm) {
       await _storage.saveResumePosition(current.id, Duration.zero);
+      if (current.kind == MediaKind.podcast) {
+        await _storage.setPlayed(current.id, true);
+        if (_settings.autoDeletePlayedPodcasts) {
+          unawaited(_downloads?.deleteDownload(current.id));
+        }
+      }
     }
 
     if (_snapshot.sleepAtEndOfTrack) {
@@ -638,6 +675,27 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       await _storage.saveSpeed(track.kind, speed);
     }
     _emit(_snapshot.copyWith(speed: speed));
+  }
+
+  Future<void> toggleCurrentTrackFavorite() async {
+    final track = _snapshot.currentTrack;
+    if (track == null || track.kind == MediaKind.podcast) return;
+    final nextFav = !track.isFavorite;
+    final updatedTrack = track.copyWith(isFavorite: nextFav);
+    final updatedQueue = List<AudioTrack>.from(_snapshot.queue);
+    if (_snapshot.currentIndex >= 0 &&
+        _snapshot.currentIndex < updatedQueue.length) {
+      updatedQueue[_snapshot.currentIndex] = updatedTrack;
+    }
+    _emit(_snapshot.copyWith(
+      currentTrack: updatedTrack,
+      queue: updatedQueue,
+    ));
+    try {
+      await _jellyfin.toggleFavorite(track.id, nextFav);
+    } catch (e) {
+      debugPrint('Failed to toggle favorite: $e');
+    }
   }
 
   void toggleShuffle() {

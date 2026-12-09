@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/api/jellyfin_client.dart';
 import 'core/audio/app_audio_handler.dart';
+import 'core/downloads/download_manager.dart';
 import 'core/providers/app_providers.dart';
 import 'core/storage/app_storage.dart';
 import 'core/storage/library_db.dart';
@@ -27,6 +28,7 @@ Future<void> main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final storage = AppStorage(prefs);
+  final downloads = DownloadManager(prefs);
   final libraryDb = await LibraryDb.open();
   final jellyfin = JellyfinClient();
   final existingSession = storage.loadSession();
@@ -36,7 +38,11 @@ Future<void> main() async {
   jellyfin.setStreamingQuality(storage.loadSettings().streamingQuality);
 
   final audioHandler = await AudioService.init(
-    builder: () => AppAudioHandler(storage: storage, jellyfin: jellyfin),
+    builder: () => AppAudioHandler(
+      storage: storage,
+      jellyfin: jellyfin,
+      downloads: downloads,
+    ),
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'app.janthina.player.audio',
       androidNotificationChannelName: 'Janthina Playback',
@@ -61,6 +67,7 @@ Future<void> main() async {
     ProviderScope(
       overrides: [
         appStorageProvider.overrideWithValue(storage),
+        downloadManagerProvider.overrideWithValue(downloads),
         libraryDbProvider.overrideWithValue(libraryDb),
         jellyfinClientProvider.overrideWithValue(jellyfin),
         audioHandlerProvider.overrideWithValue(audioHandler),

@@ -186,6 +186,62 @@ class PodcastService {
     }
   }
 
+  String exportOpml(List<PodcastShow> shows) {
+    final buf = StringBuffer()
+      ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
+      ..writeln('<opml version="2.0">')
+      ..writeln('  <head><title>Janthina Podcasts</title></head>')
+      ..writeln('  <body>');
+    for (final s in shows) {
+      final title = _escapeXml(s.title);
+      final url = _escapeXml(s.feedUrl);
+      buf.writeln('    <outline type="rss" text="$title" xmlUrl="$url" />');
+    }
+    buf
+      ..writeln('  </body>')
+      ..writeln('</opml>');
+    return buf.toString();
+  }
+
+  List<String> parseOpmlFeedUrls(String opmlXml) {
+    final doc = XmlDocument.parse(opmlXml);
+    final urls = <String>[];
+    for (final el in doc.findAllElements('outline')) {
+      final url = el.getAttribute('xmlUrl') ?? el.getAttribute('xmlurl');
+      if (url != null && url.trim().isNotEmpty) {
+        urls.add(url.trim());
+      }
+    }
+    return urls;
+  }
+
+  Future<List<AudioTrack>> fetchInbox(List<PodcastShow> shows) async {
+    if (shows.isEmpty) return [];
+    final results = await Future.wait(
+      shows.map((s) async {
+        try {
+          final feed = await fetchFeed(s.feedUrl);
+          return feed.episodes.take(5).toList();
+        } catch (_) {
+          return <AudioTrack>[];
+        }
+      }),
+    );
+    final all = results.expand((e) => e).toList();
+    all.sort((a, b) {
+      final da = a.publishedAt ?? DateTime(1970);
+      final db = b.publishedAt ?? DateTime(1970);
+      return db.compareTo(da);
+    });
+    return all;
+  }
+
+  String _escapeXml(String input) => input
+      .replaceAll('&', '&amp;')
+      .replaceAll('"', '&quot;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
+
   String _stripHtml(String input) {
     return input
         .replaceAll(RegExp(r'<[^>]*>'), ' ')

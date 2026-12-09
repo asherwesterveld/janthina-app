@@ -43,24 +43,37 @@ class AppSettings {
     this.streamingQuality = StreamingQuality.original,
     this.replayGainEnabled = true,
     this.autoRewindSeconds = 5,
+    this.offlineMode = false,
+    this.smartDownloadCapMb = 2048,
+    this.autoDeletePlayedPodcasts = true,
   });
 
   final AppThemePreset themePreset;
   final StreamingQuality streamingQuality;
   final bool replayGainEnabled;
   final int autoRewindSeconds;
+  final bool offlineMode;
+  final int smartDownloadCapMb;
+  final bool autoDeletePlayedPodcasts;
 
   AppSettings copyWith({
     AppThemePreset? themePreset,
     StreamingQuality? streamingQuality,
     bool? replayGainEnabled,
     int? autoRewindSeconds,
+    bool? offlineMode,
+    int? smartDownloadCapMb,
+    bool? autoDeletePlayedPodcasts,
   }) {
     return AppSettings(
       themePreset: themePreset ?? this.themePreset,
       streamingQuality: streamingQuality ?? this.streamingQuality,
       replayGainEnabled: replayGainEnabled ?? this.replayGainEnabled,
       autoRewindSeconds: autoRewindSeconds ?? this.autoRewindSeconds,
+      offlineMode: offlineMode ?? this.offlineMode,
+      smartDownloadCapMb: smartDownloadCapMb ?? this.smartDownloadCapMb,
+      autoDeletePlayedPodcasts:
+          autoDeletePlayedPodcasts ?? this.autoDeletePlayedPodcasts,
     );
   }
 
@@ -69,6 +82,9 @@ class AppSettings {
         'streamingQuality': streamingQuality.name,
         'replayGainEnabled': replayGainEnabled,
         'autoRewindSeconds': autoRewindSeconds,
+        'offlineMode': offlineMode,
+        'smartDownloadCapMb': smartDownloadCapMb,
+        'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -83,6 +99,10 @@ class AppSettings {
       ),
       replayGainEnabled: (json['replayGainEnabled'] as bool?) ?? true,
       autoRewindSeconds: (json['autoRewindSeconds'] as int?) ?? 5,
+      offlineMode: (json['offlineMode'] as bool?) ?? false,
+      smartDownloadCapMb: (json['smartDownloadCapMb'] as int?) ?? 2048,
+      autoDeletePlayedPodcasts:
+          (json['autoDeletePlayedPodcasts'] as bool?) ?? true,
     );
   }
 }

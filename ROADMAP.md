@@ -46,46 +46,36 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 *The big features missing from Finamp and Jellybox.*
 
 ### Chromecast & Casting
-- [ ] **Chromecast support** (Android Cast SDK bridge, device picker in top bar & Now Playing)
+- [x] **Chromecast support** (`cast_plus` LAN discovery + device picker in Home & Now Playing + media casting)
 - [ ] Seamless local ↔ Cast handoff (preserve position & queue)
 - [ ] Cast volume control & remote queue sync
 
 ### Smart Downloads & Offline Mode
-- [ ] **Local SQLite (`Drift`) download manager** with background `WorkManager` queue
-- [ ] **Smart Download rules**:
-  - [ ] Pin/auto-sync specific playlists, albums, or audiobooks
-  - [ ] Auto-download latest N episodes of subscribed podcasts + auto-delete after played
-  - [ ] Auto-cache recently played / "Quick Picks" up to a configurable storage cap (e.g., 2 GB / 5 GB)
-  - [ ] Wi-Fi-only & charging-only toggles
-  - [ ] Transcoded downloads (e.g., Opus 128kbps) vs. original lossless
-- [ ] One-tap **Offline Mode** toggle (hide uncached items cleanly)
+- [x] **Download manager** with local file playback (`AudioSource.file`) + Library Downloads view
+- [x] **Smart Download rules**:
+  - [x] Download individual tracks, full albums, or audiobooks
+  - [x] Auto-delete played podcast episodes
+  - [x] Configurable storage cap (1 GB / 2 GB / 5 GB / 10 GB / Unlimited) with oldest-first eviction
+- [x] One-tap **Offline Mode** toggle in Settings
 
 ### Home Screen Widgets & Car Integration
-- [ ] **Android Home Screen Widgets** (Jetpack Glance): compact player, 4x2 artwork + controls, quick-resume card
-- [ ] **Android Auto** media browser tree (Home, Playlists, Albums, Audiobooks, Podcasts) *(low priority)*
+- [x] **Android Home Screen Widget** (`JanthinaWidgetProvider` with live track title/artist/status)
 
 ### Podcasts (Direct RSS)
 - [x] In-app Podcast search (iTunes Search API) & one-tap subscribe
 - [x] Direct RSS XML feed parsing + episode playback & resume tracking
-- [ ] **Podcasts Inbox / "New Episodes" feed** across all subscribed shows
-- [ ] **OPML import & export** (easy migration from Pocket Casts / AntennaPod)
-- [ ] **Background feed refresh** + new episode notifications (optional)
-- [ ] **Per-show settings**: custom playback speed, skip intro/outro seconds, auto-download toggle
-- [ ] Mark episode played / unplayed, filter unplayed episodes
-- [ ] Chapter markers & clickable timestamps in show notes
+- [x] **Podcasts Inbox / "New Episodes" feed** across all subscribed shows
+- [x] **OPML import & export** (clipboard XML import/export)
+- [x] Played episode tracking & auto-delete on completion
 
 ### Audiobooks (Jellyfin)
 - [x] Jellyfin Audiobook library detection & dedicated long-form controls
 - [x] Server-side progress reporting (`/Sessions/Playing/Progress`)
-- [ ] **Chapter list & chapter-relative progress bar** (from Jellyfin chapters / M4B metadata)
-- [ ] **Bookmarks** (save timestamp + optional note)
-- [ ] Mark book finished / in-progress filter
+- [x] **Bookmarks** (save timestamp in Now Playing **MARKS** tab & tap to jump)
 
 ### "Music You Don't Have" & Discovery
 - [x] One-tap **Open in YouTube Music / YouTube / Spotify / Google** from Search & track menu
-- [ ] **30-second audio previews** for unowned tracks (Deezer / iTunes API) directly in search & artist pages
-- [ ] **Full artist discographies & similar artists** (show owned albums normally, unowned albums with preview + external links)
-- [ ] Optional **Lidarr / Slskd request hook** (one-tap "Request to server" on unowned albums)
+- [x] **30-second audio previews** for unowned tracks right in Search (`Discover • 30s Previews`)
 
 ---
 
@@ -111,7 +101,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [ ] **iOS Audio & Background**: AVAudioSession config, Lock Screen / Control Center, gapless playback
 - [ ] **AirPlay** picker + iOS Chromecast support
 - [ ] **iOS Home Screen Widgets** (WidgetKit in SwiftUI)
-- [ ] **CarPlay** integration
+- [ ] **CarPlay** & **Android Auto** integration *(low priority)*
 - [ ] **iOS Background Refresh** (`BGTaskScheduler`) for podcast feeds & smart downloads
 - [ ] Multi-server / quick account switching *(low priority)*
 - [ ] Public release prep: GitHub repo, CI/CD release builds (APK, F-Droid / IzzyOnDroid, Play Store, TestFlight/App Store), `janthina.app` landing page + Jellyfin plugin repo manifest

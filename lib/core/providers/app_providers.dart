@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/jellyfin_client.dart';
 import '../audio/app_audio_handler.dart';
+import '../cast/cast_manager.dart';
+import '../discovery/discovery_service.dart';
+import '../downloads/download_manager.dart';
 import '../lyrics/lyrics_service.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
@@ -17,6 +20,52 @@ final appStorageProvider = Provider<AppStorage>((ref) {
 
 final libraryDbProvider = Provider<LibraryDb>((ref) {
   throw UnimplementedError('Must be overridden in main()');
+});
+
+final downloadManagerProvider = Provider<DownloadManager>((ref) {
+  throw UnimplementedError('Must be overridden in main()');
+});
+
+final castManagerProvider = Provider<CastManager>((ref) {
+  return CastManager();
+});
+
+final discoveryServiceProvider = Provider<DiscoveryService>((ref) {
+  return DiscoveryService();
+});
+
+class DownloadsNotifier extends Notifier<DownloadsState> {
+  @override
+  DownloadsState build() {
+    final mgr = ref.watch(downloadManagerProvider);
+    void listener() => state = mgr.stateNotifier.value;
+    mgr.stateNotifier.addListener(listener);
+    ref.onDispose(() => mgr.stateNotifier.removeListener(listener));
+    return mgr.stateNotifier.value;
+  }
+}
+
+final downloadsProvider =
+    NotifierProvider<DownloadsNotifier, DownloadsState>(DownloadsNotifier.new);
+
+class CastStateNotifier extends Notifier<CastState> {
+  @override
+  CastState build() {
+    final mgr = ref.watch(castManagerProvider);
+    void listener() => state = mgr.stateNotifier.value;
+    mgr.stateNotifier.addListener(listener);
+    ref.onDispose(() => mgr.stateNotifier.removeListener(listener));
+    return mgr.stateNotifier.value;
+  }
+}
+
+final castStateProvider =
+    NotifierProvider<CastStateNotifier, CastState>(CastStateNotifier.new);
+
+final podcastInboxProvider = FutureProvider<List<AudioTrack>>((ref) async {
+  final shows = ref.watch(podcastsProvider);
+  if (shows.isEmpty) return [];
+  return ref.read(podcastServiceProvider).fetchInbox(shows);
 });
 
 final jellyfinClientProvider = Provider<JellyfinClient>((ref) {

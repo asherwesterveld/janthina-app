@@ -87,6 +87,32 @@ void showTrackOptionsSheet(
                   Navigator.pop(ctx);
                 },
               ),
+              Builder(
+                builder: (_) {
+                  final dlMgr = ref.read(downloadManagerProvider);
+                  final isDownloaded = dlMgr.state.isDownloaded(track.id);
+                  return ListTile(
+                    leading: Icon(
+                      isDownloaded
+                          ? Icons.download_done_rounded
+                          : Icons.download_outlined,
+                    ),
+                    title: Text(
+                      isDownloaded ? 'Remove download' : 'Download for offline',
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      if (isDownloaded) {
+                        dlMgr.deleteDownload(track.id);
+                      } else {
+                        final cap =
+                            ref.read(settingsProvider).smartDownloadCapMb;
+                        dlMgr.downloadTrack(track, maxCapMb: cap);
+                      }
+                    },
+                  );
+                },
+              ),
               if (onOpenAlbum != null && track.albumId != null)
                 ListTile(
                   leading: const Icon(Icons.album_outlined),

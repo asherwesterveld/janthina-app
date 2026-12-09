@@ -111,6 +111,48 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
 
           const Divider(height: 24),
+          const _SettingsSection('Smart Downloads & Offline'),
+          SwitchListTile(
+            title: const Text('Offline Mode'),
+            subtitle: const Text('Prioritize downloaded media and reduce network calls'),
+            secondary: const Icon(Icons.cloud_off_rounded),
+            value: settings.offlineMode,
+            onChanged: (v) =>
+                notifier.update(settings.copyWith(offlineMode: v)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.storage_rounded),
+            title: const Text('Smart Download Storage Cap'),
+            subtitle: Text(
+              settings.smartDownloadCapMb == 0
+                  ? 'Unlimited'
+                  : '${(settings.smartDownloadCapMb / 1024).toStringAsFixed(1)} GB (${ref.watch(downloadsProvider).formattedTotalSize} used)',
+            ),
+            onTap: () => _pickStorageCap(context, settings, notifier),
+          ),
+          SwitchListTile(
+            title: const Text('Auto-delete played podcasts'),
+            subtitle: const Text('Free space after finishing a downloaded episode'),
+            secondary: const Icon(Icons.auto_delete_outlined),
+            value: settings.autoDeletePlayedPodcasts,
+            onChanged: (v) =>
+                notifier.update(settings.copyWith(autoDeletePlayedPodcasts: v)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete_sweep_outlined),
+            title: const Text('Clear all downloads'),
+            subtitle: Text('${ref.watch(downloadsProvider).items.length} files • ${ref.watch(downloadsProvider).formattedTotalSize}'),
+            onTap: () async {
+              await ref.read(downloadManagerProvider).clearAll();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Cleared downloaded files')),
+                );
+              }
+            },
+          ),
+
+          const Divider(height: 24),
           const _SettingsSection('Library Cache'),
           ListTile(
             leading: _syncing
@@ -155,6 +197,42 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     : null,
                 onTap: () {
                   notifier.update(settings.copyWith(streamingQuality: q));
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _pickStorageCap(
+    BuildContext context,
+    AppSettings settings,
+    SettingsNotifier notifier,
+  ) {
+    const options = [1024, 2048, 5120, 10240, 0];
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text(
+                'Smart Download Storage Cap',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            for (final mb in options)
+              ListTile(
+                title: Text(mb == 0 ? 'Unlimited' : '${mb ~/ 1024} GB'),
+                trailing: settings.smartDownloadCapMb == mb
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () {
+                  notifier.update(settings.copyWith(smartDownloadCapMb: mb));
                   Navigator.pop(ctx);
                 },
               ),

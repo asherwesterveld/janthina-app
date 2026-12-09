@@ -73,6 +73,24 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
           SliverAppBar(
             expandedHeight: 340,
             pinned: true,
+            actions: [
+              if (tracks.isNotEmpty)
+                IconButton(
+                  icon: const Icon(Icons.download_for_offline_outlined),
+                  tooltip: 'Download all',
+                  onPressed: () {
+                    final cap = ref.read(settingsProvider).smartDownloadCapMb;
+                    ref
+                        .read(downloadManagerProvider)
+                        .downloadTracks(tracks, maxCapMb: cap);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Downloading ${tracks.length} tracks...'),
+                      ),
+                    );
+                  },
+                ),
+            ],
             flexibleSpace: FlexibleSpaceBar(
               background: Container(
                 decoration: BoxDecoration(

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/discovery/discovery_service.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../widgets/app_routes.dart';
@@ -20,6 +21,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Timer? _debounce;
   bool _loading = false;
   SearchResults _results = const SearchResults();
+  List<DiscoveryTrack> _discoveries = const [];
 
   @override
   void dispose() {
@@ -34,6 +36,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       setState(() {
         _loading = false;
         _results = const SearchResults();
+        _discoveries = const [];
       });
       return;
     }
@@ -102,6 +105,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       podDone = true;
       setState(() => _loading = !(jfDone && podDone) && _results.isEmpty);
     });
+
+    ref.read(discoveryServiceProvider).searchTracks(query).then((found) {
+      if (!mounted || gen != _searchGen) return;
+      setState(() => _discoveries = found);
+    }).catchError((_) {});
   }
 
   @override
@@ -176,12 +184,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           style: TextStyle(color: Colors.white54),
                         ),
                       )
-                    : _results.isEmpty
+                    : (_results.isEmpty && _discoveries.isEmpty)
                         ? Center(
                             child: Text(
                               'No local matches for "$query".\nTry the external links above!',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white54),
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
                             ),
                           )
                         : ListView(
@@ -330,6 +342,40 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                             PodcastDetailScreen(show: show),
                                       ),
                                     ),
+                                  ),
+                              ],
+                              if (_discoveries.isNotEmpty) ...[
+                                const _Header('Discover • 30s Previews'),
+                                for (final item in _discoveries)
+                                  ListTile(
+                                    leading: ArtworkImage(
+                                      url: item.artworkUrl,
+                                      size: 48,
+                                    ),
+                                    title: Text(
+                                      item.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      '${item.artist} • Preview',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing: IconButton(
+                                      icon: const Icon(
+                                        Icons.open_in_new_rounded,
+                                        size: 20,
+                                      ),
+                                      tooltip: 'Open in YouTube Music',
+                                      onPressed: () =>
+                                          ExternalLinks.openYouTubeMusic(
+                                        '${item.title} ${item.artist}',
+                                      ),
+                                    ),
+                                    onTap: () => ref
+                                        .read(audioHandlerProvider)
+                                        .playSingle(item.toPreviewAudioTrack()),
                                   ),
                               ],
                             ],

@@ -11,9 +11,71 @@ class AppStorage {
   static const _sessionKey = 'jf_session_v1';
   static const _positionsKey = 'longform_positions_v1';
   static const _podcastsKey = 'podcast_subs_v1';
+  static const _playedIdsKey = 'played_episodes_v1';
+  static const _bookmarksKey = 'audiobook_bookmarks_v1';
   static const _audiobookSpeedKey = 'speed_audiobook_v1';
   static const _podcastSpeedKey = 'speed_podcast_v1';
   static const _settingsKey = 'app_settings_v1';
+
+  Set<String> loadPlayedIds() {
+    return (_prefs.getStringList(_playedIdsKey) ?? const []).toSet();
+  }
+
+  Future<void> setPlayed(String id, bool played) async {
+    final set = loadPlayedIds();
+    if (played) {
+      set.add(id);
+    } else {
+      set.remove(id);
+    }
+    await _prefs.setStringList(_playedIdsKey, set.toList());
+  }
+
+  List<Map<String, dynamic>> loadBookmarks(String itemId) {
+    final raw = _prefs.getString(_bookmarksKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final list = (decoded[itemId] as List<dynamic>?) ?? [];
+      return list.cast<Map<String, dynamic>>();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> addBookmark(String itemId, Duration position, String note) async {
+    final raw = _prefs.getString(_bookmarksKey);
+    final decoded = (raw != null && raw.isNotEmpty)
+        ? (jsonDecode(raw) as Map<String, dynamic>)
+        : <String, dynamic>{};
+    final list = List<Map<String, dynamic>>.from(
+      ((decoded[itemId] as List<dynamic>?) ?? []).cast<Map<String, dynamic>>(),
+    );
+    list.add({
+      'positionMs': position.inMilliseconds,
+      'note': note.isEmpty ? 'Bookmark' : note,
+      'createdAt': DateTime.now().toIso8601String(),
+    });
+    list.sort(
+      (a, b) => (a['positionMs'] as int).compareTo(b['positionMs'] as int),
+    );
+    decoded[itemId] = list;
+    await _prefs.setString(_bookmarksKey, jsonEncode(decoded));
+  }
+
+  Future<void> removeBookmark(String itemId, int index) async {
+    final raw = _prefs.getString(_bookmarksKey);
+    if (raw == null || raw.isEmpty) return;
+    final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    final list = List<Map<String, dynamic>>.from(
+      ((decoded[itemId] as List<dynamic>?) ?? []).cast<Map<String, dynamic>>(),
+    );
+    if (index >= 0 && index < list.length) {
+      list.removeAt(index);
+      decoded[itemId] = list;
+      await _prefs.setString(_bookmarksKey, jsonEncode(decoded));
+    }
+  }
 
   AppSettings loadSettings() {
     final raw = _prefs.getString(_settingsKey);
