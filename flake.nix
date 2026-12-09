@@ -1,5 +1,5 @@
 {
-  description = "jf_music - Flutter Android/iOS media client for Jellyfin & Podcasts";
+  description = "Janthina - Flutter Android/iOS media client for Jellyfin & Podcasts";
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";

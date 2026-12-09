@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:jf_music/core/models/media_models.dart';
-import 'package:jf_music/ui/theme/app_theme.dart';
+import 'package:janthina/core/models/media_models.dart';
+import 'package:janthina/ui/theme/app_theme.dart';
 
 void main() {
   test('formatDuration formats minutes and hours cleanly', () {

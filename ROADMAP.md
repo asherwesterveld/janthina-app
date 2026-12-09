@@ -97,7 +97,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 ## P3 — iOS Port & Public Release
 *Bring Janthina to iOS and polish for open-source / store launch.*
 
-- [ ] **Bundle ID & full rename** to `app.janthina.player` (Android + iOS)
+- [x] **Bundle ID & full rename** to `app.janthina.player` (Android + iOS)
 - [ ] **iOS Audio & Background**: AVAudioSession config, Lock Screen / Control Center, gapless playback
 - [ ] **AirPlay** picker + iOS Chromecast support
 - [ ] **iOS Home Screen Widgets** (WidgetKit in SwiftUI)

@@ -1,4 +1,4 @@
-# jf_music
+# Janthina
 
 A new Flutter project.
 

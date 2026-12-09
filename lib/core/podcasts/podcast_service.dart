@@ -21,7 +21,7 @@ class PodcastService {
               BaseOptions(
                 connectTimeout: const Duration(seconds: 10),
                 receiveTimeout: const Duration(seconds: 15),
-                headers: {'User-Agent': 'jf_music/0.1.0'},
+                headers: {'User-Agent': 'Janthina/0.1.0'},
               ),
             );
 

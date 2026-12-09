@@ -1,4 +1,4 @@
-package dev.jfmusic.jf_music
+package app.janthina.player
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager

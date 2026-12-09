@@ -1,4 +1,4 @@
-package dev.jfmusic.jf_music
+package app.janthina.player
 
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
