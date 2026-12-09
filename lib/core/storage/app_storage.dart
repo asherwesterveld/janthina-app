@@ -1,0 +1,95 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/media_models.dart';
+
+class AppStorage {
+  AppStorage(this._prefs);
+
+  final SharedPreferences _prefs;
+
+  static const _sessionKey = 'jf_session_v1';
+  static const _positionsKey = 'longform_positions_v1';
+  static const _podcastsKey = 'podcast_subs_v1';
+  static const _audiobookSpeedKey = 'speed_audiobook_v1';
+  static const _podcastSpeedKey = 'speed_podcast_v1';
+
+  JellyfinSession? loadSession() {
+    final raw = _prefs.getString(_sessionKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return JellyfinSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveSession(JellyfinSession session) async {
+    await _prefs.setString(_sessionKey, jsonEncode(session.toJson()));
+  }
+
+  Future<void> clearSession() async {
+    await _prefs.remove(_sessionKey);
+  }
+
+  Map<String, int> loadPositions() {
+    final raw = _prefs.getString(_positionsKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, (v as num).toInt()));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Duration getResumePosition(String trackId) {
+    final ms = loadPositions()[trackId] ?? 0;
+    return Duration(milliseconds: ms);
+  }
+
+  Future<void> saveResumePosition(String trackId, Duration position) async {
+    final map = loadPositions();
+    if (position.inSeconds <= 2) {
+      map.remove(trackId);
+    } else {
+      map[trackId] = position.inMilliseconds;
+    }
+    await _prefs.setString(_positionsKey, jsonEncode(map));
+  }
+
+  double getSpeed(MediaKind kind) {
+    return switch (kind) {
+      MediaKind.music => 1.0,
+      MediaKind.audiobook => _prefs.getDouble(_audiobookSpeedKey) ?? 1.0,
+      MediaKind.podcast => _prefs.getDouble(_podcastSpeedKey) ?? 1.0,
+    };
+  }
+
+  Future<void> saveSpeed(MediaKind kind, double speed) async {
+    if (kind == MediaKind.audiobook) {
+      await _prefs.setDouble(_audiobookSpeedKey, speed);
+    } else if (kind == MediaKind.podcast) {
+      await _prefs.setDouble(_podcastSpeedKey, speed);
+    }
+  }
+
+  List<PodcastShow> loadPodcasts() {
+    final raw = _prefs.getString(_podcastsKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .map((e) => PodcastShow.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> savePodcasts(List<PodcastShow> shows) async {
+    await _prefs.setString(
+      _podcastsKey,
+      jsonEncode(shows.map((e) => e.toJson()).toList()),
+    );
+  }
+}

@@ -1,0 +1,321 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/models/media_models.dart';
+import '../../core/providers/app_providers.dart';
+import '../widgets/artwork_image.dart';
+import '../widgets/external_links.dart';
+import 'detail_screens.dart';
+
+class SearchScreen extends ConsumerStatefulWidget {
+  const SearchScreen({super.key});
+
+  @override
+  ConsumerState<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends ConsumerState<SearchScreen> {
+  final _ctrl = TextEditingController();
+  Timer? _debounce;
+  bool _loading = false;
+  SearchResults _results = const SearchResults();
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String value) {
+    _debounce?.cancel();
+    if (value.trim().isEmpty) {
+      setState(() {
+        _loading = false;
+        _results = const SearchResults();
+      });
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      _runSearch(value.trim());
+    });
+  }
+
+  Future<void> _runSearch(String query) async {
+    setState(() => _loading = true);
+    try {
+      final jf = ref.read(jellyfinClientProvider);
+      final podcastSvc = ref.read(podcastServiceProvider);
+
+      final futures = await Future.wait([
+        jf.isAuthenticated ? jf.search(query) : Future.value(const SearchResults()),
+        podcastSvc.searchPodcasts(query).catchError((_) => <PodcastShow>[]),
+      ]);
+
+      final jfRes = futures[0] as SearchResults;
+      final podRes = futures[1] as List<PodcastShow>;
+
+      if (mounted) {
+        setState(() {
+          _results = SearchResults(
+            songs: jfRes.songs,
+            albums: jfRes.albums,
+            artists: jfRes.artists,
+            audiobooks: jfRes.audiobooks,
+            podcasts: podRes,
+          );
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _ctrl.text.trim();
+    final subs = ref.watch(podcastsProvider);
+
+    return SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: TextField(
+              controller: _ctrl,
+              onChanged: _onQueryChanged,
+              textInputAction: TextInputAction.search,
+              onSubmitted: _runSearch,
+              decoration: InputDecoration(
+                hintText: 'Songs, albums, audiobooks, podcasts...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: query.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () {
+                          _ctrl.clear();
+                          _onQueryChanged('');
+                        },
+                      )
+                    : null,
+              ),
+            ),
+          ),
+          if (query.isNotEmpty)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(
+                children: [
+                  ActionChip(
+                    avatar: const Icon(Icons.play_circle_outline, size: 18),
+                    label: const Text('YouTube Music'),
+                    onPressed: () => ExternalLinks.openYouTubeMusic(query),
+                  ),
+                  const SizedBox(width: 8),
+                  ActionChip(
+                    avatar: const Icon(Icons.smart_display_outlined, size: 18),
+                    label: const Text('YouTube'),
+                    onPressed: () => ExternalLinks.openYouTube(query),
+                  ),
+                  const SizedBox(width: 8),
+                  ActionChip(
+                    avatar: const Icon(Icons.graphic_eq_rounded, size: 18),
+                    label: const Text('Spotify'),
+                    onPressed: () => ExternalLinks.openSpotify(query),
+                  ),
+                  const SizedBox(width: 8),
+                  ActionChip(
+                    avatar: const Icon(Icons.travel_explore_rounded, size: 18),
+                    label: const Text('Google'),
+                    onPressed: () => ExternalLinks.openGoogle(query),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : query.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'Search your Jellyfin library or discover podcasts',
+                          style: TextStyle(color: Colors.white54),
+                        ),
+                      )
+                    : _results.isEmpty
+                        ? Center(
+                            child: Text(
+                              'No local matches for "$query".\nTry the external links above!',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white54),
+                            ),
+                          )
+                        : ListView(
+                            padding: const EdgeInsets.only(bottom: 160),
+                            children: [
+                              if (_results.songs.isNotEmpty) ...[
+                                const _Header('Songs'),
+                                for (var i = 0; i < _results.songs.length; i++)
+                                  ListTile(
+                                    leading: ArtworkImage(
+                                      url: _results.songs[i].artworkUrl,
+                                      size: 48,
+                                    ),
+                                    title: Text(
+                                      _results.songs[i].title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      _results.songs[i].artist,
+                                      maxLines: 1,
+                                    ),
+                                    trailing: IconButton(
+                                      icon: const Icon(
+                                        Icons.more_vert_rounded,
+                                        size: 20,
+                                      ),
+                                      onPressed: () => showTrackOptionsSheet(
+                                        context,
+                                        ref,
+                                        _results.songs[i],
+                                      ),
+                                    ),
+                                    onTap: () => ref
+                                        .read(audioHandlerProvider)
+                                        .playQueue(
+                                          _results.songs,
+                                          initialIndex: i,
+                                        ),
+                                  ),
+                              ],
+                              if (_results.albums.isNotEmpty) ...[
+                                const _Header('Albums'),
+                                for (final album in _results.albums)
+                                  ListTile(
+                                    leading: ArtworkImage(
+                                      url: album.artworkUrl,
+                                      size: 48,
+                                    ),
+                                    title: Text(album.title, maxLines: 1),
+                                    subtitle: Text(album.artist, maxLines: 1),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            AlbumDetailScreen(album: album),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                              if (_results.artists.isNotEmpty) ...[
+                                const _Header('Artists'),
+                                for (final artist in _results.artists)
+                                  ListTile(
+                                    leading: ArtworkImage(
+                                      url: artist.artworkUrl,
+                                      size: 48,
+                                      circular: true,
+                                    ),
+                                    title: Text(artist.name),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            ArtistDetailScreen(artist: artist),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                              if (_results.audiobooks.isNotEmpty) ...[
+                                const _Header('Audiobooks'),
+                                for (final book in _results.audiobooks)
+                                  ListTile(
+                                    leading: ArtworkImage(
+                                      url: book.artworkUrl,
+                                      size: 48,
+                                      kind: MediaKind.audiobook,
+                                    ),
+                                    title: Text(book.title, maxLines: 1),
+                                    subtitle: Text(book.artist, maxLines: 1),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            AlbumDetailScreen(album: book),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                              if (_results.podcasts.isNotEmpty) ...[
+                                const _Header('Podcasts'),
+                                for (final show in _results.podcasts)
+                                  ListTile(
+                                    leading: ArtworkImage(
+                                      url: show.artworkUrl,
+                                      size: 48,
+                                      kind: MediaKind.podcast,
+                                    ),
+                                    title: Text(
+                                      show.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      show.author,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing: IconButton(
+                                      icon: Icon(
+                                        subs.any((s) =>
+                                                s.feedUrl == show.feedUrl)
+                                            ? Icons.check_circle_rounded
+                                            : Icons.add_circle_outline_rounded,
+                                      ),
+                                      onPressed: () {
+                                        final notifier =
+                                            ref.read(podcastsProvider.notifier);
+                                        if (subs.any((s) =>
+                                            s.feedUrl == show.feedUrl)) {
+                                          notifier.unsubscribe(show.feedUrl);
+                                        } else {
+                                          notifier.subscribe(show);
+                                        }
+                                      },
+                                    ),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            PodcastDetailScreen(show: show),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ],
+                          ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+      child: Text(
+        title,
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+}

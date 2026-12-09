@@ -1,0 +1,592 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/models/media_models.dart';
+import '../../core/podcasts/podcast_service.dart';
+import '../../core/providers/app_providers.dart';
+import '../theme/app_theme.dart';
+import '../widgets/artwork_image.dart';
+import '../widgets/external_links.dart';
+
+class AlbumDetailScreen extends ConsumerStatefulWidget {
+  const AlbumDetailScreen({super.key, required this.album});
+
+  final AlbumItem album;
+
+  @override
+  ConsumerState<AlbumDetailScreen> createState() => _AlbumDetailScreenState();
+}
+
+class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
+  late Future<List<AudioTrack>> _tracksFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _tracksFuture = ref.read(jellyfinClientProvider).getAlbumTracks(
+          widget.album.id,
+          kind: widget.album.kind,
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final artScheme =
+        ref.watch(albumArtSchemeProvider(widget.album.artworkUrl)).value;
+    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+        Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.35);
+
+    return Scaffold(
+      body: FutureBuilder<List<AudioTrack>>(
+        future: _tracksFuture,
+        builder: (context, snap) {
+          final tracks = snap.data ?? const <AudioTrack>[];
+          return CustomScrollView(
+            slivers: [
+              SliverAppBar(
+                expandedHeight: 310,
+                pinned: true,
+                flexibleSpace: FlexibleSpaceBar(
+                  background: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [headerTint, AppTheme.bgBase],
+                      ),
+                    ),
+                    child: SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 48, 20, 16),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            ArtworkImage(
+                              url: widget.album.artworkUrl,
+                              size: 164,
+                              radius: 14,
+                              kind: widget.album.kind,
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              widget.album.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 21,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${widget.album.artist}${widget.album.year != null ? ' • ${widget.album.year}' : ''}',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.7),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: tracks.isEmpty
+                              ? null
+                              : () => ref
+                                  .read(audioHandlerProvider)
+                                  .playQueue(tracks, initialIndex: 0),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: Text(
+                            widget.album.kind == MediaKind.audiobook
+                                ? 'Listen'
+                                : 'Play',
+                          ),
+                        ),
+                      ),
+                      if (widget.album.kind == MediaKind.music) ...[
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            onPressed: tracks.isEmpty
+                                ? null
+                                : () {
+                                    final shuffled = List<AudioTrack>.from(tracks)
+                                      ..shuffle();
+                                    ref
+                                        .read(audioHandlerProvider)
+                                        .playQueue(shuffled, initialIndex: 0);
+                                  },
+                            icon: const Icon(Icons.shuffle_rounded),
+                            label: const Text('Shuffle'),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (snap.connectionState == ConnectionState.waiting)
+                const SliverFillRemaining(
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else
+                SliverList.builder(
+                  itemCount: tracks.length,
+                  itemBuilder: (context, index) {
+                    final track = tracks[index];
+                    return ListTile(
+                      leading: SizedBox(
+                        width: 32,
+                        child: Center(
+                          child: Text(
+                            '${track.trackNumber ?? index + 1}',
+                            style: const TextStyle(color: Colors.white54),
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        track.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        formatDuration(track.duration),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.more_vert_rounded, size: 20),
+                        onPressed: () =>
+                            showTrackOptionsSheet(context, ref, track),
+                      ),
+                      onTap: () => ref
+                          .read(audioHandlerProvider)
+                          .playQueue(tracks, initialIndex: index),
+                    );
+                  },
+                ),
+              const SliverToBoxAdapter(child: SizedBox(height: 150)),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class ArtistDetailScreen extends ConsumerStatefulWidget {
+  const ArtistDetailScreen({super.key, required this.artist});
+
+  final ArtistItem artist;
+
+  @override
+  ConsumerState<ArtistDetailScreen> createState() => _ArtistDetailScreenState();
+}
+
+class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
+  late Future<List<Object>> _dataFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    final jf = ref.read(jellyfinClientProvider);
+    _dataFuture = Future.wait([
+      jf.getArtistTopTracks(widget.artist.id),
+      jf.getArtistAlbums(widget.artist.id),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.artist.name)),
+      body: FutureBuilder<List<Object>>(
+        future: _dataFuture,
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final tracks = (snap.data?[0] as List<AudioTrack>?) ?? [];
+          final albums = (snap.data?[1] as List<AlbumItem>?) ?? [];
+
+          return ListView(
+            padding: const EdgeInsets.only(bottom: 150),
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Row(
+                  children: [
+                    ArtworkImage(
+                      url: widget.artist.artworkUrl,
+                      size: 84,
+                      circular: true,
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.artist.name,
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          FilledButton.icon(
+                            onPressed: tracks.isEmpty
+                                ? null
+                                : () => ref
+                                    .read(audioHandlerProvider)
+                                    .playQueue(tracks),
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: const Text('Play Top Songs'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (tracks.isNotEmpty) ...[
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Text(
+                    'Songs',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                for (var i = 0; i < tracks.length.clamp(0, 8); i++)
+                  ListTile(
+                    leading: ArtworkImage(url: tracks[i].artworkUrl, size: 46),
+                    title: Text(
+                      tracks[i].title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(tracks[i].album ?? ''),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.more_vert_rounded, size: 20),
+                      onPressed: () =>
+                          showTrackOptionsSheet(context, ref, tracks[i]),
+                    ),
+                    onTap: () => ref
+                        .read(audioHandlerProvider)
+                        .playQueue(tracks, initialIndex: i),
+                  ),
+              ],
+              if (albums.isNotEmpty) ...[
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 10),
+                  child: Text(
+                    'Albums',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                SizedBox(
+                  height: 205,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: albums.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    itemBuilder: (context, i) {
+                      final album = albums[i];
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => AlbumDetailScreen(album: album),
+                          ),
+                        ),
+                        child: SizedBox(
+                          width: 144,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ArtworkImage(
+                                url: album.artworkUrl,
+                                size: 144,
+                                radius: 12,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                album.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (album.year != null)
+                                Text(
+                                  '${album.year}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.white60,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class PlaylistDetailScreen extends ConsumerStatefulWidget {
+  const PlaylistDetailScreen({super.key, required this.playlist});
+
+  final PlaylistItem playlist;
+
+  @override
+  ConsumerState<PlaylistDetailScreen> createState() =>
+      _PlaylistDetailScreenState();
+}
+
+class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
+  late Future<List<AudioTrack>> _tracksFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _tracksFuture =
+        ref.read(jellyfinClientProvider).getPlaylistTracks(widget.playlist.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.playlist.name)),
+      body: FutureBuilder<List<AudioTrack>>(
+        future: _tracksFuture,
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final tracks = snap.data ?? [];
+          return ListView.builder(
+            padding: const EdgeInsets.only(bottom: 150),
+            itemCount: tracks.length,
+            itemBuilder: (context, i) {
+              final track = tracks[i];
+              return ListTile(
+                leading: ArtworkImage(url: track.artworkUrl, size: 48),
+                title: Text(
+                  track.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(track.artist, maxLines: 1),
+                trailing: IconButton(
+                  icon: const Icon(Icons.more_vert_rounded, size: 20),
+                  onPressed: () => showTrackOptionsSheet(context, ref, track),
+                ),
+                onTap: () => ref
+                    .read(audioHandlerProvider)
+                    .playQueue(tracks, initialIndex: i),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class PodcastDetailScreen extends ConsumerStatefulWidget {
+  const PodcastDetailScreen({super.key, required this.show});
+
+  final PodcastShow show;
+
+  @override
+  ConsumerState<PodcastDetailScreen> createState() =>
+      _PodcastDetailScreenState();
+}
+
+class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
+  late Future<PodcastFeedResult> _feedFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _feedFuture =
+        ref.read(podcastServiceProvider).fetchFeed(widget.show.feedUrl);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final subs = ref.watch(podcastsProvider);
+    final isSubscribed = subs.any((s) => s.feedUrl == widget.show.feedUrl);
+    final storage = ref.watch(appStorageProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.show.title),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.tonal(
+              onPressed: () {
+                final notifier = ref.read(podcastsProvider.notifier);
+                if (isSubscribed) {
+                  notifier.unsubscribe(widget.show.feedUrl);
+                } else {
+                  notifier.subscribe(widget.show);
+                }
+              },
+              child: Text(isSubscribed ? 'Subscribed' : 'Subscribe'),
+            ),
+          ),
+        ],
+      ),
+      body: FutureBuilder<PodcastFeedResult>(
+        future: _feedFuture,
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snap.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('Could not load RSS feed:\n${snap.error}'),
+              ),
+            );
+          }
+          final feed = snap.data!;
+          final episodes = feed.episodes;
+
+          return ListView.separated(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 150),
+            itemCount: episodes.length + 1,
+            separatorBuilder: (_, _) => const Divider(height: 20),
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ArtworkImage(
+                      url: feed.show.artworkUrl ?? widget.show.artworkUrl,
+                      size: 96,
+                      radius: 14,
+                      kind: MediaKind.podcast,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            feed.show.title,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (feed.show.author.isNotEmpty)
+                            Text(
+                              feed.show.author,
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                          if (feed.show.description != null &&
+                              feed.show.description!.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              feed.show.description!,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.white60,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              final ep = episodes[index - 1];
+              final savedPos = storage.getResumePosition(ep.id);
+              return InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => ref
+                    .read(audioHandlerProvider)
+                    .playQueue(episodes, initialIndex: index - 1),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ep.title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
+                      ),
+                      if (ep.description != null &&
+                          ep.description!.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          ep.description!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.white60,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.play_circle_filled_rounded,
+                            size: 22,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            savedPos > const Duration(seconds: 5)
+                                ? 'Resume ${formatDuration(savedPos)} / ${formatDuration(ep.duration)}'
+                                : (ep.duration > Duration.zero
+                                    ? formatDuration(ep.duration)
+                                    : 'Play episode'),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}

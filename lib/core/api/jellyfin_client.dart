@@ -1,0 +1,612 @@
+import 'package:dio/dio.dart';
+import '../models/media_models.dart';
+
+class JellyfinClient {
+  JellyfinClient({Dio? dio})
+      : _dio = dio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: const Duration(seconds: 10),
+                receiveTimeout: const Duration(seconds: 15),
+              ),
+            );
+
+  final Dio _dio;
+  JellyfinSession? _session;
+
+  String? _musicLibraryId;
+  String? _audiobookLibraryId;
+
+  JellyfinSession? get session => _session;
+  bool get isAuthenticated => _session != null;
+
+  void setSession(JellyfinSession? session) {
+    _session = session;
+    _musicLibraryId = null;
+    _audiobookLibraryId = null;
+  }
+
+  String _normalizeUrl(String raw) {
+    var trimmed = raw.trim();
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      trimmed = 'http://$trimmed';
+    }
+    while (trimmed.endsWith('/')) {
+      trimmed = trimmed.substring(0, trimmed.length - 1);
+    }
+    return trimmed;
+  }
+
+  String _authHeader({String? token, required String deviceId}) {
+    final base =
+        'MediaBrowser Client="jf_music", Device="Android", DeviceId="$deviceId", Version="0.1.0"';
+    if (token != null && token.isNotEmpty) {
+      return '$base, Token="$token"';
+    }
+    return base;
+  }
+
+  Options _authedOptions() {
+    final s = _session;
+    if (s == null) {
+      throw StateError('Not authenticated with Jellyfin');
+    }
+    return Options(
+      headers: {
+        'Authorization': _authHeader(token: s.accessToken, deviceId: s.deviceId),
+      },
+    );
+  }
+
+  Future<String> testServer(String rawUrl) async {
+    final url = _normalizeUrl(rawUrl);
+    final res = await _dio.get<Map<String, dynamic>>('$url/System/Info/Public');
+    return (res.data?['ServerName'] as String?) ?? 'Jellyfin Server';
+  }
+
+  Future<JellyfinSession> authenticate({
+    required String serverUrl,
+    required String username,
+    required String password,
+    required String deviceId,
+  }) async {
+    final url = _normalizeUrl(serverUrl);
+    final serverName = await testServer(url);
+    final res = await _dio.post<Map<String, dynamic>>(
+      '$url/Users/AuthenticateByName',
+      data: {'Username': username, 'Pw': password},
+      options: Options(
+        headers: {
+          'Authorization': _authHeader(deviceId: deviceId),
+          'Content-Type': 'application/json',
+        },
+      ),
+    );
+    final data = res.data!;
+    final accessToken = data['AccessToken'] as String;
+    final user = data['User'] as Map<String, dynamic>;
+    final userId = user['Id'] as String;
+    final name = (user['Name'] as String?) ?? username;
+
+    final session = JellyfinSession(
+      serverUrl: url,
+      accessToken: accessToken,
+      userId: userId,
+      username: name,
+      deviceId: deviceId,
+      serverName: serverName,
+    );
+    setSession(session);
+    return session;
+  }
+
+  Future<void> _ensureLibraryIds() async {
+    if (_session == null) return;
+    if (_musicLibraryId != null || _audiobookLibraryId != null) return;
+    try {
+      final s = _session!;
+      final res = await _dio.get<Map<String, dynamic>>(
+        '${s.serverUrl}/Users/${s.userId}/Views',
+        options: _authedOptions(),
+      );
+      final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+      for (final raw in items) {
+        final item = raw as Map<String, dynamic>;
+        final type = (item['CollectionType'] as String?)?.toLowerCase();
+        final name = (item['Name'] as String?)?.toLowerCase() ?? '';
+        final id = item['Id'] as String?;
+        if (id == null) continue;
+        if (type == 'music' && _musicLibraryId == null) {
+          _musicLibraryId = id;
+        } else if ((type == 'books' ||
+                type == 'audiobooks' ||
+                name.contains('audiobook') ||
+                name.contains('book')) &&
+            _audiobookLibraryId == null) {
+          _audiobookLibraryId = id;
+        }
+      }
+    } catch (_) {
+      // Fall back to unfiltered queries if views call fails
+    }
+  }
+
+  String streamUrl(String itemId) {
+    final s = _session!;
+    return '${s.serverUrl}/Audio/$itemId/universal'
+        '?UserId=${s.userId}'
+        '&DeviceId=${s.deviceId}'
+        '&MaxStreamingBitrate=140000000'
+        '&Container=opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg'
+        '&TranscodingContainer=ts'
+        '&TranscodingProtocol=hls'
+        '&AudioCodec=aac'
+        '&api_key=${s.accessToken}';
+  }
+
+  String? artworkUrl(String? itemId, {String? tag, int maxWidth = 600}) {
+    final s = _session;
+    if (s == null || itemId == null || itemId.isEmpty) return null;
+    final tagPart = tag != null ? '&tag=$tag' : '';
+    return '${s.serverUrl}/Items/$itemId/Images/Primary?fillWidth=$maxWidth&quality=90$tagPart';
+  }
+
+  Duration _ticksToDuration(dynamic ticks) {
+    if (ticks is int) {
+      return Duration(microseconds: ticks ~/ 10);
+    }
+    return Duration.zero;
+  }
+
+  AudioTrack _parseTrack(
+    Map<String, dynamic> item, {
+    MediaKind kind = MediaKind.music,
+  }) {
+    final id = item['Id'] as String;
+    final albumId = item['AlbumId'] as String?;
+    final imageTags = item['ImageTags'] as Map<String, dynamic>?;
+    final primaryTag = imageTags?['Primary'] as String?;
+    final albumPrimaryTag = item['AlbumPrimaryImageTag'] as String?;
+
+    final artId = primaryTag != null ? id : (albumId ?? id);
+    final artTag = primaryTag ?? albumPrimaryTag;
+
+    final artists = (item['Artists'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        [];
+    final artistItems = item['ArtistItems'] as List<dynamic>?;
+    final firstArtistId = artistItems != null && artistItems.isNotEmpty
+        ? (artistItems.first as Map<String, dynamic>)['Id'] as String?
+        : null;
+
+    final userData = item['UserData'] as Map<String, dynamic>?;
+    final resumeTicks = userData?['PlaybackPositionTicks'];
+    final isFav = (userData?['IsFavorite'] as bool?) ?? false;
+
+    final itemType = (item['Type'] as String?)?.toLowerCase();
+    final resolvedKind =
+        itemType == 'audiobook' ? MediaKind.audiobook : kind;
+
+    return AudioTrack(
+      id: id,
+      title: (item['Name'] as String?) ?? 'Unknown Title',
+      artist: artists.isNotEmpty
+          ? artists.join(', ')
+          : ((item['AlbumArtist'] as String?) ?? 'Unknown Artist'),
+      album: item['Album'] as String?,
+      albumId: albumId,
+      artistId: firstArtistId,
+      streamUrl: streamUrl(id),
+      artworkUrl: artworkUrl(artId, tag: artTag),
+      duration: _ticksToDuration(item['RunTimeTicks']),
+      resumePosition: _ticksToDuration(resumeTicks),
+      kind: resolvedKind,
+      isFavorite: isFav,
+      trackNumber: item['IndexNumber'] as int?,
+    );
+  }
+
+  AlbumItem _parseAlbum(
+    Map<String, dynamic> item, {
+    MediaKind kind = MediaKind.music,
+  }) {
+    final id = item['Id'] as String;
+    final imageTags = item['ImageTags'] as Map<String, dynamic>?;
+    final primaryTag = imageTags?['Primary'] as String?;
+    final artists = (item['AlbumArtists'] as List<dynamic>?);
+    final firstArtist = artists != null && artists.isNotEmpty
+        ? artists.first as Map<String, dynamic>
+        : null;
+    final userData = item['UserData'] as Map<String, dynamic>?;
+
+    return AlbumItem(
+      id: id,
+      title: (item['Name'] as String?) ?? 'Unknown Album',
+      artist: (item['AlbumArtist'] as String?) ??
+          (firstArtist?['Name'] as String?) ??
+          'Unknown Artist',
+      artistId: firstArtist?['Id'] as String?,
+      artworkUrl: artworkUrl(id, tag: primaryTag),
+      year: item['ProductionYear'] as int?,
+      kind: kind,
+      trackCount: item['ChildCount'] as int?,
+      duration: _ticksToDuration(item['RunTimeTicks']),
+      resumePosition: _ticksToDuration(userData?['PlaybackPositionTicks']),
+    );
+  }
+
+  Future<HomeFeedData> getHomeData() async {
+    final s = _session;
+    if (s == null) return HomeFeedData.empty;
+    await _ensureLibraryIds();
+
+    final results = await Future.wait([
+      _fetchTracks(sortBy: 'Random', limit: 20, parentId: _musicLibraryId),
+      getAlbums(sortBy: 'DateCreated', sortOrder: 'Descending', limit: 15),
+      _fetchResumeItems(),
+      getAudiobooks(limit: 15),
+      _fetchTracks(
+        filters: 'IsFavorite',
+        sortBy: 'DatePlayed',
+        sortOrder: 'Descending',
+        limit: 15,
+      ),
+    ]);
+
+    return HomeFeedData(
+      quickPicks: results[0] as List<AudioTrack>,
+      latestAlbums: results[1] as List<AlbumItem>,
+      continueListening: results[2] as List<AudioTrack>,
+      audiobooks: results[3] as List<AlbumItem>,
+      favorites: results[4] as List<AudioTrack>,
+    );
+  }
+
+  Future<List<AudioTrack>> _fetchResumeItems() async {
+    final s = _session;
+    if (s == null) return [];
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '${s.serverUrl}/Users/${s.userId}/Items/Resume',
+        queryParameters: {
+          'IncludeItemTypes': 'AudioBook,Audio',
+          'MediaTypes': 'Audio',
+          'Limit': 12,
+          'Fields': 'PrimaryImageAspectRatio,UserData',
+        },
+        options: _authedOptions(),
+      );
+      final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+      return items
+          .map((e) => _parseTrack(
+                e as Map<String, dynamic>,
+                kind: (e['Type'] == 'AudioBook')
+                    ? MediaKind.audiobook
+                    : MediaKind.music,
+              ))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<List<AudioTrack>> _fetchTracks({
+    String sortBy = 'SortName',
+    String sortOrder = 'Ascending',
+    int limit = 60,
+    String? parentId,
+    String? filters,
+  }) async {
+    final s = _session;
+    if (s == null) return [];
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${s.serverUrl}/Users/${s.userId}/Items',
+      queryParameters: {
+        'IncludeItemTypes': 'Audio',
+        'Recursive': true,
+        'SortBy': sortBy,
+        'SortOrder': sortOrder,
+        'Limit': limit,
+        'Fields': 'PrimaryImageAspectRatio,UserData',
+        'ParentId': ?parentId,
+        'Filters': ?filters,
+      },
+      options: _authedOptions(),
+    );
+    final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+    return items
+        .map((e) => _parseTrack(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<AudioTrack>> getSongs({int limit = 100}) async {
+    await _ensureLibraryIds();
+    return _fetchTracks(limit: limit, parentId: _musicLibraryId);
+  }
+
+  Future<List<AlbumItem>> getAlbums({
+    String sortBy = 'SortName',
+    String sortOrder = 'Ascending',
+    int limit = 80,
+  }) async {
+    final s = _session;
+    if (s == null) return [];
+    await _ensureLibraryIds();
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${s.serverUrl}/Users/${s.userId}/Items',
+      queryParameters: {
+        'IncludeItemTypes': 'MusicAlbum',
+        'Recursive': true,
+        'SortBy': sortBy,
+        'SortOrder': sortOrder,
+        'Limit': limit,
+        'Fields': 'PrimaryImageAspectRatio,ChildCount',
+        if (_musicLibraryId != null) 'ParentId': _musicLibraryId,
+      },
+      options: _authedOptions(),
+    );
+    final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+    return items.map((e) => _parseAlbum(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<ArtistItem>> getArtists({int limit = 80}) async {
+    final s = _session;
+    if (s == null) return [];
+    await _ensureLibraryIds();
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${s.serverUrl}/Artists/AlbumArtists',
+      queryParameters: {
+        'UserId': s.userId,
+        'Limit': limit,
+        'SortBy': 'SortName',
+        'SortOrder': 'Ascending',
+        'Fields': 'PrimaryImageAspectRatio,ChildCount',
+        if (_musicLibraryId != null) 'ParentId': _musicLibraryId,
+      },
+      options: _authedOptions(),
+    );
+    final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+    return items.map((raw) {
+      final item = raw as Map<String, dynamic>;
+      final id = item['Id'] as String;
+      final imageTags = item['ImageTags'] as Map<String, dynamic>?;
+      return ArtistItem(
+        id: id,
+        name: (item['Name'] as String?) ?? 'Unknown Artist',
+        artworkUrl: artworkUrl(id, tag: imageTags?['Primary'] as String?),
+        albumCount: item['AlbumCount'] as int?,
+      );
+    }).toList();
+  }
+
+  Future<List<PlaylistItem>> getPlaylists({int limit = 50}) async {
+    final s = _session;
+    if (s == null) return [];
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${s.serverUrl}/Users/${s.userId}/Items',
+      queryParameters: {
+        'IncludeItemTypes': 'Playlist',
+        'Recursive': true,
+        'SortBy': 'SortName',
+        'Limit': limit,
+        'Fields': 'PrimaryImageAspectRatio,ChildCount',
+      },
+      options: _authedOptions(),
+    );
+    final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+    return items.map((raw) {
+      final item = raw as Map<String, dynamic>;
+      final id = item['Id'] as String;
+      final imageTags = item['ImageTags'] as Map<String, dynamic>?;
+      return PlaylistItem(
+        id: id,
+        name: (item['Name'] as String?) ?? 'Playlist',
+        artworkUrl: artworkUrl(id, tag: imageTags?['Primary'] as String?),
+        trackCount: item['ChildCount'] as int?,
+        duration: _ticksToDuration(item['RunTimeTicks']),
+      );
+    }).toList();
+  }
+
+  Future<List<AlbumItem>> getAudiobooks({int limit = 60}) async {
+    final s = _session;
+    if (s == null) return [];
+    await _ensureLibraryIds();
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '${s.serverUrl}/Users/${s.userId}/Items',
+        queryParameters: {
+          'IncludeItemTypes':
+              _audiobookLibraryId != null ? 'AudioBook,MusicAlbum,Folder' : 'AudioBook',
+          'Recursive': _audiobookLibraryId == null,
+          'SortBy': 'SortName',
+          'Limit': limit,
+          'Fields': 'PrimaryImageAspectRatio,ChildCount,UserData',
+          if (_audiobookLibraryId != null) 'ParentId': _audiobookLibraryId,
+        },
+        options: _authedOptions(),
+      );
+      final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+      return items
+          .map((e) => _parseAlbum(
+                e as Map<String, dynamic>,
+                kind: MediaKind.audiobook,
+              ))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<List<AudioTrack>> getAlbumTracks(
+    String albumId, {
+    MediaKind kind = MediaKind.music,
+  }) async {
+    final s = _session;
+    if (s == null) return [];
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${s.serverUrl}/Users/${s.userId}/Items',
+      queryParameters: {
+        'ParentId': albumId,
+        'IncludeItemTypes': 'Audio,AudioBook',
+        'Recursive': true,
+        'SortBy': 'ParentIndexNumber,IndexNumber,SortName',
+        'Fields': 'PrimaryImageAspectRatio,UserData',
+      },
+      options: _authedOptions(),
+    );
+    final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+    if (items.isEmpty && kind == MediaKind.audiobook) {
+      // Single-file AudioBook item itself
+      final single = await _dio.get<Map<String, dynamic>>(
+        '${s.serverUrl}/Users/${s.userId}/Items/$albumId',
+        options: _authedOptions(),
+      );
+      if (single.data != null) {
+        return [_parseTrack(single.data!, kind: MediaKind.audiobook)];
+      }
+    }
+    return items
+        .map((e) => _parseTrack(e as Map<String, dynamic>, kind: kind))
+        .toList();
+  }
+
+  Future<List<AudioTrack>> getPlaylistTracks(String playlistId) async {
+    final s = _session;
+    if (s == null) return [];
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${s.serverUrl}/Playlists/$playlistId/Items',
+      queryParameters: {
+        'UserId': s.userId,
+        'Fields': 'PrimaryImageAspectRatio,UserData',
+      },
+      options: _authedOptions(),
+    );
+    final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+    return items.map((e) => _parseTrack(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<AlbumItem>> getArtistAlbums(String artistId) async {
+    final s = _session;
+    if (s == null) return [];
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${s.serverUrl}/Users/${s.userId}/Items',
+      queryParameters: {
+        'AlbumArtistIds': artistId,
+        'IncludeItemTypes': 'MusicAlbum',
+        'Recursive': true,
+        'SortBy': 'ProductionYear,SortName',
+        'SortOrder': 'Descending',
+        'Fields': 'PrimaryImageAspectRatio,ChildCount',
+      },
+      options: _authedOptions(),
+    );
+    final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+    return items.map((e) => _parseAlbum(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<AudioTrack>> getArtistTopTracks(String artistId) async {
+    final s = _session;
+    if (s == null) return [];
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${s.serverUrl}/Users/${s.userId}/Items',
+      queryParameters: {
+        'ArtistIds': artistId,
+        'IncludeItemTypes': 'Audio',
+        'Recursive': true,
+        'SortBy': 'PlayCount,SortName',
+        'SortOrder': 'Descending',
+        'Limit': 20,
+        'Fields': 'PrimaryImageAspectRatio,UserData',
+      },
+      options: _authedOptions(),
+    );
+    final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+    return items.map((e) => _parseTrack(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<SearchResults> search(String query) async {
+    final s = _session;
+    if (s == null || query.trim().isEmpty) return const SearchResults();
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${s.serverUrl}/Users/${s.userId}/Items',
+      queryParameters: {
+        'SearchTerm': query.trim(),
+        'IncludeItemTypes': 'Audio,MusicAlbum,MusicArtist,AudioBook',
+        'Recursive': true,
+        'Limit': 40,
+        'Fields': 'PrimaryImageAspectRatio,ChildCount,UserData',
+      },
+      options: _authedOptions(),
+    );
+    final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+    final songs = <AudioTrack>[];
+    final albums = <AlbumItem>[];
+    final artists = <ArtistItem>[];
+    final audiobooks = <AlbumItem>[];
+
+    for (final raw in items) {
+      final item = raw as Map<String, dynamic>;
+      switch (item['Type'] as String?) {
+        case 'Audio':
+          songs.add(_parseTrack(item));
+        case 'MusicAlbum':
+          albums.add(_parseAlbum(item));
+        case 'AudioBook':
+          audiobooks.add(_parseAlbum(item, kind: MediaKind.audiobook));
+        case 'MusicArtist':
+          final id = item['Id'] as String;
+          final imageTags = item['ImageTags'] as Map<String, dynamic>?;
+          artists.add(
+            ArtistItem(
+              id: id,
+              name: (item['Name'] as String?) ?? 'Artist',
+              artworkUrl: artworkUrl(id, tag: imageTags?['Primary'] as String?),
+            ),
+          );
+      }
+    }
+
+    return SearchResults(
+      songs: songs,
+      albums: albums,
+      artists: artists,
+      audiobooks: audiobooks,
+    );
+  }
+
+  Future<void> toggleFavorite(String itemId, bool makeFavorite) async {
+    final s = _session;
+    if (s == null) return;
+    final url = '${s.serverUrl}/Users/${s.userId}/FavoriteItems/$itemId';
+    if (makeFavorite) {
+      await _dio.post<void>(url, options: _authedOptions());
+    } else {
+      await _dio.delete<void>(url, options: _authedOptions());
+    }
+  }
+
+  Future<void> reportProgress({
+    required String itemId,
+    required Duration position,
+    required bool isPaused,
+  }) async {
+    final s = _session;
+    if (s == null) return;
+    try {
+      await _dio.post<void>(
+        '${s.serverUrl}/Sessions/Playing/Progress',
+        data: {
+          'ItemId': itemId,
+          'PositionTicks': position.inMicroseconds * 10,
+          'IsPaused': isPaused,
+          'PlayMethod': 'DirectStream',
+        },
+        options: _authedOptions(),
+      );
+    } catch (_) {
+      // Non-fatal
+    }
+  }
+}

@@ -1,0 +1,126 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../core/models/media_models.dart';
+import '../../core/providers/app_providers.dart';
+import 'artwork_image.dart';
+
+class ExternalLinks {
+  static Future<void> openYouTubeMusic(String query) => _launch(
+        'https://music.youtube.com/search?q=${Uri.encodeQueryComponent(query)}',
+      );
+
+  static Future<void> openYouTube(String query) => _launch(
+        'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(query)}',
+      );
+
+  static Future<void> openSpotify(String query) => _launch(
+        'https://open.spotify.com/search/${Uri.encodeComponent(query)}',
+      );
+
+  static Future<void> openGoogle(String query) => _launch(
+        'https://www.google.com/search?q=${Uri.encodeQueryComponent(query)}',
+      );
+
+  static Future<void> _launch(String url) async {
+    final uri = Uri.parse(url);
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+}
+
+void showTrackOptionsSheet(
+  BuildContext context,
+  WidgetRef ref,
+  AudioTrack track,
+) {
+  final handler = ref.read(audioHandlerProvider);
+  final query = '${track.title} ${track.artist}';
+
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (ctx) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: ArtworkImage(
+                  url: track.artworkUrl,
+                  size: 48,
+                  kind: track.kind,
+                ),
+                title: Text(
+                  track.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  track.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const Divider(height: 16),
+              ListTile(
+                leading: const Icon(Icons.playlist_play_rounded),
+                title: const Text('Play next'),
+                onTap: () {
+                  handler.enqueueNext(track);
+                  Navigator.pop(ctx);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.queue_music_rounded),
+                title: const Text('Add to queue'),
+                onTap: () {
+                  handler.enqueueLast(track);
+                  Navigator.pop(ctx);
+                },
+              ),
+              const Divider(height: 16),
+              ListTile(
+                leading: const Icon(Icons.play_circle_outline_rounded),
+                title: const Text('Open in YouTube Music'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  ExternalLinks.openYouTubeMusic(query);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.smart_display_outlined),
+                title: const Text('Open in YouTube'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  ExternalLinks.openYouTube(query);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.graphic_eq_rounded),
+                title: const Text('Open in Spotify'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  ExternalLinks.openSpotify(query);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.travel_explore_rounded),
+                title: const Text('Search on Google'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  ExternalLinks.openGoogle(query);
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}

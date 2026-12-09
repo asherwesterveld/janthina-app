@@ -1,0 +1,65 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import '../../core/models/media_models.dart';
+
+class ArtworkImage extends StatelessWidget {
+  const ArtworkImage({
+    super.key,
+    required this.url,
+    this.size = 56,
+    this.radius = 8,
+    this.kind = MediaKind.music,
+    this.circular = false,
+  });
+
+  final String? url;
+  final double size;
+  final double radius;
+  final MediaKind kind;
+  final bool circular;
+
+  IconData get _placeholderIcon => switch (kind) {
+        MediaKind.music => Icons.music_note_rounded,
+        MediaKind.audiobook => Icons.menu_book_rounded,
+        MediaKind.podcast => Icons.podcasts_rounded,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final placeholder = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        shape: circular ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: circular ? null : BorderRadius.circular(radius),
+      ),
+      child: Icon(
+        _placeholderIcon,
+        size: size * 0.42,
+        color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+      ),
+    );
+
+    if (url == null || url!.isEmpty) return placeholder;
+
+    final image = CachedNetworkImage(
+      imageUrl: url!,
+      width: size,
+      height: size,
+      fit: BoxFit.cover,
+      fadeInDuration: const Duration(milliseconds: 180),
+      placeholder: (_, _) => placeholder,
+      errorWidget: (_, _, _) => placeholder,
+    );
+
+    if (circular) {
+      return ClipOval(child: image);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: image,
+    );
+  }
+}

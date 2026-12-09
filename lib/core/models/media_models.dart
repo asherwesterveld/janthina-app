@@ -1,0 +1,251 @@
+enum MediaKind {
+  music,
+  audiobook,
+  podcast;
+
+  bool get isLongForm => this == audiobook || this == podcast;
+
+  String get label => switch (this) {
+        MediaKind.music => 'Music',
+        MediaKind.audiobook => 'Audiobook',
+        MediaKind.podcast => 'Podcast',
+      };
+}
+
+class JellyfinSession {
+  const JellyfinSession({
+    required this.serverUrl,
+    required this.accessToken,
+    required this.userId,
+    required this.username,
+    required this.deviceId,
+    this.serverName,
+  });
+
+  final String serverUrl;
+  final String accessToken;
+  final String userId;
+  final String username;
+  final String deviceId;
+  final String? serverName;
+
+  Map<String, dynamic> toJson() => {
+        'serverUrl': serverUrl,
+        'accessToken': accessToken,
+        'userId': userId,
+        'username': username,
+        'deviceId': deviceId,
+        'serverName': serverName,
+      };
+
+  factory JellyfinSession.fromJson(Map<String, dynamic> json) {
+    return JellyfinSession(
+      serverUrl: json['serverUrl'] as String,
+      accessToken: json['accessToken'] as String,
+      userId: json['userId'] as String,
+      username: json['username'] as String,
+      deviceId: json['deviceId'] as String,
+      serverName: json['serverName'] as String?,
+    );
+  }
+}
+
+class AudioTrack {
+  const AudioTrack({
+    required this.id,
+    required this.title,
+    required this.artist,
+    required this.streamUrl,
+    required this.kind,
+    this.album,
+    this.albumId,
+    this.artistId,
+    this.artworkUrl,
+    this.duration = Duration.zero,
+    this.resumePosition = Duration.zero,
+    this.isFavorite = false,
+    this.description,
+    this.publishedAt,
+    this.trackNumber,
+    this.headers = const {},
+  });
+
+  final String id;
+  final String title;
+  final String artist;
+  final String? album;
+  final String? albumId;
+  final String? artistId;
+  final String streamUrl;
+  final String? artworkUrl;
+  final Duration duration;
+  final Duration resumePosition;
+  final MediaKind kind;
+  final bool isFavorite;
+  final String? description;
+  final DateTime? publishedAt;
+  final int? trackNumber;
+  final Map<String, String> headers;
+
+  AudioTrack copyWith({
+    Duration? resumePosition,
+    bool? isFavorite,
+    Duration? duration,
+  }) {
+    return AudioTrack(
+      id: id,
+      title: title,
+      artist: artist,
+      album: album,
+      albumId: albumId,
+      artistId: artistId,
+      streamUrl: streamUrl,
+      artworkUrl: artworkUrl,
+      duration: duration ?? this.duration,
+      resumePosition: resumePosition ?? this.resumePosition,
+      kind: kind,
+      isFavorite: isFavorite ?? this.isFavorite,
+      description: description,
+      publishedAt: publishedAt,
+      trackNumber: trackNumber,
+      headers: headers,
+    );
+  }
+}
+
+class AlbumItem {
+  const AlbumItem({
+    required this.id,
+    required this.title,
+    required this.artist,
+    this.artistId,
+    this.artworkUrl,
+    this.year,
+    this.kind = MediaKind.music,
+    this.trackCount,
+    this.duration = Duration.zero,
+    this.resumePosition = Duration.zero,
+  });
+
+  final String id;
+  final String title;
+  final String artist;
+  final String? artistId;
+  final String? artworkUrl;
+  final int? year;
+  final MediaKind kind;
+  final int? trackCount;
+  final Duration duration;
+  final Duration resumePosition;
+}
+
+class ArtistItem {
+  const ArtistItem({
+    required this.id,
+    required this.name,
+    this.artworkUrl,
+    this.albumCount,
+  });
+
+  final String id;
+  final String name;
+  final String? artworkUrl;
+  final int? albumCount;
+}
+
+class PlaylistItem {
+  const PlaylistItem({
+    required this.id,
+    required this.name,
+    this.artworkUrl,
+    this.trackCount,
+    this.duration = Duration.zero,
+  });
+
+  final String id;
+  final String name;
+  final String? artworkUrl;
+  final int? trackCount;
+  final Duration duration;
+}
+
+class PodcastShow {
+  const PodcastShow({
+    required this.feedUrl,
+    required this.title,
+    required this.author,
+    this.artworkUrl,
+    this.description,
+  });
+
+  final String feedUrl;
+  final String title;
+  final String author;
+  final String? artworkUrl;
+  final String? description;
+
+  Map<String, dynamic> toJson() => {
+        'feedUrl': feedUrl,
+        'title': title,
+        'author': author,
+        'artworkUrl': artworkUrl,
+        'description': description,
+      };
+
+  factory PodcastShow.fromJson(Map<String, dynamic> json) {
+    return PodcastShow(
+      feedUrl: json['feedUrl'] as String,
+      title: json['title'] as String,
+      author: json['author'] as String? ?? '',
+      artworkUrl: json['artworkUrl'] as String?,
+      description: json['description'] as String?,
+    );
+  }
+}
+
+class HomeFeedData {
+  const HomeFeedData({
+    required this.quickPicks,
+    required this.latestAlbums,
+    required this.continueListening,
+    required this.audiobooks,
+    required this.favorites,
+  });
+
+  final List<AudioTrack> quickPicks;
+  final List<AlbumItem> latestAlbums;
+  final List<AudioTrack> continueListening;
+  final List<AlbumItem> audiobooks;
+  final List<AudioTrack> favorites;
+
+  static const empty = HomeFeedData(
+    quickPicks: [],
+    latestAlbums: [],
+    continueListening: [],
+    audiobooks: [],
+    favorites: [],
+  );
+}
+
+class SearchResults {
+  const SearchResults({
+    this.songs = const [],
+    this.albums = const [],
+    this.artists = const [],
+    this.audiobooks = const [],
+    this.podcasts = const [],
+  });
+
+  final List<AudioTrack> songs;
+  final List<AlbumItem> albums;
+  final List<ArtistItem> artists;
+  final List<AlbumItem> audiobooks;
+  final List<PodcastShow> podcasts;
+
+  bool get isEmpty =>
+      songs.isEmpty &&
+      albums.isEmpty &&
+      artists.isEmpty &&
+      audiobooks.isEmpty &&
+      podcasts.isEmpty;
+}
