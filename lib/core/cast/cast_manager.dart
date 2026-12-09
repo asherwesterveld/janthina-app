@@ -28,18 +28,20 @@ class CastManager {
 
   CastState get state => stateNotifier.value;
 
-  Future<void> scanDevices() async {
-    stateNotifier.value = CastState(
-      devices: state.devices,
-      connectedDevice: state.connectedDevice,
-      isScanning: true,
-    );
+  Future<void> scanDevices({bool silent = false}) async {
+    if (!silent) {
+      stateNotifier.value = CastState(
+        devices: state.devices,
+        connectedDevice: state.connectedDevice,
+        isScanning: true,
+      );
+    }
     try {
       final found = await CastDiscoveryService().search(
-        timeout: const Duration(seconds: 4),
+        timeout: const Duration(seconds: 2),
       );
       stateNotifier.value = CastState(
-        devices: found,
+        devices: found.isNotEmpty ? found : state.devices,
         connectedDevice: state.connectedDevice,
         isScanning: false,
       );
@@ -132,6 +134,16 @@ class CastManager {
     s.sendMessage(CastSession.kNamespaceMedia, {
       'type': play ? 'PLAY' : 'PAUSE',
       'mediaSessionId': _mediaSessionId,
+    });
+  }
+
+  void seekTo(Duration position) {
+    final s = _session;
+    if (s == null || _mediaSessionId == null) return;
+    s.sendMessage(CastSession.kNamespaceMedia, {
+      'type': 'SEEK',
+      'mediaSessionId': _mediaSessionId,
+      'currentTime': position.inSeconds,
     });
   }
 

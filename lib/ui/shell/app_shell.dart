@@ -56,15 +56,15 @@ class _AppShellState extends ConsumerState<AppShell>
 
     unawaited(() async {
       try {
-        final albums = await jf.getAlbums(limit: 60);
+        final albums = await jf.getAlbums(limit: 500);
         await db.upsertAlbums(albums);
-        final artists = await jf.getArtists(limit: 60);
+        final artists = await jf.getArtists(limit: 1000);
         await db.upsertArtists(artists);
-        final playlists = await jf.getPlaylists(limit: 40);
+        final playlists = await jf.getPlaylists(limit: 80);
         await db.upsertPlaylists(playlists);
-        final books = await jf.getAudiobooks(limit: 40);
+        final books = await jf.getAudiobooks(limit: 100);
         await db.upsertAlbums(books);
-        final songs = await jf.getSongs(limit: 80);
+        final songs = await jf.getSongs(limit: 200);
         await db.upsertTracks(songs);
       } catch (_) {}
     }());
@@ -189,6 +189,8 @@ class _AppShellState extends ConsumerState<AppShell>
                   _pushInActiveTab(AlbumDetailScreen(album: album)),
               onOpenArtist: (artist) =>
                   _pushInActiveTab(ArtistDetailScreen(artist: artist)),
+              onOpenFavorites: () =>
+                  _pushInActiveTab(const FavoritesDetailScreen()),
             ),
           ],
         ),

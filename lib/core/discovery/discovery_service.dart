@@ -85,4 +85,50 @@ class DiscoveryService {
       return [];
     }
   }
+
+  Future<List<AlbumItem>> searchAlbumsForArtist(String artistName) async {
+    if (artistName.trim().isEmpty) return [];
+    try {
+      final res = await _dio.get<String>(
+        'https://itunes.apple.com/search',
+        queryParameters: {
+          'term': artistName.trim(),
+          'media': 'music',
+          'entity': 'album',
+          'attribute': 'artistTerm',
+          'limit': 15,
+        },
+        options: Options(responseType: ResponseType.plain),
+      );
+      final raw = res.data;
+      if (raw == null || raw.isEmpty) return [];
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final list = (decoded['results'] as List<dynamic>?) ?? [];
+      final out = <AlbumItem>[];
+      for (final item in list) {
+        final m = item as Map<String, dynamic>;
+        final name = m['collectionName'] as String?;
+        final artist = m['artistName'] as String?;
+        if (name == null || artist == null) continue;
+        final art = (m['artworkUrl100'] as String?)
+            ?.replaceAll('100x100', '400x400');
+        final releaseStr = m['releaseDate'] as String?;
+        final year = releaseStr != null && releaseStr.length >= 4
+            ? int.tryParse(releaseStr.substring(0, 4))
+            : null;
+        out.add(
+          AlbumItem(
+            id: 'unowned_album:${m['collectionId'] ?? name.hashCode}',
+            title: name,
+            artist: artist,
+            artworkUrl: art,
+            year: year,
+          ),
+        );
+      }
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
 }

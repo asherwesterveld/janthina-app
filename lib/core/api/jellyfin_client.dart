@@ -702,6 +702,37 @@ class JellyfinClient {
     return items.map((e) => _parseAlbum(e as Map<String, dynamic>)).toList();
   }
 
+  Future<List<ArtistItem>> getSimilarArtists(String artistId) async {
+    final s = _session;
+    if (s == null) return [];
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '${s.serverUrl}/Artists/$artistId/Similar',
+        queryParameters: {
+          'UserId': s.userId,
+          'Limit': 12,
+          'EnableTotalRecordCount': false,
+          'ImageTypeLimit': 1,
+          'EnableImageTypes': 'Primary',
+        },
+        options: _authedOptions(),
+      );
+      final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+      return items.map((raw) {
+        final item = raw as Map<String, dynamic>;
+        final id = item['Id'] as String;
+        final imageTags = item['ImageTags'] as Map<String, dynamic>?;
+        return ArtistItem(
+          id: id,
+          name: (item['Name'] as String?) ?? 'Artist',
+          artworkUrl: artworkUrl(id, tag: imageTags?['Primary'] as String?),
+        );
+      }).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
   Future<List<AudioTrack>> getArtistTopTracks(String artistId) async {
     final s = _session;
     if (s == null) return [];

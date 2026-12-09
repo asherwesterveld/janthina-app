@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import '../api/jellyfin_client.dart';
+import '../cast/cast_manager.dart';
 import '../downloads/download_manager.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
@@ -89,6 +90,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     required this._storage,
     required this._jellyfin,
     this._downloads,
+    this._cast,
   }) {
     _settings = _storage.loadSettings();
     _init();
@@ -99,6 +101,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   final AppStorage _storage;
   final JellyfinClient _jellyfin;
   final DownloadManager? _downloads;
+  final CastManager? _cast;
+
+  bool get _isCasting => _cast?.state.isConnected ?? false;
   final AudioPlayer _player = AudioPlayer();
 
   final _stateController = StreamController<PlaybackSnapshot>.broadcast();
@@ -197,7 +202,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       _widgetChannel.invokeMethod<void>('updateWidget', {
         'title': t?.title ?? 'Janthina',
         'artist': t?.artist ?? 'Nothing playing',
+        'artworkUrl': t?.artworkUrl ?? '',
         'isPlaying': snap.isPlaying,
+        'isFavorite': t?.isFavorite ?? false,
       }).catchError((_) {}),
     );
   }
@@ -271,6 +278,16 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       currentTrack: firstTrack,
       clearError: true,
     ));
+
+    // If casting, send straight to Cast device instead of playing on phone
+    if (_isCasting) {
+      await _player.pause();
+      _isGaplessPlaylist = false;
+      mediaItem.add(_toMediaItem(firstTrack));
+      await _cast!.loadTrack(firstTrack);
+      _emit(_snapshot.copyWith(isPlaying: true, isBuffering: false));
+      return;
+    }
 
     // Use native gapless playlist for music queues
     if (!firstTrack.kind.isLongForm && updatedQueue.length > 1) {
@@ -595,6 +612,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   @override
   Future<void> play() async {
+    if (_isCasting) {
+      _cast!.togglePlayPause(true);
+      _emit(_snapshot.copyWith(isPlaying: true));
+      return;
+    }
     final track = _snapshot.currentTrack;
     if (track != null &&
         track.kind.isLongForm &&
@@ -609,47 +631,95 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   @override
   Future<void> pause() async {
+    if (_isCasting) {
+      _cast!.togglePlayPause(false);
+      _emit(_snapshot.copyWith(isPlaying: false));
+      return;
+    }
     _pausedAt = DateTime.now();
     await _player.pause();
     await _saveCurrentProgress();
   }
 
   @override
-  Future<void> seek(Duration position) => _player.seek(position);
+  Future<void> seek(Duration position) async {
+    if (_isCasting) {
+      _cast!.seekTo(position);
+      _emit(_snapshot.copyWith(position: position));
+      return;
+    }
+    await _player.seek(position);
+  }
 
   @override
   Future<void> skipToNext() async {
     if (_snapshot.queue.isEmpty) return;
     await _saveCurrentProgress();
-    if (_isGaplessPlaylist && _player.hasNext) {
-      await _player.seekToNext();
+    final next = _snapshot.currentIndex + 1;
+    final targetIdx = next < _snapshot.queue.length
+        ? next
+        : (_snapshot.repeatMode == LoopMode.all ? 0 : -1);
+    if (targetIdx < 0) return;
+
+    if (_isCasting) {
+      final track = _snapshot.queue[targetIdx];
+      mediaItem.add(_toMediaItem(track));
+      _emit(_snapshot.copyWith(
+        currentIndex: targetIdx,
+        currentTrack: track,
+        position: Duration.zero,
+        duration: track.duration,
+        isPlaying: true,
+      ));
+      await _cast!.loadTrack(track);
       return;
     }
-    final next = _snapshot.currentIndex + 1;
-    if (next < _snapshot.queue.length) {
-      await _loadSingleIndex(next);
-    } else if (_snapshot.repeatMode == LoopMode.all) {
-      await _loadSingleIndex(0);
+
+    if (_isGaplessPlaylist && _player.hasNext) {
+      await _player.seekToNext();
+      // Always unpause when advancing to next track
+      unawaited(_player.play());
+      return;
     }
+    await _loadSingleIndex(targetIdx);
   }
 
   @override
   Future<void> skipToPrevious() async {
     if (_snapshot.queue.isEmpty) return;
-    if (_player.position.inSeconds > 4) {
+    if (!_isCasting && _player.position.inSeconds > 4) {
       await _player.seek(Duration.zero);
+      unawaited(_player.play());
       return;
     }
     await _saveCurrentProgress();
-    if (_isGaplessPlaylist && _player.hasPrevious) {
-      await _player.seekToPrevious();
+    final prev = _snapshot.currentIndex - 1;
+    final targetIdx = prev >= 0 ? prev : 0;
+
+    if (_isCasting) {
+      final track = _snapshot.queue[targetIdx];
+      mediaItem.add(_toMediaItem(track));
+      _emit(_snapshot.copyWith(
+        currentIndex: targetIdx,
+        currentTrack: track,
+        position: Duration.zero,
+        duration: track.duration,
+        isPlaying: true,
+      ));
+      await _cast!.loadTrack(track);
       return;
     }
-    final prev = _snapshot.currentIndex - 1;
+
+    if (_isGaplessPlaylist && _player.hasPrevious) {
+      await _player.seekToPrevious();
+      unawaited(_player.play());
+      return;
+    }
     if (prev >= 0) {
       await _loadSingleIndex(prev);
     } else {
       await _player.seek(Duration.zero);
+      unawaited(_player.play());
     }
   }
 

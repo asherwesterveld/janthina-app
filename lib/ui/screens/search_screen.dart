@@ -128,7 +128,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               textInputAction: TextInputAction.search,
               onSubmitted: _runSearch,
               decoration: InputDecoration(
-                hintText: 'Songs, albums, audiobooks, podcasts...',
+                hintText: 'Songs, albums, podcasts, or RSS URL...',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: query.isNotEmpty
                     ? IconButton(
@@ -142,6 +142,47 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ),
           ),
+          if (query.startsWith('http://') || query.startsWith('https://'))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Card(
+                child: ListTile(
+                  leading: const Icon(Icons.rss_feed_rounded),
+                  title: const Text('Subscribe to Podcast RSS'),
+                  subtitle: Text(query, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: FilledButton(
+                    onPressed: () async {
+                      try {
+                        final feed = await ref
+                            .read(podcastsProvider.notifier)
+                            .subscribeByUrl(query);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Subscribed to ${feed.show.title}'),
+                            ),
+                          );
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  PodcastDetailScreen(show: feed.show),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Could not parse RSS: $e')),
+                          );
+                        }
+                      }
+                    },
+                    child: const Text('Add'),
+                  ),
+                ),
+              ),
+            ),
           if (query.isNotEmpty)
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -199,7 +240,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         : ListView(
                             padding: const EdgeInsets.only(bottom: 160),
                             children: [
-                              if (_results.songs.isNotEmpty) ...[
+                              if (_results.songs.isNotEmpty ||
+                                  _discoveries.isNotEmpty) ...[
                                 const _Header('Songs'),
                                 for (var i = 0; i < _results.songs.length; i++)
                                   ListTile(
@@ -233,6 +275,49 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                           _results.songs,
                                           initialIndex: i,
                                         ),
+                                  ),
+                                // Unowned discovery tracks blended seamlessly (greyed out)
+                                for (final item in _discoveries.where((d) =>
+                                    !_results.songs.any((s) =>
+                                        s.title.toLowerCase() ==
+                                            d.title.toLowerCase() &&
+                                        s.artist.toLowerCase().contains(
+                                              d.artist.toLowerCase(),
+                                            ))))
+                                  Opacity(
+                                    opacity: 0.52,
+                                    child: ListTile(
+                                      leading: ArtworkImage(
+                                        url: item.artworkUrl,
+                                        size: 48,
+                                      ),
+                                      title: Text(
+                                        item.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: Text(
+                                        '${item.artist} • 30s preview',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      trailing: IconButton(
+                                        icon: const Icon(
+                                          Icons.more_vert_rounded,
+                                          size: 20,
+                                        ),
+                                        onPressed: () => showTrackOptionsSheet(
+                                          context,
+                                          ref,
+                                          item.toPreviewAudioTrack(),
+                                        ),
+                                      ),
+                                      onTap: () => ref
+                                          .read(audioHandlerProvider)
+                                          .playSingle(
+                                            item.toPreviewAudioTrack(),
+                                          ),
+                                    ),
                                   ),
                               ],
                               if (_results.albums.isNotEmpty) ...[
@@ -342,40 +427,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                             PodcastDetailScreen(show: show),
                                       ),
                                     ),
-                                  ),
-                              ],
-                              if (_discoveries.isNotEmpty) ...[
-                                const _Header('Discover • 30s Previews'),
-                                for (final item in _discoveries)
-                                  ListTile(
-                                    leading: ArtworkImage(
-                                      url: item.artworkUrl,
-                                      size: 48,
-                                    ),
-                                    title: Text(
-                                      item.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    subtitle: Text(
-                                      '${item.artist} • Preview',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    trailing: IconButton(
-                                      icon: const Icon(
-                                        Icons.open_in_new_rounded,
-                                        size: 20,
-                                      ),
-                                      tooltip: 'Open in YouTube Music',
-                                      onPressed: () =>
-                                          ExternalLinks.openYouTubeMusic(
-                                        '${item.title} ${item.artist}',
-                                      ),
-                                    ),
-                                    onTap: () => ref
-                                        .read(audioHandlerProvider)
-                                        .playSingle(item.toPreviewAudioTrack()),
                                   ),
                               ],
                             ],

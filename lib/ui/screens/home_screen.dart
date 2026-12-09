@@ -262,7 +262,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         _filter == _HomeFilter.music) &&
                     data.quickPicks.isNotEmpty) ...[
                   const _SectionTitle('Quick picks'),
-                  _QuickPicksGrid(tracks: data.quickPicks),
+                  _TrackPagerGrid(tracks: data.quickPicks, rowsPerPage: 4),
                 ],
 
                 // Latest Albums
@@ -280,6 +280,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   const _SectionTitle('Audiobooks'),
                   _AlbumCarousel(albums: data.audiobooks),
                 ],
+
+                // Podcast Inbox — 3-tall horizontal paging slider like Quick Picks
+                if ((_filter == _HomeFilter.all ||
+                        _filter == _HomeFilter.podcasts) &&
+                    podcasts.isNotEmpty)
+                  ref.watch(podcastInboxProvider).when(
+                        loading: () => const SizedBox.shrink(),
+                        error: (_, _) => const SizedBox.shrink(),
+                        data: (episodes) {
+                          if (episodes.isEmpty) return const SizedBox.shrink();
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _SectionTitle('Podcast inbox'),
+                              _TrackPagerGrid(
+                                tracks: episodes,
+                                rowsPerPage: 3,
+                              ),
+                            ],
+                          );
+                        },
+                      ),
 
                 // Subscribed Podcasts
                 if ((_filter == _HomeFilter.all ||
@@ -403,17 +425,17 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-class _QuickPicksGrid extends ConsumerWidget {
-  const _QuickPicksGrid({required this.tracks});
+class _TrackPagerGrid extends ConsumerWidget {
+  const _TrackPagerGrid({required this.tracks, this.rowsPerPage = 4});
 
   final List<AudioTrack> tracks;
+  final int rowsPerPage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    const rowsPerPage = 4;
     final pageCount = (tracks.length / rowsPerPage).ceil();
     return SizedBox(
-      height: 276,
+      height: rowsPerPage * 69.0,
       child: PageView.builder(
         controller: PageController(viewportFraction: 0.90),
         padEnds: false,
@@ -437,6 +459,7 @@ class _QuickPicksGrid extends ConsumerWidget {
                       url: slice[i].artworkUrl,
                       size: 48,
                       radius: 8,
+                      kind: slice[i].kind,
                     ),
                     title: Text(
                       slice[i].title,

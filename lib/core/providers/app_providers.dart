@@ -62,12 +62,6 @@ class CastStateNotifier extends Notifier<CastState> {
 final castStateProvider =
     NotifierProvider<CastStateNotifier, CastState>(CastStateNotifier.new);
 
-final podcastInboxProvider = FutureProvider<List<AudioTrack>>((ref) async {
-  final shows = ref.watch(podcastsProvider);
-  if (shows.isEmpty) return [];
-  return ref.read(podcastServiceProvider).fetchInbox(shows);
-});
-
 final jellyfinClientProvider = Provider<JellyfinClient>((ref) {
   final storage = ref.watch(appStorageProvider);
   final client = JellyfinClient();
@@ -231,16 +225,13 @@ final albumsProvider = FutureProvider<List<AlbumItem>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
   final db = ref.read(libraryDbProvider);
   final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getAlbums(kind: MediaKind.music, limit: 250);
+  final cached = await db.getAlbums(kind: MediaKind.music, limit: 1000);
   if (cached.isNotEmpty) {
-    unawaited(jf.getAlbums(limit: 200).then(db.upsertAlbums).catchError((_) {}));
+    unawaited(jf.getAlbums(limit: 500).then(db.upsertAlbums).catchError((_) {}));
     return cached;
   }
-  final fresh = await jf.getAlbums(limit: 60);
+  final fresh = await jf.getAlbums(limit: 500);
   unawaited(db.upsertAlbums(fresh));
-  unawaited(
-    jf.getAlbums(limit: 200, startIndex: 60).then(db.upsertAlbums).catchError((_) {}),
-  );
   return fresh;
 });
 
@@ -248,16 +239,15 @@ final artistsProvider = FutureProvider<List<ArtistItem>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
   final db = ref.read(libraryDbProvider);
   final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getArtists(limit: 250);
+  final cached = await db.getArtists(limit: 1500);
   if (cached.isNotEmpty) {
-    unawaited(jf.getArtists(limit: 200).then(db.upsertArtists).catchError((_) {}));
+    unawaited(
+      jf.getArtists(limit: 1000).then(db.upsertArtists).catchError((_) {}),
+    );
     return cached;
   }
-  final fresh = await jf.getArtists(limit: 60);
+  final fresh = await jf.getArtists(limit: 1000);
   unawaited(db.upsertArtists(fresh));
-  unawaited(
-    jf.getArtists(limit: 200, startIndex: 60).then(db.upsertArtists).catchError((_) {}),
-  );
   return fresh;
 });
 
@@ -265,16 +255,13 @@ final songsProvider = FutureProvider<List<AudioTrack>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
   final db = ref.read(libraryDbProvider);
   final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getTracks(limit: 250, headers: jf.streamHeaders);
+  final cached = await db.getTracks(limit: 500, headers: jf.streamHeaders);
   if (cached.isNotEmpty) {
-    unawaited(jf.getSongs(limit: 200).then(db.upsertTracks).catchError((_) {}));
+    unawaited(jf.getSongs(limit: 300).then(db.upsertTracks).catchError((_) {}));
     return cached;
   }
-  final fresh = await jf.getSongs(limit: 60);
+  final fresh = await jf.getSongs(limit: 120);
   unawaited(db.upsertTracks(fresh));
-  unawaited(
-    jf.getSongs(limit: 200, startIndex: 60).then(db.upsertTracks).catchError((_) {}),
-  );
   return fresh;
 });
 
@@ -306,9 +293,52 @@ final audiobooksProvider = FutureProvider<List<AlbumItem>>((ref) async {
   return fresh;
 });
 
-final favoriteTracksProvider = FutureProvider<List<AudioTrack>>((ref) async {
-  if (ref.watch(authProvider) == null) return [];
-  return ref.read(jellyfinClientProvider).getFavoriteTracks();
+class FavoritesNotifier extends Notifier<List<AudioTrack>> {
+  @override
+  List<AudioTrack> build() {
+    final session = ref.watch(authProvider);
+    if (session == null) return const [];
+    unawaited(_refresh());
+    return const [];
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final list = await ref.read(jellyfinClientProvider).getFavoriteTracks();
+      state = list;
+    } catch (_) {}
+  }
+
+  Future<void> refresh() => _refresh();
+
+  void toggleOptimistic(AudioTrack track) {
+    if (track.isFavorite) {
+      if (!state.any((t) => t.id == track.id)) {
+        state = [track, ...state];
+      }
+    } else {
+      state = state.where((t) => t.id != track.id).toList();
+    }
+  }
+}
+
+final favoritesProvider =
+    NotifierProvider<FavoritesNotifier, List<AudioTrack>>(FavoritesNotifier.new);
+
+final podcastInboxProvider = FutureProvider<List<AudioTrack>>((ref) async {
+  final shows = ref.watch(podcastsProvider);
+  if (shows.isEmpty) return [];
+  final storage = ref.read(appStorageProvider);
+  final hidden = storage.loadInboxHidden();
+  final pinned = storage.loadInboxPinned();
+  final enabledShows = shows.where((s) {
+    final cfg = storage.loadShowSettings(s.feedUrl);
+    return (cfg['autoAddToInbox'] as bool?) ?? true;
+  }).toList();
+  final all = await ref.read(podcastServiceProvider).fetchInbox(enabledShows);
+  return all
+      .where((ep) => pinned.contains(ep.id) || !hidden.contains(ep.id))
+      .toList();
 });
 
 final lyricsProvider = FutureProvider.family<LyricsResult?, AudioTrack>(

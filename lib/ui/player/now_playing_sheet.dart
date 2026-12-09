@@ -21,6 +21,7 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
     required this.bottomNavHeight,
     required this.onOpenAlbum,
     required this.onOpenArtist,
+    required this.onOpenFavorites,
   });
 
   final AnimationController controller;
@@ -28,6 +29,7 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
   final double bottomNavHeight;
   final void Function(AlbumItem album) onOpenAlbum;
   final void Function(ArtistItem artist) onOpenArtist;
+  final VoidCallback onOpenFavorites;
 
   @override
   ConsumerState<NowPlayingSheet> createState() => _NowPlayingSheetState();
@@ -108,6 +110,20 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     }
   }
 
+  void _onArtPanCancel() {
+    _panLockedHorizontal = null;
+    if (_coverDragX.value != 0) {
+      _animateCoverTo(0);
+    }
+    if (widget.controller.value > 0.01 && widget.controller.value < 0.99) {
+      if (widget.controller.value > 0.5) {
+        _expand();
+      } else {
+        _collapse();
+      }
+    }
+  }
+
   void _onArtPanStart(DragStartDetails details) {
     _panLockedHorizontal = null;
     _panAccum = Offset.zero;
@@ -122,9 +138,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     if (_panLockedHorizontal == null) {
       _panAccum += details.delta;
       if (_panAccum.distance < 8) return;
-      _panLockedHorizontal =
+      _panLockedHorizontal = widget.controller.value > 0.7 &&
           _panAccum.dx.abs() > _panAccum.dy.abs() * 1.15 &&
-              playback.queue.length > 1;
+          playback.queue.length > 1;
     }
 
     if (_panLockedHorizontal == true) {
@@ -404,7 +420,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                       width: artSize,
                                       height: artSize,
                                       child: ArtworkImage(
-                                        url: prevTrack.artworkUrl,
+                                        url: highResArtworkUrl(prevTrack.artworkUrl),
                                         size: artSize,
                                         radius: artRadius,
                                         kind: prevTrack.kind,
@@ -417,7 +433,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                       width: artSize,
                                       height: artSize,
                                       child: ArtworkImage(
-                                        url: nextTrack.artworkUrl,
+                                        url: highResArtworkUrl(nextTrack.artworkUrl),
                                         size: artSize,
                                         radius: artRadius,
                                         kind: nextTrack.kind,
@@ -430,22 +446,19 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                     height: artSize,
                                     child: GestureDetector(
                                       onTap: t < 0.5 ? _expand : null,
-                                      onPanStart: t > 0.85 ? _onArtPanStart : null,
-                                      onPanUpdate: t > 0.85
-                                          ? (d) => _onArtPanUpdate(
-                                                d,
-                                                maxTravel,
-                                                playback,
-                                              )
-                                          : null,
-                                      onPanEnd: t > 0.85
-                                          ? (d) => _onArtPanEnd(
-                                                d,
-                                                screenWidth,
-                                                playback,
-                                                handler,
-                                              )
-                                          : null,
+                                      onPanStart: _onArtPanStart,
+                                      onPanUpdate: (d) => _onArtPanUpdate(
+                                        d,
+                                        maxTravel,
+                                        playback,
+                                      ),
+                                      onPanEnd: (d) => _onArtPanEnd(
+                                        d,
+                                        screenWidth,
+                                        playback,
+                                        handler,
+                                      ),
+                                      onPanCancel: _onArtPanCancel,
                                       child: AnimatedScale(
                                         scale: (t > 0.7 && !playback.isPlaying)
                                             ? 0.93
@@ -472,7 +485,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                           ),
                                           child: ArtworkImage(
                                             key: ValueKey('morph_${track.id}'),
-                                            url: track.artworkUrl,
+                                            url: t > 0.3
+                                                ? highResArtworkUrl(
+                                                    track.artworkUrl,
+                                                  )
+                                                : track.artworkUrl,
                                             size: artSize,
                                             radius: artRadius,
                                             kind: track.kind,
@@ -809,9 +826,28 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                       color: track.isFavorite ? accent : fgMuted,
                     ),
                     onPressed: () async {
+                      final wasFav = track.isFavorite;
                       await handler.toggleCurrentTrackFavorite();
-                      ref.invalidate(favoriteTracksProvider);
-                      ref.invalidate(homeFeedProvider);
+                      ref.read(favoritesProvider.notifier).toggleOptimistic(
+                            track.copyWith(isFavorite: !wasFav),
+                          );
+                      if (!wasFav && context.mounted) {
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(
+                              content: const Text('Added to Favorites'),
+                              duration: const Duration(seconds: 3),
+                              action: SnackBarAction(
+                                label: 'View',
+                                onPressed: () {
+                                  _collapse();
+                                  widget.onOpenFavorites();
+                                },
+                              ),
+                            ),
+                          );
+                      }
                     },
                   ),
               ],

@@ -53,6 +53,8 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.janthina.player.WIDGET_PLAY_PAUSE" />
+                <action android:name="app.janthina.player.WIDGET_FAVORITE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

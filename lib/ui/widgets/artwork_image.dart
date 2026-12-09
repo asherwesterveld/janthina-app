@@ -2,6 +2,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/media_models.dart';
 
+String? highResArtworkUrl(String? url) {
+  if (url == null || url.isEmpty) return url;
+  return url
+      .replaceAll('fillWidth=360', 'fillWidth=1080')
+      .replaceAll('quality=85', 'quality=95');
+}
+
 class ArtworkImage extends StatelessWidget {
   const ArtworkImage({
     super.key,

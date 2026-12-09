@@ -114,7 +114,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                         Hero(
                           tag: widget.heroTag ?? 'album_art_${widget.album.id}',
                           child: ArtworkImage(
-                            url: widget.album.artworkUrl,
+                            url: highResArtworkUrl(widget.album.artworkUrl),
                             size: 164,
                             radius: 12,
                             kind: widget.album.kind,
@@ -286,14 +286,18 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
   void initState() {
     super.initState();
     final jf = ref.read(jellyfinClientProvider);
+    final disc = ref.read(discoveryServiceProvider);
     _dataFuture = Future.wait([
       jf.getArtistTopTracks(widget.artist.id),
       jf.getArtistAlbums(widget.artist.id),
+      jf.getSimilarArtists(widget.artist.id),
+      disc.searchAlbumsForArtist(widget.artist.name),
     ]);
   }
 
   @override
   Widget build(BuildContext context) {
+    final ownedArtists = ref.watch(artistsProvider).value ?? const <ArtistItem>[];
     return Scaffold(
       appBar: AppBar(title: Text(widget.artist.name)),
       body: FutureBuilder<List<Object>>(
@@ -303,7 +307,16 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           final tracks = (snap.data?[0] as List<AudioTrack>?) ?? [];
-          final albums = (snap.data?[1] as List<AlbumItem>?) ?? [];
+          final ownedAlbums = (snap.data?[1] as List<AlbumItem>?) ?? [];
+          final similarArtists = (snap.data?[2] as List<ArtistItem>?) ?? [];
+          final discoveredAlbums = (snap.data?[3] as List<AlbumItem>?) ?? [];
+
+          final ownedTitles =
+              ownedAlbums.map((a) => a.title.toLowerCase()).toSet();
+          final unownedAlbums = discoveredAlbums
+              .where((a) => !ownedTitles.contains(a.title.toLowerCase()))
+              .toList();
+          final allAlbums = [...ownedAlbums, ...unownedAlbums];
 
           return ListView(
             padding: const EdgeInsets.only(bottom: 150),
@@ -372,7 +385,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                         .playQueue(tracks, initialIndex: i),
                   ),
               ],
-              if (albums.isNotEmpty) ...[
+              if (allAlbums.isNotEmpty) ...[
                 const Padding(
                   padding: EdgeInsets.fromLTRB(16, 16, 16, 10),
                   child: Text(
@@ -385,50 +398,126 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: albums.length,
+                    itemCount: allAlbums.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 12),
                     itemBuilder: (context, i) {
-                      final album = albums[i];
+                      final album = allAlbums[i];
+                      final isUnowned = album.id.startsWith('unowned_album:');
                       final tag = 'artist_album_${album.id}';
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => Navigator.push(
-                          context,
-                          buildZoomFadeRoute(
-                            AlbumDetailScreen(album: album, heroTag: tag),
-                          ),
-                        ),
-                        child: SizedBox(
-                          width: 144,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Hero(
-                                tag: tag,
-                                child: ArtworkImage(
-                                  url: album.artworkUrl,
-                                  size: 144,
-                                  radius: 12,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                album.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              if (album.year != null)
-                                Text(
-                                  '${album.year}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.white60,
+                      return Opacity(
+                        opacity: isUnowned ? 0.45 : 1.0,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: isUnowned
+                              ? () => ExternalLinks.openYouTubeMusic(
+                                    '${album.title} ${album.artist}',
+                                  )
+                              : () => Navigator.push(
+                                    context,
+                                    buildZoomFadeRoute(
+                                      AlbumDetailScreen(
+                                        album: album,
+                                        heroTag: tag,
+                                      ),
+                                    ),
+                                  ),
+                          child: SizedBox(
+                            width: 144,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Hero(
+                                  tag: tag,
+                                  child: ArtworkImage(
+                                    url: album.artworkUrl,
+                                    size: 144,
+                                    radius: 12,
                                   ),
                                 ),
-                            ],
+                                const SizedBox(height: 8),
+                                Text(
+                                  album.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (album.year != null)
+                                  Text(
+                                    '${album.year}${isUnowned ? ' • Not in library' : ''}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+              if (similarArtists.isNotEmpty) ...[
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 20, 16, 10),
+                  child: Text(
+                    'Similar Artists',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                SizedBox(
+                  height: 150,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: similarArtists.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 14),
+                    itemBuilder: (context, i) {
+                      final sim = similarArtists[i];
+                      final hasMusic = ownedArtists.isEmpty ||
+                          ownedArtists.any((a) => a.id == sim.id);
+                      return Opacity(
+                        opacity: hasMusic ? 1.0 : 0.45,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: hasMusic
+                              ? () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          ArtistDetailScreen(artist: sim),
+                                    ),
+                                  )
+                              : () => ExternalLinks.openYouTubeMusic(sim.name),
+                          child: SizedBox(
+                            width: 108,
+                            child: Column(
+                              children: [
+                                ArtworkImage(
+                                  url: sim.artworkUrl,
+                                  size: 98,
+                                  circular: true,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  sim.name,
+                                  maxLines: 2,
+                                  textAlign: TextAlign.center,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       );
@@ -449,60 +538,53 @@ class FavoritesDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final favsAsync = ref.watch(favoriteTracksProvider);
+    final tracks = ref.watch(favoritesProvider);
     final playback = ref.watch(playbackProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Favorites'),
+        title: const Text('Liked Music'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => ref.invalidate(favoriteTracksProvider),
+            onPressed: () => ref.read(favoritesProvider.notifier).refresh(),
           ),
         ],
       ),
-      body: favsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Could not load favorites: $e')),
-        data: (tracks) {
-          if (tracks.isEmpty) {
-            return const Center(
-              child: Text('Tap the heart on any song to add it to Favorites.'),
-            );
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.only(bottom: 160),
-            itemCount: tracks.length,
-            itemBuilder: (context, i) {
-              final track = tracks[i];
-              final isCurrent = playback.currentTrack?.id == track.id;
-              return ListTile(
-                leading: ArtworkImage(url: track.artworkUrl, size: 48),
-                title: Text(
-                  track.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: isCurrent
-                        ? Theme.of(context).colorScheme.primary
-                        : null,
-                    fontWeight: isCurrent ? FontWeight.w700 : null,
+      body: tracks.isEmpty
+          ? const Center(
+              child: Text('Tap the heart on any song to add it to Liked Music.'),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.only(bottom: 160),
+              itemCount: tracks.length,
+              itemBuilder: (context, i) {
+                final track = tracks[i];
+                final isCurrent = playback.currentTrack?.id == track.id;
+                return ListTile(
+                  leading: ArtworkImage(url: track.artworkUrl, size: 48),
+                  title: Text(
+                    track.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isCurrent
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                      fontWeight: isCurrent ? FontWeight.w700 : null,
+                    ),
                   ),
-                ),
-                subtitle: Text(track.artist, maxLines: 1),
-                trailing: IconButton(
-                  icon: const Icon(Icons.more_vert_rounded, size: 20),
-                  onPressed: () => showTrackOptionsSheet(context, ref, track),
-                ),
-                onTap: () => ref
-                    .read(audioHandlerProvider)
-                    .playQueue(tracks, initialIndex: i),
-              );
-            },
-          );
-        },
-      ),
+                  subtitle: Text(track.artist, maxLines: 1),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.more_vert_rounded, size: 20),
+                    onPressed: () => showTrackOptionsSheet(context, ref, track),
+                  ),
+                  onTap: () => ref
+                      .read(audioHandlerProvider)
+                      .playQueue(tracks, initialIndex: i),
+                );
+              },
+            ),
     );
   }
 }
@@ -587,16 +669,111 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
         ref.read(podcastServiceProvider).fetchFeed(widget.show.feedUrl);
   }
 
+  void _showPodcastSettings() {
+    final storage = ref.read(appStorageProvider);
+    var cfg = storage.loadShowSettings(widget.show.feedUrl);
+    var autoDl = (cfg['autoDownload'] as bool?) ?? false;
+    var autoInbox = (cfg['autoAddToInbox'] as bool?) ?? true;
+    var speed = (cfg['defaultSpeed'] as num?)?.toDouble() ?? 1.0;
+
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: Text(
+                    '${widget.show.title} Settings',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                SwitchListTile(
+                  title: const Text('Auto-download new episodes'),
+                  value: autoDl,
+                  onChanged: (v) async {
+                    setSheetState(() => autoDl = v);
+                    await storage.saveShowSettings(
+                      widget.show.feedUrl,
+                      autoDownload: v,
+                    );
+                  },
+                ),
+                SwitchListTile(
+                  title: const Text('Auto-add new episodes to Inbox'),
+                  value: autoInbox,
+                  onChanged: (v) async {
+                    setSheetState(() => autoInbox = v);
+                    await storage.saveShowSettings(
+                      widget.show.feedUrl,
+                      autoAddToInbox: v,
+                    );
+                    ref.invalidate(podcastInboxProvider);
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Default playback speed',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: [0.75, 1.0, 1.25, 1.5, 1.75, 2.0].map((s) {
+                          return ChoiceChip(
+                            label: Text('${s}x'),
+                            selected: (speed - s).abs() < 0.01,
+                            onSelected: (_) async {
+                              setSheetState(() => speed = s);
+                              await storage.saveShowSettings(
+                                widget.show.feedUrl,
+                                defaultSpeed: s,
+                              );
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final subs = ref.watch(podcastsProvider);
     final isSubscribed = subs.any((s) => s.feedUrl == widget.show.feedUrl);
     final storage = ref.watch(appStorageProvider);
+    final dlState = ref.watch(downloadsProvider);
+    final hiddenInbox = storage.loadInboxHidden();
 
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.show.title),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.tune_rounded),
+            tooltip: 'Podcast settings',
+            onPressed: _showPodcastSettings,
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: FilledButton.tonal(
@@ -723,16 +900,66 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                             color: Theme.of(context).colorScheme.primary,
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            savedPos > const Duration(seconds: 5)
-                                ? 'Resume ${formatDuration(savedPos)} / ${formatDuration(ep.duration)}'
-                                : (ep.duration > Duration.zero
-                                    ? formatDuration(ep.duration)
-                                    : 'Play episode'),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                          Expanded(
+                            child: Text(
+                              savedPos > const Duration(seconds: 5)
+                                  ? 'Resume ${formatDuration(savedPos)} / ${formatDuration(ep.duration)}'
+                                  : (ep.duration > Duration.zero
+                                      ? formatDuration(ep.duration)
+                                      : 'Play episode'),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              dlState.isDownloaded(ep.id)
+                                  ? Icons.download_done_rounded
+                                  : Icons.download_outlined,
+                              size: 20,
+                            ),
+                            tooltip: dlState.isDownloaded(ep.id)
+                                ? 'Remove download'
+                                : 'Download episode',
+                            onPressed: () {
+                              final mgr = ref.read(downloadManagerProvider);
+                              if (dlState.isDownloaded(ep.id)) {
+                                mgr.deleteDownload(ep.id);
+                              } else {
+                                mgr.downloadTrack(
+                                  ep,
+                                  maxCapMb: ref
+                                      .read(settingsProvider)
+                                      .smartDownloadCapMb,
+                                );
+                              }
+                            },
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              hiddenInbox.contains(ep.id)
+                                  ? Icons.inbox_outlined
+                                  : Icons.inbox_rounded,
+                              size: 20,
+                              color: hiddenInbox.contains(ep.id)
+                                  ? Theme.of(context).colorScheme.onSurfaceVariant
+                                  : Theme.of(context).colorScheme.primary,
+                            ),
+                            tooltip: hiddenInbox.contains(ep.id)
+                                ? 'Add to Inbox'
+                                : 'Remove from Inbox',
+                            onPressed: () async {
+                              await storage.setEpisodeInInbox(
+                                ep.id,
+                                hiddenInbox.contains(ep.id),
+                              );
+                              ref.invalidate(podcastInboxProvider);
+                              if (mounted) setState(() {});
+                            },
                           ),
                         ],
                       ),

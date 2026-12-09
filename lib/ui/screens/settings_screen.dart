@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/providers/app_providers.dart';
@@ -148,6 +149,50 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Cleared downloaded files')),
                 );
+              }
+            },
+          ),
+
+          const Divider(height: 24),
+          const _SettingsSection('Podcasts (OPML)'),
+          ListTile(
+            leading: const Icon(Icons.copy_rounded),
+            title: const Text('Export OPML to clipboard'),
+            subtitle: Text('${ref.watch(podcastsProvider).length} subscribed podcasts'),
+            onTap: () {
+              final shows = ref.read(podcastsProvider);
+              final xml = ref.read(podcastServiceProvider).exportOpml(shows);
+              Clipboard.setData(ClipboardData(text: xml));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('OPML copied to clipboard')),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.paste_rounded),
+            title: const Text('Import OPML from clipboard'),
+            subtitle: const Text('Subscribe to all RSS feeds in copied OPML XML'),
+            onTap: () async {
+              final data = await Clipboard.getData(Clipboard.kTextPlain);
+              final text = data?.text ?? '';
+              if (text.isEmpty) return;
+              try {
+                final urls =
+                    ref.read(podcastServiceProvider).parseOpmlFeedUrls(text);
+                for (final u in urls) {
+                  await ref.read(podcastsProvider.notifier).subscribeByUrl(u);
+                }
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Imported ${urls.length} podcasts')),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('OPML import failed: $e')),
+                  );
+                }
               }
             },
           ),

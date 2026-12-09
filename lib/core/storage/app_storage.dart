@@ -11,7 +11,63 @@ class AppStorage {
   static const _sessionKey = 'jf_session_v1';
   static const _positionsKey = 'longform_positions_v1';
   static const _podcastsKey = 'podcast_subs_v1';
+  static const _podcastSettingsKey = 'podcast_show_settings_v1';
+  static const _inboxHiddenKey = 'podcast_inbox_hidden_v1';
+  static const _inboxAddedKey = 'podcast_inbox_added_v1';
   static const _playedIdsKey = 'played_episodes_v1';
+
+  Map<String, dynamic> loadShowSettings(String feedUrl) {
+    final raw = _prefs.getString(_podcastSettingsKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      return Map<String, dynamic>.from(
+        (map[feedUrl] as Map<String, dynamic>?) ?? const {},
+      );
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveShowSettings(
+    String feedUrl, {
+    bool? autoDownload,
+    bool? autoAddToInbox,
+    double? defaultSpeed,
+  }) async {
+    final raw = _prefs.getString(_podcastSettingsKey);
+    final all = (raw != null && raw.isNotEmpty)
+        ? (jsonDecode(raw) as Map<String, dynamic>)
+        : <String, dynamic>{};
+    final current = Map<String, dynamic>.from(
+      (all[feedUrl] as Map<String, dynamic>?) ?? const {},
+    );
+    if (autoDownload != null) current['autoDownload'] = autoDownload;
+    if (autoAddToInbox != null) current['autoAddToInbox'] = autoAddToInbox;
+    if (defaultSpeed != null) current['defaultSpeed'] = defaultSpeed;
+    all[feedUrl] = current;
+    await _prefs.setString(_podcastSettingsKey, jsonEncode(all));
+  }
+
+  Set<String> loadInboxHidden() =>
+      (_prefs.getStringList(_inboxHiddenKey) ?? const []).toSet();
+
+  Set<String> loadInboxPinned() =>
+      (_prefs.getStringList(_inboxAddedKey) ?? const []).toSet();
+
+  Future<void> setEpisodeInInbox(String episodeId, bool inInbox) async {
+    final hidden = loadInboxHidden();
+    final pinned = loadInboxPinned();
+    if (inInbox) {
+      hidden.remove(episodeId);
+      pinned.add(episodeId);
+    } else {
+      pinned.remove(episodeId);
+      hidden.add(episodeId);
+    }
+    await _prefs.setStringList(_inboxHiddenKey, hidden.toList());
+    await _prefs.setStringList(_inboxAddedKey, pinned.toList());
+  }
   static const _bookmarksKey = 'audiobook_bookmarks_v1';
   static const _audiobookSpeedKey = 'speed_audiobook_v1';
   static const _podcastSpeedKey = 'speed_podcast_v1';
