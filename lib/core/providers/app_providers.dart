@@ -52,15 +52,35 @@ class AuthNotifier extends Notifier<JellyfinSession?> {
     required String serverUrl,
     required String username,
     required String password,
+    String? serverName,
   }) async {
     final client = ref.read(jellyfinClientProvider);
     final storage = ref.read(appStorageProvider);
-    final deviceId = 'jf-music-${DateTime.now().millisecondsSinceEpoch}';
+    final deviceId = 'janthina-${DateTime.now().millisecondsSinceEpoch}';
     final session = await client.authenticate(
       serverUrl: serverUrl,
       username: username,
       password: password,
       deviceId: deviceId,
+      serverName: serverName,
+    );
+    await storage.saveSession(session);
+    state = session;
+  }
+
+  Future<void> loginWithQuickConnect({
+    required String serverUrl,
+    required String secret,
+    required String deviceId,
+    String? serverName,
+  }) async {
+    final client = ref.read(jellyfinClientProvider);
+    final storage = ref.read(appStorageProvider);
+    final session = await client.authenticateWithQuickConnect(
+      serverUrl: serverUrl,
+      secret: secret,
+      deviceId: deviceId,
+      serverName: serverName,
     );
     await storage.saveSession(session);
     state = session;

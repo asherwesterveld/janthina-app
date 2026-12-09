@@ -50,6 +50,30 @@ class JellyfinSession {
   }
 }
 
+class PublicUser {
+  const PublicUser({
+    required this.id,
+    required this.name,
+    this.avatarUrl,
+    this.hasPassword = true,
+  });
+
+  final String id;
+  final String name;
+  final String? avatarUrl;
+  final bool hasPassword;
+}
+
+class QuickConnectSession {
+  const QuickConnectSession({
+    required this.code,
+    required this.secret,
+  });
+
+  final String code;
+  final String secret;
+}
+
 class AudioTrack {
   const AudioTrack({
     required this.id,
@@ -57,6 +81,7 @@ class AudioTrack {
     required this.artist,
     required this.streamUrl,
     required this.kind,
+    this.fallbackStreamUrl,
     this.album,
     this.albumId,
     this.artistId,
@@ -77,6 +102,7 @@ class AudioTrack {
   final String? albumId;
   final String? artistId;
   final String streamUrl;
+  final String? fallbackStreamUrl;
   final String? artworkUrl;
   final Duration duration;
   final Duration resumePosition;
@@ -100,6 +126,7 @@ class AudioTrack {
       albumId: albumId,
       artistId: artistId,
       streamUrl: streamUrl,
+      fallbackStreamUrl: fallbackStreamUrl,
       artworkUrl: artworkUrl,
       duration: duration ?? this.duration,
       resumePosition: resumePosition ?? this.resumePosition,

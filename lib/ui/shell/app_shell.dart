@@ -42,6 +42,16 @@ class _AppShellState extends ConsumerState<AppShell>
   Widget build(BuildContext context) {
     final session = ref.watch(authProvider);
 
+    ref.listen(playbackProvider, (prev, next) {
+      final err = next.value?.lastError;
+      final prevErr = prev?.value?.lastError;
+      if (err != null && err != prevErr && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err)),
+        );
+      }
+    });
+
     if (session == null && !_skippedLogin) {
       return LoginScreen(
         onSkip: () => setState(() => _skippedLogin = true),

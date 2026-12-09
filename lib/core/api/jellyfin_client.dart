@@ -26,11 +26,8 @@ class JellyfinClient {
     _audiobookLibraryId = null;
   }
 
-  String _normalizeUrl(String raw) {
-    var trimmed = raw.trim();
-    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
-      trimmed = 'http://$trimmed';
-    }
+  String _cleanUrl(String raw) {
+    var trimmed = raw.replaceAll(RegExp(r'\s+'), '');
     while (trimmed.endsWith('/')) {
       trimmed = trimmed.substring(0, trimmed.length - 1);
     }
@@ -39,7 +36,7 @@ class JellyfinClient {
 
   String _authHeader({String? token, required String deviceId}) {
     final base =
-        'MediaBrowser Client="jf_music", Device="Android", DeviceId="$deviceId", Version="0.1.0"';
+        'MediaBrowser Client="Janthina", Device="Android", DeviceId="$deviceId", Version="0.1.0"';
     if (token != null && token.isNotEmpty) {
       return '$base, Token="$token"';
     }
@@ -58,10 +55,130 @@ class JellyfinClient {
     );
   }
 
-  Future<String> testServer(String rawUrl) async {
-    final url = _normalizeUrl(rawUrl);
-    final res = await _dio.get<Map<String, dynamic>>('$url/System/Info/Public');
-    return (res.data?['ServerName'] as String?) ?? 'Jellyfin Server';
+  /// Resolves a user-entered server address without requiring http:// or https://.
+  /// Tries HTTPS first, then falls back to HTTP.
+  Future<({String serverUrl, String serverName})> resolveServer(String rawUrl) async {
+    final cleaned = _cleanUrl(rawUrl);
+    if (cleaned.isEmpty) {
+      throw ArgumentError('Server URL cannot be empty');
+    }
+
+    final candidates =
+        (cleaned.startsWith('http://') || cleaned.startsWith('https://'))
+            ? [cleaned]
+            : ['https://$cleaned', 'http://$cleaned'];
+
+    Object? lastError;
+    for (final candidate in candidates) {
+      try {
+        final res = await _dio.get<Map<String, dynamic>>(
+          '$candidate/System/Info/Public',
+          options: Options(
+            sendTimeout: const Duration(seconds: 5),
+            receiveTimeout: const Duration(seconds: 5),
+          ),
+        );
+        final serverName = (res.data?['ServerName'] as String?) ?? 'Jellyfin';
+        return (serverUrl: candidate, serverName: serverName);
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    throw Exception('Could not reach Jellyfin server ($lastError)');
+  }
+
+  Future<List<PublicUser>> getPublicUsers(String serverUrl) async {
+    try {
+      final res = await _dio.get<List<dynamic>>('$serverUrl/Users/Public');
+      final list = res.data ?? [];
+      return list.map((raw) {
+        final u = raw as Map<String, dynamic>;
+        final id = u['Id'] as String;
+        final tag = u['PrimaryImageTag'] as String?;
+        return PublicUser(
+          id: id,
+          name: (u['Name'] as String?) ?? 'User',
+          hasPassword: (u['HasPassword'] as bool?) ?? true,
+          avatarUrl: tag != null
+              ? '$serverUrl/Users/$id/Images/Primary?fillWidth=160&quality=90&tag=$tag'
+              : null,
+        );
+      }).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<bool> isQuickConnectEnabled(String serverUrl) async {
+    try {
+      final res = await _dio.get<dynamic>('$serverUrl/QuickConnect/Enabled');
+      return res.data == true || res.data?.toString().toLowerCase() == 'true';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<QuickConnectSession> initiateQuickConnect({
+    required String serverUrl,
+    required String deviceId,
+  }) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '$serverUrl/QuickConnect/Initiate',
+      options: Options(
+        headers: {'Authorization': _authHeader(deviceId: deviceId)},
+      ),
+    );
+    final data = res.data!;
+    return QuickConnectSession(
+      code: data['Code'].toString(),
+      secret: data['Secret'] as String,
+    );
+  }
+
+  Future<bool> checkQuickConnect({
+    required String serverUrl,
+    required String secret,
+    required String deviceId,
+  }) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$serverUrl/QuickConnect/Connect',
+      queryParameters: {'secret': secret},
+      options: Options(
+        headers: {'Authorization': _authHeader(deviceId: deviceId)},
+      ),
+    );
+    return (res.data?['Authenticated'] as bool?) ?? false;
+  }
+
+  Future<JellyfinSession> authenticateWithQuickConnect({
+    required String serverUrl,
+    required String secret,
+    required String deviceId,
+    String? serverName,
+  }) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '$serverUrl/Users/AuthenticateWithQuickConnect',
+      data: {'Secret': secret},
+      options: Options(
+        headers: {
+          'Authorization': _authHeader(deviceId: deviceId),
+          'Content-Type': 'application/json',
+        },
+      ),
+    );
+    final data = res.data!;
+    final accessToken = data['AccessToken'] as String;
+    final user = data['User'] as Map<String, dynamic>;
+    final session = JellyfinSession(
+      serverUrl: serverUrl,
+      accessToken: accessToken,
+      userId: user['Id'] as String,
+      username: (user['Name'] as String?) ?? 'User',
+      deviceId: deviceId,
+      serverName: serverName,
+    );
+    setSession(session);
+    return session;
   }
 
   Future<JellyfinSession> authenticate({
@@ -69,11 +186,18 @@ class JellyfinClient {
     required String username,
     required String password,
     required String deviceId,
+    String? serverName,
   }) async {
-    final url = _normalizeUrl(serverUrl);
-    final serverName = await testServer(url);
+    String resolvedUrl = serverUrl;
+    String? resolvedName = serverName;
+    if (!serverUrl.startsWith('http://') && !serverUrl.startsWith('https://')) {
+      final info = await resolveServer(serverUrl);
+      resolvedUrl = info.serverUrl;
+      resolvedName = info.serverName;
+    }
+
     final res = await _dio.post<Map<String, dynamic>>(
-      '$url/Users/AuthenticateByName',
+      '$resolvedUrl/Users/AuthenticateByName',
       data: {'Username': username, 'Pw': password},
       options: Options(
         headers: {
@@ -89,12 +213,12 @@ class JellyfinClient {
     final name = (user['Name'] as String?) ?? username;
 
     final session = JellyfinSession(
-      serverUrl: url,
+      serverUrl: resolvedUrl,
       accessToken: accessToken,
       userId: userId,
       username: name,
       deviceId: deviceId,
-      serverName: serverName,
+      serverName: resolvedName,
     );
     setSession(session);
     return session;
@@ -133,15 +257,40 @@ class JellyfinClient {
 
   String streamUrl(String itemId) {
     final s = _session!;
-    return '${s.serverUrl}/Audio/$itemId/universal'
-        '?UserId=${s.userId}'
-        '&DeviceId=${s.deviceId}'
-        '&MaxStreamingBitrate=140000000'
-        '&Container=opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg'
-        '&TranscodingContainer=ts'
-        '&TranscodingProtocol=hls'
-        '&AudioCodec=aac'
-        '&api_key=${s.accessToken}';
+    return Uri.parse('${s.serverUrl}/Audio/$itemId/universal')
+        .replace(
+          queryParameters: {
+            'UserId': s.userId,
+            'DeviceId': s.deviceId,
+            'MaxStreamingBitrate': '140000000',
+            'Container': 'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg',
+            'TranscodingContainer': 'ts',
+            'TranscodingProtocol': 'hls',
+            'AudioCodec': 'aac',
+            'api_key': s.accessToken,
+          },
+        )
+        .toString();
+  }
+
+  String directStreamUrl(String itemId) {
+    final s = _session!;
+    return Uri.parse('${s.serverUrl}/Audio/$itemId/stream')
+        .replace(
+          queryParameters: {
+            'static': 'true',
+            'api_key': s.accessToken,
+          },
+        )
+        .toString();
+  }
+
+  Map<String, String> get _streamHeaders {
+    final s = _session;
+    if (s == null) return const {};
+    return {
+      'Authorization': _authHeader(token: s.accessToken, deviceId: s.deviceId),
+    };
   }
 
   String? artworkUrl(String? itemId, {String? tag, int maxWidth = 600}) {
@@ -198,12 +347,14 @@ class JellyfinClient {
       albumId: albumId,
       artistId: firstArtistId,
       streamUrl: streamUrl(id),
+      fallbackStreamUrl: directStreamUrl(id),
       artworkUrl: artworkUrl(artId, tag: artTag),
       duration: _ticksToDuration(item['RunTimeTicks']),
       resumePosition: _ticksToDuration(resumeTicks),
       kind: resolvedKind,
       isFavorite: isFav,
       trackNumber: item['IndexNumber'] as int?,
+      headers: _streamHeaders,
     );
   }
 

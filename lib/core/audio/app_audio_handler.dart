@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../api/jellyfin_client.dart';
 import '../models/media_models.dart';
@@ -19,6 +20,7 @@ class PlaybackSnapshot {
     this.shuffleEnabled = false,
     this.repeatMode = LoopMode.off,
     this.sleepTimerEndsAt,
+    this.lastError,
   });
 
   final AudioTrack? currentTrack;
@@ -32,6 +34,7 @@ class PlaybackSnapshot {
   final bool shuffleEnabled;
   final LoopMode repeatMode;
   final DateTime? sleepTimerEndsAt;
+  final String? lastError;
 
   PlaybackSnapshot copyWith({
     AudioTrack? currentTrack,
@@ -47,6 +50,8 @@ class PlaybackSnapshot {
     LoopMode? repeatMode,
     DateTime? sleepTimerEndsAt,
     bool clearSleepTimer = false,
+    String? lastError,
+    bool clearError = false,
   }) {
     return PlaybackSnapshot(
       currentTrack:
@@ -63,6 +68,7 @@ class PlaybackSnapshot {
       sleepTimerEndsAt: clearSleepTimer
           ? null
           : (sleepTimerEndsAt ?? this.sleepTimerEndsAt),
+      lastError: clearError ? null : (lastError ?? this.lastError),
     );
   }
 }
@@ -227,18 +233,54 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       duration: track.duration,
       speed: speed,
       isBuffering: true,
+      clearError: true,
     ));
 
     try {
-      await _player.setUrl(track.streamUrl, headers: track.headers);
-      await _player.setSpeed(speed);
-      if (resumeAt > const Duration(seconds: 2)) {
-        await _player.seek(resumeAt);
+      await _setSourceAndPlay(track.streamUrl, track.headers, speed, resumeAt);
+    } catch (primaryErr) {
+      debugPrint('Janthina playback primary URL failed: $primaryErr');
+      if (track.fallbackStreamUrl != null &&
+          track.fallbackStreamUrl != track.streamUrl) {
+        try {
+          debugPrint('Janthina retrying with direct stream URL...');
+          await _setSourceAndPlay(
+            track.fallbackStreamUrl!,
+            track.headers,
+            speed,
+            resumeAt,
+          );
+          return;
+        } catch (fallbackErr) {
+          debugPrint('Janthina playback fallback failed: $fallbackErr');
+          _emit(_snapshot.copyWith(
+            isBuffering: false,
+            isPlaying: false,
+            lastError: 'Playback failed: $fallbackErr',
+          ));
+          return;
+        }
       }
-      await _player.play();
-    } catch (_) {
-      _emit(_snapshot.copyWith(isBuffering: false, isPlaying: false));
+      _emit(_snapshot.copyWith(
+        isBuffering: false,
+        isPlaying: false,
+        lastError: 'Playback failed: $primaryErr',
+      ));
     }
+  }
+
+  Future<void> _setSourceAndPlay(
+    String url,
+    Map<String, String> headers,
+    double speed,
+    Duration resumeAt,
+  ) async {
+    await _player.setUrl(url, headers: headers);
+    await _player.setSpeed(speed);
+    if (resumeAt > const Duration(seconds: 2)) {
+      await _player.seek(resumeAt);
+    }
+    await _player.play();
   }
 
   Future<void> _handleTrackCompleted() async {

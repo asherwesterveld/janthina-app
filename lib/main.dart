@@ -35,8 +35,8 @@ Future<void> main() async {
   final audioHandler = await AudioService.init(
     builder: () => AppAudioHandler(storage: storage, jellyfin: jellyfin),
     config: const AudioServiceConfig(
-      androidNotificationChannelId: 'dev.jfmusic.jf_music.audio',
-      androidNotificationChannelName: 'Audio Playback',
+      androidNotificationChannelId: 'app.janthina.player.audio',
+      androidNotificationChannelName: 'Janthina Playback',
       androidNotificationOngoing: true,
       androidStopForegroundOnPause: true,
     ),
@@ -74,7 +74,7 @@ class JfMusicApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'jf_music',
+      title: 'Janthina',
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.dark,
       darkTheme: AppTheme.buildDarkTheme(dynamicSeed),
