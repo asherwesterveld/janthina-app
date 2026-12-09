@@ -78,14 +78,28 @@ class JanthinaApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final isLight = settings.themePreset.isLight;
+    final theme = AppTheme.buildTheme(
+      dynamicSeed,
+      preset: settings.themePreset,
+    );
+
+    SystemChrome.setSystemUIOverlayStyle(
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        statusBarIconBrightness: isLight ? Brightness.dark : Brightness.light,
+        systemNavigationBarIconBrightness:
+            isLight ? Brightness.dark : Brightness.light,
+      ),
+    );
+
     return MaterialApp(
       title: 'Janthina',
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.dark,
-      darkTheme: AppTheme.buildDarkTheme(
-        dynamicSeed,
-        preset: settings.themePreset,
-      ),
+      themeMode: isLight ? ThemeMode.light : ThemeMode.dark,
+      theme: theme,
+      darkTheme: theme,
       home: const AppShell(),
     );
   }

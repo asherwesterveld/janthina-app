@@ -18,11 +18,15 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
     required this.controller,
     required this.minHeight,
     required this.bottomNavHeight,
+    required this.onOpenAlbum,
+    required this.onOpenArtist,
   });
 
   final AnimationController controller;
   final double minHeight;
   final double bottomNavHeight;
+  final void Function(AlbumItem album) onOpenAlbum;
+  final void Function(ArtistItem artist) onOpenArtist;
 
   @override
   ConsumerState<NowPlayingSheet> createState() => _NowPlayingSheetState();
@@ -31,6 +35,17 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
 class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   _PlayerPanel _panel = _PlayerPanel.artwork;
   double? _scrubValue;
+  int _swipeDirection = 1; // 1 = next (slide left), -1 = prev (slide right)
+
+  final ScrollController _lyricsScrollCtrl = ScrollController();
+  int _lastScrolledLyricIdx = -1;
+  String? _lastLyricsTrackId;
+
+  @override
+  void dispose() {
+    _lyricsScrollCtrl.dispose();
+    super.dispose();
+  }
 
   void _expand() {
     widget.controller.animateTo(
@@ -68,34 +83,84 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     }
   }
 
+  void _handleHorizontalSwipe(DragEndDetails details, AppAudioHandler handler) {
+    final v = details.primaryVelocity ?? 0;
+    if (v < -280) {
+      setState(() => _swipeDirection = 1);
+      handler.skipToNext();
+    } else if (v > 280) {
+      setState(() => _swipeDirection = -1);
+      handler.skipToPrevious();
+    }
+  }
+
+  void _navigateToAlbum(AudioTrack track) {
+    if (track.albumId == null || track.albumId!.isEmpty) return;
+    _collapse();
+    widget.onOpenAlbum(
+      AlbumItem(
+        id: track.albumId!,
+        title: track.album ?? track.title,
+        artist: track.artist,
+        artistId: track.artistId,
+        artworkUrl: track.artworkUrl,
+        kind: track.kind,
+      ),
+    );
+  }
+
+  void _navigateToArtist(AudioTrack track) {
+    if (track.artistId == null || track.artistId!.isEmpty) return;
+    _collapse();
+    widget.onOpenArtist(
+      ArtistItem(
+        id: track.artistId!,
+        name: track.artist.split(',').first.trim(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final playback = ref.watch(playbackProvider);
     final track = playback.currentTrack;
     if (track == null) return const SizedBox.shrink();
 
+    final handler = ref.read(audioHandlerProvider);
     final artScheme = ref.watch(albumArtSchemeProvider(track.artworkUrl)).value;
     final themeScheme = Theme.of(context).colorScheme;
+    final isLight = Theme.of(context).brightness == Brightness.light;
     final accent = artScheme?.primary ?? themeScheme.primary;
+    final fg = themeScheme.onSurface;
+    final fgMuted = themeScheme.onSurfaceVariant;
 
     // 100% opaque colors blended onto solid surface so nothing behind ever bleeds through
     final solidBase = themeScheme.surface;
     final miniSolid = themeScheme.surfaceContainerLow;
+    final tintAlpha = isLight ? 0.25 : 0.62;
     final fullTop = Color.alphaBlend(
       (artScheme?.primaryContainer ?? themeScheme.primaryContainer)
-          .withValues(alpha: 0.65),
+          .withValues(alpha: tintAlpha),
       solidBase,
     );
     final fullMid = Color.alphaBlend(
       (artScheme?.surfaceContainerLow ?? themeScheme.surfaceContainerLow)
-          .withValues(alpha: 0.85),
+          .withValues(alpha: isLight ? 0.45 : 0.85),
       solidBase,
     );
 
-    final screenHeight = MediaQuery.sizeOf(context).height;
+    final size = MediaQuery.sizeOf(context);
+    final screenHeight = size.height;
+    final screenWidth = size.width;
+    final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final maxTravel =
         screenHeight - widget.minHeight - widget.bottomNavHeight - bottomInset;
+
+    // Artwork morph geometry: mini (left:12, top:9, size:46) -> full centered
+    final fullArtSize = (screenWidth - 56).clamp(210.0, 330.0);
+    final fullArtLeft = (screenWidth - fullArtSize) / 2;
+    final fullArtTop = topInset + 72.0;
 
     return AnimatedBuilder(
       animation: widget.controller,
@@ -105,10 +170,15 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
         final bottomOffset =
             lerpDouble(widget.bottomNavHeight + bottomInset, 0, t)!;
 
-        // Squared off & flat solid color when mini; opaque gradient when full
         final topColor = Color.lerp(miniSolid, fullTop, t)!;
         final midColor = Color.lerp(miniSolid, fullMid, t)!;
         final botColor = Color.lerp(miniSolid, solidBase, t)!;
+
+        final artSize = lerpDouble(46, fullArtSize, t)!;
+        final artLeft = lerpDouble(12, fullArtLeft, t)!;
+        final artTop = lerpDouble(9, fullArtTop, t)!;
+        final artRadius = lerpDouble(4, 14, t)!;
+        final showMorphArt = _panel == _PlayerPanel.artwork || t < 0.25;
 
         return Align(
           alignment: Alignment.bottomCenter,
@@ -127,7 +197,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                       border: t < 0.05
                           ? Border(
                               top: BorderSide(
-                                color: Colors.white.withValues(alpha: 0.08),
+                                color: fg.withValues(alpha: 0.09),
                               ),
                             )
                           : null,
@@ -150,6 +220,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                               playback,
                               track,
                               accent,
+                              fg,
+                              fgMuted,
+                              fullArtSize,
                             ),
                           ),
                         if (t < 0.45)
@@ -160,6 +233,78 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                               playback,
                               track,
                               accent,
+                              fg,
+                              fgMuted,
+                            ),
+                          ),
+
+                        // Single continuously morphing Artwork from Mini -> Full Player!
+                        if (showMorphArt)
+                          Positioned(
+                            left: artLeft,
+                            top: artTop,
+                            width: artSize,
+                            height: artSize,
+                            child: GestureDetector(
+                              onTap: t < 0.5 ? _expand : null,
+                              onHorizontalDragEnd: (d) =>
+                                  _handleHorizontalSwipe(d, handler),
+                              child: AnimatedScale(
+                                scale: (t > 0.7 && !playback.isPlaying)
+                                    ? 0.92
+                                    : 1.0,
+                                duration: const Duration(milliseconds: 260),
+                                curve: Curves.easeOutBack,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius:
+                                        BorderRadius.circular(artRadius),
+                                    boxShadow: t > 0.25
+                                        ? [
+                                            BoxShadow(
+                                              color: Colors.black.withValues(
+                                                alpha: 0.35 * t,
+                                              ),
+                                              blurRadius: 26 * t,
+                                              offset: Offset(0, 12 * t),
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                  child: AnimatedSwitcher(
+                                    duration:
+                                        const Duration(milliseconds: 240),
+                                    transitionBuilder: (child, anim) {
+                                      final slide = Tween<Offset>(
+                                        begin: Offset(
+                                          0.28 * _swipeDirection,
+                                          0,
+                                        ),
+                                        end: Offset.zero,
+                                      ).animate(
+                                        CurvedAnimation(
+                                          parent: anim,
+                                          curve: Curves.easeOutCubic,
+                                        ),
+                                      );
+                                      return FadeTransition(
+                                        opacity: anim,
+                                        child: SlideTransition(
+                                          position: slide,
+                                          child: child,
+                                        ),
+                                      );
+                                    },
+                                    child: ArtworkImage(
+                                      key: ValueKey('morph_${track.id}'),
+                                      url: track.artworkUrl,
+                                      size: artSize,
+                                      radius: artRadius,
+                                      kind: track.kind,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                       ],
@@ -179,6 +324,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     PlaybackSnapshot playback,
     AudioTrack track,
     Color accent,
+    Color fg,
+    Color fgMuted,
   ) {
     final handler = ref.read(audioHandlerProvider);
     final totalMs = playback.duration.inMilliseconds;
@@ -187,55 +334,71 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
         : 0.0;
 
     return GestureDetector(
-      onHorizontalDragEnd: (details) {
-        final v = details.primaryVelocity ?? 0;
-        if (v < -300) {
-          handler.skipToNext();
-        } else if (v > 300) {
-          handler.skipToPrevious();
-        }
-      },
+      onHorizontalDragEnd: (d) => _handleHorizontalSwipe(d, handler),
       child: InkWell(
         onTap: _expand,
         child: Column(
           children: [
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.only(left: 12, right: 6),
                 child: Row(
                   children: [
-                    ArtworkImage(
-                      url: track.artworkUrl,
-                      size: 46,
-                      radius: 4,
-                      kind: track.kind,
-                    ),
-                    const SizedBox(width: 12),
+                    // Space reserved for the morphing ArtworkImage
+                    const SizedBox(width: 46 + 12),
                     Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            track.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
+                      child: ClipRect(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          transitionBuilder: (child, anim) {
+                            final slide = Tween<Offset>(
+                              begin: Offset(0.35 * _swipeDirection, 0),
+                              end: Offset.zero,
+                            ).animate(
+                              CurvedAnimation(
+                                parent: anim,
+                                curve: Curves.easeOutCubic,
+                              ),
+                            );
+                            return FadeTransition(
+                              opacity: anim,
+                              child: SlideTransition(
+                                position: slide,
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: Align(
+                            key: ValueKey('mini_meta_${track.id}'),
+                            alignment: Alignment.centerLeft,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  track.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14,
+                                    color: fg,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  track.artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: fgMuted,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            track.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.white.withValues(alpha: 0.7),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                     if (playback.isBuffering)
@@ -253,7 +416,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                           playback.isPlaying
                               ? Icons.pause_rounded
                               : Icons.play_arrow_rounded,
-                          size: 30,
+                          size: 28,
+                          color: fg,
                         ),
                         onPressed:
                             playback.isPlaying ? handler.pause : handler.play,
@@ -263,11 +427,15 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                         track.kind.isLongForm
                             ? Icons.forward_30_rounded
                             : Icons.skip_next_rounded,
-                        size: 26,
+                        size: 24,
+                        color: fg,
                       ),
                       onPressed: track.kind.isLongForm
                           ? handler.fastForward
-                          : handler.skipToNext,
+                          : () {
+                              setState(() => _swipeDirection = 1);
+                              handler.skipToNext();
+                            },
                     ),
                   ],
                 ),
@@ -276,7 +444,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
             LinearProgressIndicator(
               value: progress,
               minHeight: 2.5,
-              backgroundColor: Colors.white.withValues(alpha: 0.1),
+              backgroundColor: fg.withValues(alpha: 0.1),
               valueColor: AlwaysStoppedAnimation(accent),
             ),
           ],
@@ -290,6 +458,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     PlaybackSnapshot playback,
     AudioTrack track,
     Color accent,
+    Color fg,
+    Color fgMuted,
+    double fullArtSize,
   ) {
     final handler = ref.read(audioHandlerProvider);
     final durationMs = playback.duration.inMilliseconds.toDouble();
@@ -305,83 +476,90 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
             Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
+                  icon: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 30,
+                    color: fg,
+                  ),
                   onPressed: _collapse,
                 ),
                 Expanded(
-                  child: Column(
-                    children: [
-                      Text(
-                        track.kind.label.toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 11,
-                          letterSpacing: 1.2,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white.withValues(alpha: 0.65),
-                        ),
-                      ),
-                      if (track.album != null)
-                        Text(
-                          track.album!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: track.albumId != null
+                        ? () => _navigateToAlbum(track)
+                        : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(
+                        children: [
+                          Text(
+                            track.kind.label.toUpperCase(),
+                            style: TextStyle(
+                              fontSize: 11,
+                              letterSpacing: 1.2,
+                              fontWeight: FontWeight.w700,
+                              color: fgMuted,
+                            ),
                           ),
-                        ),
-                    ],
+                          if (track.album != null)
+                            Text(
+                              track.album!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: fg,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.more_vert_rounded),
-                  onPressed: () => showTrackOptionsSheet(context, ref, track),
+                  icon: Icon(Icons.more_vert_rounded, color: fg),
+                  onPressed: () => showTrackOptionsSheet(
+                    context,
+                    ref,
+                    track,
+                    onOpenAlbum: () => _navigateToAlbum(track),
+                    onOpenArtist: () => _navigateToArtist(track),
+                  ),
                 ),
               ],
             ),
 
-            // Main area: Artwork, Up Next Queue, or Synced Lyrics
+            // Main area: Artwork spacer (rendered by morphing layer) or Queue / Lyrics
             Expanded(
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 240),
-                switchInCurve: Curves.easeOutCubic,
+                duration: const Duration(milliseconds: 220),
                 child: switch (_panel) {
-                  _PlayerPanel.artwork => Center(
-                      key: ValueKey('art_${track.id}'),
-                      child: AnimatedScale(
-                        scale: playback.isPlaying ? 1.0 : 0.92,
-                        duration: const Duration(milliseconds: 280),
-                        curve: Curves.easeOutBack,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(14),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.45),
-                                blurRadius: 28,
-                                offset: const Offset(0, 14),
-                              ),
-                            ],
-                          ),
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final artSize = (constraints.maxWidth * 0.88)
-                                  .clamp(200.0, 340.0);
-                              return ArtworkImage(
-                                url: track.artworkUrl,
-                                size: artSize,
-                                radius: 14,
-                                kind: track.kind,
-                              );
-                            },
-                          ),
-                        ),
-                      ),
+                  _PlayerPanel.artwork => GestureDetector(
+                      key: const ValueKey('art_swipe_zone'),
+                      behavior: HitTestBehavior.translucent,
+                      onHorizontalDragEnd: (d) =>
+                          _handleHorizontalSwipe(d, handler),
+                      child: SizedBox(height: fullArtSize + 24),
                     ),
-                  _PlayerPanel.queue =>
-                    _buildQueuePanel(context, playback, handler, accent),
-                  _PlayerPanel.lyrics =>
-                    _buildLyricsPanel(context, track, playback, handler, accent),
+                  _PlayerPanel.queue => _buildQueuePanel(
+                      context,
+                      playback,
+                      handler,
+                      accent,
+                      fg,
+                      fgMuted,
+                    ),
+                  _PlayerPanel.lyrics => _buildLyricsPanel(
+                      context,
+                      track,
+                      playback,
+                      handler,
+                      accent,
+                      fg,
+                      fgMuted,
+                    ),
                 },
               ),
             ),
@@ -396,19 +574,27 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                         track.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
+                          color: fg,
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        track.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: Colors.white.withValues(alpha: 0.72),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: track.artistId != null
+                            ? () => _navigateToArtist(track)
+                            : null,
+                        child: Text(
+                          track.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            color: fgMuted,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                     ],
@@ -420,7 +606,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                       track.isFavorite
                           ? Icons.favorite_rounded
                           : Icons.favorite_border_rounded,
-                      color: track.isFavorite ? accent : Colors.white70,
+                      color: track.isFavorite ? accent : fgMuted,
                     ),
                     onPressed: () {
                       ref
@@ -438,9 +624,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                 trackHeight: 3.5,
                 thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
                 overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-                activeTrackColor: Colors.white,
-                inactiveTrackColor: Colors.white.withValues(alpha: 0.22),
-                thumbColor: Colors.white,
+                activeTrackColor: fg,
+                inactiveTrackColor: fg.withValues(alpha: 0.2),
+                thumbColor: fg,
               ),
               child: Slider(
                 value: positionMs,
@@ -460,17 +646,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                 children: [
                   Text(
                     formatDuration(Duration(milliseconds: positionMs.round())),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.white.withValues(alpha: 0.7),
-                    ),
+                    style: TextStyle(fontSize: 12, color: fgMuted),
                   ),
                   Text(
                     formatDuration(playback.duration),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.white.withValues(alpha: 0.7),
-                    ),
+                    style: TextStyle(fontSize: 12, color: fgMuted),
                   ),
                 ],
               ),
@@ -479,13 +659,12 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
             const SizedBox(height: 14),
 
             if (track.kind.isLongForm)
-              _buildLongFormControls(context, playback, handler, accent)
+              _buildLongFormControls(context, playback, handler, accent, fg)
             else
-              _buildMusicControls(playback, handler, accent),
+              _buildMusicControls(playback, handler, accent, fg, fgMuted),
 
             const SizedBox(height: 14),
 
-            // Bottom YTM-style tabs: UP NEXT / LYRICS / SLEEP
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
@@ -499,7 +678,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                   label: const Text('UP NEXT'),
                   style: TextButton.styleFrom(
                     foregroundColor:
-                        _panel == _PlayerPanel.queue ? accent : Colors.white70,
+                        _panel == _PlayerPanel.queue ? accent : fgMuted,
                   ),
                 ),
                 if (track.kind == MediaKind.music)
@@ -508,13 +687,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                       _panel = _panel == _PlayerPanel.lyrics
                           ? _PlayerPanel.artwork
                           : _PlayerPanel.lyrics;
+                      _lastScrolledLyricIdx = -1;
                     }),
                     icon: const Icon(Icons.lyrics_outlined, size: 19),
                     label: const Text('LYRICS'),
                     style: TextButton.styleFrom(
-                      foregroundColor: _panel == _PlayerPanel.lyrics
-                          ? accent
-                          : Colors.white70,
+                      foregroundColor:
+                          _panel == _PlayerPanel.lyrics ? accent : fgMuted,
                     ),
                   ),
                 TextButton.icon(
@@ -523,12 +702,12 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                   icon: Icon(
                     Icons.bedtime_outlined,
                     size: 19,
-                    color: playback.hasSleepTimer ? accent : Colors.white70,
+                    color: playback.hasSleepTimer ? accent : fgMuted,
                   ),
                   label: Text(playback.hasSleepTimer ? 'TIMER ON' : 'SLEEP'),
                   style: TextButton.styleFrom(
                     foregroundColor:
-                        playback.hasSleepTimer ? accent : Colors.white70,
+                        playback.hasSleepTimer ? accent : fgMuted,
                   ),
                 ),
               ],
@@ -544,6 +723,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     PlaybackSnapshot playback,
     AppAudioHandler handler,
     Color accent,
+    Color fg,
+    Color fgMuted,
   ) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -551,13 +732,16 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
         IconButton(
           icon: Icon(
             Icons.shuffle_rounded,
-            color: playback.shuffleEnabled ? accent : Colors.white70,
+            color: playback.shuffleEnabled ? accent : fgMuted,
           ),
           onPressed: handler.toggleShuffle,
         ),
         IconButton(
-          icon: const Icon(Icons.skip_previous_rounded, size: 36),
-          onPressed: handler.skipToPrevious,
+          icon: Icon(Icons.skip_previous_rounded, size: 36, color: fg),
+          onPressed: () {
+            setState(() => _swipeDirection = -1);
+            handler.skipToPrevious();
+          },
         ),
         _PlayPauseButton(
           isPlaying: playback.isPlaying,
@@ -565,16 +749,18 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
           onTap: playback.isPlaying ? handler.pause : handler.play,
         ),
         IconButton(
-          icon: const Icon(Icons.skip_next_rounded, size: 36),
-          onPressed: handler.skipToNext,
+          icon: Icon(Icons.skip_next_rounded, size: 36, color: fg),
+          onPressed: () {
+            setState(() => _swipeDirection = 1);
+            handler.skipToNext();
+          },
         ),
         IconButton(
           icon: Icon(
             playback.repeatMode == LoopMode.one
                 ? Icons.repeat_one_rounded
                 : Icons.repeat_rounded,
-            color:
-                playback.repeatMode != LoopMode.off ? accent : Colors.white70,
+            color: playback.repeatMode != LoopMode.off ? accent : fgMuted,
           ),
           onPressed: handler.cycleRepeatMode,
         ),
@@ -587,6 +773,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     PlaybackSnapshot playback,
     AppAudioHandler handler,
     Color accent,
+    Color fg,
   ) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -603,7 +790,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
           ),
         ),
         IconButton(
-          icon: const Icon(Icons.replay_10_rounded, size: 34),
+          icon: Icon(Icons.replay_10_rounded, size: 34, color: fg),
           tooltip: 'Back 15s',
           onPressed: handler.rewind,
         ),
@@ -613,12 +800,12 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
           onTap: playback.isPlaying ? handler.pause : handler.play,
         ),
         IconButton(
-          icon: const Icon(Icons.forward_30_rounded, size: 34),
+          icon: Icon(Icons.forward_30_rounded, size: 34, color: fg),
           tooltip: 'Forward 30s',
           onPressed: handler.fastForward,
         ),
         IconButton(
-          icon: const Icon(Icons.skip_next_rounded, size: 28),
+          icon: Icon(Icons.skip_next_rounded, size: 28, color: fg),
           onPressed: handler.skipToNext,
         ),
       ],
@@ -630,6 +817,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     PlaybackSnapshot playback,
     AppAudioHandler handler,
     Color accent,
+    Color fg,
+    Color fgMuted,
   ) {
     if (playback.queue.isEmpty) {
       return const Center(child: Text('Queue is empty'));
@@ -642,7 +831,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
           children: [
             Text(
               'Up Next (${playback.queue.length})',
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+                color: fg,
+              ),
             ),
             if (ref.read(jellyfinClientProvider).isAuthenticated)
               TextButton.icon(
@@ -685,13 +878,14 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-                      color: isCurrent ? accent : null,
+                      color: isCurrent ? accent : fg,
                     ),
                   ),
                   subtitle: Text(
                     item.artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: fgMuted),
                   ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -705,10 +899,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                             size: 16,
                           ),
                         ),
-                      const Icon(
+                      Icon(
                         Icons.drag_handle_rounded,
                         size: 20,
-                        color: Colors.white38,
+                        color: fgMuted.withValues(alpha: 0.6),
                       ),
                     ],
                   ),
@@ -728,6 +922,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     PlaybackSnapshot playback,
     AppAudioHandler handler,
     Color accent,
+    Color fg,
+    Color fgMuted,
   ) {
     final lyricsAsync = ref.watch(lyricsProvider(track));
     return lyricsAsync.when(
@@ -735,12 +931,17 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
       error: (_, _) => const Center(child: Text('Lyrics unavailable')),
       data: (result) {
         if (result == null || result.lines.isEmpty) {
-          return const Center(
+          return Center(
             child: Text(
               'No lyrics found for this track',
-              style: TextStyle(color: Colors.white60),
+              style: TextStyle(color: fgMuted),
             ),
           );
+        }
+
+        if (_lastLyricsTrackId != track.id) {
+          _lastLyricsTrackId = track.id;
+          _lastScrolledLyricIdx = -1;
         }
 
         int activeIdx = -1;
@@ -750,6 +951,21 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
             if (start != null && playback.position >= start) {
               activeIdx = i;
             }
+          }
+          if (activeIdx >= 0 && activeIdx != _lastScrolledLyricIdx) {
+            _lastScrolledLyricIdx = activeIdx;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!_lyricsScrollCtrl.hasClients) return;
+              final target = (activeIdx * 54.0 - 110.0).clamp(
+                0.0,
+                _lyricsScrollCtrl.position.maxScrollExtent,
+              );
+              _lyricsScrollCtrl.animateTo(
+                target,
+                duration: const Duration(milliseconds: 360),
+                curve: Curves.easeOutCubic,
+              );
+            });
           }
         }
 
@@ -761,15 +977,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
                 'Source: ${result.source}${result.isSynced ? ' • Tap line to seek' : ''}',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Colors.white.withValues(alpha: 0.5),
-                ),
+                style: TextStyle(fontSize: 11, color: fgMuted),
               ),
             ),
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                controller: _lyricsScrollCtrl,
+                padding: const EdgeInsets.symmetric(vertical: 20),
                 itemCount: result.lines.length,
                 itemBuilder: (context, i) {
                   final line = result.lines[i];
@@ -781,7 +995,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                         : null,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        vertical: 8,
+                        vertical: 10,
                         horizontal: 4,
                       ),
                       child: AnimatedDefaultTextStyle(
@@ -790,9 +1004,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                           fontSize: isActive ? 21 : 17,
                           fontWeight:
                               isActive ? FontWeight.w700 : FontWeight.w500,
-                          color: isActive
-                              ? Colors.white
-                              : Colors.white.withValues(alpha: 0.45),
+                          color: isActive ? fg : fg.withValues(alpha: 0.42),
                           height: 1.35,
                         ),
                         child: Text(line.text),
@@ -814,6 +1026,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   ) async {
     final name = await showDialog<String>(
       context: context,
+      useRootNavigator: true,
       builder: (_) => const _SavePlaylistDialog(),
     );
     if (name == null || name.isEmpty || !mounted) return;
@@ -849,6 +1062,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     const speeds = [0.75, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0, 2.5];
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -879,6 +1093,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     const options = [15, 30, 45, 60];
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -978,8 +1193,9 @@ class _PlayPauseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: Colors.white,
+      color: scheme.onSurface,
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
@@ -989,17 +1205,17 @@ class _PlayPauseButton extends StatelessWidget {
           height: 68,
           child: Center(
             child: isBuffering
-                ? const SizedBox(
+                ? SizedBox(
                     width: 26,
                     height: 26,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.5,
-                      color: Colors.black,
+                      color: scheme.surface,
                     ),
                   )
                 : Icon(
                     isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    color: Colors.black,
+                    color: scheme.surface,
                     size: 38,
                   ),
           ),

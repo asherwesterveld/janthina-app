@@ -182,14 +182,16 @@ final albumsProvider = FutureProvider<List<AlbumItem>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
   final db = ref.read(libraryDbProvider);
   final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getAlbums(kind: MediaKind.music, limit: 200);
+  final cached = await db.getAlbums(kind: MediaKind.music, limit: 250);
   if (cached.isNotEmpty) {
-    // Background refresh
     unawaited(jf.getAlbums(limit: 200).then(db.upsertAlbums).catchError((_) {}));
     return cached;
   }
-  final fresh = await jf.getAlbums(limit: 200);
+  final fresh = await jf.getAlbums(limit: 60);
   unawaited(db.upsertAlbums(fresh));
+  unawaited(
+    jf.getAlbums(limit: 200, startIndex: 60).then(db.upsertAlbums).catchError((_) {}),
+  );
   return fresh;
 });
 
@@ -197,13 +199,16 @@ final artistsProvider = FutureProvider<List<ArtistItem>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
   final db = ref.read(libraryDbProvider);
   final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getArtists(limit: 200);
+  final cached = await db.getArtists(limit: 250);
   if (cached.isNotEmpty) {
     unawaited(jf.getArtists(limit: 200).then(db.upsertArtists).catchError((_) {}));
     return cached;
   }
-  final fresh = await jf.getArtists(limit: 200);
+  final fresh = await jf.getArtists(limit: 60);
   unawaited(db.upsertArtists(fresh));
+  unawaited(
+    jf.getArtists(limit: 200, startIndex: 60).then(db.upsertArtists).catchError((_) {}),
+  );
   return fresh;
 });
 
@@ -211,13 +216,16 @@ final songsProvider = FutureProvider<List<AudioTrack>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
   final db = ref.read(libraryDbProvider);
   final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getTracks(limit: 200, headers: jf.streamHeaders);
+  final cached = await db.getTracks(limit: 250, headers: jf.streamHeaders);
   if (cached.isNotEmpty) {
     unawaited(jf.getSongs(limit: 200).then(db.upsertTracks).catchError((_) {}));
     return cached;
   }
-  final fresh = await jf.getSongs(limit: 200);
+  final fresh = await jf.getSongs(limit: 60);
   unawaited(db.upsertTracks(fresh));
+  unawaited(
+    jf.getSongs(limit: 200, startIndex: 60).then(db.upsertTracks).catchError((_) {}),
+  );
   return fresh;
 });
 

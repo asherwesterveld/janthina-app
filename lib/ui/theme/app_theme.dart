@@ -15,10 +15,20 @@ class AppTheme {
   static const Color gruvPurple = Color(0xFFD3869B);
   static const Color gruvBlue = Color(0xFF83A598);
 
-  static ThemeData buildDarkTheme(
+  // Gruvbox Light Hard palette
+  static const Color gruvLightBg0H = Color(0xFFF9F5D7);
+  static const Color gruvLightBg0 = Color(0xFFFBF1C7);
+  static const Color gruvLightBg1 = Color(0xFFEBDBB2);
+  static const Color gruvLightBg2 = Color(0xFFD5C4A1);
+  static const Color gruvLightFg = Color(0xFF282828);
+  static const Color gruvLightPurple = Color(0xFF8F3F71);
+  static const Color gruvLightBlue = Color(0xFF076678);
+
+  static ThemeData buildTheme(
     Color? dynamicSeed, {
     AppThemePreset preset = AppThemePreset.materialYou,
   }) {
+    final isLight = preset.isLight;
     late final Color bg;
     late final Color low;
     late final Color mid;
@@ -66,6 +76,38 @@ class AppTheme {
           surfaceContainerHigh: high,
           surfaceContainerHighest: const Color(0xFF665C54),
         );
+      case AppThemePreset.gruvboxLight:
+        bg = gruvLightBg0H;
+        low = gruvLightBg0;
+        mid = gruvLightBg1;
+        high = gruvLightBg2;
+        navBg = gruvLightBg0;
+        final base = ColorScheme.fromSeed(
+          seedColor: gruvLightPurple,
+          brightness: Brightness.light,
+        );
+        scheme = base.copyWith(
+          primary: gruvLightPurple,
+          secondary: gruvLightBlue,
+          surface: bg,
+          onSurface: gruvLightFg,
+          surfaceContainerLowest: gruvLightBg0H,
+          surfaceContainerLow: low,
+          surfaceContainer: mid,
+          surfaceContainerHigh: high,
+          surfaceContainerHighest: const Color(0xFFBDAE93),
+        );
+      case AppThemePreset.materialYouLight:
+        final base = ColorScheme.fromSeed(
+          seedColor: dynamicSeed ?? const Color(0xFF8F3F71),
+          brightness: Brightness.light,
+        );
+        bg = base.surface;
+        low = base.surfaceContainerLow;
+        mid = base.surfaceContainer;
+        high = base.surfaceContainerHigh;
+        navBg = base.surfaceContainerLow;
+        scheme = base;
       case AppThemePreset.materialYou:
         bg = bgBase;
         low = surfaceDark;
@@ -88,7 +130,7 @@ class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: isLight ? Brightness.light : Brightness.dark,
       colorScheme: scheme,
       scaffoldBackgroundColor: bg,
       splashFactory: InkSparkle.splashFactory,
@@ -101,15 +143,31 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: navBg,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: scheme.primaryContainer.withValues(alpha: 0.45),
-        height: 68,
+        indicatorColor: scheme.primaryContainer.withValues(alpha: 0.55),
+        height: 56,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        labelTextStyle: WidgetStatePropertyAll(
+          TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: scheme.onSurface,
+          ),
+        ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: mid,
         selectedColor: scheme.primary,
-        labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+        labelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: scheme.onSurface,
+        ),
+        secondaryLabelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: scheme.onPrimary,
+        ),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.35)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
       cardTheme: CardThemeData(

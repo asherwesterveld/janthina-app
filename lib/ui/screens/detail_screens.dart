@@ -106,10 +106,35 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          '${widget.album.artist}${widget.album.year != null ? ' • ${widget.album.year}' : ''}',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.7),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: widget.album.artistId != null
+                              ? () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => ArtistDetailScreen(
+                                        artist: ArtistItem(
+                                          id: widget.album.artistId!,
+                                          name: widget.album.artist,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              '${widget.album.artist}${widget.album.year != null ? ' • ${widget.album.year}' : ''}',
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
                           ),
                         ),
                       ],

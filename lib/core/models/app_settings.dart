@@ -1,12 +1,18 @@
 enum AppThemePreset {
   materialYou,
+  materialYouLight,
   amoled,
-  gruvbox;
+  gruvbox,
+  gruvboxLight;
+
+  bool get isLight => this == materialYouLight || this == gruvboxLight;
 
   String get label => switch (this) {
         AppThemePreset.materialYou => 'Material You Dark',
+        AppThemePreset.materialYouLight => 'Material You Light',
         AppThemePreset.amoled => 'AMOLED Pitch Black',
         AppThemePreset.gruvbox => 'Gruvbox Dark Hard',
+        AppThemePreset.gruvboxLight => 'Gruvbox Light Hard',
       };
 }
 

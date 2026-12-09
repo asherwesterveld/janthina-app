@@ -23,6 +23,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _showAddRssDialog() async {
     final url = await showDialog<String>(
       context: context,
+      useRootNavigator: true,
       builder: (_) => const _AddRssDialog(),
     );
 

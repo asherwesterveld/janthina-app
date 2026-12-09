@@ -31,13 +31,16 @@ class ExternalLinks {
 void showTrackOptionsSheet(
   BuildContext context,
   WidgetRef ref,
-  AudioTrack track,
-) {
+  AudioTrack track, {
+  VoidCallback? onOpenAlbum,
+  VoidCallback? onOpenArtist,
+}) {
   final handler = ref.read(audioHandlerProvider);
   final query = '${track.title} ${track.artist}';
 
   showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -84,6 +87,24 @@ void showTrackOptionsSheet(
                   Navigator.pop(ctx);
                 },
               ),
+              if (onOpenAlbum != null && track.albumId != null)
+                ListTile(
+                  leading: const Icon(Icons.album_outlined),
+                  title: const Text('Go to album'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    onOpenAlbum();
+                  },
+                ),
+              if (onOpenArtist != null && track.artistId != null)
+                ListTile(
+                  leading: const Icon(Icons.person_outline_rounded),
+                  title: const Text('Go to artist'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    onOpenArtist();
+                  },
+                ),
               const Divider(height: 16),
               ListTile(
                 leading: const Icon(Icons.play_circle_outline_rounded),

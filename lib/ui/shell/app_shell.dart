@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_providers.dart';
 import '../player/now_playing_sheet.dart';
+import '../screens/detail_screens.dart';
 import '../screens/home_screen.dart';
 import '../screens/library_screen.dart';
 import '../screens/login_screen.dart';
@@ -18,6 +20,7 @@ class _AppShellState extends ConsumerState<AppShell>
     with SingleTickerProviderStateMixin {
   int _tabIndex = 0;
   bool _skippedLogin = false;
+  bool _warmedUp = false;
   late final AnimationController _playerController;
 
   final List<GlobalKey<NavigatorState>> _tabNavKeys = [
@@ -26,8 +29,8 @@ class _AppShellState extends ConsumerState<AppShell>
     GlobalKey<NavigatorState>(),
   ];
 
-  static const double _navHeight = 68;
-  static const double _miniPlayerHeight = 66;
+  static const double _navHeight = 56;
+  static const double _miniPlayerHeight = 62;
 
   @override
   void initState() {
@@ -44,6 +47,29 @@ class _AppShellState extends ConsumerState<AppShell>
     super.dispose();
   }
 
+  void _warmLibraryCache() {
+    if (_warmedUp) return;
+    _warmedUp = true;
+    final jf = ref.read(jellyfinClientProvider);
+    final db = ref.read(libraryDbProvider);
+    if (!jf.isAuthenticated) return;
+
+    unawaited(() async {
+      try {
+        final albums = await jf.getAlbums(limit: 60);
+        await db.upsertAlbums(albums);
+        final artists = await jf.getArtists(limit: 60);
+        await db.upsertArtists(artists);
+        final playlists = await jf.getPlaylists(limit: 40);
+        await db.upsertPlaylists(playlists);
+        final books = await jf.getAudiobooks(limit: 40);
+        await db.upsertAlbums(books);
+        final songs = await jf.getSongs(limit: 80);
+        await db.upsertTracks(songs);
+      } catch (_) {}
+    }());
+  }
+
   Widget _buildTabNavigator(int index, Widget root) {
     return Navigator(
       key: _tabNavKeys[index],
@@ -55,11 +81,16 @@ class _AppShellState extends ConsumerState<AppShell>
 
   void _onTabSelected(int index) {
     if (index == _tabIndex) {
-      // Tapping active tab pops back to its root, just like YTM
       _tabNavKeys[index].currentState?.popUntil((r) => r.isFirst);
     } else {
       setState(() => _tabIndex = index);
     }
+  }
+
+  void _pushInActiveTab(Widget screen) {
+    _tabNavKeys[_tabIndex].currentState?.push(
+      MaterialPageRoute<void>(builder: (_) => screen),
+    );
   }
 
   @override
@@ -77,9 +108,14 @@ class _AppShellState extends ConsumerState<AppShell>
     });
 
     if (session == null && !_skippedLogin) {
+      _warmedUp = false;
       return LoginScreen(
         onSkip: () => setState(() => _skippedLogin = true),
       );
+    }
+
+    if (session != null) {
+      _warmLibraryCache();
     }
 
     final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -88,7 +124,6 @@ class _AppShellState extends ConsumerState<AppShell>
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        // 1. Collapse Now Playing if expanded
         if (_playerController.value >= 0.1) {
           _playerController.animateTo(
             0.0,
@@ -97,13 +132,11 @@ class _AppShellState extends ConsumerState<AppShell>
           );
           return;
         }
-        // 2. Pop active tab's nested navigator if possible
         final nav = _tabNavKeys[_tabIndex].currentState;
         if (nav != null && nav.canPop()) {
           nav.pop();
           return;
         }
-        // 3. Return to Home tab before exiting
         if (_tabIndex != 0) {
           setState(() => _tabIndex = 0);
         }
@@ -111,8 +144,6 @@ class _AppShellState extends ConsumerState<AppShell>
       child: Scaffold(
         body: Stack(
           children: [
-            // Nested navigators per tab so detail screens stay UNDER the
-            // persistent Mini-Player / Now Playing sheet & Bottom Nav Bar!
             IndexedStack(
               index: _tabIndex,
               children: [
@@ -127,7 +158,7 @@ class _AppShellState extends ConsumerState<AppShell>
               ],
             ),
 
-            // Bottom Navigation Bar that smoothly slides down as player expands
+            // Compact Bottom Navigation Bar (no extra top safe-area padding)
             AnimatedBuilder(
               animation: _playerController,
               builder: (context, child) {
@@ -141,35 +172,42 @@ class _AppShellState extends ConsumerState<AppShell>
                   ),
                 );
               },
-              child: NavigationBar(
-                selectedIndex: _tabIndex,
-                onDestinationSelected: _onTabSelected,
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(Icons.home_rounded),
-                    label: 'Home',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.search_outlined),
-                    selectedIcon: Icon(Icons.search_rounded),
-                    label: 'Search',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.library_music_outlined),
-                    selectedIcon: Icon(Icons.library_music_rounded),
-                    label: 'Library',
-                  ),
-                ],
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: NavigationBar(
+                  selectedIndex: _tabIndex,
+                  onDestinationSelected: _onTabSelected,
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.home_outlined, size: 22),
+                      selectedIcon: Icon(Icons.home_rounded, size: 22),
+                      label: 'Home',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.search_outlined, size: 22),
+                      selectedIcon: Icon(Icons.search_rounded, size: 22),
+                      label: 'Search',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.library_music_outlined, size: 22),
+                      selectedIcon: Icon(Icons.library_music_rounded, size: 22),
+                      label: 'Library',
+                    ),
+                  ],
+                ),
               ),
             ),
 
             // Persistent Expandable YTM-style Mini-Player / Full Now Playing Sheet
-            // Placed LAST in Stack so it always renders above the nav bar and every screen!
             NowPlayingSheet(
               controller: _playerController,
               minHeight: _miniPlayerHeight,
               bottomNavHeight: _navHeight,
+              onOpenAlbum: (album) =>
+                  _pushInActiveTab(AlbumDetailScreen(album: album)),
+              onOpenArtist: (artist) =>
+                  _pushInActiveTab(ArtistDetailScreen(artist: artist)),
             ),
           ],
         ),

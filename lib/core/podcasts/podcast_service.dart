@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
 import 'package:xml/xml.dart';
@@ -28,7 +29,7 @@ class PodcastService {
 
   Future<List<PodcastShow>> searchPodcasts(String query) async {
     if (query.trim().isEmpty) return [];
-    final res = await _dio.get<Map<String, dynamic>>(
+    final res = await _dio.get<String>(
       'https://itunes.apple.com/search',
       queryParameters: {
         'term': query.trim(),
@@ -36,8 +37,12 @@ class PodcastService {
         'entity': 'podcast',
         'limit': 20,
       },
+      options: Options(responseType: ResponseType.plain),
     );
-    final results = (res.data?['results'] as List<dynamic>?) ?? [];
+    final rawText = res.data;
+    if (rawText == null || rawText.isEmpty) return [];
+    final decoded = jsonDecode(rawText) as Map<String, dynamic>;
+    final results = (decoded['results'] as List<dynamic>?) ?? [];
     final shows = <PodcastShow>[];
     for (final raw in results) {
       final item = raw as Map<String, dynamic>;

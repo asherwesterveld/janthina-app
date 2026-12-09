@@ -136,6 +136,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   ) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -171,6 +172,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     const options = [0, 5, 10, 15];
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
