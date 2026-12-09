@@ -264,9 +264,9 @@ class JellyfinClient {
             'DeviceId': s.deviceId,
             'MaxStreamingBitrate': '140000000',
             'Container': 'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg',
-            'TranscodingContainer': 'ts',
-            'TranscodingProtocol': 'hls',
-            'AudioCodec': 'aac',
+            'TranscodingContainer': 'mp3',
+            'TranscodingProtocol': 'http',
+            'AudioCodec': 'mp3',
             'api_key': s.accessToken,
           },
         )

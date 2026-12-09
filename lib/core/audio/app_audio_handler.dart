@@ -93,6 +93,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   Timer? _persistTimer;
   Timer? _sleepTimer;
+  int _loadGeneration = 0;
 
   Future<void> _init() async {
     final session = await AudioSession.instance;
@@ -214,6 +215,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   Future<void> _loadAndPlayIndex(int index) async {
+    final generation = ++_loadGeneration;
     final track = _snapshot.queue[index];
     mediaItem.add(_toMediaItem(track));
 
@@ -237,8 +239,18 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     ));
 
     try {
-      await _setSourceAndPlay(track.streamUrl, track.headers, speed, resumeAt);
+      await _setSourceAndPlay(
+        track.streamUrl,
+        track.headers,
+        speed,
+        resumeAt,
+        generation,
+      );
+    } on PlayerInterruptedException {
+      // Another track load superseded this one — not an error.
+      return;
     } catch (primaryErr) {
+      if (generation != _loadGeneration) return;
       debugPrint('Janthina playback primary URL failed: $primaryErr');
       if (track.fallbackStreamUrl != null &&
           track.fallbackStreamUrl != track.streamUrl) {
@@ -249,9 +261,13 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
             track.headers,
             speed,
             resumeAt,
+            generation,
           );
           return;
+        } on PlayerInterruptedException {
+          return;
         } catch (fallbackErr) {
+          if (generation != _loadGeneration) return;
           debugPrint('Janthina playback fallback failed: $fallbackErr');
           _emit(_snapshot.copyWith(
             isBuffering: false,
@@ -274,13 +290,16 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     Map<String, String> headers,
     double speed,
     Duration resumeAt,
+    int generation,
   ) async {
     await _player.setUrl(url, headers: headers);
+    if (generation != _loadGeneration) return;
     await _player.setSpeed(speed);
     if (resumeAt > const Duration(seconds: 2)) {
       await _player.seek(resumeAt);
     }
-    await _player.play();
+    if (generation != _loadGeneration) return;
+    unawaited(_player.play());
   }
 
   Future<void> _handleTrackCompleted() async {
