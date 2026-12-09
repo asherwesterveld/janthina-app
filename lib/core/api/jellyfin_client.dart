@@ -293,11 +293,11 @@ class JellyfinClient {
     };
   }
 
-  String? artworkUrl(String? itemId, {String? tag, int maxWidth = 600}) {
+  String? artworkUrl(String? itemId, {String? tag, int maxWidth = 360}) {
     final s = _session;
     if (s == null || itemId == null || itemId.isEmpty) return null;
     final tagPart = tag != null ? '&tag=$tag' : '';
-    return '${s.serverUrl}/Items/$itemId/Images/Primary?fillWidth=$maxWidth&quality=90$tagPart';
+    return '${s.serverUrl}/Items/$itemId/Images/Primary?fillWidth=$maxWidth&quality=85$tagPart';
   }
 
   Duration _ticksToDuration(dynamic ticks) {
@@ -393,15 +393,20 @@ class JellyfinClient {
     await _ensureLibraryIds();
 
     final results = await Future.wait([
-      _fetchTracks(sortBy: 'Random', limit: 20, parentId: _musicLibraryId),
+      _fetchTracks(
+        sortBy: 'DatePlayed,PlayCount,SortName',
+        sortOrder: 'Descending',
+        limit: 16,
+        parentId: _musicLibraryId,
+      ),
       getAlbums(sortBy: 'DateCreated', sortOrder: 'Descending', limit: 15),
       _fetchResumeItems(),
-      getAudiobooks(limit: 15),
+      getAudiobooks(limit: 12),
       _fetchTracks(
         filters: 'IsFavorite',
         sortBy: 'DatePlayed',
         sortOrder: 'Descending',
-        limit: 15,
+        limit: 12,
       ),
     ]);
 
@@ -459,7 +464,9 @@ class JellyfinClient {
         'SortBy': sortBy,
         'SortOrder': sortOrder,
         'Limit': limit,
-        'Fields': 'PrimaryImageAspectRatio,UserData',
+        'EnableTotalRecordCount': false,
+        'ImageTypeLimit': 1,
+        'EnableImageTypes': 'Primary',
         'ParentId': ?parentId,
         'Filters': ?filters,
       },
@@ -492,8 +499,10 @@ class JellyfinClient {
         'SortBy': sortBy,
         'SortOrder': sortOrder,
         'Limit': limit,
-        'Fields': 'PrimaryImageAspectRatio,ChildCount',
-        if (_musicLibraryId != null) 'ParentId': _musicLibraryId,
+        'EnableTotalRecordCount': false,
+        'ImageTypeLimit': 1,
+        'EnableImageTypes': 'Primary',
+        'ParentId': ?_musicLibraryId,
       },
       options: _authedOptions(),
     );
@@ -601,9 +610,11 @@ class JellyfinClient {
       queryParameters: {
         'ParentId': albumId,
         'IncludeItemTypes': 'Audio,AudioBook',
-        'Recursive': true,
+        'Recursive': kind == MediaKind.audiobook,
         'SortBy': 'ParentIndexNumber,IndexNumber,SortName',
-        'Fields': 'PrimaryImageAspectRatio,UserData',
+        'EnableTotalRecordCount': false,
+        'ImageTypeLimit': 1,
+        'EnableImageTypes': 'Primary',
       },
       options: _authedOptions(),
     );
@@ -686,8 +697,10 @@ class JellyfinClient {
         'SearchTerm': query.trim(),
         'IncludeItemTypes': 'Audio,MusicAlbum,MusicArtist,AudioBook',
         'Recursive': true,
-        'Limit': 40,
-        'Fields': 'PrimaryImageAspectRatio,ChildCount,UserData',
+        'Limit': 30,
+        'EnableTotalRecordCount': false,
+        'ImageTypeLimit': 1,
+        'EnableImageTypes': 'Primary',
       },
       options: _authedOptions(),
     );

@@ -67,7 +67,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final playback = ref.watch(playbackProvider).value ?? const PlaybackSnapshot();
+    final playback = ref.watch(playbackProvider);
     final track = playback.currentTrack;
     if (track == null) return const SizedBox.shrink();
 
@@ -89,67 +89,84 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
         final t = widget.controller.value;
         final currentHeight = lerpDouble(widget.minHeight, screenHeight, t)!;
         final bottomOffset =
-            lerpDouble(widget.bottomNavHeight + bottomInset, 0, t)!;
-        final horizontalMargin = lerpDouble(8, 0, t)!;
+            lerpDouble(widget.bottomNavHeight + bottomInset + 6, 0, t)!;
+        final horizontalMargin = lerpDouble(10, 0, t)!;
         final cornerRadius = lerpDouble(14, 0, t)!;
 
-        return Positioned(
-          left: horizontalMargin,
-          right: horizontalMargin,
-          bottom: bottomOffset,
-          height: currentHeight,
-          child: GestureDetector(
-            onVerticalDragUpdate: (d) => _onDragUpdate(d, maxTravel),
-            onVerticalDragEnd: _onDragEnd,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(cornerRadius),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 450),
-                curve: Curves.easeOutCubic,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color.lerp(
-                        themeScheme.surfaceContainerHigh,
-                        bgTop,
-                        t,
-                      )!,
-                      Color.lerp(
-                        themeScheme.surfaceContainer,
-                        bgMid,
-                        t,
-                      )!,
-                      const Color(0xFF09090C),
-                    ],
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: horizontalMargin,
+              right: horizontalMargin,
+              bottom: bottomOffset,
+            ),
+            child: SizedBox(
+              height: currentHeight,
+              width: double.infinity,
+              child: GestureDetector(
+                onVerticalDragUpdate: (d) => _onDragUpdate(d, maxTravel),
+                onVerticalDragEnd: _onDragEnd,
+                child: Material(
+                  color: Colors.transparent,
+                  elevation: lerpDouble(8, 0, t)!,
+                  borderRadius: BorderRadius.circular(cornerRadius),
+                  clipBehavior: Clip.antiAlias,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 450),
+                    curve: Curves.easeOutCubic,
+                    decoration: BoxDecoration(
+                      border: t < 0.1
+                          ? Border.all(
+                              color: Colors.white.withValues(alpha: 0.10),
+                            )
+                          : null,
+                      borderRadius: BorderRadius.circular(cornerRadius),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color.lerp(
+                            themeScheme.surfaceContainerHigh,
+                            bgTop,
+                            t,
+                          )!,
+                          Color.lerp(
+                            themeScheme.surfaceContainer,
+                            bgMid,
+                            t,
+                          )!,
+                          const Color(0xFF09090C),
+                        ],
+                      ),
+                    ),
+                    child: Stack(
+                      children: [
+                        // Full screen player fades in as t approaches 1
+                        if (t > 0.08)
+                          Opacity(
+                            opacity: ((t - 0.08) / 0.92).clamp(0.0, 1.0),
+                            child: _buildFullPlayer(
+                              context,
+                              playback,
+                              track,
+                              accent,
+                            ),
+                          ),
+                        // Mini player fades out quickly as sheet lifts
+                        if (t < 0.45)
+                          Opacity(
+                            opacity: (1.0 - (t / 0.35)).clamp(0.0, 1.0),
+                            child: _buildMiniPlayer(
+                              context,
+                              playback,
+                              track,
+                              accent,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                child: Stack(
-                  children: [
-                    // Full screen player fades in as t approaches 1
-                    if (t > 0.08)
-                      Opacity(
-                        opacity: ((t - 0.08) / 0.92).clamp(0.0, 1.0),
-                        child: _buildFullPlayer(
-                          context,
-                          playback,
-                          track,
-                          accent,
-                        ),
-                      ),
-                    // Mini player fades out quickly as sheet lifts
-                    if (t < 0.45)
-                      Opacity(
-                        opacity: (1.0 - (t / 0.35)).clamp(0.0, 1.0),
-                        child: _buildMiniPlayer(
-                          context,
-                          playback,
-                          track,
-                          accent,
-                        ),
-                      ),
-                  ],
                 ),
               ),
             ),

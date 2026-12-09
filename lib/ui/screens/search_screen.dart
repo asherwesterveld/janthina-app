@@ -41,35 +41,57 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     });
   }
 
+  int _searchGen = 0;
+
   Future<void> _runSearch(String query) async {
+    final gen = ++_searchGen;
     setState(() => _loading = true);
-    try {
-      final jf = ref.read(jellyfinClientProvider);
-      final podcastSvc = ref.read(podcastServiceProvider);
 
-      final futures = await Future.wait([
-        jf.isAuthenticated ? jf.search(query) : Future.value(const SearchResults()),
-        podcastSvc.searchPodcasts(query).catchError((_) => <PodcastShow>[]),
-      ]);
+    final jf = ref.read(jellyfinClientProvider);
+    final podcastSvc = ref.read(podcastServiceProvider);
 
-      final jfRes = futures[0] as SearchResults;
-      final podRes = futures[1] as List<PodcastShow>;
+    var jfDone = !jf.isAuthenticated;
+    var podDone = false;
 
-      if (mounted) {
+    if (jf.isAuthenticated) {
+      jf.search(query).then((jfRes) {
+        if (!mounted || gen != _searchGen) return;
+        jfDone = true;
         setState(() {
           _results = SearchResults(
             songs: jfRes.songs,
             albums: jfRes.albums,
             artists: jfRes.artists,
             audiobooks: jfRes.audiobooks,
-            podcasts: podRes,
+            podcasts: _results.podcasts,
           );
-          _loading = false;
+          _loading = !(jfDone && podDone) && _results.isEmpty;
         });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      }).catchError((_) {
+        if (!mounted || gen != _searchGen) return;
+        jfDone = true;
+        setState(() => _loading = !(jfDone && podDone) && _results.isEmpty);
+      });
     }
+
+    podcastSvc.searchPodcasts(query).then((podRes) {
+      if (!mounted || gen != _searchGen) return;
+      podDone = true;
+      setState(() {
+        _results = SearchResults(
+          songs: _results.songs,
+          albums: _results.albums,
+          artists: _results.artists,
+          audiobooks: _results.audiobooks,
+          podcasts: podRes,
+        );
+        _loading = !(jfDone && podDone) && _results.isEmpty;
+      });
+    }).catchError((_) {
+      if (!mounted || gen != _searchGen) return;
+      podDone = true;
+      setState(() => _loading = !(jfDone && podDone) && _results.isEmpty);
+    });
   }
 
   @override

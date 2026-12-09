@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
@@ -19,31 +21,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   _LibraryTab _tab = _LibraryTab.albums;
 
   Future<void> _showAddRssDialog() async {
-    final ctrl = TextEditingController();
     final url = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add Podcast RSS Feed'),
-        content: TextField(
-          controller: ctrl,
-          keyboardType: TextInputType.url,
-          decoration: const InputDecoration(
-            hintText: 'https://feeds.example.com/podcast.xml',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Subscribe'),
-          ),
-        ],
-      ),
+      builder: (_) => const _AddRssDialog(),
     );
-    ctrl.dispose();
 
     if (url != null && url.isNotEmpty && mounted) {
       try {
@@ -63,6 +44,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
+  void _openPodcastDiscover() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => const _PodcastDiscoverScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -78,12 +68,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
                 ),
                 const Spacer(),
-                if (_tab == _LibraryTab.podcasts)
+                if (_tab == _LibraryTab.podcasts) ...[
+                  TextButton.icon(
+                    onPressed: _openPodcastDiscover,
+                    icon: const Icon(Icons.search_rounded, size: 18),
+                    label: const Text('Discover'),
+                  ),
                   TextButton.icon(
                     onPressed: _showAddRssDialog,
                     icon: const Icon(Icons.rss_feed_rounded, size: 18),
-                    label: const Text('Add RSS'),
+                    label: const Text('RSS'),
                   ),
+                ],
               ],
             ),
           ),
@@ -330,10 +326,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 style: TextStyle(color: Colors.white60),
               ),
               const SizedBox(height: 16),
-              FilledButton.tonalIcon(
-                onPressed: _showAddRssDialog,
-                icon: const Icon(Icons.rss_feed_rounded),
-                label: const Text('Add RSS Feed'),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _openPodcastDiscover,
+                    icon: const Icon(Icons.search_rounded),
+                    label: const Text('Search Podcasts'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: _showAddRssDialog,
+                    icon: const Icon(Icons.rss_feed_rounded),
+                    label: const Text('Add RSS Feed'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -363,6 +371,184 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _AddRssDialog extends StatefulWidget {
+  const _AddRssDialog();
+
+  @override
+  State<_AddRssDialog> createState() => _AddRssDialogState();
+}
+
+class _AddRssDialogState extends State<_AddRssDialog> {
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add Podcast RSS Feed'),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        keyboardType: TextInputType.url,
+        inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+        onSubmitted: (v) => Navigator.pop(context, v.trim()),
+        decoration: const InputDecoration(
+          hintText: 'https://feeds.example.com/podcast.xml',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _ctrl.text.trim()),
+          child: const Text('Subscribe'),
+        ),
+      ],
+    );
+  }
+}
+
+class _PodcastDiscoverScreen extends ConsumerStatefulWidget {
+  const _PodcastDiscoverScreen();
+
+  @override
+  ConsumerState<_PodcastDiscoverScreen> createState() =>
+      _PodcastDiscoverScreenState();
+}
+
+class _PodcastDiscoverScreenState
+    extends ConsumerState<_PodcastDiscoverScreen> {
+  final _ctrl = TextEditingController();
+  Timer? _debounce;
+  bool _loading = false;
+  List<PodcastShow> _results = const [];
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String value) {
+    _debounce?.cancel();
+    final q = value.trim();
+    if (q.isEmpty) {
+      setState(() {
+        _loading = false;
+        _results = const [];
+      });
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 300), () => _search(q));
+  }
+
+  Future<void> _search(String q) async {
+    setState(() => _loading = true);
+    try {
+      final found = await ref.read(podcastServiceProvider).searchPodcasts(q);
+      if (mounted) {
+        setState(() {
+          _results = found;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final subs = ref.watch(podcastsProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Discover Podcasts')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: TextField(
+              controller: _ctrl,
+              autofocus: true,
+              onChanged: _onChanged,
+              onSubmitted: _search,
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(
+                hintText: 'Search podcasts by name or topic...',
+                prefixIcon: Icon(Icons.search_rounded),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _results.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'Type a podcast name to search & subscribe',
+                          style: TextStyle(color: Colors.white54),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.only(bottom: 160),
+                        itemCount: _results.length,
+                        itemBuilder: (context, i) {
+                          final show = _results[i];
+                          final isSub =
+                              subs.any((s) => s.feedUrl == show.feedUrl);
+                          return ListTile(
+                            leading: ArtworkImage(
+                              url: show.artworkUrl,
+                              size: 50,
+                              kind: MediaKind.podcast,
+                            ),
+                            title: Text(
+                              show.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              show.author,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: FilledButton.tonal(
+                              onPressed: () {
+                                final notifier =
+                                    ref.read(podcastsProvider.notifier);
+                                if (isSub) {
+                                  notifier.unsubscribe(show.feedUrl);
+                                } else {
+                                  notifier.subscribe(show);
+                                }
+                              },
+                              child: Text(isSub ? 'Added' : 'Add'),
+                            ),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => PodcastDetailScreen(show: show),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -30,14 +30,22 @@ final audioHandlerProvider = Provider<AppAudioHandler>((ref) {
   throw UnimplementedError('Must be overridden in main()');
 });
 
-final playbackProvider = StreamProvider<PlaybackSnapshot>((ref) {
-  final handler = ref.watch(audioHandlerProvider);
-  return Stream.multi((controller) {
-    controller.add(handler.snapshot);
-    final sub = handler.snapshotStream.listen(controller.add);
-    controller.onCancel = sub.cancel;
-  });
-});
+class PlaybackNotifier extends Notifier<PlaybackSnapshot> {
+  @override
+  PlaybackSnapshot build() {
+    final handler = ref.watch(audioHandlerProvider);
+    void listener() {
+      state = handler.snapshotNotifier.value;
+    }
+
+    handler.snapshotNotifier.addListener(listener);
+    ref.onDispose(() => handler.snapshotNotifier.removeListener(listener));
+    return handler.snapshotNotifier.value;
+  }
+}
+
+final playbackProvider =
+    NotifierProvider<PlaybackNotifier, PlaybackSnapshot>(PlaybackNotifier.new);
 
 class AuthNotifier extends Notifier<JellyfinSession?> {
   @override

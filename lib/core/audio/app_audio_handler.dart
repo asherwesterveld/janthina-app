@@ -86,6 +86,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   final AudioPlayer _player = AudioPlayer();
 
   final _stateController = StreamController<PlaybackSnapshot>.broadcast();
+  final ValueNotifier<PlaybackSnapshot> snapshotNotifier =
+      ValueNotifier<PlaybackSnapshot>(const PlaybackSnapshot());
   PlaybackSnapshot _snapshot = const PlaybackSnapshot();
 
   PlaybackSnapshot get snapshot => _snapshot;
@@ -129,7 +131,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   void _emit(PlaybackSnapshot next) {
     _snapshot = next;
-    _stateController.add(next);
+    snapshotNotifier.value = next;
+    if (!_stateController.isClosed) {
+      _stateController.add(next);
+    }
   }
 
   void _broadcastPlaybackState(PlaybackEvent event) {
@@ -469,6 +474,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _persistTimer?.cancel();
     _sleepTimer?.cancel();
     await _player.dispose();
+    snapshotNotifier.dispose();
     await _stateController.close();
   }
 }

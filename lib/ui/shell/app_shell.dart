@@ -67,8 +67,8 @@ class _AppShellState extends ConsumerState<AppShell>
     final session = ref.watch(authProvider);
 
     ref.listen(playbackProvider, (prev, next) {
-      final err = next.value?.lastError;
-      final prevErr = prev?.value?.lastError;
+      final err = next.lastError;
+      final prevErr = prev?.lastError;
       if (err != null && err != prevErr && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(err)),
@@ -127,24 +127,18 @@ class _AppShellState extends ConsumerState<AppShell>
               ],
             ),
 
-            // Persistent Expandable YTM-style Mini-Player / Full Now Playing Sheet
-            NowPlayingSheet(
-              controller: _playerController,
-              minHeight: _miniPlayerHeight,
-              bottomNavHeight: _navHeight,
-            ),
-
             // Bottom Navigation Bar that smoothly slides down as player expands
             AnimatedBuilder(
               animation: _playerController,
               builder: (context, child) {
                 final slide =
                     _playerController.value * (_navHeight + bottomInset + 16);
-                return Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: -slide,
-                  child: child!,
+                return Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Transform.translate(
+                    offset: Offset(0, slide),
+                    child: child!,
+                  ),
                 );
               },
               child: NavigationBar(
@@ -168,6 +162,14 @@ class _AppShellState extends ConsumerState<AppShell>
                   ),
                 ],
               ),
+            ),
+
+            // Persistent Expandable YTM-style Mini-Player / Full Now Playing Sheet
+            // Placed LAST in Stack so it always renders above the nav bar and every screen!
+            NowPlayingSheet(
+              controller: _playerController,
+              minHeight: _miniPlayerHeight,
+              bottomNavHeight: _navHeight,
             ),
           ],
         ),
