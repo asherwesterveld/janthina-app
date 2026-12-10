@@ -134,7 +134,7 @@ class _CastPickerBody extends ConsumerWidget {
                         onTap: () {
                           // Close sheet safely BEFORE async connect & stop local phone audio
                           Navigator.of(sheetContext).pop();
-                          audioHandler.stop();
+                          audioHandler.stopLocalForCast();
                           castMgr.connect(
                             device,
                             currentTrack: currentTrack,

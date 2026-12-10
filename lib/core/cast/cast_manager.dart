@@ -10,6 +10,10 @@ class CastState {
     this.isScanning = false,
     this.isConnecting = false,
     this.volume = 0.6,
+    this.isPlaying = false,
+    this.isBuffering = false,
+    this.position = Duration.zero,
+    this.duration = Duration.zero,
   });
 
   final List<CastDevice> devices;
@@ -17,8 +21,39 @@ class CastState {
   final bool isScanning;
   final bool isConnecting;
   final double volume;
+  final bool isPlaying;
+  final bool isBuffering;
+  final Duration position;
+  final Duration duration;
 
   bool get isConnected => connectedDevice != null;
+
+  CastState copyWith({
+    List<CastDevice>? devices,
+    CastDevice? connectedDevice,
+    bool clearConnectedDevice = false,
+    bool? isScanning,
+    bool? isConnecting,
+    double? volume,
+    bool? isPlaying,
+    bool? isBuffering,
+    Duration? position,
+    Duration? duration,
+  }) {
+    return CastState(
+      devices: devices ?? this.devices,
+      connectedDevice: clearConnectedDevice
+          ? null
+          : (connectedDevice ?? this.connectedDevice),
+      isScanning: isScanning ?? this.isScanning,
+      isConnecting: isConnecting ?? this.isConnecting,
+      volume: volume ?? this.volume,
+      isPlaying: isPlaying ?? this.isPlaying,
+      isBuffering: isBuffering ?? this.isBuffering,
+      position: position ?? this.position,
+      duration: duration ?? this.duration,
+    );
+  }
 }
 
 class CastManager {
@@ -27,39 +62,57 @@ class CastManager {
   final ValueNotifier<CastState> stateNotifier =
       ValueNotifier<CastState>(const CastState());
 
+  VoidCallback? onTrackFinished;
+
   CastSession? _session;
   String? _appTransportId;
   int? _mediaSessionId;
   int _requestId = 1;
+  Timer? _tickTimer;
+  Timer? _pollTimer;
 
   CastState get state => stateNotifier.value;
 
   int _nextReqId() => _requestId++;
 
+  void _startTimers() {
+    _stopTimers();
+    _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!state.isConnected || !state.isPlaying) return;
+      final nextPos = state.position + const Duration(seconds: 1);
+      final clamped = (state.duration > Duration.zero && nextPos > state.duration)
+          ? state.duration
+          : nextPos;
+      stateNotifier.value = state.copyWith(position: clamped);
+    });
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!state.isConnected) return;
+      _sendMedia({'type': 'GET_STATUS'});
+    });
+  }
+
+  void _stopTimers() {
+    _tickTimer?.cancel();
+    _tickTimer = null;
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
   Future<void> scanDevices({bool silent = false}) async {
     if (!silent) {
-      stateNotifier.value = CastState(
-        devices: state.devices,
-        connectedDevice: state.connectedDevice,
-        isScanning: true,
-      );
+      stateNotifier.value = state.copyWith(isScanning: true);
     }
     try {
       final found = await CastDiscoveryService().search(
         timeout: const Duration(seconds: 2),
       );
-      stateNotifier.value = CastState(
+      stateNotifier.value = state.copyWith(
         devices: found.isNotEmpty ? found : state.devices,
-        connectedDevice: state.connectedDevice,
         isScanning: false,
       );
     } catch (e) {
       debugPrint('Cast scan error: $e');
-      stateNotifier.value = CastState(
-        devices: state.devices,
-        connectedDevice: state.connectedDevice,
-        isScanning: false,
-      );
+      stateNotifier.value = state.copyWith(isScanning: false);
     }
   }
 
@@ -68,11 +121,7 @@ class CastManager {
     AudioTrack? currentTrack,
     Duration position = Duration.zero,
   }) async {
-    stateNotifier.value = CastState(
-      devices: state.devices,
-      connectedDevice: state.connectedDevice,
-      isConnecting: true,
-    );
+    stateNotifier.value = state.copyWith(isConnecting: true);
     try {
       await disconnect();
       final session = await CastSessionManager().startSession(device);
@@ -89,11 +138,7 @@ class CastManager {
           final volMap = statusMap?['volume'] as Map?;
           final volLevel = (volMap?['level'] as num?)?.toDouble();
           if (volLevel != null) {
-            stateNotifier.value = CastState(
-              devices: state.devices,
-              connectedDevice: state.connectedDevice,
-              isScanning: state.isScanning,
-              isConnecting: state.isConnecting,
+            stateNotifier.value = state.copyWith(
               volume: volLevel.clamp(0.0, 1.0),
             );
           }
@@ -120,8 +165,35 @@ class CastManager {
         } else if (type == 'MEDIA_STATUS') {
           final status = msg['status'] as List<dynamic>?;
           if (status != null && status.isNotEmpty && status.first is Map) {
-            _mediaSessionId =
-                (status.first as Map)['mediaSessionId'] as int?;
+            final s = status.first as Map;
+            final mid = s['mediaSessionId'] as int?;
+            if (mid != null) _mediaSessionId = mid;
+
+            final playerState = (s['playerState'] as String?) ?? '';
+            final idleReason = s['idleReason'] as String?;
+            final curSec = (s['currentTime'] as num?)?.toDouble();
+            final mediaMap = s['media'] as Map?;
+            final durSec = (mediaMap?['duration'] as num?)?.toDouble();
+
+            final playing = playerState == 'PLAYING';
+            final buffering = playerState == 'BUFFERING';
+            final nextPos = curSec != null
+                ? Duration(milliseconds: (curSec * 1000).round())
+                : state.position;
+            final nextDur = (durSec != null && durSec > 0)
+                ? Duration(milliseconds: (durSec * 1000).round())
+                : state.duration;
+
+            stateNotifier.value = state.copyWith(
+              isPlaying: playing,
+              isBuffering: buffering,
+              position: nextPos,
+              duration: nextDur,
+            );
+
+            if (playerState == 'IDLE' && idleReason == 'FINISHED') {
+              onTrackFinished?.call();
+            }
           }
         } else if (type == 'LOAD_FAILED' || type == 'LAUNCH_ERROR') {
           debugPrint('Cast error message: $msg');
@@ -143,11 +215,11 @@ class CastManager {
       // Wait for receiver transportId to connect cleanly
       await transportReady.future.timeout(const Duration(seconds: 10));
 
-      stateNotifier.value = CastState(
-        devices: state.devices,
+      stateNotifier.value = state.copyWith(
         connectedDevice: device,
         isConnecting: false,
       );
+      _startTimers();
 
       if (currentTrack != null) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -155,10 +227,7 @@ class CastManager {
       }
     } catch (e) {
       debugPrint('Cast connect error: $e');
-      stateNotifier.value = CastState(
-        devices: state.devices,
-        isConnecting: false,
-      );
+      stateNotifier.value = state.copyWith(isConnecting: false);
     }
   }
 
@@ -182,6 +251,12 @@ class CastManager {
     Duration position = Duration.zero,
   }) async {
     _mediaSessionId = null;
+    stateNotifier.value = state.copyWith(
+      isPlaying: true,
+      isBuffering: true,
+      position: position,
+      duration: track.duration,
+    );
     final url = track.fallbackStreamUrl ?? track.streamUrl;
     _sendMedia({
       'type': 'LOAD',
@@ -219,14 +294,11 @@ class CastManager {
         'requestId': _nextReqId(),
       },
     );
-    stateNotifier.value = CastState(
-      devices: state.devices,
-      connectedDevice: state.connectedDevice,
-      volume: clamped,
-    );
+    stateNotifier.value = state.copyWith(volume: clamped);
   }
 
   void togglePlayPause(bool play) {
+    stateNotifier.value = state.copyWith(isPlaying: play, isBuffering: false);
     if (_mediaSessionId == null) {
       _sendMedia({'type': 'GET_STATUS'});
       return;
@@ -238,6 +310,7 @@ class CastManager {
   }
 
   void seekTo(Duration position) {
+    stateNotifier.value = state.copyWith(position: position);
     if (_mediaSessionId == null) return;
     _sendMedia({
       'type': 'SEEK',
@@ -247,12 +320,20 @@ class CastManager {
   }
 
   Future<void> disconnect() async {
+    _stopTimers();
     try {
       await _session?.close();
     } catch (_) {}
     _session = null;
     _appTransportId = null;
     _mediaSessionId = null;
-    stateNotifier.value = CastState(devices: state.devices);
+    stateNotifier.value = state.copyWith(
+      clearConnectedDevice: true,
+      isConnecting: false,
+      isPlaying: false,
+      isBuffering: false,
+      position: Duration.zero,
+      duration: Duration.zero,
+    );
   }
 }

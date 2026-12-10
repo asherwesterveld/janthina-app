@@ -359,7 +359,11 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
         disc.getUnownedArtistTopTracks(widget.artist),
         Future.value(const <AlbumItem>[]),
         disc.getUnownedRelatedArtists(widget.artist),
-        disc.searchAlbumsForArtist(widget.artist.name),
+        disc.searchAlbumsForArtist(
+          widget.artist.name,
+          unownedArtistId: widget.artist.id,
+        ),
+        Future.value(const <ArtistItem>[]),
       ]);
     } else {
       _dataFuture = Future.wait([
@@ -367,6 +371,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
         jf.getArtistAlbums(widget.artist.id),
         jf.getSimilarArtists(widget.artist.id),
         disc.searchAlbumsForArtist(widget.artist.name),
+        disc.getRelatedArtistsForName(widget.artist.name),
       ]);
     }
   }
@@ -384,8 +389,18 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
           }
           final tracks = (snap.data?[0] as List<AudioTrack>?) ?? [];
           final ownedAlbums = (snap.data?[1] as List<AlbumItem>?) ?? [];
-          final similarArtists = (snap.data?[2] as List<ArtistItem>?) ?? [];
+          final jfSimilar = (snap.data?[2] as List<ArtistItem>?) ?? [];
           final discoveredAlbums = (snap.data?[3] as List<AlbumItem>?) ?? [];
+          final discSimilar = (snap.data?[4] as List<ArtistItem>?) ?? [];
+
+          // Merge Jellyfin + Deezer similar artists, deduplicating by lowercase name
+          final seenSimNames = <String>{widget.artist.name.toLowerCase()};
+          final similarArtists = <ArtistItem>[];
+          for (final a in [...jfSimilar, ...discSimilar]) {
+            if (seenSimNames.add(a.name.toLowerCase())) {
+              similarArtists.add(a);
+            }
+          }
 
           final ownedTitles =
               ownedAlbums.map((a) => a.title.toLowerCase()).toSet();

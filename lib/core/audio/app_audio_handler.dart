@@ -157,6 +157,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     });
 
     _player.playerStateStream.listen((playerState) {
+      if (_isCasting) return;
       final buffering = playerState.processingState == ProcessingState.loading ||
           playerState.processingState == ProcessingState.buffering;
       _emit(_snapshot.copyWith(
@@ -169,18 +170,62 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     });
 
     _player.positionStream.listen((pos) {
+      if (_isCasting) return;
       _emit(_snapshot.copyWith(position: pos));
     });
 
     _player.durationStream.listen((dur) {
+      if (_isCasting) return;
       if (dur != null && dur > Duration.zero) {
         _emit(_snapshot.copyWith(duration: dur));
       }
     });
 
+    _cast?.stateNotifier.addListener(_onCastStateChanged);
+    _cast?.onTrackFinished = () {
+      if (_isCasting) {
+        unawaited(skipToNext());
+      }
+    };
+
     _persistTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       _saveCurrentProgress();
     });
+  }
+
+  void _onCastStateChanged() {
+    final cs = _cast?.state;
+    if (cs == null || !cs.isConnected) return;
+    final nextDur = cs.duration > Duration.zero ? cs.duration : _snapshot.duration;
+    _emit(_snapshot.copyWith(
+      isPlaying: cs.isPlaying,
+      isBuffering: cs.isBuffering,
+      position: cs.position,
+      duration: nextDur,
+    ));
+    final isLongForm = _snapshot.currentTrack?.kind.isLongForm ?? false;
+    playbackState.add(
+      playbackState.value.copyWith(
+        controls: [
+          if (isLongForm) MediaControl.rewind else MediaControl.skipToPrevious,
+          if (cs.isPlaying) MediaControl.pause else MediaControl.play,
+          if (isLongForm) MediaControl.fastForward else MediaControl.skipToNext,
+        ],
+        processingState: cs.isBuffering
+            ? AudioProcessingState.buffering
+            : AudioProcessingState.ready,
+        playing: cs.isPlaying,
+        updatePosition: cs.position,
+        speed: 1.0,
+        queueIndex: _snapshot.currentIndex >= 0 ? _snapshot.currentIndex : null,
+      ),
+    );
+  }
+
+  Future<void> stopLocalForCast() async {
+    await _saveCurrentProgress();
+    await _player.stop();
+    _isGaplessPlaylist = false;
   }
 
   void _emit(PlaybackSnapshot next) {
@@ -232,6 +277,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   void _broadcastPlaybackState(PlaybackEvent event) {
+    if (_isCasting) return;
     final playing = _player.playing;
     final isLongForm = _snapshot.currentTrack?.kind.isLongForm ?? false;
 
@@ -857,6 +903,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   Future<void> disposeHandler() async {
+    _cast?.stateNotifier.removeListener(_onCastStateChanged);
     _persistTimer?.cancel();
     _sleepTimer?.cancel();
     await _player.dispose();

@@ -59,9 +59,14 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   void _syncCoverPageController(PlaybackSnapshot playback) {
     final currentIndex = playback.currentIndex;
     if (currentIndex < 0 || playback.queue.isEmpty) return;
-    final qKey = '${playback.queue.first.id}_${playback.queue.length}';
+    final qKey = '${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}';
 
-    if (_coverPageCtrl == null || _syncedQueueKey != qKey) {
+    final needsFreshCtrl = _coverPageCtrl == null ||
+        _syncedQueueKey != qKey ||
+        (!_coverPageCtrl!.hasClients &&
+            _coverPageCtrl!.initialPage != currentIndex);
+
+    if (needsFreshCtrl) {
       _coverPageCtrl?.dispose();
       _coverPageCtrl = PageController(initialPage: currentIndex);
       _syncedQueueKey = qKey;
@@ -322,71 +327,94 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                             right: 0,
                             top: fullArtTop,
                             height: fullArtSize,
-                            child: PageView.builder(
-                              key: ValueKey('pv_$_syncedQueueKey'),
-                              controller: _coverPageCtrl,
-                              itemCount: playback.queue.length,
-                              onPageChanged: (idx) {
-                                if (_isProgrammaticJump) return;
-                                if (idx != playback.currentIndex) {
-                                  _syncedPageIndex = idx;
-                                  handler.jumpToQueueIndex(idx);
+                            child: Builder(
+                              builder: (context) {
+                                // Ensure fresh initialPage whenever PageView mounts after collapse/drag
+                                if (_coverPageCtrl == null ||
+                                    (!_coverPageCtrl!.hasClients &&
+                                        _coverPageCtrl!.initialPage !=
+                                            playback.currentIndex)) {
+                                  _coverPageCtrl?.dispose();
+                                  _coverPageCtrl = PageController(
+                                    initialPage: playback.currentIndex,
+                                  );
+                                  _syncedPageIndex = playback.currentIndex;
                                 }
-                              },
-                              itemBuilder: (context, idx) {
-                                final qTrack = playback.queue[idx];
-                                final isUnowned =
-                                    qTrack.id.startsWith('preview:');
-                                return Center(
-                                  child: AnimatedScale(
-                                    scale: playback.isPlaying ? 1.0 : 0.94,
-                                    duration: const Duration(milliseconds: 220),
-                                    curve: Curves.easeOutBack,
-                                    child: SizedBox(
-                                      width: fullArtSize,
-                                      height: fullArtSize,
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              borderRadius:
-                                                  BorderRadius.circular(14),
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: Colors.black
-                                                      .withValues(alpha: 0.35),
-                                                  blurRadius: 28,
-                                                  offset: const Offset(0, 14),
-                                                ),
-                                              ],
-                                            ),
-                                            child: ColorFiltered(
-                                              colorFilter: isUnowned
-                                                  ? const ColorFilter.matrix(
-                                                      grayscaleColorMatrix,
-                                                    )
-                                                  : const ColorFilter.mode(
-                                                      Colors.transparent,
-                                                      BlendMode.dst,
+                                return PageView.builder(
+                                  key: ValueKey('pv_$_syncedQueueKey'),
+                                  controller: _coverPageCtrl,
+                                  itemCount: playback.queue.length,
+                                  onPageChanged: (idx) {
+                                    if (_isProgrammaticJump) return;
+                                    if (idx != playback.currentIndex) {
+                                      _syncedPageIndex = idx;
+                                      handler.jumpToQueueIndex(idx);
+                                    }
+                                  },
+                                  itemBuilder: (context, idx) {
+                                    final qTrack = playback.queue[idx];
+                                    final isUnowned =
+                                        qTrack.id.startsWith('preview:');
+                                    return Center(
+                                      child: AnimatedScale(
+                                        scale: playback.isPlaying ? 1.0 : 0.94,
+                                        duration:
+                                            const Duration(milliseconds: 220),
+                                        curve: Curves.easeOutBack,
+                                        child: SizedBox(
+                                          width: fullArtSize,
+                                          height: fullArtSize,
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  borderRadius:
+                                                      BorderRadius.circular(14),
+                                                  boxShadow: [
+                                                    BoxShadow(
+                                                      color: Colors.black
+                                                          .withValues(
+                                                        alpha: 0.35,
+                                                      ),
+                                                      blurRadius: 28,
+                                                      offset:
+                                                          const Offset(0, 14),
                                                     ),
-                                              child: ArtworkImage(
-                                                key: ValueKey('pv_art_${qTrack.id}'),
-                                                url: highResArtworkUrl(
-                                                  qTrack.artworkUrl,
+                                                  ],
                                                 ),
-                                                size: fullArtSize,
-                                                radius: 14,
-                                                kind: qTrack.kind,
+                                                child: ColorFiltered(
+                                                  colorFilter: isUnowned
+                                                      ? const ColorFilter.matrix(
+                                                          grayscaleColorMatrix,
+                                                        )
+                                                      : const ColorFilter.mode(
+                                                          Colors.transparent,
+                                                          BlendMode.dst,
+                                                        ),
+                                                  child: ArtworkImage(
+                                                    key: ValueKey(
+                                                      'pv_art_${qTrack.id}',
+                                                    ),
+                                                    url: highResArtworkUrl(
+                                                      qTrack.artworkUrl,
+                                                    ),
+                                                    size: fullArtSize,
+                                                    radius: 14,
+                                                    kind: qTrack.kind,
+                                                  ),
+                                                ),
                                               ),
-                                            ),
+                                              if (isUnowned)
+                                                _UnownedArtOverlay(
+                                                  track: qTrack,
+                                                ),
+                                            ],
                                           ),
-                                          if (isUnowned)
-                                            _UnownedArtOverlay(track: qTrack),
-                                        ],
+                                        ),
                                       ),
-                                    ),
-                                  ),
+                                    );
+                                  },
                                 );
                               },
                             ),

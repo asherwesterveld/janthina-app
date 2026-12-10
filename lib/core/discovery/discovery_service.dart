@@ -247,9 +247,82 @@ class DiscoveryService {
     }
   }
 
-  Future<List<AlbumItem>> searchAlbumsForArtist(String artistName) async {
-    if (artistName.trim().isEmpty) return [];
-    return searchAlbums('artist:"${artistName.trim()}"');
+  Future<String?> _resolveDeezerArtistId(
+    String artistName, {
+    String? unownedArtistId,
+  }) async {
+    if (unownedArtistId != null &&
+        unownedArtistId.startsWith('unowned_artist:')) {
+      return unownedArtistId.replaceFirst('unowned_artist:', '');
+    }
+    if (artistName.trim().isEmpty) return null;
+    final results = await searchArtists(artistName.trim());
+    if (results.isEmpty) return null;
+    final lower = artistName.trim().toLowerCase();
+    final exact = results.cast<ArtistItem?>().firstWhere(
+          (a) => a!.name.toLowerCase() == lower,
+          orElse: () => null,
+        );
+    final chosen = exact ?? results.first;
+    return chosen.id.replaceFirst('unowned_artist:', '');
+  }
+
+  Future<List<AlbumItem>> searchAlbumsForArtist(
+    String artistName, {
+    String? unownedArtistId,
+  }) async {
+    final dzId = await _resolveDeezerArtistId(
+      artistName,
+      unownedArtistId: unownedArtistId,
+    );
+    if (dzId == null || dzId.isEmpty) return [];
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        'https://api.deezer.com/artist/$dzId/albums',
+        queryParameters: {'limit': 35},
+      );
+      final list = (res.data?['data'] as List<dynamic>?) ?? [];
+      final seen = <String>{};
+      final out = <AlbumItem>[];
+      for (final raw in list) {
+        final m = raw as Map<String, dynamic>;
+        final title = (m['title'] as String?) ?? 'Album';
+        if (!seen.add(title.toLowerCase())) continue;
+        final releaseDate = m['release_date'] as String?;
+        final year = releaseDate != null && releaseDate.length >= 4
+            ? int.tryParse(releaseDate.substring(0, 4))
+            : null;
+        out.add(
+          AlbumItem(
+            id: 'unowned_album:${m['id']}',
+            title: title,
+            artist: artistName,
+            artistId: 'unowned_artist:$dzId',
+            year: year,
+            artworkUrl: (m['cover_xl'] as String?) ??
+                (m['cover_big'] as String?) ??
+                (m['cover_medium'] as String?),
+          ),
+        );
+      }
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<List<ArtistItem>> getRelatedArtistsForName(
+    String artistName, {
+    String? unownedArtistId,
+  }) async {
+    final dzId = await _resolveDeezerArtistId(
+      artistName,
+      unownedArtistId: unownedArtistId,
+    );
+    if (dzId == null || dzId.isEmpty) return [];
+    return getUnownedRelatedArtists(
+      ArtistItem(id: 'unowned_artist:$dzId', name: artistName),
+    );
   }
 
   Future<List<AudioTrack>> getUnownedAlbumTracks(AlbumItem album) async {
