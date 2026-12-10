@@ -40,10 +40,6 @@ class _CastPickerBody extends ConsumerWidget {
     final castState = ref.watch(castStateProvider);
     final castMgr = ref.read(castManagerProvider);
     final audioHandler = ref.read(audioHandlerProvider);
-    final playback = ref.read(playbackProvider);
-    final currentTrack = playback.currentTrack;
-    final currentPos = playback.position;
-    final isLocalPlaying = playback.isPlaying && !castState.isConnected;
     final scheme = Theme.of(context).colorScheme;
     final sheetHeight = MediaQuery.sizeOf(context).height * 0.54;
 
@@ -179,13 +175,17 @@ class _CastPickerBody extends ConsumerWidget {
                                   )
                                 : null,
                             onTap: () {
+                              // Read live position & queue at the exact moment of tap (never stale!)
+                              final liveSnap = ref.read(playbackProvider);
                               Navigator.of(sheetContext).pop();
                               audioHandler.stopLocalForCast();
                               castMgr.connect(
                                 device,
-                                currentTrack: currentTrack,
-                                position: currentPos,
-                                isLocalPlaying: isLocalPlaying,
+                                queue: liveSnap.queue,
+                                startIndex: liveSnap.currentIndex < 0
+                                    ? 0
+                                    : liveSnap.currentIndex,
+                                position: liveSnap.position,
                               );
                             },
                           );

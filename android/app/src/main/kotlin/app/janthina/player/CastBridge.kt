@@ -11,6 +11,7 @@ import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
+import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.MediaSeekOptions
 import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.CastContext
@@ -37,29 +38,15 @@ object CastBridge {
     private var attachedClient: RemoteMediaClient? = null
     private var initialized = false
     private var pendingResumeMs: Long? = null
-    private var lastIdleReason: Int = MediaStatus.IDLE_REASON_NONE
+    private var awaitingInitialStatus = false
     private var lastPlayerState: Int = MediaStatus.PLAYER_STATE_UNKNOWN
 
     private val routeCallback = object : MediaRouter.Callback() {
-        override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) {
-            emitDevices()
-        }
-
-        override fun onRouteRemoved(router: MediaRouter, route: MediaRouter.RouteInfo) {
-            emitDevices()
-        }
-
-        override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) {
-            emitDevices()
-        }
-
-        override fun onRouteSelected(router: MediaRouter, route: MediaRouter.RouteInfo, reason: Int) {
-            emitDevices()
-        }
-
-        override fun onRouteUnselected(router: MediaRouter, route: MediaRouter.RouteInfo, reason: Int) {
-            emitDevices()
-        }
+        override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) = emitDevices()
+        override fun onRouteRemoved(router: MediaRouter, route: MediaRouter.RouteInfo) = emitDevices()
+        override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) = emitDevices()
+        override fun onRouteSelected(router: MediaRouter, route: MediaRouter.RouteInfo, reason: Int) = emitDevices()
+        override fun onRouteUnselected(router: MediaRouter, route: MediaRouter.RouteInfo, reason: Int) = emitDevices()
     }
 
     private val castVolumeListener = object : Cast.Listener() {
@@ -79,12 +66,24 @@ object CastBridge {
             val playerState = status?.playerState ?: MediaStatus.PLAYER_STATE_UNKNOWN
             val idleReason = status?.idleReason ?: MediaStatus.IDLE_REASON_NONE
 
-            // Ensure audiobook/podcast resume position if receiver started at 0
+            // Speaker-first adoption: if we just connected, adopt whatever the speaker is playing!
+            if (awaitingInitialStatus) {
+                awaitingInitialStatus = false
+                if (maybeEmitAdoptedMedia(client)) {
+                    emitSessionState()
+                    lastPlayerState = playerState
+                    return
+                } else {
+                    invokeDart("onSpeakerIdle", null)
+                }
+            }
+
+            // Only issue fallback seek if receiver genuinely ignored currentTime and started near 0:00
             val pending = pendingResumeMs
             if (pending != null && playerState == MediaStatus.PLAYER_STATE_PLAYING) {
                 pendingResumeMs = null
                 val cur = client.approximateStreamPosition
-                if (kotlin.math.abs(cur - pending) > 5000L) {
+                if (cur < 3000L && pending > 10000L) {
                     client.seek(MediaSeekOptions.Builder().setPosition(pending).build())
                 }
             }
@@ -98,10 +97,13 @@ object CastBridge {
                 invokeDart("onTrackFinished", null)
             }
             lastPlayerState = playerState
-            lastIdleReason = idleReason
         }
 
         override fun onMetadataUpdated() {
+            emitSessionState()
+        }
+
+        override fun onQueueStatusUpdated() {
             emitSessionState()
         }
     }
@@ -110,7 +112,7 @@ object CastBridge {
         override fun onSessionStarting(session: CastSession) {}
 
         override fun onSessionStarted(session: CastSession, sessionId: String) {
-            attachSession(session, checkAdopt = true)
+            attachSession(session)
         }
 
         override fun onSessionStartFailed(session: CastSession, error: Int) {
@@ -128,7 +130,7 @@ object CastBridge {
         override fun onSessionResuming(session: CastSession, sessionId: String) {}
 
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {
-            attachSession(session, checkAdopt = true)
+            attachSession(session)
         }
 
         override fun onSessionResumeFailed(session: CastSession, error: Int) {
@@ -181,7 +183,7 @@ object CastBridge {
                             )
                             val existing = cc.sessionManager.currentCastSession
                             if (existing != null && existing.isConnected) {
-                                attachSession(existing, checkAdopt = true)
+                                attachSession(existing)
                             }
                             emitDevices()
                         }
@@ -191,7 +193,7 @@ object CastBridge {
         }
     }
 
-    private fun attachSession(session: CastSession, checkAdopt: Boolean) {
+    private fun attachSession(session: CastSession) {
         detachSession()
         activeSession = session
         try {
@@ -203,9 +205,18 @@ object CastBridge {
         if (client != null) {
             client.registerCallback(remoteMediaCallback)
             client.addProgressListener(progressListener, 1000L)
-            if (checkAdopt) {
-                maybeEmitAdoptedMedia(client)
-            }
+            awaitingInitialStatus = true
+            // Request fresh status immediately so we adopt any running media on the speaker
+            client.requestStatus()
+            // Fallback timeout in case speaker is idle and doesn't emit a status update
+            mainHandler.postDelayed({
+                if (awaitingInitialStatus && attachedClient == client) {
+                    awaitingInitialStatus = false
+                    if (!maybeEmitAdoptedMedia(client)) {
+                        invokeDart("onSpeakerIdle", null)
+                    }
+                }
+            }, 1400L)
         }
         emitSessionState()
         emitDevices()
@@ -228,24 +239,15 @@ object CastBridge {
         }
         activeSession = null
         pendingResumeMs = null
+        awaitingInitialStatus = false
         lastPlayerState = MediaStatus.PLAYER_STATE_UNKNOWN
-        lastIdleReason = MediaStatus.IDLE_REASON_NONE
     }
 
-    private fun maybeEmitAdoptedMedia(client: RemoteMediaClient) {
-        val status = client.mediaStatus ?: return
-        val pState = status.playerState
-        if (pState != MediaStatus.PLAYER_STATE_PLAYING &&
-            pState != MediaStatus.PLAYER_STATE_PAUSED &&
-            pState != MediaStatus.PLAYER_STATE_BUFFERING
-        ) {
-            return
-        }
-        val info = status.mediaInfo ?: return
+    private fun serializeMediaInfo(info: MediaInfo): HashMap<String, Any?> {
         val meta = info.metadata
         val custom = info.customData
         val artUrl = meta?.images?.firstOrNull()?.url?.toString()
-        val payload = hashMapOf<String, Any?>(
+        return hashMapOf(
             "contentId" to info.contentId,
             "title" to (meta?.getString(MediaMetadata.KEY_TITLE) ?: "Casting"),
             "artist" to (meta?.getString(MediaMetadata.KEY_ARTIST)
@@ -253,14 +255,85 @@ object CastBridge {
             "album" to meta?.getString(MediaMetadata.KEY_ALBUM_TITLE),
             "artworkUrl" to artUrl,
             "durationMs" to info.streamDuration,
-            "positionMs" to client.approximateStreamPosition,
-            "isPlaying" to (pState == MediaStatus.PLAYER_STATE_PLAYING),
             "trackId" to custom?.optString("trackId", "")?.takeIf { it.isNotEmpty() },
             "albumId" to custom?.optString("albumId", "")?.takeIf { it.isNotEmpty() },
             "artistId" to custom?.optString("artistId", "")?.takeIf { it.isNotEmpty() },
             "kind" to custom?.optString("kind", "")?.takeIf { it.isNotEmpty() }
         )
+    }
+
+    private fun maybeEmitAdoptedMedia(client: RemoteMediaClient): Boolean {
+        val status = client.mediaStatus ?: return false
+        val pState = status.playerState
+        if (pState != MediaStatus.PLAYER_STATE_PLAYING &&
+            pState != MediaStatus.PLAYER_STATE_PAUSED &&
+            pState != MediaStatus.PLAYER_STATE_BUFFERING
+        ) {
+            return false
+        }
+        val info = status.mediaInfo ?: return false
+        val payload = serializeMediaInfo(info)
+        payload["positionMs"] = client.approximateStreamPosition.coerceAtLeast(0L)
+        payload["isPlaying"] = (pState == MediaStatus.PLAYER_STATE_PLAYING)
+
+        // Include full Cast queue items if present so Up Next is restored too!
+        val qItems = status.queueItems
+        if (!qItems.isNullOrEmpty()) {
+            val serializedQueue = qItems.mapNotNull { qi ->
+                qi.media?.let { serializeMediaInfo(it) }
+            }
+            if (serializedQueue.isNotEmpty()) {
+                payload["queue"] = serializedQueue
+            }
+        }
         invokeDart("onRemoteMediaAdopted", payload)
+        return true
+    }
+
+    private fun buildMediaInfo(trackMap: Map<*, *>): MediaInfo {
+        val url = (trackMap["url"] as? String) ?: ""
+        val title = (trackMap["title"] as? String) ?: "Track"
+        val artist = (trackMap["artist"] as? String) ?: ""
+        val album = trackMap["album"] as? String
+        val artworkUrl = trackMap["artworkUrl"] as? String
+        val trackId = trackMap["trackId"] as? String
+        val albumId = trackMap["albumId"] as? String
+        val artistId = trackMap["artistId"] as? String
+        val kind = trackMap["kind"] as? String
+        val durationMs = (trackMap["durationMs"] as? Number)?.toLong() ?: -1L
+
+        val meta = MediaMetadata(MediaMetadata.MEDIA_TYPE_MUSIC_TRACK).apply {
+            putString(MediaMetadata.KEY_TITLE, title)
+            putString(MediaMetadata.KEY_ARTIST, artist)
+            if (!album.isNullOrEmpty()) {
+                putString(MediaMetadata.KEY_ALBUM_TITLE, album)
+            }
+            if (!artworkUrl.isNullOrEmpty()) {
+                addImage(WebImage(Uri.parse(artworkUrl)))
+            }
+        }
+        val custom = JSONObject().apply {
+            if (!trackId.isNullOrEmpty()) put("trackId", trackId)
+            if (!albumId.isNullOrEmpty()) put("albumId", albumId)
+            if (!artistId.isNullOrEmpty()) put("artistId", artistId)
+            if (!kind.isNullOrEmpty()) put("kind", kind)
+        }
+        val lowerUrl = url.lowercase()
+        val contentType = when {
+            lowerUrl.contains(".m4a") || lowerUrl.contains(".m4b") || lowerUrl.contains(".mp4") -> "audio/mp4"
+            lowerUrl.contains(".ogg") || lowerUrl.contains(".opus") -> "audio/ogg"
+            lowerUrl.contains(".flac") -> "audio/flac"
+            else -> "audio/mpeg"
+        }
+        val builder = MediaInfo.Builder(url)
+            .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
+            .setContentType(contentType)
+            .setMetadata(meta)
+            .setCustomData(custom)
+        if (durationMs > 0L) {
+            builder.setStreamDuration(durationMs)
+        }
+        return builder.build()
     }
 
     private fun serializeRoutes(): List<Map<String, Any?>> {
@@ -300,6 +373,7 @@ object CastBridge {
         val pState = status?.playerState ?: MediaStatus.PLAYER_STATE_UNKNOWN
         val posMs = overridePosMs ?: (client?.approximateStreamPosition ?: 0L)
         val durMs = overrideDurMs ?: (status?.mediaInfo?.streamDuration ?: 0L)
+        val currentTrackId = status?.mediaInfo?.customData?.optString("trackId", "")?.takeIf { it.isNotEmpty() }
         val vol = try {
             session.volume.coerceIn(0.0, 1.0)
         } catch (_: Throwable) {
@@ -314,20 +388,17 @@ object CastBridge {
             "isPlaying" to (pState == MediaStatus.PLAYER_STATE_PLAYING),
             "isBuffering" to (pState == MediaStatus.PLAYER_STATE_BUFFERING),
             "positionMs" to posMs.coerceAtLeast(0L),
-            "durationMs" to durMs.coerceAtLeast(0L)
+            "durationMs" to durMs.coerceAtLeast(0L),
+            "currentTrackId" to currentTrackId
         )
     }
 
-    private fun emitDevices() {
-        invokeDart("onDevicesChanged", serializeRoutes())
-    }
+    private fun emitDevices() = invokeDart("onDevicesChanged", serializeRoutes())
 
     private fun emitSessionState(
         overridePosMs: Long? = null,
         overrideDurMs: Long? = null
-    ) {
-        invokeDart("onSessionStateChanged", buildSessionStateMap(overridePosMs, overrideDurMs))
-    }
+    ) = invokeDart("onSessionStateChanged", buildSessionStateMap(overridePosMs, overrideDurMs))
 
     private fun invokeDart(method: String, args: Any?) {
         mainHandler.post {
@@ -354,7 +425,6 @@ object CastBridge {
                             routeCallback,
                             MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN
                         )
-                        // Drop back to passive discovery after 4s to save battery
                         mainHandler.postDelayed({
                             try {
                                 router.removeCallback(routeCallback)
@@ -371,9 +441,7 @@ object CastBridge {
                 }
             }
 
-            "getState" -> {
-                result.success(buildSessionStateMap())
-            }
+            "getState" -> result.success(buildSessionStateMap())
 
             "connect" -> {
                 val routeId = call.argument<String>("routeId")
@@ -400,54 +468,63 @@ object CastBridge {
                 }
             }
 
-            "loadTrack" -> {
-                val url = call.argument<String>("url") ?: ""
-                val title = call.argument<String>("title") ?: "Track"
-                val artist = call.argument<String>("artist") ?: ""
-                val album = call.argument<String>("album")
-                val artworkUrl = call.argument<String>("artworkUrl")
+            "loadQueue" -> {
+                val rawTracks = call.argument<List<Map<*, *>>>("tracks") ?: emptyList()
+                val startIndex = (call.argument<Number>("startIndex")?.toInt() ?: 0)
+                    .coerceIn(0, (rawTracks.size - 1).coerceAtLeast(0))
                 val posMs = (call.argument<Number>("positionMs")?.toLong() ?: 0L).coerceAtLeast(0L)
-                val trackId = call.argument<String>("trackId")
-                val albumId = call.argument<String>("albumId")
-                val artistId = call.argument<String>("artistId")
-                val kind = call.argument<String>("kind")
 
                 mainHandler.post {
                     val client = attachedClient ?: activeSession?.remoteMediaClient
-                    if (client == null || url.isEmpty()) {
+                    if (client == null || rawTracks.isEmpty()) {
                         result.success(false)
                         return@post
                     }
-                    pendingResumeMs = if (posMs > 2000L) posMs else null
-                    val meta = MediaMetadata(MediaMetadata.MEDIA_TYPE_MUSIC_TRACK).apply {
-                        putString(MediaMetadata.KEY_TITLE, title)
-                        putString(MediaMetadata.KEY_ARTIST, artist)
-                        if (!album.isNullOrEmpty()) {
-                            putString(MediaMetadata.KEY_ALBUM_TITLE, album)
-                        }
-                        if (!artworkUrl.isNullOrEmpty()) {
-                            addImage(WebImage(Uri.parse(artworkUrl)))
-                        }
+                    pendingResumeMs = if (posMs > 10000L) posMs else null
+                    // Window up to 25 items around startIndex so Cast payload stays lightweight
+                    val windowStart = (startIndex - 5).coerceAtLeast(0)
+                    val windowEnd = (windowStart + 25).coerceAtMost(rawTracks.size)
+                    val slice = rawTracks.subList(windowStart, windowEnd)
+                    val localStart = (startIndex - windowStart).coerceIn(0, slice.size - 1)
+
+                    if (slice.size == 1) {
+                        val info = buildMediaInfo(slice[0])
+                        val req = MediaLoadRequestData.Builder()
+                            .setMediaInfo(info)
+                            .setAutoplay(true)
+                            .setCurrentTime(posMs)
+                            .build()
+                        client.load(req)
+                    } else {
+                        val queueItems = slice.map { trackMap ->
+                            MediaQueueItem.Builder(buildMediaInfo(trackMap))
+                                .setAutoplay(true)
+                                .setPreloadTime(10.0)
+                                .build()
+                        }.toTypedArray()
+                        client.queueLoad(
+                            queueItems,
+                            localStart,
+                            MediaStatus.REPEAT_MODE_REPEAT_OFF,
+                            posMs,
+                            null
+                        )
                     }
-                    val custom = JSONObject().apply {
-                        if (!trackId.isNullOrEmpty()) put("trackId", trackId)
-                        if (!albumId.isNullOrEmpty()) put("albumId", albumId)
-                        if (!artistId.isNullOrEmpty()) put("artistId", artistId)
-                        if (!kind.isNullOrEmpty()) put("kind", kind)
-                    }
-                    val info = MediaInfo.Builder(url)
-                        .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-                        .setContentType("audio/mpeg")
-                        .setMetadata(meta)
-                        .setCustomData(custom)
-                        .build()
-                    val request = MediaLoadRequestData.Builder()
-                        .setMediaInfo(info)
-                        .setAutoplay(true)
-                        .setCurrentTime(posMs)
-                        .build()
-                    client.load(request)
                     result.success(true)
+                }
+            }
+
+            "queueNext" -> {
+                mainHandler.post {
+                    (attachedClient ?: activeSession?.remoteMediaClient)?.queueNext(null)
+                    result.success(null)
+                }
+            }
+
+            "queuePrev" -> {
+                mainHandler.post {
+                    (attachedClient ?: activeSession?.remoteMediaClient)?.queuePrev(null)
+                    result.success(null)
                 }
             }
 

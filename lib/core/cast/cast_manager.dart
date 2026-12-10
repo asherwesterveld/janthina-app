@@ -28,6 +28,7 @@ class CastState {
     this.isBuffering = false,
     this.position = Duration.zero,
     this.duration = Duration.zero,
+    this.currentTrackId,
   });
 
   final List<CastDeviceInfo> devices;
@@ -39,6 +40,7 @@ class CastState {
   final bool isBuffering;
   final Duration position;
   final Duration duration;
+  final String? currentTrackId;
 
   bool get isConnected => connectedDevice != null;
 
@@ -53,6 +55,8 @@ class CastState {
     bool? isBuffering,
     Duration? position,
     Duration? duration,
+    String? currentTrackId,
+    bool clearTrackId = false,
   }) {
     return CastState(
       devices: devices ?? this.devices,
@@ -66,6 +70,8 @@ class CastState {
       isBuffering: isBuffering ?? this.isBuffering,
       position: position ?? this.position,
       duration: duration ?? this.duration,
+      currentTrackId:
+          clearTrackId ? null : (currentTrackId ?? this.currentTrackId),
     );
   }
 }
@@ -82,19 +88,23 @@ class CastManager {
       ValueNotifier<CastState>(const CastState());
 
   VoidCallback? onTrackFinished;
-  void Function(AudioTrack track, Duration position, bool isPlaying)?
-      onAdoptedRemoteMedia;
+  void Function(
+    AudioTrack track,
+    List<AudioTrack> adoptedQueue,
+    Duration position,
+    bool isPlaying,
+  )? onAdoptedRemoteMedia;
 
-  AudioTrack? _pendingTrack;
+  List<AudioTrack> _pendingQueue = const [];
+  int _pendingIndex = 0;
   Duration _pendingPosition = Duration.zero;
-  bool _pendingIsLocalPlaying = false;
-  bool _adoptedCurrentSession = false;
 
   CastState get state => stateNotifier.value;
 
   Future<void> _syncInitialState() async {
     try {
-      final rawState = await _channel.invokeMethod<Map<dynamic, dynamic>>('getState');
+      final rawState =
+          await _channel.invokeMethod<Map<dynamic, dynamic>>('getState');
       if (rawState != null) {
         _applySessionState(rawState);
       }
@@ -113,6 +123,8 @@ class CastManager {
       case 'onRemoteMediaAdopted':
         final map = call.arguments as Map<dynamic, dynamic>?;
         if (map != null) _handleAdoptedMedia(map);
+      case 'onSpeakerIdle':
+        _handleSpeakerIdle();
       case 'onTrackFinished':
         onTrackFinished?.call();
     }
@@ -135,12 +147,11 @@ class CastManager {
 
   void _applySessionState(Map<dynamic, dynamic> map) {
     final connected = (map['connected'] as bool?) ?? false;
-    final wasConnected = state.isConnected;
     if (!connected) {
-      _pendingTrack = null;
-      _adoptedCurrentSession = false;
+      _pendingQueue = const [];
       stateNotifier.value = state.copyWith(
         clearConnectedDevice: true,
+        clearTrackId: true,
         isConnecting: false,
         isPlaying: false,
         isBuffering: false,
@@ -162,6 +173,7 @@ class CastManager {
     final buffering = (map['isBuffering'] as bool?) ?? false;
     final posMs = (map['positionMs'] as num?)?.toInt() ?? 0;
     final durMs = (map['durationMs'] as num?)?.toInt() ?? 0;
+    final trackId = map['currentTrackId'] as String?;
 
     stateNotifier.value = state.copyWith(
       connectedDevice: device,
@@ -171,33 +183,13 @@ class CastManager {
       isBuffering: buffering,
       position: Duration(milliseconds: posMs),
       duration: durMs > 0 ? Duration(milliseconds: durMs) : state.duration,
+      currentTrackId: trackId,
     );
-
-    if (!wasConnected && _pendingTrack != null) {
-      final track = _pendingTrack!;
-      final pos = _pendingPosition;
-      final forceLoad = _pendingIsLocalPlaying;
-      _pendingTrack = null;
-      if (forceLoad) {
-        unawaited(loadTrack(track, position: pos));
-      } else {
-        // Give native SDK a brief window to report any existing running media before loading
-        Future<void>.delayed(const Duration(milliseconds: 450), () {
-          if (state.isConnected && !_adoptedCurrentSession && !state.isPlaying) {
-            unawaited(loadTrack(track, position: pos));
-          }
-        });
-      }
-    }
   }
 
-  void _handleAdoptedMedia(Map<dynamic, dynamic> map) {
-    _adoptedCurrentSession = true;
-    _pendingTrack = null;
+  AudioTrack _parseAdoptedTrack(Map<dynamic, dynamic> map) {
     final contentId = (map['contentId'] as String?) ?? '';
     final durMs = (map['durationMs'] as num?)?.toInt() ?? 0;
-    final posMs = (map['positionMs'] as num?)?.toInt() ?? 0;
-    final isPlaying = (map['isPlaying'] as bool?) ?? false;
 
     var trackId = map['trackId'] as String?;
     if (trackId == null || trackId.isEmpty) {
@@ -211,7 +203,7 @@ class CastManager {
       orElse: () => durMs > 1800000 ? MediaKind.audiobook : MediaKind.music,
     );
 
-    final adopted = AudioTrack(
+    return AudioTrack(
       id: trackId,
       title: (map['title'] as String?) ?? 'Casting',
       artist: (map['artist'] as String?) ?? '',
@@ -223,11 +215,36 @@ class CastManager {
       duration: Duration(milliseconds: durMs > 0 ? durMs : 0),
       kind: kind,
     );
+  }
+
+  void _handleAdoptedMedia(Map<dynamic, dynamic> map) {
+    // Speaker ALWAYS wins: discard any pending local queue load!
+    _pendingQueue = const [];
+    final posMs = (map['positionMs'] as num?)?.toInt() ?? 0;
+    final isPlaying = (map['isPlaying'] as bool?) ?? false;
+    final adopted = _parseAdoptedTrack(map);
+
+    final rawQueue = (map['queue'] as List<dynamic>?) ?? const [];
+    final adoptedQueue = rawQueue
+        .whereType<Map<dynamic, dynamic>>()
+        .map(_parseAdoptedTrack)
+        .toList();
+
     onAdoptedRemoteMedia?.call(
       adopted,
+      adoptedQueue,
       Duration(milliseconds: posMs > 0 ? posMs : 0),
       isPlaying,
     );
+  }
+
+  void _handleSpeakerIdle() {
+    if (_pendingQueue.isEmpty || !state.isConnected) return;
+    final q = _pendingQueue;
+    final idx = _pendingIndex;
+    final pos = _pendingPosition;
+    _pendingQueue = const [];
+    unawaited(loadQueue(q, startIndex: idx, position: pos));
   }
 
   Future<void> scanDevices({bool silent = false}) async {
@@ -249,14 +266,13 @@ class CastManager {
 
   Future<void> connect(
     CastDeviceInfo device, {
-    AudioTrack? currentTrack,
+    List<AudioTrack> queue = const [],
+    int startIndex = 0,
     Duration position = Duration.zero,
-    bool isLocalPlaying = false,
   }) async {
-    _pendingTrack = currentTrack;
+    _pendingQueue = queue;
+    _pendingIndex = startIndex;
     _pendingPosition = position;
-    _pendingIsLocalPlaying = isLocalPlaying;
-    _adoptedCurrentSession = false;
     stateNotifier.value = state.copyWith(isConnecting: true);
     try {
       await _channel.invokeMethod<bool>('connect', {'routeId': device.id});
@@ -266,40 +282,69 @@ class CastManager {
     }
   }
 
-  Future<void> loadTrack(
-    AudioTrack track, {
+  Map<String, dynamic> _serializeTrack(AudioTrack track) {
+    // Always use Jellyfin universal streamUrl (transcoded/Chromecast-safe) instead of raw static m4b/flac!
+    return {
+      'url': track.streamUrl,
+      'title': track.title,
+      'artist': track.artist,
+      'album': track.album,
+      'artworkUrl': track.artworkUrl,
+      'trackId': track.id,
+      'albumId': track.albumId,
+      'artistId': track.artistId,
+      'kind': track.kind.name,
+      'durationMs': track.duration.inMilliseconds,
+    };
+  }
+
+  Future<void> loadQueue(
+    List<AudioTrack> tracks, {
+    int startIndex = 0,
     Duration position = Duration.zero,
   }) async {
-    final url = track.fallbackStreamUrl ?? track.streamUrl;
+    if (tracks.isEmpty) return;
+    final safeIdx = startIndex.clamp(0, tracks.length - 1);
+    final current = tracks[safeIdx];
     stateNotifier.value = state.copyWith(
       isPlaying: false,
       isBuffering: true,
       position: position,
-      duration: track.duration,
+      duration: current.duration,
+      currentTrackId: current.id,
     );
     try {
-      await _channel.invokeMethod<bool>('loadTrack', {
-        'url': url,
-        'title': track.title,
-        'artist': track.artist,
-        'album': track.album,
-        'artworkUrl': track.artworkUrl,
+      await _channel.invokeMethod<bool>('loadQueue', {
+        'tracks': tracks.map(_serializeTrack).toList(),
+        'startIndex': safeIdx,
         'positionMs': position.inMilliseconds,
-        'trackId': track.id,
-        'albumId': track.albumId,
-        'artistId': track.artistId,
-        'kind': track.kind.name,
       });
     } catch (e) {
-      debugPrint('Cast loadTrack error: $e');
+      debugPrint('Cast loadQueue error: $e');
     }
+  }
+
+  Future<void> loadTrack(
+    AudioTrack track, {
+    Duration position = Duration.zero,
+  }) =>
+      loadQueue([track], startIndex: 0, position: position);
+
+  void queueNext() {
+    unawaited(_channel.invokeMethod<void>('queueNext').catchError((_) {}));
+  }
+
+  void queuePrev() {
+    unawaited(_channel.invokeMethod<void>('queuePrev').catchError((_) {}));
   }
 
   void setVolume(double level) {
     final clamped = level.clamp(0.0, 1.0);
     stateNotifier.value = state.copyWith(volume: clamped);
     unawaited(
-      _channel.invokeMethod<void>('setVolume', {'level': clamped}).catchError((_) {}),
+      _channel
+          .invokeMethod<void>('setVolume', {'level': clamped})
+          .catchError((_) {}),
     );
   }
 
@@ -320,13 +365,13 @@ class CastManager {
   }
 
   Future<void> disconnect() async {
-    _pendingTrack = null;
-    _adoptedCurrentSession = false;
+    _pendingQueue = const [];
     try {
       await _channel.invokeMethod<void>('disconnect');
     } catch (_) {}
     stateNotifier.value = state.copyWith(
       clearConnectedDevice: true,
+      clearTrackId: true,
       isConnecting: false,
       isPlaying: false,
       isBuffering: false,

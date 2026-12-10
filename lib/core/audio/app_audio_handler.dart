@@ -196,6 +196,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   void _adoptCastSession(
     AudioTrack track,
+    List<AudioTrack> adoptedQueue,
     Duration position,
     bool isPlaying,
   ) {
@@ -207,6 +208,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       nextQueue = _snapshot.queue;
       nextIdx = existingIdx;
       resolvedTrack = _snapshot.queue[existingIdx];
+    } else if (adoptedQueue.isNotEmpty) {
+      nextQueue = adoptedQueue;
+      final qIdx = adoptedQueue.indexWhere((t) => t.id == track.id);
+      nextIdx = qIdx >= 0 ? qIdx : 0;
+      resolvedTrack = nextQueue[nextIdx];
     } else {
       nextQueue = [track];
       nextIdx = 0;
@@ -247,12 +253,27 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
     if (justConnected) {
       // Dismiss audio_service's local "This phone" notification so ONLY Google Cast SDK's
-      // single native media card (with the Cast device output pill) is shown.
+      // single native media card is shown.
       unawaited(_dismissLocalNotificationForCast());
+    }
+
+    // Sync active queue index if the Cast speaker advanced tracks (e.g. via Next/Prev on Cast media card)
+    var syncedIdx = _snapshot.currentIndex;
+    var syncedTrack = _snapshot.currentTrack;
+    if (cs.currentTrackId != null &&
+        cs.currentTrackId != _snapshot.currentTrack?.id) {
+      final foundIdx =
+          _snapshot.queue.indexWhere((t) => t.id == cs.currentTrackId);
+      if (foundIdx >= 0) {
+        syncedIdx = foundIdx;
+        syncedTrack = _snapshot.queue[foundIdx];
+      }
     }
 
     final nextDur = cs.duration > Duration.zero ? cs.duration : _snapshot.duration;
     _emit(_snapshot.copyWith(
+      currentIndex: syncedIdx,
+      currentTrack: syncedTrack,
       isPlaying: cs.isPlaying,
       isBuffering: cs.isBuffering,
       position: cs.position,
@@ -381,19 +402,22 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       clearError: true,
     ));
 
-    // If casting, stop local phone player and send straight to Cast device (preserving audiobook/podcast resume!)
+    // If casting, stop local phone player and send full queue to Cast device (preserving audiobook/podcast resume!)
     if (_isCasting) {
       await _player.stop();
       _isGaplessPlaylist = false;
       final resumeAt = _resolveResumePosition(firstTrack);
-      mediaItem.add(_toMediaItem(firstTrack));
       _emit(_snapshot.copyWith(
         position: resumeAt,
         duration: firstTrack.duration,
         isPlaying: false,
         isBuffering: true,
       ));
-      await _cast!.loadTrack(firstTrack, position: resumeAt);
+      await _cast!.loadQueue(
+        updatedQueue,
+        startIndex: safeIndex,
+        position: resumeAt,
+      );
       return;
     }
 
@@ -557,7 +581,6 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       await _player.stop();
       final track = _snapshot.queue[index];
       final resumeAt = _resolveResumePosition(track);
-      mediaItem.add(_toMediaItem(track));
       _emit(_snapshot.copyWith(
         currentIndex: index,
         currentTrack: track,
@@ -566,7 +589,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         isPlaying: false,
         isBuffering: true,
       ));
-      await _cast!.loadTrack(track, position: resumeAt);
+      await _cast!.loadQueue(
+        _snapshot.queue,
+        startIndex: index,
+        position: resumeAt,
+      );
       return;
     }
     if (_isGaplessPlaylist) {
@@ -788,15 +815,15 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
     if (_isCasting) {
       final track = _snapshot.queue[targetIdx];
-      mediaItem.add(_toMediaItem(track));
       _emit(_snapshot.copyWith(
         currentIndex: targetIdx,
         currentTrack: track,
         position: Duration.zero,
         duration: track.duration,
-        isPlaying: true,
+        isPlaying: false,
+        isBuffering: true,
       ));
-      await _cast!.loadTrack(track);
+      await _cast!.loadQueue(_snapshot.queue, startIndex: targetIdx);
       return;
     }
 
@@ -823,15 +850,15 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
     if (_isCasting) {
       final track = _snapshot.queue[targetIdx];
-      mediaItem.add(_toMediaItem(track));
       _emit(_snapshot.copyWith(
         currentIndex: targetIdx,
         currentTrack: track,
         position: Duration.zero,
         duration: track.duration,
-        isPlaying: true,
+        isPlaying: false,
+        isBuffering: true,
       ));
-      await _cast!.loadTrack(track);
+      await _cast!.loadQueue(_snapshot.queue, startIndex: targetIdx);
       return;
     }
 
