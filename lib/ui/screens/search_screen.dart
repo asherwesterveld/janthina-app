@@ -9,7 +9,7 @@ import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
 import 'detail_screens.dart';
 
-enum _SearchFilter { all, songs, albums, artists, audiobooks, podcasts }
+enum _SearchFilter { songs, albums, artists, books, podcasts }
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
@@ -22,7 +22,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _ctrl = TextEditingController();
   Timer? _debounce;
   bool _loading = false;
-  _SearchFilter _filter = _SearchFilter.all;
+  _SearchFilter? _filter;
   SearchResults _results = const SearchResults();
   DiscoveryBundle _discovery = const DiscoveryBundle();
 
@@ -217,18 +217,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             child: Row(
               children: [
                 for (final entry in const [
-                  (_SearchFilter.all, 'All'),
                   (_SearchFilter.songs, 'Songs'),
                   (_SearchFilter.albums, 'Albums'),
                   (_SearchFilter.artists, 'Artists'),
-                  (_SearchFilter.audiobooks, 'Audiobooks'),
+                  (_SearchFilter.books, 'Books'),
                   (_SearchFilter.podcasts, 'Podcasts'),
                 ]) ...[
                   ChoiceChip(
                     label: Text(entry.$2),
                     selected: _filter == entry.$1,
                     showCheckmark: false,
-                    onSelected: (_) => setState(() => _filter = entry.$1),
+                    onSelected: (sel) => setState(
+                      () => _filter = sel ? entry.$1 : null,
+                    ),
                   ),
                   const SizedBox(width: 8),
                 ],
@@ -260,7 +261,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         : ListView(
                             padding: const EdgeInsets.only(bottom: 160),
                             children: [
-                              if ((_filter == _SearchFilter.all ||
+                              if ((_filter == null ||
                                       _filter == _SearchFilter.songs) &&
                                   (_results.songs.isNotEmpty ||
                                       unownedTracks.isNotEmpty)) ...[
@@ -339,7 +340,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     ),
                                   ),
                               ],
-                              if ((_filter == _SearchFilter.all ||
+                              if ((_filter == null ||
                                       _filter == _SearchFilter.albums) &&
                                   (_results.albums.isNotEmpty ||
                                       unownedAlbums.isNotEmpty)) ...[
@@ -400,7 +401,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     ),
                                   ),
                               ],
-                              if ((_filter == _SearchFilter.all ||
+                              if ((_filter == null ||
                                       _filter == _SearchFilter.artists) &&
                                   (_results.artists.isNotEmpty ||
                                       unownedArtists.isNotEmpty)) ...[
@@ -444,11 +445,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     ),
                                   ),
                               ],
-                              if ((_filter == _SearchFilter.all ||
-                                      _filter == _SearchFilter.audiobooks) &&
+                              if ((_filter == null ||
+                                      _filter == _SearchFilter.books) &&
                                   (_results.audiobooks.isNotEmpty ||
                                       unownedBooks.isNotEmpty)) ...[
-                                const _Header('Audiobooks'),
+                                const _Header('Books'),
                                 for (final book in _results.audiobooks)
                                   ListTile(
                                     leading: ArtworkImage(
@@ -497,7 +498,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     ),
                                   ),
                               ],
-                              if ((_filter == _SearchFilter.all ||
+                              if ((_filter == null ||
                                       _filter == _SearchFilter.podcasts) &&
                                   _results.podcasts.isNotEmpty) ...[
                                 const _Header('Podcasts'),
