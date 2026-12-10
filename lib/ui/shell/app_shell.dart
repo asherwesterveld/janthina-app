@@ -182,7 +182,7 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 }
 
-class _YtmBottomBar extends StatelessWidget {
+class _YtmBottomBar extends ConsumerWidget {
   const _YtmBottomBar({
     required this.selectedIndex,
     required this.height,
@@ -196,11 +196,19 @@ class _YtmBottomBar extends StatelessWidget {
   final ValueChanged<int> onSelected;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final offlineMode =
+        ref.watch(settingsProvider.select((s) => s.offlineMode));
     final scheme = Theme.of(context).colorScheme;
-    final bg = Theme.of(context).navigationBarTheme.backgroundColor ??
+    final baseBg = Theme.of(context).navigationBarTheme.backgroundColor ??
         scheme.surfaceContainerLow;
-    final activeColor = scheme.onSurface;
+    final bg = offlineMode
+        ? Color.alphaBlend(
+            scheme.primaryContainer.withValues(alpha: 0.24),
+            baseBg,
+          )
+        : baseBg;
+    final activeColor = offlineMode ? scheme.primary : scheme.onSurface;
     final inactiveColor = scheme.onSurfaceVariant.withValues(alpha: 0.72);
 
     const items = [
@@ -216,8 +224,10 @@ class _YtmBottomBar extends StatelessWidget {
         color: bg,
         border: Border(
           top: BorderSide(
-            color: scheme.onSurface.withValues(alpha: 0.08),
-            width: 0.8,
+            color: offlineMode
+                ? scheme.primary
+                : scheme.onSurface.withValues(alpha: 0.08),
+            width: offlineMode ? 2.0 : 0.8,
           ),
         ),
       ),
@@ -238,15 +248,29 @@ class _YtmBottomBar extends StatelessWidget {
                       color: selectedIndex == i ? activeColor : inactiveColor,
                     ),
                     const SizedBox(height: 3),
-                    Text(
-                      items[i].$3,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: selectedIndex == i
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        color: selectedIndex == i ? activeColor : inactiveColor,
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          items[i].$3,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: selectedIndex == i
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color:
+                                selectedIndex == i ? activeColor : inactiveColor,
+                          ),
+                        ),
+                        if (offlineMode && i == 2) ...[
+                          const SizedBox(width: 3),
+                          Icon(
+                            Icons.download_done_rounded,
+                            size: 11,
+                            color: scheme.primary,
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),

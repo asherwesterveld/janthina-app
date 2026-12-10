@@ -15,7 +15,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [x] Public user auto-population (tappable user avatars)
 - [x] Quick Connect sign-in flow with auto-polling
 - [x] Local SQLite (`sqflite`) library mirror & incremental sync *(0ms library/album/search loading + offline browsing)*
-- [ ] Pagination / infinite scroll for huge libraries (albums, songs, artists)
+- [x] Pagination / full catalog sync for huge libraries (albums, songs, artists)
 
 ### Core Playback & Audio Engine
 - [x] Background audio playback (`just_audio` + `audio_service`) with Android notification & lock-screen controls

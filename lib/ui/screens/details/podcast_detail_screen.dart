@@ -181,7 +181,8 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
               }
 
               final ep = episodes[index - 1];
-              final savedPos = storage.getResumePosition(ep.id);
+              final savedPos =
+                  ref.read(audioHandlerProvider).getSavedResumePosition(ep.id);
               return InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: () => ref

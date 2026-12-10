@@ -11,6 +11,7 @@ import '../downloads/download_manager.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../storage/app_storage.dart';
+import '../storage/library_db.dart';
 
 class PlaybackSnapshot {
   const PlaybackSnapshot({
@@ -91,9 +92,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     required this._jellyfin,
     this._downloads,
     this._cast,
+    this._libraryDb,
   }) {
     _settings = _storage.loadSettings();
-    _init();
+    unawaited(_init());
   }
 
   static const _widgetChannel = MethodChannel('app.janthina.player/widget');
@@ -102,6 +104,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   final JellyfinClient _jellyfin;
   final DownloadManager? _downloads;
   final CastManager? _cast;
+  final LibraryDb? _libraryDb;
 
   bool get _isCasting => _cast?.state.isConnected ?? false;
   bool _isHandingOffToCast = false;
@@ -114,11 +117,25 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   PlaybackSnapshot get snapshot => _snapshot;
 
+  final Map<String, Duration> _resumeCache = {};
+  final List<StreamSubscription<dynamic>> _subs = [];
   Timer? _persistTimer;
   Timer? _sleepTimer;
   DateTime? _pausedAt;
   int _loadGeneration = 0;
   bool _isGaplessPlaylist = false;
+
+  Duration getSavedResumePosition(String trackId) =>
+      _resumeCache[trackId] ?? Duration.zero;
+
+  Future<void> _saveResumePos(String trackId, Duration position) async {
+    if (position.inSeconds <= 2) {
+      _resumeCache.remove(trackId);
+    } else {
+      _resumeCache[trackId] = position;
+    }
+    await _libraryDb?.saveResumePosition(trackId, position);
+  }
 
   void updateSettings(AppSettings settings) {
     _settings = settings;
@@ -129,56 +146,71 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   Future<void> _init() async {
+    if (_libraryDb != null) {
+      try {
+        final saved = await _libraryDb.getAllResumePositions();
+        _resumeCache.addAll(saved);
+      } catch (_) {}
+    }
+
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
 
-    _player.playbackEventStream.listen(_broadcastPlaybackState);
+    _subs.add(_player.playbackEventStream.listen(_broadcastPlaybackState));
 
-    _player.currentIndexStream.listen((idx) {
-      if (!_isGaplessPlaylist || idx == null) return;
-      if (idx < 0 || idx >= _snapshot.queue.length) return;
-      if (idx == _snapshot.currentIndex) return;
+    _subs.add(
+      _player.currentIndexStream.listen((idx) {
+        if (!_isGaplessPlaylist || idx == null) return;
+        if (idx < 0 || idx >= _snapshot.queue.length) return;
+        if (idx == _snapshot.currentIndex) return;
 
-      // Sleep at end of track: pause cleanly at the start of the next track
-      if (_snapshot.sleepAtEndOfTrack) {
-        unawaited(_player.pause());
-        _emit(_snapshot.copyWith(clearSleepTimer: true));
-      }
+        // Sleep at end of track: pause cleanly at the start of the next track
+        if (_snapshot.sleepAtEndOfTrack) {
+          unawaited(_player.pause());
+          _emit(_snapshot.copyWith(clearSleepTimer: true));
+        }
 
-      final track = _snapshot.queue[idx];
-      mediaItem.add(_toMediaItem(track));
-      unawaited(_applyReplayGain(track));
-      _emit(_snapshot.copyWith(
-        currentIndex: idx,
-        currentTrack: track,
-        duration: track.duration,
-      ));
-    });
+        final track = _snapshot.queue[idx];
+        mediaItem.add(_toMediaItem(track));
+        unawaited(_applyReplayGain(track));
+        _emit(_snapshot.copyWith(
+          currentIndex: idx,
+          currentTrack: track,
+          duration: track.duration,
+        ));
+      }),
+    );
 
-    _player.playerStateStream.listen((playerState) {
-      if (_isCasting || _isHandingOffToCast) return;
-      final buffering = playerState.processingState == ProcessingState.loading ||
-          playerState.processingState == ProcessingState.buffering;
-      _emit(_snapshot.copyWith(
-        isPlaying: playerState.playing,
-        isBuffering: buffering,
-      ));
-      if (playerState.processingState == ProcessingState.completed) {
-        _handleTrackCompleted();
-      }
-    });
+    _subs.add(
+      _player.playerStateStream.listen((playerState) {
+        if (_isCasting || _isHandingOffToCast) return;
+        final buffering = playerState.processingState == ProcessingState.loading ||
+            playerState.processingState == ProcessingState.buffering;
+        _emit(_snapshot.copyWith(
+          isPlaying: playerState.playing,
+          isBuffering: buffering,
+        ));
+        if (playerState.processingState == ProcessingState.completed) {
+          unawaited(_handleTrackCompleted());
+        }
+      }),
+    );
 
-    _player.positionStream.listen((pos) {
-      if (_isCasting || _isHandingOffToCast) return;
-      _emit(_snapshot.copyWith(position: pos));
-    });
+    _subs.add(
+      _player.positionStream.listen((pos) {
+        if (_isCasting || _isHandingOffToCast) return;
+        _emit(_snapshot.copyWith(position: pos));
+      }),
+    );
 
-    _player.durationStream.listen((dur) {
-      if (_isCasting || _isHandingOffToCast) return;
-      if (dur != null && dur > Duration.zero) {
-        _emit(_snapshot.copyWith(duration: dur));
-      }
-    });
+    _subs.add(
+      _player.durationStream.listen((dur) {
+        if (_isCasting || _isHandingOffToCast) return;
+        if (dur != null && dur > Duration.zero) {
+          _emit(_snapshot.copyWith(duration: dur));
+        }
+      }),
+    );
 
     _cast?.stateNotifier.addListener(_onCastStateChanged);
     _cast?.onTrackFinished = () {
@@ -388,7 +420,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   Duration _resolveResumePosition(AudioTrack track) {
     if (!track.kind.isLongForm) return Duration.zero;
-    final localSaved = _storage.getResumePosition(track.id);
+    final localSaved = getSavedResumePosition(track.id);
     return localSaved > track.resumePosition
         ? localSaved
         : track.resumePosition;
@@ -439,6 +471,17 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final generation = ++_loadGeneration;
     _isGaplessPlaylist = true;
     final track = tracks[initialIndex];
+    if (_settings.offlineMode && _downloads?.getLocalPath(track.id) == null) {
+      _isGaplessPlaylist = false;
+      _emit(_snapshot.copyWith(
+        currentIndex: initialIndex,
+        currentTrack: track,
+        isBuffering: false,
+        isPlaying: false,
+        lastError: 'Offline mode is on — "${track.title}" is not downloaded',
+      ));
+      return;
+    }
     mediaItem.add(_toMediaItem(track));
 
     _emit(_snapshot.copyWith(
@@ -606,16 +649,20 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> _loadSingleIndex(int index) async {
     final generation = ++_loadGeneration;
     final track = _snapshot.queue[index];
+    if (_settings.offlineMode && _downloads?.getLocalPath(track.id) == null) {
+      _emit(_snapshot.copyWith(
+        currentIndex: index,
+        currentTrack: track,
+        isBuffering: false,
+        isPlaying: false,
+        lastError: 'Offline mode is on — "${track.title}" is not downloaded',
+      ));
+      return;
+    }
     mediaItem.add(_toMediaItem(track));
 
     final speed = _storage.getSpeed(track.kind);
-    Duration resumeAt = Duration.zero;
-    if (track.kind.isLongForm) {
-      final localSaved = _storage.getResumePosition(track.id);
-      resumeAt = localSaved > track.resumePosition
-          ? localSaved
-          : track.resumePosition;
-    }
+    final resumeAt = _resolveResumePosition(track);
 
     _emit(_snapshot.copyWith(
       currentIndex: index,
@@ -700,7 +747,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> _handleTrackCompleted() async {
     final current = _snapshot.currentTrack;
     if (current != null && current.kind.isLongForm) {
-      await _storage.saveResumePosition(current.id, Duration.zero);
+      await _saveResumePos(current.id, Duration.zero);
       if (current.kind == MediaKind.podcast) {
         await _storage.setPlayed(current.id, true);
         if (_settings.autoDeletePlayedPodcasts) {
@@ -737,7 +784,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final isPaused = _isCasting ? !_snapshot.isPlaying : !_player.playing;
 
     if (track.kind.isLongForm && pos.inSeconds > 2) {
-      await _storage.saveResumePosition(track.id, pos);
+      await _saveResumePos(track.id, pos);
     }
     if (track.kind != MediaKind.podcast && _jellyfin.isAuthenticated) {
       unawaited(
@@ -978,6 +1025,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   Future<void> disposeHandler() async {
+    for (final sub in _subs) {
+      await sub.cancel();
+    }
+    _subs.clear();
     _cast?.stateNotifier.removeListener(_onCastStateChanged);
     _persistTimer?.cancel();
     _sleepTimer?.cancel();

@@ -47,6 +47,7 @@ Future<void> main() async {
       jellyfin: jellyfin,
       downloads: downloads,
       cast: castManager,
+      libraryDb: libraryDb,
     ),
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'app.janthina.player.audio',

@@ -167,6 +167,16 @@ class LibraryDb {
     return Duration(milliseconds: (rows.first['position_ms'] as int?) ?? 0);
   }
 
+  Future<Map<String, Duration>> getAllResumePositions() async {
+    final rows = await _db.query('resume_positions');
+    return {
+      for (final r in rows)
+        r['track_id'] as String: Duration(
+          milliseconds: (r['position_ms'] as int?) ?? 0,
+        ),
+    };
+  }
+
   Future<void> saveBookmark({
     required String id,
     required String trackId,
@@ -243,7 +253,7 @@ class LibraryDb {
 
   Future<List<AlbumItem>> getAlbums({
     MediaKind kind = MediaKind.music,
-    int limit = 100,
+    int limit = 5000,
     int offset = 0,
   }) async {
     final rows = await _db.query(
@@ -275,7 +285,7 @@ class LibraryDb {
     await batch.commit(noResult: true);
   }
 
-  Future<List<ArtistItem>> getArtists({int limit = 100, int offset = 0}) async {
+  Future<List<ArtistItem>> getArtists({int limit = 5000, int offset = 0}) async {
     final rows = await _db.query(
       'artists',
       orderBy: 'name COLLATE NOCASE ASC',

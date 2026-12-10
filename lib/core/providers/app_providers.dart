@@ -190,14 +190,19 @@ final authProvider = NotifierProvider<AuthNotifier, JellyfinSession?>(
 class PodcastsNotifier extends Notifier<List<PodcastShow>> {
   @override
   List<PodcastShow> build() {
-    return ref.watch(appStorageProvider).loadPodcasts();
+    unawaited(_loadFromDb());
+    return const [];
+  }
+
+  Future<void> _loadFromDb() async {
+    final shows = await ref.read(libraryDbProvider).getPodcasts();
+    state = shows;
   }
 
   Future<void> subscribe(PodcastShow show) async {
     if (state.any((s) => s.feedUrl == show.feedUrl)) return;
-    final next = [show, ...state];
-    state = next;
-    await ref.read(appStorageProvider).savePodcasts(next);
+    state = [show, ...state];
+    await ref.read(libraryDbProvider).upsertPodcast(show);
   }
 
   Future<PodcastFeedResult> subscribeByUrl(String feedUrl) async {
@@ -207,9 +212,8 @@ class PodcastsNotifier extends Notifier<List<PodcastShow>> {
   }
 
   Future<void> unsubscribe(String feedUrl) async {
-    final next = state.where((s) => s.feedUrl != feedUrl).toList();
-    state = next;
-    await ref.read(appStorageProvider).savePodcasts(next);
+    state = state.where((s) => s.feedUrl != feedUrl).toList();
+    await ref.read(libraryDbProvider).deletePodcast(feedUrl);
   }
 }
 

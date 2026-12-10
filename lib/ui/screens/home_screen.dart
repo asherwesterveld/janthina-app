@@ -28,7 +28,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final session = ref.watch(authProvider);
     final homeAsync = ref.watch(homeFeedProvider);
-    final podcasts = ref.watch(podcastsProvider);
+    final allPodcasts = ref.watch(podcastsProvider);
+    final settings = ref.watch(settingsProvider);
+    final offlineMode = settings.offlineMode;
+    final dlState = ref.watch(downloadsProvider);
+    final podcasts = offlineMode
+        ? allPodcasts
+            .where((s) => dlState.items.values.any(
+                  (d) => d.kind == MediaKind.podcast && d.artist == s.title,
+                ))
+            .toList()
+        : allPodcasts;
     final scheme = Theme.of(context).colorScheme;
 
     return RefreshIndicator(
@@ -51,6 +61,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ],
             ),
             actions: [
+              if (offlineMode)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: ActionChip(
+                    avatar: Icon(
+                      Icons.download_done_rounded,
+                      size: 16,
+                      color: scheme.primary,
+                    ),
+                    label: const Text(
+                      'Offline',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => ref
+                        .read(settingsProvider.notifier)
+                        .update(settings.copyWith(offlineMode: false)),
+                  ),
+                ),
               IconButton(
                 icon: Icon(
                   ref.watch(castStateProvider).isConnected
@@ -153,23 +182,68 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             loading: () => const SliverFillRemaining(
               child: Center(child: CircularProgressIndicator()),
             ),
-            error: (err, _) => SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    Text('Could not load home feed: $err'),
-                    const SizedBox(height: 12),
-                    FilledButton.tonal(
-                      onPressed: () => ref.invalidate(homeFeedProvider),
-                      child: const Text('Retry'),
-                    ),
-                  ],
+            error: (err, _) {
+              if (offlineMode) {
+                final offlinePicks = dlState.items.values
+                    .where((d) => d.kind == MediaKind.music)
+                    .map((d) => d.toAudioTrack())
+                    .toList();
+                return SliverList(
+                  delegate: SliverChildListDelegate([
+                    if (offlinePicks.isNotEmpty) ...[
+                      const _SectionTitle('Downloaded music'),
+                      _TrackPagerGrid(tracks: offlinePicks),
+                    ] else
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'Offline mode is active. No downloaded tracks yet.',
+                        ),
+                      ),
+                    const SizedBox(height: 160),
+                  ]),
+                );
+              }
+              return SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      Text('Could not load home feed: $err'),
+                      const SizedBox(height: 12),
+                      FilledButton.tonal(
+                        onPressed: () => ref.invalidate(homeFeedProvider),
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
-            data: (data) => SliverList(
-              delegate: SliverChildListDelegate([
+              );
+            },
+            data: (raw) {
+              final data = offlineMode
+                  ? HomeFeedData(
+                      quickPicks: raw.quickPicks
+                          .where((t) => dlState.isDownloaded(t.id))
+                          .toList(),
+                      latestAlbums: raw.latestAlbums
+                          .where((a) => dlState.items.values
+                              .any((d) => d.albumId == a.id))
+                          .toList(),
+                      continueListening: raw.continueListening
+                          .where((t) => dlState.isDownloaded(t.id))
+                          .toList(),
+                      audiobooks: raw.audiobooks
+                          .where((b) => dlState.items.values
+                              .any((d) => d.albumId == b.id))
+                          .toList(),
+                      favorites: raw.favorites
+                          .where((t) => dlState.isDownloaded(t.id))
+                          .toList(),
+                    )
+                  : raw;
+              return SliverList(
+                delegate: SliverChildListDelegate([
                 if (session == null && podcasts.isEmpty)
                   _buildEmptyBanner(context),
 
@@ -288,7 +362,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ref.watch(podcastInboxProvider).when(
                         loading: () => const SizedBox.shrink(),
                         error: (_, _) => const SizedBox.shrink(),
-                        data: (episodes) {
+                        data: (rawEpisodes) {
+                          final episodes = offlineMode
+                              ? rawEpisodes
+                                  .where((e) => dlState.isDownloaded(e.id))
+                                  .toList()
+                              : rawEpisodes;
                           if (episodes.isEmpty) return const SizedBox.shrink();
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -367,7 +446,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
                 const SizedBox(height: 160),
               ]),
-            ),
+            );
+            },
           ),
         ],
       ),

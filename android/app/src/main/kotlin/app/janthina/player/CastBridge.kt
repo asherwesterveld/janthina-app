@@ -29,7 +29,7 @@ import java.util.concurrent.Executors
 object CastBridge {
     private const val CHANNEL_NAME = "app.janthina.player/cast"
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val channels = mutableListOf<MethodChannel>()
+    private val channels = mutableMapOf<Int, MethodChannel>()
 
     private var appContext: Context? = null
     private var castContext: CastContext? = null
@@ -167,9 +167,10 @@ object CastBridge {
 
     fun attach(context: Context, engine: FlutterEngine) {
         appContext = context.applicationContext
+        val key = System.identityHashCode(engine)
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL_NAME)
         channel.setMethodCallHandler { call, result -> handleCall(call, result) }
-        channels.add(channel)
+        channels[key] = channel
         ensureInitialized()
     }
 
@@ -426,10 +427,13 @@ object CastBridge {
 
     private fun invokeDart(method: String, args: Any?) {
         mainHandler.post {
-            for (ch in channels) {
+            val iter = channels.entries.iterator()
+            while (iter.hasNext()) {
+                val entry = iter.next()
                 try {
-                    ch.invokeMethod(method, args)
+                    entry.value.invokeMethod(method, args)
                 } catch (_: Throwable) {
+                    iter.remove()
                 }
             }
         }

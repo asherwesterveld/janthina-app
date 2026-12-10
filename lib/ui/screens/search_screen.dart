@@ -55,14 +55,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final jf = ref.read(jellyfinClientProvider);
     final db = ref.read(libraryDbProvider);
     final podcastSvc = ref.read(podcastServiceProvider);
+    final offlineMode = ref.read(settingsProvider).offlineMode;
 
     // 1. Instant 0ms local SQLite search first
     final local = await db.searchLocal(query, headers: jf.streamHeaders);
     if (!mounted || gen != _searchGen) return;
     setState(() {
       _results = local;
-      _loading = local.isEmpty;
+      _loading = !offlineMode && local.isEmpty;
+      if (offlineMode) _discovery = const DiscoveryBundle();
     });
+
+    if (offlineMode) return;
 
     var jfDone = !jf.isAuthenticated;
     var podDone = false;
@@ -126,27 +130,58 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget build(BuildContext context) {
     final query = _ctrl.text.trim();
     final subs = ref.watch(podcastsProvider);
+    final settings = ref.watch(settingsProvider);
+    final offlineMode = settings.offlineMode;
+    final dlState = ref.watch(downloadsProvider);
 
-    final unownedTracks = _discovery.tracks
-        .where((d) => !_results.songs.any((s) =>
-            s.title.toLowerCase() == d.title.toLowerCase() &&
-            s.artist.toLowerCase().contains(d.artist.toLowerCase())))
-        .toList();
+    final displayedResults = offlineMode
+        ? SearchResults(
+            songs: _results.songs
+                .where((s) => dlState.isDownloaded(s.id))
+                .toList(),
+            albums: _results.albums
+                .where((a) =>
+                    dlState.items.values.any((d) => d.albumId == a.id))
+                .toList(),
+            artists: _results.artists
+                .where((a) =>
+                    dlState.items.values.any((d) => d.artistId == a.id))
+                .toList(),
+            audiobooks: _results.audiobooks
+                .where((b) =>
+                    dlState.items.values.any((d) => d.albumId == b.id))
+                .toList(),
+          )
+        : _results;
+
+    final unownedTracks = offlineMode
+        ? const <DiscoveryTrack>[]
+        : _discovery.tracks
+            .where((d) => !displayedResults.songs.any((s) =>
+                s.title.toLowerCase() == d.title.toLowerCase() &&
+                s.artist.toLowerCase().contains(d.artist.toLowerCase())))
+            .toList();
     final unownedAudioTracks =
         unownedTracks.map((d) => d.toPreviewAudioTrack()).toList();
-    final unownedAlbums = _discovery.albums
-        .where((a) => !_results.albums.any((owned) =>
-            owned.title.toLowerCase() == a.title.toLowerCase() &&
-            owned.artist.toLowerCase().contains(a.artist.toLowerCase())))
-        .toList();
-    final unownedArtists = _discovery.artists
-        .where((a) => !_results.artists
-            .any((owned) => owned.name.toLowerCase() == a.name.toLowerCase()))
-        .toList();
-    final unownedBooks = _discovery.audiobooks
-        .where((b) => !_results.audiobooks.any(
-            (owned) => owned.title.toLowerCase() == b.title.toLowerCase()))
-        .toList();
+    final unownedAlbums = offlineMode
+        ? const <AlbumItem>[]
+        : _discovery.albums
+            .where((a) => !displayedResults.albums.any((owned) =>
+                owned.title.toLowerCase() == a.title.toLowerCase() &&
+                owned.artist.toLowerCase().contains(a.artist.toLowerCase())))
+            .toList();
+    final unownedArtists = offlineMode
+        ? const <ArtistItem>[]
+        : _discovery.artists
+            .where((a) => !displayedResults.artists.any(
+                (owned) => owned.name.toLowerCase() == a.name.toLowerCase()))
+            .toList();
+    final unownedBooks = offlineMode
+        ? const <AlbumItem>[]
+        : _discovery.audiobooks
+            .where((b) => !displayedResults.audiobooks.any(
+                (owned) => owned.title.toLowerCase() == b.title.toLowerCase()))
+            .toList();
     final hasAnyDiscovery = unownedTracks.isNotEmpty ||
         unownedAlbums.isNotEmpty ||
         unownedArtists.isNotEmpty ||
@@ -223,6 +258,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
             child: Row(
               children: [
+                if (offlineMode) ...[
+                  InputChip(
+                    avatar: Icon(
+                      Icons.download_done_rounded,
+                      size: 16,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    label: const Text('Offline'),
+                    onDeleted: () => ref
+                        .read(settingsProvider.notifier)
+                        .update(settings.copyWith(offlineMode: false)),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 for (final entry in const [
                   (_SearchFilter.songs, 'Songs'),
                   (_SearchFilter.albums, 'Albums'),
@@ -253,7 +302,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           style: TextStyle(color: Colors.white54),
                         ),
                       )
-                    : (_results.isEmpty && !hasAnyDiscovery)
+                    : (displayedResults.isEmpty && !hasAnyDiscovery)
                         ? Center(
                             child: Text(
                               'No matches for "$query".',
@@ -270,22 +319,24 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             children: [
                               if ((_filter == null ||
                                       _filter == _SearchFilter.songs) &&
-                                  (_results.songs.isNotEmpty ||
+                                  (displayedResults.songs.isNotEmpty ||
                                       unownedTracks.isNotEmpty)) ...[
                                 const _Header('Songs'),
-                                for (var i = 0; i < _results.songs.length; i++)
+                                for (var i = 0;
+                                    i < displayedResults.songs.length;
+                                    i++)
                                   ListTile(
                                     leading: ArtworkImage(
-                                      url: _results.songs[i].artworkUrl,
+                                      url: displayedResults.songs[i].artworkUrl,
                                       size: 48,
                                     ),
                                     title: Text(
-                                      _results.songs[i].title,
+                                      displayedResults.songs[i].title,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     subtitle: Text(
-                                      _results.songs[i].artist,
+                                      displayedResults.songs[i].artist,
                                       maxLines: 1,
                                     ),
                                     trailing: IconButton(
@@ -296,13 +347,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                       onPressed: () => showTrackOptionsSheet(
                                         context,
                                         ref,
-                                        _results.songs[i],
+                                        displayedResults.songs[i],
                                       ),
                                     ),
                                     onTap: () => ref
                                         .read(audioHandlerProvider)
                                         .playQueue(
-                                          _results.songs,
+                                          displayedResults.songs,
                                           initialIndex: i,
                                         ),
                                   ),
@@ -347,10 +398,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               ],
                               if ((_filter == null ||
                                       _filter == _SearchFilter.albums) &&
-                                  (_results.albums.isNotEmpty ||
+                                  (displayedResults.albums.isNotEmpty ||
                                       unownedAlbums.isNotEmpty)) ...[
                                 const _Header('Albums'),
-                                for (final album in _results.albums)
+                                for (final album in displayedResults.albums)
                                   ListTile(
                                     leading: Hero(
                                       tag: 'search_album_${album.id}',
@@ -406,10 +457,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               ],
                               if ((_filter == null ||
                                       _filter == _SearchFilter.artists) &&
-                                  (_results.artists.isNotEmpty ||
+                                  (displayedResults.artists.isNotEmpty ||
                                       unownedArtists.isNotEmpty)) ...[
                                 const _Header('Artists'),
-                                for (final artist in _results.artists)
+                                for (final artist in displayedResults.artists)
                                   ListTile(
                                     leading: ArtworkImage(
                                       url: artist.artworkUrl,
@@ -448,10 +499,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               ],
                               if ((_filter == null ||
                                       _filter == _SearchFilter.books) &&
-                                  (_results.audiobooks.isNotEmpty ||
+                                  (displayedResults.audiobooks.isNotEmpty ||
                                       unownedBooks.isNotEmpty)) ...[
                                 const _Header('Books'),
-                                for (final book in _results.audiobooks)
+                                for (final book in displayedResults.audiobooks)
                                   ListTile(
                                     leading: ArtworkImage(
                                       url: book.artworkUrl,
@@ -499,9 +550,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               ],
                               if ((_filter == null ||
                                       _filter == _SearchFilter.podcasts) &&
-                                  _results.podcasts.isNotEmpty) ...[
+                                  displayedResults.podcasts.isNotEmpty) ...[
                                 const _Header('Podcasts'),
-                                for (final show in _results.podcasts)
+                                for (final show in displayedResults.podcasts)
                                   ListTile(
                                     leading: ArtworkImage(
                                       url: show.artworkUrl,
