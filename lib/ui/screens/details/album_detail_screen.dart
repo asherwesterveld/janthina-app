@@ -8,6 +8,7 @@ import '../../widgets/artwork_image.dart';
 import '../../widgets/external_links.dart';
 import '../../widgets/playing_indicator.dart';
 import 'artist_detail_screen.dart';
+import 'audiobook_detail_view.dart';
 
 class AlbumDetailScreen extends ConsumerStatefulWidget {
   const AlbumDetailScreen({super.key, required this.album, this.heroTag});
@@ -28,7 +29,9 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_loadTracks());
+    if (!(widget.album.kind == MediaKind.audiobook && !widget.album.isUnowned)) {
+      unawaited(_loadTracks());
+    }
   }
 
   Future<void> _loadTracks() async {
@@ -82,6 +85,12 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.album.kind == MediaKind.audiobook && !widget.album.isUnowned) {
+      return AudiobookDetailView(
+        book: widget.album,
+        heroTag: widget.heroTag,
+      );
+    }
     final artScheme =
         ref.watch(albumArtSchemeProvider(widget.album.artworkUrl)).value;
     final currentTrackId =

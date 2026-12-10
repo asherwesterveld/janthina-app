@@ -907,6 +907,16 @@ class JellyfinClient {
   }) async {
     final s = _session;
     if (s == null) return [];
+    if (kind == MediaKind.audiobook) {
+      final single = await _dio.get<Map<String, dynamic>>(
+        '${s.serverUrl}/Users/${s.userId}/Items/$albumId',
+        options: _authedOptions(),
+      );
+      final data = single.data;
+      if (data != null && data['IsFolder'] != true) {
+        return [_parseTrack(data, kind: MediaKind.audiobook)];
+      }
+    }
     final res = await _dio.get<Map<String, dynamic>>(
       '${s.serverUrl}/Users/${s.userId}/Items',
       queryParameters: {
@@ -921,19 +931,223 @@ class JellyfinClient {
       options: _authedOptions(),
     );
     final items = (res.data?['Items'] as List<dynamic>?) ?? [];
-    if (items.isEmpty && kind == MediaKind.audiobook) {
-      // Single-file AudioBook item itself
-      final single = await _dio.get<Map<String, dynamic>>(
-        '${s.serverUrl}/Users/${s.userId}/Items/$albumId',
-        options: _authedOptions(),
-      );
-      if (single.data != null) {
-        return [_parseTrack(single.data!, kind: MediaKind.audiobook)];
-      }
-    }
     return items
         .map((e) => _parseTrack(e as Map<String, dynamic>, kind: kind))
         .toList();
+  }
+
+  static AudiobookDetails parseAudiobookDetails({
+    required AlbumItem book,
+    required Map<String, dynamic> item,
+    required List<AudioTrack> tracks,
+  }) {
+    final rawOverview = (item['Overview'] as String?) ?? '';
+    final overview = rawOverview
+        .replaceAll(RegExp(r'<[^>]*>'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    final narrators = <String>[];
+    final people = item['People'] as List<dynamic>?;
+    if (people != null) {
+      for (final raw in people) {
+        if (raw is! Map<String, dynamic>) continue;
+        final type = (raw['Type'] as String?)?.toLowerCase() ?? '';
+        final role = (raw['Role'] as String?)?.toLowerCase() ?? '';
+        if (type == 'narrator' ||
+            type == 'actor' ||
+            type == 'voice' ||
+            role.contains('narrator') ||
+            role.contains('reader')) {
+          final name = (raw['Name'] as String?)?.trim();
+          if (name != null && name.isNotEmpty && !narrators.contains(name)) {
+            narrators.add(name);
+          }
+        }
+      }
+    }
+
+    final studios = (item['Studios'] as List<dynamic>?)
+            ?.whereType<Map<String, dynamic>>()
+            .map((e) => (e['Name'] as String?)?.trim() ?? '')
+            .where((s) => s.isNotEmpty)
+            .toList() ??
+        [];
+    final publisher = studios.isNotEmpty ? studios.join(', ') : null;
+
+    final genres = (item['Genres'] as List<dynamic>?)
+            ?.map((e) => e.toString().trim())
+            .where((s) => s.isNotEmpty)
+            .toList() ??
+        [];
+    final tags = (item['Tags'] as List<dynamic>?)
+            ?.map((e) => e.toString().trim())
+            .where((s) => s.isNotEmpty)
+            .toList() ??
+        [];
+
+    String? language;
+    var sizeBytes = 0;
+    final mediaSources = item['MediaSources'] as List<dynamic>?;
+    if (mediaSources != null && mediaSources.isNotEmpty) {
+      final firstSource = mediaSources.first;
+      if (firstSource is Map<String, dynamic>) {
+        sizeBytes = (firstSource['Size'] as num?)?.toInt() ?? 0;
+        final streams = firstSource['MediaStreams'] as List<dynamic>?;
+        if (streams != null) {
+          for (final rawStream in streams) {
+            if (rawStream is! Map<String, dynamic>) continue;
+            if ((rawStream['Type'] as String?)?.toLowerCase() == 'audio') {
+              final lang = (rawStream['DisplayLanguage'] as String?)?.trim() ??
+                  (rawStream['Language'] as String?)?.trim();
+              if (lang != null && lang.isNotEmpty) {
+                language = lang;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    final itemDuration = _ticksToDuration(item['RunTimeTicks']);
+    final tracksDuration = tracks.fold<Duration>(
+      Duration.zero,
+      (sum, t) => sum + t.duration,
+    );
+    final totalDuration = itemDuration > Duration.zero
+        ? itemDuration
+        : (tracksDuration > Duration.zero ? tracksDuration : book.duration);
+
+    final userData = item['UserData'] as Map<String, dynamic>?;
+    final itemResume = _ticksToDuration(userData?['PlaybackPositionTicks']);
+    final resumePosition =
+        itemResume > Duration.zero ? itemResume : book.resumePosition;
+
+    final chapters = <AudiobookChapter>[];
+    final rawChapters = item['Chapters'] as List<dynamic>?;
+    if (rawChapters != null && rawChapters.isNotEmpty) {
+      final parsed = <({String title, Duration start})>[];
+      for (var i = 0; i < rawChapters.length; i++) {
+        final raw = rawChapters[i];
+        if (raw is! Map<String, dynamic>) continue;
+        final title = ((raw['Name'] as String?)?.trim().isNotEmpty ?? false)
+            ? (raw['Name'] as String).trim()
+            : 'Chapter ${i + 1}';
+        final start = _ticksToDuration(raw['StartPositionTicks']);
+        parsed.add((title: title, start: start));
+      }
+      for (var i = 0; i < parsed.length; i++) {
+        final cur = parsed[i];
+        final nextStart =
+            (i + 1 < parsed.length) ? parsed[i + 1].start : totalDuration;
+        final dur = nextStart > cur.start ? nextStart - cur.start : null;
+        chapters.add(
+          AudiobookChapter(
+            title: cur.title,
+            start: cur.start,
+            duration: dur,
+          ),
+        );
+      }
+    } else if (tracks.length > 1) {
+      for (var i = 0; i < tracks.length; i++) {
+        final t = tracks[i];
+        chapters.add(
+          AudiobookChapter(
+            title: t.title,
+            start: Duration.zero,
+            duration: t.duration > Duration.zero ? t.duration : null,
+            trackIndex: i,
+          ),
+        );
+      }
+    }
+
+    final resolvedBook = AlbumItem(
+      id: book.id,
+      title: (item['Name'] as String?)?.trim().isNotEmpty == true
+          ? (item['Name'] as String).trim()
+          : book.title,
+      artist: _extractAuthorName(
+        item,
+        fallback: book.artist,
+        defaultLabel: 'Unknown Author',
+      ),
+      artistId: book.artistId,
+      artworkUrl: book.artworkUrl,
+      year: (item['ProductionYear'] as int?) ?? book.year,
+      kind: MediaKind.audiobook,
+      trackCount: tracks.isNotEmpty ? tracks.length : book.trackCount,
+      duration: totalDuration,
+      resumePosition: resumePosition,
+    );
+
+    return AudiobookDetails(
+      book: resolvedBook,
+      tracks: tracks,
+      overview: overview.isNotEmpty ? overview : null,
+      narrators: narrators,
+      publisher: publisher,
+      genres: genres,
+      tags: tags,
+      language: language,
+      sizeBytes: sizeBytes,
+      chapters: chapters,
+      resumePosition: resumePosition,
+      totalDuration: totalDuration,
+    );
+  }
+
+  Future<AudiobookDetails> getAudiobookDetails(AlbumItem book) async {
+    final s = _session;
+    if (s == null) {
+      return AudiobookDetails(
+        book: book,
+        resumePosition: book.resumePosition,
+        totalDuration: book.duration,
+      );
+    }
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${s.serverUrl}/Users/${s.userId}/Items/${book.id}',
+      options: _authedOptions(),
+    );
+    final item = res.data;
+    if (item == null) {
+      return AudiobookDetails(
+        book: book,
+        resumePosition: book.resumePosition,
+        totalDuration: book.duration,
+      );
+    }
+
+    List<AudioTrack> tracks;
+    if (item['IsFolder'] != true) {
+      tracks = [_parseTrack(item, kind: MediaKind.audiobook)];
+    } else {
+      final childRes = await _dio.get<Map<String, dynamic>>(
+        '${s.serverUrl}/Users/${s.userId}/Items',
+        queryParameters: {
+          'ParentId': book.id,
+          'IncludeItemTypes': 'Audio,AudioBook',
+          'Recursive': true,
+          'SortBy': 'ParentIndexNumber,IndexNumber,SortName',
+          'EnableTotalRecordCount': false,
+          'ImageTypeLimit': 1,
+          'EnableImageTypes': 'Primary',
+        },
+        options: _authedOptions(),
+      );
+      final rawChildren = (childRes.data?['Items'] as List<dynamic>?) ?? [];
+      tracks = rawChildren
+          .map((e) => _parseTrack(
+                e as Map<String, dynamic>,
+                kind: MediaKind.audiobook,
+              ))
+          .toList();
+    }
+
+    return parseAudiobookDetails(book: book, item: item, tracks: tracks);
   }
 
   Future<List<AudioTrack>> getPlaylistTracks(String playlistId) async {

@@ -299,4 +299,85 @@ Invalid line without timestamp
       expect(books[0].artist, 'Frank Herbert');
     });
   });
+
+  group('JellyfinClient.parseAudiobookDetails', () {
+    test('extracts metadata, narrators, language, size, and embedded chapters', () {
+      const book = AlbumItem(
+        id: 'book_1',
+        title: 'Dune',
+        artist: 'Frank Herbert',
+        kind: MediaKind.audiobook,
+      );
+      const track = AudioTrack(
+        id: 'book_1',
+        title: 'Dune',
+        artist: 'Frank Herbert',
+        streamUrl: 'https://jf/Audio/book_1/universal',
+        kind: MediaKind.audiobook,
+        duration: Duration(hours: 21),
+      );
+      final rawItem = {
+        'Id': 'book_1',
+        'Name': 'Dune',
+        'ProductionYear': 2006,
+        'RunTimeTicks': const Duration(hours: 21).inMicroseconds * 10,
+        'Overview': '<p>Set on the desert planet <b>Arrakis</b>.</p>',
+        'Genres': ['Science Fiction & Fantasy', 'Science Fiction'],
+        'Tags': ['Space Opera'],
+        'Studios': [
+          {'Name': 'Macmillan Audio'},
+        ],
+        'People': [
+          {'Name': 'Frank Herbert', 'Type': 'Author'},
+          {'Name': 'Scott Brick', 'Type': 'Narrator'},
+          {'Name': 'Orlagh Cassidy', 'Role': 'Narrator'},
+        ],
+        'MediaSources': [
+          {
+            'Size': 635300000,
+            'MediaStreams': [
+              {'Type': 'Audio', 'DisplayLanguage': 'English'},
+            ],
+          },
+        ],
+        'UserData': {
+          'PlaybackPositionTicks':
+              const Duration(hours: 8).inMicroseconds * 10,
+        },
+        'Chapters': [
+          {'Name': 'Book I: Dune', 'StartPositionTicks': 0},
+          {
+            'Name': 'Chapter 2',
+            'StartPositionTicks':
+                const Duration(minutes: 45).inMicroseconds * 10,
+          },
+        ],
+      };
+
+      final details = JellyfinClient.parseAudiobookDetails(
+        book: book,
+        item: rawItem,
+        tracks: const [track],
+      );
+
+      expect(details.overview, 'Set on the desert planet Arrakis .');
+      expect(details.narrators, ['Scott Brick', 'Orlagh Cassidy']);
+      expect(details.publisher, 'Macmillan Audio');
+      expect(details.genres, ['Science Fiction & Fantasy', 'Science Fiction']);
+      expect(details.tags, ['Space Opera']);
+      expect(details.language, 'English');
+      expect(details.sizeBytes, 635300000);
+      expect(details.book.year, 2006);
+      expect(details.resumePosition, const Duration(hours: 8));
+      expect(details.chapters.length, 2);
+      expect(details.chapters[0].title, 'Book I: Dune');
+      expect(details.chapters[0].duration, const Duration(minutes: 45));
+      expect(details.chapters[1].title, 'Chapter 2');
+      expect(details.chapters[1].start, const Duration(minutes: 45));
+      expect(
+        details.chapters[1].duration,
+        const Duration(hours: 20, minutes: 15),
+      );
+    });
+  });
 }

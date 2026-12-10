@@ -290,3 +290,47 @@ class SearchResults {
       audiobooks.isEmpty &&
       podcasts.isEmpty;
 }
+
+class AudiobookChapter {
+  const AudiobookChapter({
+    required this.title,
+    required this.start,
+    this.duration,
+    this.trackIndex,
+  });
+
+  final String title;
+  final Duration start;
+  final Duration? duration;
+  final int? trackIndex;
+}
+
+class AudiobookDetails {
+  const AudiobookDetails({
+    required this.book,
+    this.tracks = const [],
+    this.overview,
+    this.narrators = const [],
+    this.publisher,
+    this.genres = const [],
+    this.tags = const [],
+    this.language,
+    this.sizeBytes = 0,
+    this.chapters = const [],
+    this.resumePosition = Duration.zero,
+    this.totalDuration = Duration.zero,
+  });
+
+  final AlbumItem book;
+  final List<AudioTrack> tracks;
+  final String? overview;
+  final List<String> narrators;
+  final String? publisher;
+  final List<String> genres;
+  final List<String> tags;
+  final String? language;
+  final int sizeBytes;
+  final List<AudiobookChapter> chapters;
+  final Duration resumePosition;
+  final Duration totalDuration;
+}

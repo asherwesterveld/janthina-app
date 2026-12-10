@@ -1,0 +1,519 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/models/media_models.dart';
+import '../../../core/providers/app_providers.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/artwork_image.dart';
+import 'artist_detail_screen.dart';
+
+class AudiobookDetailView extends ConsumerStatefulWidget {
+  const AudiobookDetailView({
+    super.key,
+    required this.book,
+    this.heroTag,
+  });
+
+  final AlbumItem book;
+  final String? heroTag;
+
+  @override
+  ConsumerState<AudiobookDetailView> createState() =>
+      _AudiobookDetailViewState();
+}
+
+class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
+  AudiobookDetails? _details;
+  bool _loading = true;
+  bool _overviewExpanded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadDetails());
+  }
+
+  Future<void> _loadDetails() async {
+    final dlState = ref.read(downloadsProvider);
+    final dlTracks = dlState.items.values
+        .where(
+          (d) =>
+              d.kind == MediaKind.audiobook &&
+              (d.albumId == widget.book.id || d.trackId == widget.book.id),
+        )
+        .map((d) => d.toAudioTrack())
+        .toList();
+
+    if (ref.read(settingsProvider).offlineMode) {
+      if (mounted) {
+        setState(() {
+          _details = AudiobookDetails(
+            book: widget.book,
+            tracks: dlTracks,
+            resumePosition: widget.book.resumePosition,
+            totalDuration: widget.book.duration,
+          );
+          _loading = false;
+        });
+      }
+      return;
+    }
+
+    try {
+      final fetched =
+          await ref.read(jellyfinClientProvider).getAudiobookDetails(widget.book);
+      if (fetched.tracks.isNotEmpty) {
+        unawaited(ref.read(libraryDbProvider).upsertTracks(fetched.tracks));
+      }
+      if (mounted) {
+        setState(() {
+          _details = fetched;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _details = AudiobookDetails(
+            book: widget.book,
+            tracks: dlTracks,
+            resumePosition: widget.book.resumePosition,
+            totalDuration: widget.book.duration,
+          );
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  String _formatHumanDuration(Duration d) {
+    if (d <= Duration.zero) return '';
+    final hours = d.inHours;
+    final mins = d.inMinutes.remainder(60);
+    if (hours > 0 && mins > 0) return '$hours hr $mins min';
+    if (hours > 0) return '$hours hr';
+    if (mins > 0) return '$mins min';
+    return '${d.inSeconds} sec';
+  }
+
+  String _formatSize(int bytes) {
+    if (bytes <= 0) return '';
+    final mb = bytes / (1024 * 1024);
+    if (mb >= 1024) {
+      return '${(mb / 1024).toStringAsFixed(2)} GB';
+    }
+    return '${mb.toStringAsFixed(2)} MB';
+  }
+
+  Future<void> _playBook(List<AudioTrack> tracks) async {
+    if (tracks.isEmpty) return;
+    await ref.read(audioHandlerProvider).playQueue(tracks);
+  }
+
+  Future<void> _playChapter(
+    List<AudioTrack> tracks,
+    AudiobookChapter chapter,
+  ) async {
+    if (tracks.isEmpty) return;
+    final handler = ref.read(audioHandlerProvider);
+    if (chapter.trackIndex != null) {
+      await handler.playQueue(tracks, initialIndex: chapter.trackIndex!);
+      return;
+    }
+    final currentId = ref.read(playbackProvider).currentTrack?.id;
+    if (currentId != tracks.first.id) {
+      await handler.playQueue(tracks);
+    }
+    await handler.seek(chapter.start);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final artScheme =
+        ref.watch(albumArtSchemeProvider(widget.book.artworkUrl)).value;
+    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+        scheme.primaryContainer.withValues(alpha: 0.35);
+
+    final details = _details ??
+        AudiobookDetails(
+          book: widget.book,
+          resumePosition: widget.book.resumePosition,
+          totalDuration: widget.book.duration,
+        );
+    final book = details.book;
+    final tracks = details.tracks;
+    final dlState = ref.watch(downloadsProvider);
+    final allDownloaded =
+        tracks.isNotEmpty && tracks.every((t) => dlState.isDownloaded(t.id));
+    final anyDownloading = tracks.any((t) => dlState.isDownloading(t.id));
+
+    final totalMs = details.totalDuration.inMilliseconds;
+    final resumeMs = details.resumePosition.inMilliseconds;
+    final hasProgress = totalMs > 0 && resumeMs > 0;
+    final progress = hasProgress ? (resumeMs / totalMs).clamp(0.0, 1.0) : 0.0;
+    final remaining = details.totalDuration - details.resumePosition;
+
+    void startDownload() {
+      if (tracks.isEmpty) return;
+      final cap = ref.read(settingsProvider).smartDownloadCapMb;
+      unawaited(
+        ref.read(downloadManagerProvider).downloadTracks(tracks, maxCapMb: cap),
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Downloading "${book.title}"...')),
+      );
+    }
+
+    final metadataRows = <(String, String)>[
+      if (details.narrators.isNotEmpty)
+        ('Narrators', details.narrators.join(', ')),
+      if (book.year != null) ('Publish Year', '${book.year}'),
+      if (details.publisher != null && details.publisher!.isNotEmpty)
+        ('Publisher', details.publisher!),
+      if (details.genres.isNotEmpty) ('Genres', details.genres.join(', ')),
+      if (details.tags.isNotEmpty) ('Tags', details.tags.join(', ')),
+      if (details.language != null && details.language!.isNotEmpty)
+        ('Language', details.language!),
+      if (details.totalDuration > Duration.zero)
+        ('Duration', _formatHumanDuration(details.totalDuration)),
+      if (details.sizeBytes > 0) ('Size', _formatSize(details.sizeBytes)),
+    ];
+
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            expandedHeight: 340,
+            pinned: true,
+            actions: [
+              if (tracks.isNotEmpty)
+                IconButton(
+                  icon: Icon(
+                    allDownloaded
+                        ? Icons.download_done_rounded
+                        : Icons.download_for_offline_outlined,
+                    color: allDownloaded ? scheme.primary : null,
+                  ),
+                  tooltip: allDownloaded ? 'Downloaded' : 'Download book',
+                  onPressed: allDownloaded || anyDownloading
+                      ? null
+                      : startDownload,
+                ),
+            ],
+            flexibleSpace: FlexibleSpaceBar(
+              background: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [headerTint, scheme.surface],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 44, 20, 14),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Hero(
+                          tag: widget.heroTag ?? 'album_art_${book.id}',
+                          child: ArtworkImage(
+                            url: highResArtworkUrl(book.artworkUrl),
+                            size: 164,
+                            radius: 12,
+                            kind: MediaKind.audiobook,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          book.title,
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: book.artistId != null
+                              ? () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => ArtistDetailScreen(
+                                        artist: ArtistItem(
+                                          id: book.artistId!,
+                                          name: book.artist,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              'by ${book.artist}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 160),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                if (hasProgress) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Your Progress: ${(progress * 100).round()}%',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                            if (remaining > Duration.zero)
+                              Text(
+                                '${_formatHumanDuration(remaining)} remaining',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed:
+                            tracks.isEmpty ? null : () => _playBook(tracks),
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: Text(hasProgress ? 'Resume' : 'Listen'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    IconButton.filledTonal(
+                      icon: anyDownloading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              allDownloaded
+                                  ? Icons.download_done_rounded
+                                  : Icons.download_rounded,
+                            ),
+                      tooltip:
+                          allDownloaded ? 'Downloaded' : 'Download audiobook',
+                      onPressed: tracks.isEmpty ||
+                              allDownloaded ||
+                              anyDownloading
+                          ? null
+                          : startDownload,
+                    ),
+                  ],
+                ),
+                if (_loading && _details == null) ...[
+                  const SizedBox(height: 28),
+                  const Center(child: CircularProgressIndicator()),
+                ] else ...[
+                  if (details.overview != null &&
+                      details.overview!.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 200),
+                      alignment: Alignment.topLeft,
+                      child: Text(
+                        details.overview!,
+                        maxLines: _overviewExpanded ? null : 4,
+                        overflow: _overviewExpanded
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.45,
+                          color: scheme.onSurface.withValues(alpha: 0.9),
+                        ),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () => setState(
+                          () => _overviewExpanded = !_overviewExpanded,
+                        ),
+                        child: Text(
+                          _overviewExpanded ? 'Show less' : 'Read more',
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (metadataRows.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    for (final row in metadataRows)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: 108,
+                              child: Text(
+                                row.$1.toUpperCase(),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.6,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                row.$2,
+                                style: const TextStyle(fontSize: 13.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                  if (details.chapters.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    Card(
+                      margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      child: ExpansionTile(
+                        title: Row(
+                          children: [
+                            const Text(
+                              'Chapters',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '${details.chapters.length}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        children: [
+                          for (var i = 0; i < details.chapters.length; i++)
+                            ListTile(
+                              dense: true,
+                              leading: SizedBox(
+                                width: 28,
+                                child: Text(
+                                  '${i + 1}',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: scheme.onSurfaceVariant,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                              title: Text(
+                                details.chapters[i].title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: details.chapters[i].duration != null
+                                  ? Text(
+                                      formatDuration(
+                                        details.chapters[i].duration!,
+                                      ),
+                                      style: const TextStyle(fontSize: 12),
+                                    )
+                                  : null,
+                              trailing: details.chapters[i].trackIndex == null
+                                  ? Text(
+                                      formatDuration(details.chapters[i].start),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    )
+                                  : null,
+                              onTap: () =>
+                                  _playChapter(tracks, details.chapters[i]),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ]),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
