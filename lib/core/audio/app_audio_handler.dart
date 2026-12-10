@@ -397,6 +397,14 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     );
   }
 
+  Duration _resolveResumePosition(AudioTrack track) {
+    if (!track.kind.isLongForm) return Duration.zero;
+    final localSaved = _storage.getResumePosition(track.id);
+    return localSaved > track.resumePosition
+        ? localSaved
+        : track.resumePosition;
+  }
+
   Future<void> playQueue(List<AudioTrack> tracks, {int initialIndex = 0}) async {
     if (tracks.isEmpty) return;
     await _saveCurrentProgress();
@@ -412,18 +420,19 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       clearError: true,
     ));
 
-    // If casting, stop local phone player and send straight to Cast device
+    // If casting, stop local phone player and send straight to Cast device (preserving audiobook/podcast resume!)
     if (_isCasting) {
       await _player.stop();
       _isGaplessPlaylist = false;
+      final resumeAt = _resolveResumePosition(firstTrack);
       mediaItem.add(_toMediaItem(firstTrack));
       _emit(_snapshot.copyWith(
-        position: Duration.zero,
+        position: resumeAt,
         duration: firstTrack.duration,
         isPlaying: false,
         isBuffering: true,
       ));
-      await _cast!.loadTrack(firstTrack);
+      await _cast!.loadTrack(firstTrack, position: resumeAt);
       return;
     }
 
@@ -586,16 +595,17 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (_isCasting) {
       await _player.stop();
       final track = _snapshot.queue[index];
+      final resumeAt = _resolveResumePosition(track);
       mediaItem.add(_toMediaItem(track));
       _emit(_snapshot.copyWith(
         currentIndex: index,
         currentTrack: track,
-        position: Duration.zero,
+        position: resumeAt,
         duration: track.duration,
-        isPlaying: true,
-        isBuffering: false,
+        isPlaying: false,
+        isBuffering: true,
       ));
-      await _cast!.loadTrack(track);
+      await _cast!.loadTrack(track, position: resumeAt);
       return;
     }
     if (_isGaplessPlaylist) {
@@ -736,7 +746,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> _saveCurrentProgress() async {
     final track = _snapshot.currentTrack;
     if (track == null) return;
-    final pos = _player.position;
+    final pos = _isCasting ? _snapshot.position : _player.position;
+    final isPaused = _isCasting ? !_snapshot.isPlaying : !_player.playing;
 
     if (track.kind.isLongForm && pos.inSeconds > 2) {
       await _storage.saveResumePosition(track.id, pos);
@@ -746,7 +757,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         _jellyfin.reportProgress(
           itemId: track.id,
           position: pos,
-          isPaused: !_player.playing,
+          isPaused: isPaused,
         ),
       );
     }
@@ -887,12 +898,15 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> rewind() => skipBy(const Duration(seconds: -15));
 
   Future<void> skipBy(Duration delta) async {
-    final target = _player.position + delta;
-    final max = _player.duration ?? _snapshot.duration;
+    final basePos = _isCasting ? _snapshot.position : _player.position;
+    final target = basePos + delta;
+    final max = _isCasting
+        ? _snapshot.duration
+        : (_player.duration ?? _snapshot.duration);
     final clamped = target < Duration.zero
         ? Duration.zero
         : (max > Duration.zero && target > max ? max : target);
-    await _player.seek(clamped);
+    await seek(clamped);
   }
 
   Future<void> setPlaybackSpeed(double speed) async {

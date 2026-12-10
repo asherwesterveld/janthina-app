@@ -81,6 +81,7 @@ class CastManager {
   Timer? _tickTimer;
   Timer? _pollTimer;
   DateTime? _lastSeekAt;
+  Duration? _pendingResumePosition;
 
   CastState get state => stateNotifier.value;
 
@@ -204,6 +205,15 @@ class CastManager {
                 ? Duration(milliseconds: (durSec * 1000).round())
                 : state.duration;
 
+            if (playing && _pendingResumePosition != null && _mediaSessionId != null) {
+              final target = _pendingResumePosition!;
+              _pendingResumePosition = null;
+              if (curSec == null || (curSec - target.inSeconds).abs() > 5) {
+                seekTo(target);
+                return;
+              }
+            }
+
             stateNotifier.value = state.copyWith(
               isPlaying: playing,
               isBuffering: buffering,
@@ -272,6 +282,8 @@ class CastManager {
   }) async {
     _mediaSessionId = null;
     _lastSeekAt = DateTime.now();
+    _pendingResumePosition =
+        position > const Duration(seconds: 2) ? position : null;
     // Wait for Cast MEDIA_STATUS 'PLAYING' before ticking progress forward
     stateNotifier.value = state.copyWith(
       isPlaying: false,
