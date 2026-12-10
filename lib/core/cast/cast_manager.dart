@@ -73,6 +73,8 @@ class CastManager {
       ValueNotifier<CastState>(const CastState());
 
   VoidCallback? onTrackFinished;
+  void Function(AudioTrack track, Duration position, bool isPlaying)?
+      onAdoptedRemoteMedia;
 
   CastSession? _session;
   String? _appTransportId;
@@ -132,6 +134,7 @@ class CastManager {
     CastDevice device, {
     AudioTrack? currentTrack,
     Duration position = Duration.zero,
+    bool isLocalPlaying = false,
   }) async {
     stateNotifier.value = state.copyWith(isConnecting: true);
     try {
@@ -142,6 +145,8 @@ class CastManager {
       _mediaSessionId = null;
 
       final transportReady = Completer<String>();
+      final initialMediaStatus =
+          !isLocalPlaying ? Completer<Map<dynamic, dynamic>?>() : null;
 
       session.messageStream.listen((msg) {
         final type = msg['type'];
@@ -176,6 +181,13 @@ class CastManager {
           }
         } else if (type == 'MEDIA_STATUS') {
           final status = msg['status'] as List<dynamic>?;
+          if (initialMediaStatus != null && !initialMediaStatus.isCompleted) {
+            initialMediaStatus.complete(
+              (status != null && status.isNotEmpty && status.first is Map)
+                  ? status.first as Map
+                  : null,
+            );
+          }
           if (status != null && status.isNotEmpty && status.first is Map) {
             final s = status.first as Map;
             final mid = s['mediaSessionId'] as int?;
@@ -230,7 +242,7 @@ class CastManager {
         }
       });
 
-      // Launch Default Media Receiver explicitly on receiver-0
+      // Launch Default Media Receiver explicitly on receiver-0 (joins existing session if already running)
       session.socket.sendMessage(
         CastSession.kNamespaceReceiver,
         session.sessionId,
@@ -251,6 +263,29 @@ class CastManager {
       );
       _startTimers();
 
+      // If not actively playing locally, check if the Cast device already has an active session to adopt!
+      if (!isLocalPlaying && initialMediaStatus != null) {
+        _sendMedia({'type': 'GET_STATUS'});
+        final existing = await initialMediaStatus.future.timeout(
+          const Duration(milliseconds: 1200),
+          onTimeout: () => null,
+        );
+        if (existing != null) {
+          final pState = (existing['playerState'] as String?) ?? '';
+          final mediaMap = existing['media'] as Map?;
+          if ((pState == 'PLAYING' ||
+                  pState == 'PAUSED' ||
+                  pState == 'BUFFERING') &&
+              mediaMap != null) {
+            final adopted = _trackFromCastMedia(mediaMap);
+            final curSec = (existing['currentTime'] as num?)?.toDouble() ?? 0.0;
+            final adoptedPos = Duration(milliseconds: (curSec * 1000).round());
+            onAdoptedRemoteMedia?.call(adopted, adoptedPos, pState == 'PLAYING');
+            return;
+          }
+        }
+      }
+
       if (currentTrack != null) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
         await loadTrack(currentTrack, position: position);
@@ -259,6 +294,44 @@ class CastManager {
       debugPrint('Cast connect error: $e');
       stateNotifier.value = state.copyWith(isConnecting: false);
     }
+  }
+
+  AudioTrack _trackFromCastMedia(Map<dynamic, dynamic> media) {
+    final contentId = (media['contentId'] as String?) ?? '';
+    final meta = (media['metadata'] as Map?) ?? const {};
+    final custom = (media['customData'] as Map?) ?? const {};
+    final images = meta['images'] as List<dynamic>?;
+    final artUrl = (images != null && images.isNotEmpty && images.first is Map)
+        ? (images.first as Map)['url'] as String?
+        : null;
+    final durSec = (media['duration'] as num?)?.toDouble() ?? 0.0;
+
+    var trackId = custom['trackId'] as String?;
+    if (trackId == null || trackId.isEmpty) {
+      final match = RegExp(r'/Audio/([^/]+)/').firstMatch(contentId);
+      trackId = match?.group(1) ?? 'cast_${contentId.hashCode}';
+    }
+
+    final kindName = custom['kind'] as String?;
+    final kind = MediaKind.values.firstWhere(
+      (k) => k.name == kindName,
+      orElse: () => durSec > 1800 ? MediaKind.audiobook : MediaKind.music,
+    );
+
+    return AudioTrack(
+      id: trackId,
+      title: (meta['title'] as String?) ?? 'Casting',
+      artist: (meta['artist'] as String?) ??
+          (meta['subtitle'] as String?) ??
+          '',
+      album: meta['albumName'] as String?,
+      albumId: custom['albumId'] as String?,
+      artistId: custom['artistId'] as String?,
+      streamUrl: contentId,
+      artworkUrl: artUrl,
+      duration: Duration(milliseconds: (durSec * 1000).round()),
+      kind: kind,
+    );
   }
 
   void _sendMedia(Map<String, dynamic> payload) {
@@ -309,6 +382,12 @@ class CastManager {
             'images': [
               {'url': track.artworkUrl},
             ],
+        },
+        'customData': {
+          'trackId': track.id,
+          if (track.albumId != null) 'albumId': track.albumId,
+          if (track.artistId != null) 'artistId': track.artistId,
+          'kind': track.kind.name,
         },
       },
     });

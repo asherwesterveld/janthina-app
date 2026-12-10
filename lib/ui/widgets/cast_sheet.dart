@@ -39,8 +39,10 @@ class _CastPickerBody extends ConsumerWidget {
     final castState = ref.watch(castStateProvider);
     final castMgr = ref.read(castManagerProvider);
     final audioHandler = ref.read(audioHandlerProvider);
-    final currentTrack = ref.read(playbackProvider).currentTrack;
-    final currentPos = ref.read(playbackProvider).position;
+    final playback = ref.read(playbackProvider);
+    final currentTrack = playback.currentTrack;
+    final currentPos = playback.position;
+    final isLocalPlaying = playback.isPlaying && !castState.isConnected;
     final scheme = Theme.of(context).colorScheme;
     final sheetHeight = MediaQuery.sizeOf(context).height * 0.54;
 
@@ -187,6 +189,7 @@ class _CastPickerBody extends ConsumerWidget {
                                 device,
                                 currentTrack: currentTrack,
                                 position: currentPos,
+                                isLocalPlaying: isLocalPlaying,
                               );
                             },
                           );

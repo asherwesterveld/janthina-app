@@ -187,10 +187,50 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         unawaited(skipToNext());
       }
     };
+    _cast?.onAdoptedRemoteMedia = _adoptCastSession;
 
     _persistTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       _saveCurrentProgress();
     });
+  }
+
+  void _adoptCastSession(
+    AudioTrack track,
+    Duration position,
+    bool isPlaying,
+  ) {
+    final existingIdx = _snapshot.queue.indexWhere((t) => t.id == track.id);
+    final List<AudioTrack> nextQueue;
+    final int nextIdx;
+    final AudioTrack resolvedTrack;
+    if (existingIdx >= 0) {
+      nextQueue = _snapshot.queue;
+      nextIdx = existingIdx;
+      resolvedTrack = _snapshot.queue[existingIdx];
+    } else {
+      nextQueue = [track];
+      nextIdx = 0;
+      resolvedTrack = track;
+    }
+
+    queue.add(nextQueue.map(_toMediaItem).toList());
+    mediaItem.add(_toMediaItem(resolvedTrack));
+    _emit(_snapshot.copyWith(
+      queue: nextQueue,
+      currentIndex: nextIdx,
+      currentTrack: resolvedTrack,
+      position: position,
+      duration: resolvedTrack.duration > Duration.zero
+          ? resolvedTrack.duration
+          : _snapshot.duration,
+      isPlaying: isPlaying,
+      isBuffering: false,
+      clearError: true,
+    ));
+    final device = _cast?.state.connectedDevice;
+    if (device != null) {
+      _syncRemoteMediaCardDevice(parseCastDeviceName(device.name).$1);
+    }
   }
 
   bool _wasCasting = false;
