@@ -226,18 +226,18 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final maxTravel =
-        screenHeight - widget.minHeight - widget.bottomNavHeight - bottomInset;
+        (screenHeight - widget.minHeight - widget.bottomNavHeight - bottomInset)
+            .clamp(1.0, double.infinity);
 
     // Extra-large YTM-proportioned album art (10px left/right margin), balanced right above title
     final topBarBottom = topInset + 56.0;
     final controlsTop = screenHeight - bottomInset - 252.0;
-    final availableArtHeight = (controlsTop - topBarBottom).clamp(260.0, 560.0);
-    final fullArtSize = (screenWidth - 20)
-        .clamp(280.0, availableArtHeight - 8)
-        .clamp(280.0, 480.0);
+    final availableArtHeight = (controlsTop - topBarBottom).clamp(120.0, 560.0);
+    final maxArtSize = (availableArtHeight - 8).clamp(80.0, 480.0);
+    final fullArtSize = (screenWidth - 20).clamp(80.0, maxArtSize);
     final fullArtLeft = (screenWidth - fullArtSize) / 2;
-    final fullArtTop =
-        topBarBottom + ((availableArtHeight - fullArtSize) * 0.68).clamp(16.0, 140.0);
+    final fullArtTop = topBarBottom +
+        ((availableArtHeight - fullArtSize) * 0.68).clamp(8.0, 140.0);
 
     return AnimatedBuilder(
       animation: widget.controller,
