@@ -90,13 +90,13 @@ class LibraryRepository {
       unawaited(
         jellyfin
             .getAudiobooks(limit: limit)
-            .then(db.upsertAlbums)
+            .then(db.replaceAudiobooks)
             .catchError((_) {}),
       );
       return cached;
     }
     final fresh = await jellyfin.getAudiobooks(limit: limit);
-    unawaited(db.upsertAlbums(fresh));
+    unawaited(db.replaceAudiobooks(fresh));
     return fresh;
   }
 
@@ -114,7 +114,7 @@ class LibraryRepository {
       final playlists = await jellyfin.getPlaylists(limit: 100);
       await db.upsertPlaylists(playlists);
       final books = await jellyfin.getAudiobooks(limit: 200);
-      await db.upsertAlbums(books);
+      await db.replaceAudiobooks(books);
       await _fetchAllPages<AudioTrack>(
         (start, limit) => jellyfin.getSongs(startIndex: start, limit: limit),
         db.upsertTracks,

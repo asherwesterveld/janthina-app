@@ -251,6 +251,37 @@ class LibraryDb {
     await batch.commit(noResult: true);
   }
 
+  Future<void> replaceAudiobooks(List<AlbumItem> items) async {
+    await _db.transaction((txn) async {
+      await txn.delete(
+        'albums',
+        where: 'kind = ?',
+        whereArgs: [MediaKind.audiobook.name],
+      );
+      if (items.isEmpty) return;
+      final batch = txn.batch();
+      for (final a in items) {
+        batch.insert(
+          'albums',
+          {
+            'id': a.id,
+            'title': a.title,
+            'artist': a.artist,
+            'artist_id': a.artistId,
+            'artwork_url': a.artworkUrl,
+            'year': a.year,
+            'kind': a.kind.name,
+            'track_count': a.trackCount,
+            'duration_ms': a.duration.inMilliseconds,
+            'resume_ms': a.resumePosition.inMilliseconds,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
   Future<List<AlbumItem>> getAlbums({
     MediaKind kind = MediaKind.music,
     int limit = 5000,

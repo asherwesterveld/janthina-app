@@ -52,6 +52,7 @@ class _AppShellState extends ConsumerState<AppShell>
     _warmedUp = true;
     unawaited(
       ref.read(libraryRepositoryProvider).warmSync().then((_) async {
+        if (mounted) ref.invalidate(audiobooksProvider);
         await Future<void>.delayed(const Duration(seconds: 3));
         if (!mounted) return;
         final settings = ref.read(settingsProvider);

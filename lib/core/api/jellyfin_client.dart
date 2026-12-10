@@ -307,11 +307,64 @@ class JellyfinClient {
     return '${s.serverUrl}/Items/$itemId/Images/Primary?fillWidth=$maxWidth&quality=85$tagPart';
   }
 
-  Duration _ticksToDuration(dynamic ticks) {
+  static Duration _ticksToDuration(dynamic ticks) {
     if (ticks is int) {
       return Duration(microseconds: ticks ~/ 10);
     }
     return Duration.zero;
+  }
+
+  static String _extractAuthorName(
+    Map<String, dynamic> item, {
+    String? fallback,
+    String defaultLabel = 'Unknown Artist',
+  }) {
+    final albumArtist = (item['AlbumArtist'] as String?)?.trim();
+    if (albumArtist != null && albumArtist.isNotEmpty) return albumArtist;
+
+    final albumArtists = item['AlbumArtists'] as List<dynamic>?;
+    if (albumArtists != null && albumArtists.isNotEmpty) {
+      final first = albumArtists.first;
+      if (first is Map<String, dynamic>) {
+        final name = (first['Name'] as String?)?.trim();
+        if (name != null && name.isNotEmpty) return name;
+      }
+    }
+
+    final artistItems = item['ArtistItems'] as List<dynamic>?;
+    if (artistItems != null && artistItems.isNotEmpty) {
+      final first = artistItems.first;
+      if (first is Map<String, dynamic>) {
+        final name = (first['Name'] as String?)?.trim();
+        if (name != null && name.isNotEmpty) return name;
+      }
+    }
+
+    final artists = item['Artists'] as List<dynamic>?;
+    if (artists != null) {
+      for (final a in artists) {
+        final name = a.toString().trim();
+        if (name.isNotEmpty) return name;
+      }
+    }
+
+    final people = item['People'] as List<dynamic>?;
+    if (people != null) {
+      for (final raw in people) {
+        if (raw is! Map<String, dynamic>) continue;
+        final type = (raw['Type'] as String?)?.toLowerCase() ?? '';
+        final role = (raw['Role'] as String?)?.toLowerCase() ?? '';
+        if (type == 'author' || role == 'author') {
+          final name = (raw['Name'] as String?)?.trim();
+          if (name != null && name.isNotEmpty) return name;
+        }
+      }
+    }
+
+    final fb = fallback?.trim();
+    if (fb != null && fb.isNotEmpty) return fb;
+
+    return defaultLabel;
   }
 
   AudioTrack _parseTrack(
@@ -329,6 +382,7 @@ class JellyfinClient {
 
     final artists = (item['Artists'] as List<dynamic>?)
             ?.map((e) => e.toString())
+            .where((e) => e.trim().isNotEmpty)
             .toList() ??
         [];
     final artistItems = item['ArtistItems'] as List<dynamic>?;
@@ -349,7 +403,12 @@ class JellyfinClient {
       title: (item['Name'] as String?) ?? 'Unknown Title',
       artist: artists.isNotEmpty
           ? artists.join(', ')
-          : ((item['AlbumArtist'] as String?) ?? 'Unknown Artist'),
+          : _extractAuthorName(
+              item,
+              defaultLabel: resolvedKind == MediaKind.audiobook
+                  ? 'Unknown Author'
+                  : 'Unknown Artist',
+            ),
       album: item['Album'] as String?,
       albumId: albumId,
       artistId: firstArtistId,
@@ -369,6 +428,7 @@ class JellyfinClient {
   AlbumItem _parseAlbum(
     Map<String, dynamic> item, {
     MediaKind kind = MediaKind.music,
+    String? fallbackArtist,
   }) {
     final id = item['Id'] as String;
     final imageTags = item['ImageTags'] as Map<String, dynamic>?;
@@ -377,15 +437,23 @@ class JellyfinClient {
     final firstArtist = artists != null && artists.isNotEmpty
         ? artists.first as Map<String, dynamic>
         : null;
+    final artistItems = (item['ArtistItems'] as List<dynamic>?);
+    final firstArtistItem = artistItems != null && artistItems.isNotEmpty
+        ? artistItems.first as Map<String, dynamic>
+        : null;
     final userData = item['UserData'] as Map<String, dynamic>?;
 
     return AlbumItem(
       id: id,
       title: (item['Name'] as String?) ?? 'Unknown Album',
-      artist: (item['AlbumArtist'] as String?) ??
-          (firstArtist?['Name'] as String?) ??
-          'Unknown Artist',
-      artistId: firstArtist?['Id'] as String?,
+      artist: _extractAuthorName(
+        item,
+        fallback: fallbackArtist,
+        defaultLabel:
+            kind == MediaKind.audiobook ? 'Unknown Author' : 'Unknown Artist',
+      ),
+      artistId:
+          (firstArtist?['Id'] as String?) ?? (firstArtistItem?['Id'] as String?),
       artworkUrl: artworkUrl(id, tag: primaryTag),
       year: item['ProductionYear'] as int?,
       kind: kind,
@@ -393,6 +461,145 @@ class JellyfinClient {
       duration: _ticksToDuration(item['RunTimeTicks']),
       resumePosition: _ticksToDuration(userData?['PlaybackPositionTicks']),
     );
+  }
+
+  static List<AlbumItem> resolveAudiobooksFromItems({
+    required List<Map<String, dynamic>> audioBooks,
+    required List<Map<String, dynamic>> folders,
+    required String? libraryId,
+    required String? Function(String id, {String? tag}) artworkUrlBuilder,
+  }) {
+    final folderById = <String, Map<String, dynamic>>{
+      for (final f in folders)
+        if (f['Id'] is String) f['Id'] as String: f,
+    };
+
+    String? topLevelFolderName(String? parentId) {
+      var cur = parentId;
+      String? lastKnownName;
+      final visited = <String>{};
+      while (cur != null && cur != libraryId && !visited.contains(cur)) {
+        visited.add(cur);
+        final folder = folderById[cur];
+        if (folder == null) break;
+        lastKnownName = (folder['Name'] as String?)?.trim();
+        cur = folder['ParentId'] as String?;
+      }
+      return (lastKnownName != null && lastKnownName.isNotEmpty)
+          ? lastKnownName
+          : null;
+    }
+
+    AlbumItem buildSingleBook(
+      Map<String, dynamic> item, {
+      String? fallbackArtist,
+    }) {
+      final id = item['Id'] as String;
+      final imageTags = item['ImageTags'] as Map<String, dynamic>?;
+      final primaryTag = imageTags?['Primary'] as String?;
+      final albumArtists = item['AlbumArtists'] as List<dynamic>?;
+      final firstAlbumArtist = albumArtists != null && albumArtists.isNotEmpty
+          ? albumArtists.first as Map<String, dynamic>
+          : null;
+      final artistItems = item['ArtistItems'] as List<dynamic>?;
+      final firstArtistItem = artistItems != null && artistItems.isNotEmpty
+          ? artistItems.first as Map<String, dynamic>
+          : null;
+      final userData = item['UserData'] as Map<String, dynamic>?;
+
+      return AlbumItem(
+        id: id,
+        title: (item['Name'] as String?) ?? 'Unknown Book',
+        artist: _extractAuthorName(
+          item,
+          fallback: fallbackArtist,
+          defaultLabel: 'Unknown Author',
+        ),
+        artistId: (firstAlbumArtist?['Id'] as String?) ??
+            (firstArtistItem?['Id'] as String?),
+        artworkUrl: artworkUrlBuilder(id, tag: primaryTag),
+        year: item['ProductionYear'] as int?,
+        kind: MediaKind.audiobook,
+        trackCount: item['ChildCount'] as int? ?? 1,
+        duration: _ticksToDuration(item['RunTimeTicks']),
+        resumePosition: _ticksToDuration(userData?['PlaybackPositionTicks']),
+      );
+    }
+
+    final grouped = <String?, List<Map<String, dynamic>>>{};
+    for (final item in audioBooks) {
+      final parentId = item['ParentId'] as String?;
+      grouped.putIfAbsent(parentId, () => []).add(item);
+    }
+
+    final books = <AlbumItem>[];
+    for (final entry in grouped.entries) {
+      final parentId = entry.key;
+      final items = entry.value;
+      final folder = parentId != null ? folderById[parentId] : null;
+      final folderParentId = folder?['ParentId'] as String?;
+      final isSubfolderOfAuthor = folder != null &&
+          folderParentId != libraryId &&
+          folderById.containsKey(folderParentId);
+
+      final allM4b = items.every(
+        (e) => ((e['Path'] as String?) ?? '').toLowerCase().endsWith('.m4b'),
+      );
+      final distinctAlbums = items
+          .map((e) => ((e['Album'] as String?) ?? '').trim())
+          .where((a) => a.isNotEmpty)
+          .toSet();
+
+      if (folder != null &&
+          items.length > 1 &&
+          !allM4b &&
+          (isSubfolderOfAuthor || distinctAlbums.length == 1)) {
+        final folderId = folder['Id'] as String;
+        final folderTags = folder['ImageTags'] as Map<String, dynamic>?;
+        final folderPrimary = folderTags?['Primary'] as String?;
+        final firstItem = items.first;
+        final firstTags = firstItem['ImageTags'] as Map<String, dynamic>?;
+        final firstPrimary = firstTags?['Primary'] as String?;
+        final authorFallback = topLevelFolderName(parentId);
+        final author = _extractAuthorName(
+          firstItem,
+          fallback: authorFallback,
+          defaultLabel: 'Unknown Author',
+        );
+        final totalDuration = items.fold<Duration>(
+          Duration.zero,
+          (sum, e) => sum + _ticksToDuration(e['RunTimeTicks']),
+        );
+
+        books.add(
+          AlbumItem(
+            id: folderId,
+            title: (folder['Name'] as String?) ?? 'Unknown Book',
+            artist: author,
+            artworkUrl: folderPrimary != null
+                ? artworkUrlBuilder(folderId, tag: folderPrimary)
+                : artworkUrlBuilder(
+                    firstItem['Id'] as String,
+                    tag: firstPrimary,
+                  ),
+            year: firstItem['ProductionYear'] as int?,
+            kind: MediaKind.audiobook,
+            trackCount: items.length,
+            duration: totalDuration,
+          ),
+        );
+      } else {
+        final authorFallback = topLevelFolderName(parentId);
+        for (final item in items) {
+          books.add(buildSingleBook(item, fallbackArtist: authorFallback));
+        }
+      }
+    }
+
+    books.sort(
+      (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+    );
+    return books;
   }
 
   Future<HomeFeedData> getHomeData() async {
@@ -608,16 +815,77 @@ class JellyfinClient {
     if (s == null) return [];
     await _ensureLibraryIds();
     try {
+      if (_audiobookLibraryId != null) {
+        final albumRes = await _dio.get<Map<String, dynamic>>(
+          '${s.serverUrl}/Users/${s.userId}/Items',
+          queryParameters: {
+            'IncludeItemTypes': 'MusicAlbum',
+            'Recursive': true,
+            'SortBy': 'SortName',
+            'Limit': limit,
+            'Fields': 'PrimaryImageAspectRatio,ChildCount,UserData,People',
+            'ParentId': _audiobookLibraryId,
+          },
+          options: _authedOptions(),
+        );
+        final albumItems = (albumRes.data?['Items'] as List<dynamic>?) ?? [];
+        if (albumItems.isNotEmpty) {
+          return albumItems
+              .map((e) => _parseAlbum(
+                    e as Map<String, dynamic>,
+                    kind: MediaKind.audiobook,
+                  ))
+              .toList();
+        }
+
+        final results = await Future.wait([
+          _dio.get<Map<String, dynamic>>(
+            '${s.serverUrl}/Users/${s.userId}/Items',
+            queryParameters: {
+              'IncludeItemTypes': 'AudioBook',
+              'Recursive': true,
+              'SortBy': 'SortName',
+              'Limit': 500,
+              'Fields':
+                  'PrimaryImageAspectRatio,ChildCount,UserData,People,ParentId,Path',
+              'ParentId': _audiobookLibraryId,
+            },
+            options: _authedOptions(),
+          ),
+          _dio.get<Map<String, dynamic>>(
+            '${s.serverUrl}/Users/${s.userId}/Items',
+            queryParameters: {
+              'IncludeItemTypes': 'Folder',
+              'Recursive': true,
+              'Limit': 500,
+              'Fields': 'PrimaryImageAspectRatio,ParentId',
+              'ParentId': _audiobookLibraryId,
+            },
+            options: _authedOptions(),
+          ),
+        ]);
+
+        final rawBooks = ((results[0].data?['Items'] as List<dynamic>?) ?? [])
+            .cast<Map<String, dynamic>>();
+        final rawFolders = ((results[1].data?['Items'] as List<dynamic>?) ?? [])
+            .cast<Map<String, dynamic>>();
+
+        return resolveAudiobooksFromItems(
+          audioBooks: rawBooks,
+          folders: rawFolders,
+          libraryId: _audiobookLibraryId,
+          artworkUrlBuilder: artworkUrl,
+        ).take(limit).toList();
+      }
+
       final res = await _dio.get<Map<String, dynamic>>(
         '${s.serverUrl}/Users/${s.userId}/Items',
         queryParameters: {
-          'IncludeItemTypes':
-              _audiobookLibraryId != null ? 'AudioBook,MusicAlbum,Folder' : 'AudioBook',
-          'Recursive': _audiobookLibraryId == null,
+          'IncludeItemTypes': 'AudioBook',
+          'Recursive': true,
           'SortBy': 'SortName',
           'Limit': limit,
-          'Fields': 'PrimaryImageAspectRatio,ChildCount,UserData',
-          if (_audiobookLibraryId != null) 'ParentId': _audiobookLibraryId,
+          'Fields': 'PrimaryImageAspectRatio,ChildCount,UserData,People',
         },
         options: _authedOptions(),
       );

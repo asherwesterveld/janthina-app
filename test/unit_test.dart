@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:janthina/core/api/jellyfin_client.dart';
 import 'package:janthina/core/cast/cast_manager.dart';
 import 'package:janthina/core/downloads/download_manager.dart';
 import 'package:janthina/core/lyrics/lyrics_service.dart';
@@ -169,6 +170,133 @@ Invalid line without timestamp
       final legacyJson = item.toJson()..remove('isSmart');
       final legacyDecoded = DownloadedItem.fromJson(legacyJson);
       expect(legacyDecoded.isSmart, isFalse);
+    });
+  });
+
+  group('JellyfinClient.resolveAudiobooksFromItems', () {
+    String? artBuilder(String id, {String? tag}) =>
+        tag != null ? 'https://jf/Items/$id/Images/Primary?tag=$tag' : null;
+
+    test('resolves Author / Book1.m4b + Book2.m4b with author from parent folder', () {
+      final books = JellyfinClient.resolveAudiobooksFromItems(
+        libraryId: 'lib_books',
+        artworkUrlBuilder: artBuilder,
+        folders: [
+          {'Id': 'f_author', 'Name': 'Brandon Sanderson', 'ParentId': 'lib_books'},
+        ],
+        audioBooks: [
+          {
+            'Id': 'b1',
+            'Name': 'Mistborn',
+            'ParentId': 'f_author',
+            'Path': '/books/Brandon Sanderson/Mistborn.m4b',
+          },
+          {
+            'Id': 'b2',
+            'Name': 'Elantris',
+            'ParentId': 'f_author',
+            'Path': '/books/Brandon Sanderson/Elantris.m4b',
+          },
+        ],
+      );
+
+      expect(books.length, 2);
+      expect(books[0].title, 'Elantris');
+      expect(books[0].artist, 'Brandon Sanderson');
+      expect(books[1].title, 'Mistborn');
+      expect(books[1].artist, 'Brandon Sanderson');
+    });
+
+    test('collapses Author / Book Title / chapter mp3s into a single book', () {
+      final books = JellyfinClient.resolveAudiobooksFromItems(
+        libraryId: 'lib_books',
+        artworkUrlBuilder: artBuilder,
+        folders: [
+          {'Id': 'f_author', 'Name': 'Terry Pratchett', 'ParentId': 'lib_books'},
+          {
+            'Id': 'f_book',
+            'Name': 'Guards! Guards!',
+            'ParentId': 'f_author',
+            'ImageTags': {'Primary': 'tag_folder'},
+          },
+        ],
+        audioBooks: [
+          {
+            'Id': 'c1',
+            'Name': 'Chapter 1',
+            'ParentId': 'f_book',
+            'Path': '/books/Terry Pratchett/Guards! Guards!/01.mp3',
+            'RunTimeTicks': 10000000,
+          },
+          {
+            'Id': 'c2',
+            'Name': 'Chapter 2',
+            'ParentId': 'f_book',
+            'Path': '/books/Terry Pratchett/Guards! Guards!/02.mp3',
+            'RunTimeTicks': 20000000,
+          },
+        ],
+      );
+
+      expect(books.length, 1);
+      expect(books[0].id, 'f_book');
+      expect(books[0].title, 'Guards! Guards!');
+      expect(books[0].artist, 'Terry Pratchett');
+      expect(books[0].trackCount, 2);
+      expect(books[0].duration, const Duration(seconds: 3));
+    });
+
+    test('keeps nested Author / Series / Book1.m4b, Book2.m4b as separate books', () {
+      final books = JellyfinClient.resolveAudiobooksFromItems(
+        libraryId: 'lib_books',
+        artworkUrlBuilder: artBuilder,
+        folders: [
+          {'Id': 'f_author', 'Name': 'Andy Weir', 'ParentId': 'lib_books'},
+          {'Id': 'f_series', 'Name': 'Sci-Fi', 'ParentId': 'f_author'},
+        ],
+        audioBooks: [
+          {
+            'Id': 'b1',
+            'Name': 'Project Hail Mary',
+            'ParentId': 'f_series',
+            'Path': '/books/Andy Weir/Sci-Fi/Project Hail Mary.m4b',
+          },
+          {
+            'Id': 'b2',
+            'Name': 'The Martian',
+            'ParentId': 'f_series',
+            'Path': '/books/Andy Weir/Sci-Fi/The Martian.m4b',
+          },
+        ],
+      );
+
+      expect(books.length, 2);
+      expect(books.map((b) => b.title), ['Project Hail Mary', 'The Martian']);
+      expect(books.every((b) => b.artist == 'Andy Weir'), isTrue);
+    });
+
+    test('prefers People Author metadata over folder fallback', () {
+      final books = JellyfinClient.resolveAudiobooksFromItems(
+        libraryId: 'lib_books',
+        artworkUrlBuilder: artBuilder,
+        folders: [
+          {'Id': 'f_author', 'Name': 'Folder Name', 'ParentId': 'lib_books'},
+        ],
+        audioBooks: [
+          {
+            'Id': 'b1',
+            'Name': 'Dune',
+            'ParentId': 'f_author',
+            'Path': '/books/Folder Name/Dune.m4b',
+            'People': [
+              {'Name': 'Frank Herbert', 'Type': 'Author'},
+            ],
+          },
+        ],
+      );
+
+      expect(books.length, 1);
+      expect(books[0].artist, 'Frank Herbert');
     });
   });
 }
