@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <defs>
+    <linearGradient id="jfNestedPurple" gradientUnits="userSpaceOnUse" x1="20" y1="50" x2="180" y2="130">
+      <stop offset="0%" stop-color="#AA5CC3" />
+      <stop offset="45%" stop-color="#965EC9" />
+      <stop offset="78%" stop-color="#5B80D0" />
+      <stop offset="100%" stop-color="#00A4DC" />
+    </linearGradient>
+  </defs>
+
+  <!-- Bold Outer "J" Shell Curve -->
+  <path d="M 118 34 
+           L 118 118 
+           C 118 152, 92 172, 60 170 
+           C 32 168, 18 144, 22 116 
+           C 26 90, 50 74, 76 78" 
+        fill="none" 
+        stroke="url(#jfNestedPurple)" 
+        stroke-width="22" 
+        stroke-linecap="round" />
+
+  <!-- Solid Inner Core -->
+  <circle cx="68" cy="122" r="18" fill="url(#jfNestedPurple)" />
+
+  <!-- Crisp 4-Bubble Note Flag -->
+  <g fill="url(#jfNestedPurple)">
+    <circle cx="148" cy="44" r="12" />
+    <circle cx="170" cy="62" r="9.5" />
+    <circle cx="178" cy="86" r="7" />
+    <circle cx="168" cy="108" r="4.5" />
+  </g>
+</svg>

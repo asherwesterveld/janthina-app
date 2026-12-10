@@ -55,14 +55,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             floating: true,
             title: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(7),
-                  child: Image.asset(
-                    'assets/logos/janthina_icon.png',
-                    width: 28,
-                    height: 28,
-                    fit: BoxFit.cover,
-                  ),
+                Image.asset(
+                  'assets/logos/janthina_icon.png',
+                  width: 28,
+                  height: 28,
+                  fit: BoxFit.contain,
                 ),
                 const SizedBox(width: 10),
                 const Text(

@@ -234,7 +234,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       key: const ValueKey('server_step'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(Icons.graphic_eq_rounded, size: 56, color: scheme.primary),
+        Center(
+          child: Image.asset(
+            'assets/logos/janthina_icon.png',
+            width: 72,
+            height: 72,
+            fit: BoxFit.contain,
+          ),
+        ),
         const SizedBox(height: 16),
         Text(
           'Janthina',
