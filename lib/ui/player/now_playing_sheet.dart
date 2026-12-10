@@ -356,61 +356,55 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                     final isUnowned =
                                         qTrack.id.startsWith('preview:');
                                     return Center(
-                                      child: AnimatedScale(
-                                        scale: playback.isPlaying ? 1.0 : 0.94,
-                                        duration:
-                                            const Duration(milliseconds: 220),
-                                        curve: Curves.easeOutBack,
-                                        child: SizedBox(
-                                          width: fullArtSize,
-                                          height: fullArtSize,
-                                          child: Stack(
-                                            fit: StackFit.expand,
-                                            children: [
-                                              DecoratedBox(
-                                                decoration: BoxDecoration(
-                                                  borderRadius:
-                                                      BorderRadius.circular(14),
-                                                  boxShadow: [
-                                                    BoxShadow(
-                                                      color: Colors.black
-                                                          .withValues(
-                                                        alpha: 0.35,
-                                                      ),
-                                                      blurRadius: 28,
-                                                      offset:
-                                                          const Offset(0, 14),
+                                      child: SizedBox(
+                                        width: fullArtSize,
+                                        height: fullArtSize,
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                borderRadius:
+                                                    BorderRadius.circular(14),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: Colors.black
+                                                        .withValues(
+                                                      alpha: 0.35,
                                                     ),
-                                                  ],
-                                                ),
-                                                child: ColorFiltered(
-                                                  colorFilter: isUnowned
-                                                      ? const ColorFilter.matrix(
-                                                          grayscaleColorMatrix,
-                                                        )
-                                                      : const ColorFilter.mode(
-                                                          Colors.transparent,
-                                                          BlendMode.dst,
-                                                        ),
-                                                  child: ArtworkImage(
-                                                    key: ValueKey(
-                                                      'pv_art_${qTrack.id}',
-                                                    ),
-                                                    url: highResArtworkUrl(
-                                                      qTrack.artworkUrl,
-                                                    ),
-                                                    size: fullArtSize,
-                                                    radius: 14,
-                                                    kind: qTrack.kind,
+                                                    blurRadius: 28,
+                                                    offset:
+                                                        const Offset(0, 14),
                                                   ),
+                                                ],
+                                              ),
+                                              child: ColorFiltered(
+                                                colorFilter: isUnowned
+                                                    ? const ColorFilter.matrix(
+                                                        grayscaleColorMatrix,
+                                                      )
+                                                    : const ColorFilter.mode(
+                                                        Colors.transparent,
+                                                        BlendMode.dst,
+                                                      ),
+                                                child: ArtworkImage(
+                                                  key: ValueKey(
+                                                    'pv_art_${qTrack.id}',
+                                                  ),
+                                                  url: highResArtworkUrl(
+                                                    qTrack.artworkUrl,
+                                                  ),
+                                                  size: fullArtSize,
+                                                  radius: 14,
+                                                  kind: qTrack.kind,
                                                 ),
                                               ),
-                                              if (isUnowned)
-                                                _UnownedArtOverlay(
-                                                  track: qTrack,
-                                                ),
-                                            ],
-                                          ),
+                                            ),
+                                            if (isUnowned)
+                                              _UnownedArtOverlay(
+                                                track: qTrack,
+                                              ),
+                                          ],
                                         ),
                                       ),
                                     );

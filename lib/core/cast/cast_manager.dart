@@ -70,6 +70,7 @@ class CastManager {
   int _requestId = 1;
   Timer? _tickTimer;
   Timer? _pollTimer;
+  DateTime? _lastSeekAt;
 
   CastState get state => stateNotifier.value;
 
@@ -78,7 +79,7 @@ class CastManager {
   void _startTimers() {
     _stopTimers();
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!state.isConnected || !state.isPlaying) return;
+      if (!state.isConnected || !state.isPlaying || state.isBuffering) return;
       final nextPos = state.position + const Duration(seconds: 1);
       final clamped = (state.duration > Duration.zero && nextPos > state.duration)
           ? state.duration
@@ -177,9 +178,18 @@ class CastManager {
 
             final playing = playerState == 'PLAYING';
             final buffering = playerState == 'BUFFERING';
-            final nextPos = curSec != null
+            var nextPos = curSec != null
                 ? Duration(milliseconds: (curSec * 1000).round())
                 : state.position;
+            // Avoid tiny backward jitter when local 1s tick is slightly ahead of Cast poll
+            final recentlySought = _lastSeekAt != null &&
+                DateTime.now().difference(_lastSeekAt!).inSeconds < 3;
+            if (playing &&
+                !recentlySought &&
+                nextPos < state.position &&
+                (state.position - nextPos).inMilliseconds < 1800) {
+              nextPos = state.position;
+            }
             final nextDur = (durSec != null && durSec > 0)
                 ? Duration(milliseconds: (durSec * 1000).round())
                 : state.duration;
@@ -251,8 +261,10 @@ class CastManager {
     Duration position = Duration.zero,
   }) async {
     _mediaSessionId = null;
+    _lastSeekAt = DateTime.now();
+    // Wait for Cast MEDIA_STATUS 'PLAYING' before ticking progress forward
     stateNotifier.value = state.copyWith(
-      isPlaying: true,
+      isPlaying: false,
       isBuffering: true,
       position: position,
       duration: track.duration,
@@ -310,6 +322,7 @@ class CastManager {
   }
 
   void seekTo(Duration position) {
+    _lastSeekAt = DateTime.now();
     stateNotifier.value = state.copyWith(position: position);
     if (_mediaSessionId == null) return;
     _sendMedia({
