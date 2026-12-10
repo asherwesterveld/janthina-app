@@ -1,23 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 320 320" width="320" height="320">
-  <!-- Bold Outer "J" Shell Curve -->
-  <path d="M 118 34 
-           L 118 118 
-           C 118 152, 92 172, 60 170 
-           C 32 168, 18 144, 22 116 
-           C 26 90, 50 74, 76 78" 
+  <!-- Stylized "J" + Spiral Shell -->
+  <path d="M 116 36 
+           L 116 118 
+           C 116 150, 92 170, 62 168 
+           C 34 166, 20 144, 22 118 
+           C 24 94, 44 78, 68 80 
+           C 88 82, 98 96, 96 114 
+           C 94 128, 82 138, 68 136 
+           C 56 134, 48 126, 50 114 
+           C 52 106, 60 102, 68 104" 
         fill="none" 
         stroke="#FFFFFF" 
-        stroke-width="22" 
-        stroke-linecap="round" />
+        stroke-width="18" 
+        stroke-linecap="round" 
+        stroke-linejoin="round" />
 
-  <!-- Solid Inner Core -->
-  <circle cx="68" cy="122" r="18" fill="#FFFFFF" />
-
-  <!-- Crisp 4-Bubble Note Flag -->
+  <!-- Bubble-Note Flag -->
   <g fill="#FFFFFF">
-    <circle cx="148" cy="44" r="12" />
-    <circle cx="170" cy="62" r="9.5" />
-    <circle cx="178" cy="86" r="7" />
-    <circle cx="168" cy="108" r="4.5" />
+    <circle cx="144" cy="44" r="11" />
+    <circle cx="166" cy="59" r="9" />
+    <circle cx="176" cy="80" r="7" />
+    <circle cx="168" cy="100" r="4.5" />
+    <circle cx="148" cy="68" r="4.5" opacity="0.8" />
   </g>
 </svg>
