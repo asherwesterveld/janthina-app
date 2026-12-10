@@ -50,24 +50,7 @@ class _AppShellState extends ConsumerState<AppShell>
   void _warmLibraryCache() {
     if (_warmedUp) return;
     _warmedUp = true;
-    final jf = ref.read(jellyfinClientProvider);
-    final db = ref.read(libraryDbProvider);
-    if (!jf.isAuthenticated) return;
-
-    unawaited(() async {
-      try {
-        final albums = await jf.getAlbums(limit: 500);
-        await db.upsertAlbums(albums);
-        final artists = await jf.getArtists(limit: 1000);
-        await db.upsertArtists(artists);
-        final playlists = await jf.getPlaylists(limit: 80);
-        await db.upsertPlaylists(playlists);
-        final books = await jf.getAudiobooks(limit: 100);
-        await db.upsertAlbums(books);
-        final songs = await jf.getSongs(limit: 200);
-        await db.upsertTracks(songs);
-      } catch (_) {}
-    }());
+    unawaited(ref.read(libraryRepositoryProvider).warmSync());
   }
 
   Widget _buildTabNavigator(int index, Widget root) {

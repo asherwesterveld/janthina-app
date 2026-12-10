@@ -67,7 +67,7 @@ class LyricsService {
       if (data != null) {
         final synced = data['syncedLyrics'] as String?;
         if (synced != null && synced.trim().isNotEmpty) {
-          final parsed = _parseLrc(synced);
+          final parsed = parseLrc(synced);
           if (parsed.isNotEmpty) {
             final result = LyricsResult(
               lines: parsed,
@@ -101,7 +101,7 @@ class LyricsService {
     return null;
   }
 
-  List<LyricLine> _parseLrc(String lrc) {
+  static List<LyricLine> parseLrc(String lrc) {
     final regex = RegExp(r'\[(\d+):(\d+)(?:\.(\d+))?\]\s*(.*)');
     final out = <LyricLine>[];
     for (final raw in lrc.split('\n')) {

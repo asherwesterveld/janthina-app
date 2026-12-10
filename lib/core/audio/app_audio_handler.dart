@@ -411,19 +411,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
     // If casting, stop local phone player and send full queue to Cast device (preserving audiobook/podcast resume!)
     if (_isCasting) {
-      await _player.stop();
-      _isGaplessPlaylist = false;
-      final resumeAt = _resolveResumePosition(firstTrack);
-      _emit(_snapshot.copyWith(
-        position: resumeAt,
-        duration: firstTrack.duration,
-        isPlaying: false,
-        isBuffering: true,
-      ));
-      await _cast!.loadQueue(
-        updatedQueue,
-        startIndex: safeIndex,
-        position: resumeAt,
+      await _castJumpOrLoad(
+        safeIndex,
+        positionOverride: _resolveResumePosition(firstTrack),
+        forceLoadQueue: true,
       );
       return;
     }
@@ -568,30 +559,40 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     }
   }
 
+  Future<void> _castJumpOrLoad(
+    int targetIndex, {
+    Duration? positionOverride,
+    bool forceLoadQueue = false,
+  }) async {
+    await _player.stop();
+    _isGaplessPlaylist = false;
+    final track = _snapshot.queue[targetIndex];
+    final resumeAt = positionOverride ?? _resolveResumePosition(track);
+    _emit(_snapshot.copyWith(
+      currentIndex: targetIndex,
+      currentTrack: track,
+      position: resumeAt,
+      duration: track.duration,
+      isPlaying: false,
+      isBuffering: true,
+    ));
+    final jumped = !forceLoadQueue &&
+        resumeAt == Duration.zero &&
+        await _cast!.jumpToTrackId(track.id);
+    if (!jumped) {
+      await _cast!.loadQueue(
+        _snapshot.queue,
+        startIndex: targetIndex,
+        position: resumeAt,
+      );
+    }
+  }
+
   Future<void> jumpToQueueIndex(int index) async {
     if (index < 0 || index >= _snapshot.queue.length) return;
     await _saveCurrentProgress();
     if (_isCasting) {
-      await _player.stop();
-      final track = _snapshot.queue[index];
-      final resumeAt = _resolveResumePosition(track);
-      _emit(_snapshot.copyWith(
-        currentIndex: index,
-        currentTrack: track,
-        position: resumeAt,
-        duration: track.duration,
-        isPlaying: false,
-        isBuffering: true,
-      ));
-      final jumped = resumeAt == Duration.zero &&
-          await _cast!.jumpToTrackId(track.id);
-      if (!jumped) {
-        await _cast!.loadQueue(
-          _snapshot.queue,
-          startIndex: index,
-          position: resumeAt,
-        );
-      }
+      await _castJumpOrLoad(index);
       return;
     }
     if (_isGaplessPlaylist) {
@@ -812,19 +813,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (targetIdx < 0) return;
 
     if (_isCasting) {
-      final track = _snapshot.queue[targetIdx];
-      _emit(_snapshot.copyWith(
-        currentIndex: targetIdx,
-        currentTrack: track,
-        position: Duration.zero,
-        duration: track.duration,
-        isPlaying: false,
-        isBuffering: true,
-      ));
-      final jumped = await _cast!.jumpToTrackId(track.id);
-      if (!jumped) {
-        await _cast.loadQueue(_snapshot.queue, startIndex: targetIdx);
-      }
+      await _castJumpOrLoad(targetIdx, positionOverride: Duration.zero);
       return;
     }
 
@@ -850,19 +839,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final targetIdx = prev >= 0 ? prev : 0;
 
     if (_isCasting) {
-      final track = _snapshot.queue[targetIdx];
-      _emit(_snapshot.copyWith(
-        currentIndex: targetIdx,
-        currentTrack: track,
-        position: Duration.zero,
-        duration: track.duration,
-        isPlaying: false,
-        isBuffering: true,
-      ));
-      final jumped = await _cast!.jumpToTrackId(track.id);
-      if (!jumped) {
-        await _cast.loadQueue(_snapshot.queue, startIndex: targetIdx);
-      }
+      await _castJumpOrLoad(targetIdx, positionOverride: Duration.zero);
       return;
     }
 

@@ -13,6 +13,7 @@ import '../models/media_models.dart';
 import '../podcasts/podcast_service.dart';
 import '../storage/app_storage.dart';
 import '../storage/library_db.dart';
+import '../storage/library_repository.dart';
 
 final appStorageProvider = Provider<AppStorage>((ref) {
   throw UnimplementedError('Must be overridden in main()');
@@ -20,6 +21,13 @@ final appStorageProvider = Provider<AppStorage>((ref) {
 
 final libraryDbProvider = Provider<LibraryDb>((ref) {
   throw UnimplementedError('Must be overridden in main()');
+});
+
+final libraryRepositoryProvider = Provider<LibraryRepository>((ref) {
+  return LibraryRepository(
+    jellyfin: ref.watch(jellyfinClientProvider),
+    db: ref.watch(libraryDbProvider),
+  );
 });
 
 final downloadManagerProvider = Provider<DownloadManager>((ref) {
@@ -223,74 +231,27 @@ final homeFeedProvider = FutureProvider<HomeFeedData>((ref) async {
 
 final albumsProvider = FutureProvider<List<AlbumItem>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
-  final db = ref.read(libraryDbProvider);
-  final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getAlbums(limit: 1000);
-  if (cached.isNotEmpty) {
-    unawaited(jf.getAlbums(limit: 500).then(db.upsertAlbums).catchError((_) {}));
-    return cached;
-  }
-  final fresh = await jf.getAlbums(limit: 500);
-  unawaited(db.upsertAlbums(fresh));
-  return fresh;
+  return ref.read(libraryRepositoryProvider).getAlbums();
 });
 
 final artistsProvider = FutureProvider<List<ArtistItem>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
-  final db = ref.read(libraryDbProvider);
-  final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getArtists(limit: 1500);
-  if (cached.isNotEmpty) {
-    unawaited(
-      jf.getArtists(limit: 1000).then(db.upsertArtists).catchError((_) {}),
-    );
-    return cached;
-  }
-  final fresh = await jf.getArtists(limit: 1000);
-  unawaited(db.upsertArtists(fresh));
-  return fresh;
+  return ref.read(libraryRepositoryProvider).getArtists();
 });
 
 final songsProvider = FutureProvider<List<AudioTrack>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
-  final db = ref.read(libraryDbProvider);
-  final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getTracks(limit: 500, headers: jf.streamHeaders);
-  if (cached.isNotEmpty) {
-    unawaited(jf.getSongs(limit: 300).then(db.upsertTracks).catchError((_) {}));
-    return cached;
-  }
-  final fresh = await jf.getSongs(limit: 120);
-  unawaited(db.upsertTracks(fresh));
-  return fresh;
+  return ref.read(libraryRepositoryProvider).getSongs();
 });
 
 final playlistsProvider = FutureProvider<List<PlaylistItem>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
-  final db = ref.read(libraryDbProvider);
-  final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getPlaylists();
-  if (cached.isNotEmpty) {
-    unawaited(jf.getPlaylists().then(db.upsertPlaylists).catchError((_) {}));
-    return cached;
-  }
-  final fresh = await jf.getPlaylists();
-  unawaited(db.upsertPlaylists(fresh));
-  return fresh;
+  return ref.read(libraryRepositoryProvider).getPlaylists();
 });
 
 final audiobooksProvider = FutureProvider<List<AlbumItem>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
-  final db = ref.read(libraryDbProvider);
-  final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getAlbums(kind: MediaKind.audiobook);
-  if (cached.isNotEmpty) {
-    unawaited(jf.getAudiobooks(limit: 100).then(db.upsertAlbums).catchError((_) {}));
-    return cached;
-  }
-  final fresh = await jf.getAudiobooks(limit: 100);
-  unawaited(db.upsertAlbums(fresh));
-  return fresh;
+  return ref.read(libraryRepositoryProvider).getAudiobooks();
 });
 
 class FavoritesNotifier extends Notifier<List<AudioTrack>> {

@@ -40,8 +40,8 @@ This document captures the cleanup, architectural refactoring, and long-term eng
 - [x] Verify with `flutter analyze` & `flutter test`, commit locally
 
 ### Phase 3 — Core Architecture (`LibraryRepository`, SQLite Prep, Playback Cleanup & Unit Tests)
-- [ ] Add `lib/core/storage/library_repository.dart` to unify cache-first reads & `warmSync`
-- [ ] Add SQLite v2 tables (`podcasts`, `resume_positions`, `bookmarks`) with `updated_at` timestamps in `LibraryDb`
-- [ ] Consolidate repeated Cast-track loading logic in `AppAudioHandler` into `_castJumpOrLoad`
-- [ ] Add unit tests in `test/` for `MediaModels`, `LyricsService.parseLrc`, `PodcastService` OPML round-trip, and `CastState`
-- [ ] Full `flutter analyze`, `flutter test`, `flutter build apk --debug`, commit locally, and install on Pixel 11
+- [x] Add `lib/core/storage/library_repository.dart` to unify cache-first reads & `warmSync`
+- [x] Add SQLite v2 tables (`podcasts`, `resume_positions`, `bookmarks`) with `updated_at` timestamps in `LibraryDb`
+- [x] Consolidate repeated Cast-track loading logic in `AppAudioHandler` into `_castJumpOrLoad`
+- [x] Add unit tests in `test/` for `MediaModels`, `LyricsService.parseLrc`, `PodcastService` OPML round-trip, and `CastState`
+- [x] Full `flutter analyze`, `flutter test`, `flutter build apk --debug`, commit locally, and install on Pixel 11

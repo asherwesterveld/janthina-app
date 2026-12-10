@@ -12,7 +12,7 @@ class LibraryDb {
     final dbPath = p.join(dbDir, 'janthina_library_v1.db');
     final db = await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE albums (
@@ -67,9 +67,145 @@ class LibraryDb {
         await db.execute('CREATE INDEX idx_tracks_album ON tracks(album_id)');
         await db.execute('CREATE INDEX idx_tracks_title ON tracks(title)');
         await db.execute('CREATE INDEX idx_albums_kind ON albums(kind, title)');
+        await _createSyncTables(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createSyncTables(db);
+        }
       },
     );
     return LibraryDb._(db);
+  }
+
+  static Future<void> _createSyncTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS podcasts (
+        feed_url TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        author TEXT NOT NULL,
+        artwork_url TEXT,
+        description TEXT,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS resume_positions (
+        track_id TEXT PRIMARY KEY,
+        position_ms INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS bookmarks (
+        id TEXT PRIMARY KEY,
+        track_id TEXT NOT NULL,
+        position_ms INTEGER NOT NULL,
+        note TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_bookmarks_track ON bookmarks(track_id)',
+    );
+  }
+
+  Future<void> upsertPodcast(PodcastShow show) async {
+    await _db.insert(
+      'podcasts',
+      {
+        'feed_url': show.feedUrl,
+        'title': show.title,
+        'author': show.author,
+        'artwork_url': show.artworkUrl,
+        'description': show.description,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deletePodcast(String feedUrl) async {
+    await _db.delete('podcasts', where: 'feed_url = ?', whereArgs: [feedUrl]);
+  }
+
+  Future<List<PodcastShow>> getPodcasts() async {
+    final rows = await _db.query('podcasts', orderBy: 'updated_at DESC');
+    return rows
+        .map(
+          (r) => PodcastShow(
+            feedUrl: r['feed_url'] as String,
+            title: r['title'] as String,
+            author: r['author'] as String,
+            artworkUrl: r['artwork_url'] as String?,
+            description: r['description'] as String?,
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> saveResumePosition(String trackId, Duration position) async {
+    await _db.insert(
+      'resume_positions',
+      {
+        'track_id': trackId,
+        'position_ms': position.inMilliseconds,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<Duration> getResumePosition(String trackId) async {
+    final rows = await _db.query(
+      'resume_positions',
+      where: 'track_id = ?',
+      whereArgs: [trackId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return Duration.zero;
+    return Duration(milliseconds: (rows.first['position_ms'] as int?) ?? 0);
+  }
+
+  Future<void> saveBookmark({
+    required String id,
+    required String trackId,
+    required Duration position,
+    required String note,
+  }) async {
+    await _db.insert(
+      'bookmarks',
+      {
+        'id': id,
+        'track_id': trackId,
+        'position_ms': position.inMilliseconds,
+        'note': note,
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getBookmarks(String trackId) async {
+    final rows = await _db.query(
+      'bookmarks',
+      where: 'track_id = ?',
+      whereArgs: [trackId],
+      orderBy: 'position_ms ASC',
+    );
+    return rows
+        .map(
+          (r) => {
+            'id': r['id'],
+            'positionMs': r['position_ms'],
+            'note': r['note'],
+          },
+        )
+        .toList();
+  }
+
+  Future<void> deleteBookmark(String id) async {
+    await _db.delete('bookmarks', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<void> clearAll() async {
