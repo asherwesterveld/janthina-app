@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.Cast
@@ -146,6 +147,24 @@ object CastBridge {
         }
     }
 
+    fun handleVolumeKey(event: KeyEvent): Boolean {
+        val session = activeSession ?: return false
+        if (!session.isConnected) return false
+        val code = event.keyCode
+        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) {
+            return false
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            try {
+                val delta = if (code == KeyEvent.KEYCODE_VOLUME_UP) 0.05 else -0.05
+                session.volume = (session.volume + delta).coerceIn(0.0, 1.0)
+                emitSessionState()
+            } catch (_: Throwable) {
+            }
+        }
+        return true
+    }
+
     fun attach(context: Context, engine: FlutterEngine) {
         appContext = context.applicationContext
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL_NAME)
@@ -207,7 +226,7 @@ object CastBridge {
         attachedClient = client
         if (client != null) {
             client.registerCallback(remoteMediaCallback)
-            client.addProgressListener(progressListener, 1000L)
+            client.addProgressListener(progressListener, 250L)
             awaitingInitialStatus = true
             // Request fresh status immediately so we adopt any running media on the speaker
             client.requestStatus()

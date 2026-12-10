@@ -175,13 +175,17 @@ class CastManager {
     final durMs = (map['durationMs'] as num?)?.toInt() ?? 0;
     final trackId = map['currentTrackId'] as String?;
 
+    final nextPos = (buffering && posMs == 0 && state.position > Duration.zero)
+        ? state.position
+        : Duration(milliseconds: posMs);
+
     stateNotifier.value = state.copyWith(
       connectedDevice: device,
       isConnecting: false,
       volume: vol,
       isPlaying: playing,
       isBuffering: buffering,
-      position: Duration(milliseconds: posMs),
+      position: nextPos,
       duration: durMs > 0 ? Duration(milliseconds: durMs) : state.duration,
       currentTrackId: trackId,
     );

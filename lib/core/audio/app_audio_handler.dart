@@ -104,6 +104,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   final CastManager? _cast;
 
   bool get _isCasting => _cast?.state.isConnected ?? false;
+  bool _isHandingOffToCast = false;
   final AudioPlayer _player = AudioPlayer();
 
   final _stateController = StreamController<PlaybackSnapshot>.broadcast();
@@ -157,7 +158,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     });
 
     _player.playerStateStream.listen((playerState) {
-      if (_isCasting) return;
+      if (_isCasting || _isHandingOffToCast) return;
       final buffering = playerState.processingState == ProcessingState.loading ||
           playerState.processingState == ProcessingState.buffering;
       _emit(_snapshot.copyWith(
@@ -170,12 +171,12 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     });
 
     _player.positionStream.listen((pos) {
-      if (_isCasting) return;
+      if (_isCasting || _isHandingOffToCast) return;
       _emit(_snapshot.copyWith(position: pos));
     });
 
     _player.durationStream.listen((dur) {
-      if (_isCasting) return;
+      if (_isCasting || _isHandingOffToCast) return;
       if (dur != null && dur > Duration.zero) {
         _emit(_snapshot.copyWith(duration: dur));
       }
@@ -250,6 +251,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
     final justConnected = !_wasCasting;
     _wasCasting = true;
+    _isHandingOffToCast = false;
 
     if (justConnected) {
       // Dismiss audio_service's local "This phone" notification so ONLY Google Cast SDK's
@@ -271,12 +273,18 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     }
 
     final nextDur = cs.duration > Duration.zero ? cs.duration : _snapshot.duration;
+    // Don't flash 0:00 while Cast is still connecting/buffering the handoff
+    final nextPos = (cs.position == Duration.zero &&
+            !cs.isPlaying &&
+            _snapshot.position > Duration.zero)
+        ? _snapshot.position
+        : cs.position;
     _emit(_snapshot.copyWith(
       currentIndex: syncedIdx,
       currentTrack: syncedTrack,
       isPlaying: cs.isPlaying,
       isBuffering: cs.isBuffering,
-      position: cs.position,
+      position: nextPos,
       duration: nextDur,
     ));
   }
@@ -293,8 +301,12 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   Future<void> stopLocalForCast() async {
+    _isHandingOffToCast = true;
     await _saveCurrentProgress();
     await _dismissLocalNotificationForCast();
+    Future<void>.delayed(const Duration(seconds: 6), () {
+      _isHandingOffToCast = false;
+    });
   }
 
   void _emit(PlaybackSnapshot next) {

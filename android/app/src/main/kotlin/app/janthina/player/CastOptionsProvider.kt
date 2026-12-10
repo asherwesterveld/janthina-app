@@ -35,6 +35,7 @@ class CastOptionsProvider : OptionsProvider {
             .setCastMediaOptions(mediaOptions)
             .setEnableReconnectionService(true)
             .setResumeSavedSession(true)
+            .setStopReceiverApplicationWhenEndingSession(false)
             .setRemoteToLocalEnabled(true)
             .build()
     }
