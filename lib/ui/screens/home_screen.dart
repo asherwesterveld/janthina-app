@@ -35,7 +35,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final podcasts = offlineMode
         ? allPodcasts
             .where((s) => dlState.items.values.any(
-                  (d) => d.kind == MediaKind.podcast && d.artist == s.title,
+                  (d) =>
+                      d.kind == MediaKind.podcast &&
+                      (d.artist.toLowerCase() == s.title.toLowerCase() ||
+                          (d.album?.toLowerCase() == s.title.toLowerCase())),
                 ))
             .toList()
         : allPodcasts;
@@ -52,10 +55,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             floating: true,
             title: Row(
               children: [
-                Icon(Icons.graphic_eq_rounded, color: scheme.primary, size: 26),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: Image.asset(
+                    'assets/logos/janthina_icon.png',
+                    width: 28,
+                    height: 28,
+                    fit: BoxFit.cover,
+                  ),
+                ),
                 const SizedBox(width: 10),
                 const Text(
-                  'Home',
+                  'Janthina',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
                 ),
               ],
@@ -66,7 +77,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   padding: const EdgeInsets.only(right: 4),
                   child: ActionChip(
                     avatar: Icon(
-                      Icons.download_done_rounded,
+                      Icons.cloud_off_rounded,
                       size: 16,
                       color: scheme.primary,
                     ),
@@ -178,7 +189,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ),
 
-          homeAsync.when(
+          if (offlineMode)
+            _buildOfflineSliver(context, podcasts, settings)
+          else
+            homeAsync.when(
             loading: () => const SliverFillRemaining(
               child: Center(child: CircularProgressIndicator()),
             ),
@@ -451,6 +465,200 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildOfflineSliver(
+    BuildContext context,
+    List<PodcastShow> podcasts,
+    dynamic settings,
+  ) {
+    final dlState = ref.watch(downloadsProvider);
+    final allItems = dlState.items.values.toList()
+      ..sort((a, b) => b.downloadedAt.compareTo(a.downloadedAt));
+
+    final musicTracks = allItems
+        .where((d) => d.kind == MediaKind.music)
+        .map((d) => d.toAudioTrack())
+        .toList();
+
+    final albumMap = <String, AlbumItem>{};
+    for (final d in allItems) {
+      if (d.kind != MediaKind.music) continue;
+      final title = (d.album != null && d.album!.isNotEmpty) ? d.album! : d.title;
+      final key = d.albumId ?? 'dl_album:$title:${d.artist}';
+      albumMap.putIfAbsent(
+        key,
+        () => AlbumItem(
+          id: key,
+          title: title,
+          artist: d.artist,
+          artistId: d.artistId,
+          artworkUrl: d.artworkUrl,
+        ),
+      );
+    }
+    final downloadedAlbums = albumMap.values.toList();
+
+    final bookMap = <String, AlbumItem>{};
+    for (final d in allItems) {
+      if (d.kind != MediaKind.audiobook) continue;
+      final title = (d.album != null && d.album!.isNotEmpty) ? d.album! : d.title;
+      final key = d.albumId ?? d.album ?? d.trackId;
+      bookMap.putIfAbsent(
+        key,
+        () => AlbumItem(
+          id: key,
+          title: title,
+          artist: d.artist,
+          artistId: d.artistId,
+          artworkUrl: d.artworkUrl,
+          kind: MediaKind.audiobook,
+        ),
+      );
+    }
+    final downloadedBooks = bookMap.values.toList();
+
+    final downloadedEpisodes = allItems
+        .where((d) => d.kind == MediaKind.podcast)
+        .map((d) => d.toAudioTrack())
+        .toList();
+
+    final showMusic = _filter == _HomeFilter.all || _filter == _HomeFilter.music;
+    final showBooks =
+        _filter == _HomeFilter.all || _filter == _HomeFilter.audiobooks;
+    final showPodcasts =
+        _filter == _HomeFilter.all || _filter == _HomeFilter.podcasts;
+
+    final hasVisible = (showMusic &&
+            (musicTracks.isNotEmpty || downloadedAlbums.isNotEmpty)) ||
+        (showBooks && downloadedBooks.isNotEmpty) ||
+        (showPodcasts &&
+            (downloadedEpisodes.isNotEmpty || podcasts.isNotEmpty));
+
+    if (!hasVisible) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.cloud_off_rounded,
+                  size: 48,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'No downloaded items yet.',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Turn off offline mode to stream or download music, books, and podcasts.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.cloud_off_rounded),
+                  label: const Text('Turn off offline mode'),
+                  onPressed: () => ref
+                      .read(settingsProvider.notifier)
+                      .update(settings.copyWith(offlineMode: false)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SliverList(
+      delegate: SliverChildListDelegate([
+        if (showMusic && musicTracks.isNotEmpty) ...[
+          const _SectionTitle('Downloaded music'),
+          _TrackPagerGrid(tracks: musicTracks),
+        ],
+        if (showMusic && downloadedAlbums.isNotEmpty) ...[
+          const _SectionTitle('Downloaded albums'),
+          _AlbumCarousel(albums: downloadedAlbums),
+        ],
+        if (showBooks && downloadedBooks.isNotEmpty) ...[
+          const _SectionTitle('Downloaded audiobooks'),
+          _AlbumCarousel(albums: downloadedBooks),
+        ],
+        if (showPodcasts && downloadedEpisodes.isNotEmpty) ...[
+          const _SectionTitle('Downloaded episodes'),
+          _TrackPagerGrid(
+            tracks: downloadedEpisodes,
+            rowsPerPage: 3,
+            isPodcastInbox: true,
+          ),
+        ],
+        if (showPodcasts && podcasts.isNotEmpty) ...[
+          const _SectionTitle('Your podcasts'),
+          SizedBox(
+            height: 196,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: podcasts.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, i) {
+                final show = podcasts[i];
+                return InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PodcastDetailScreen(show: show),
+                    ),
+                  ),
+                  child: SizedBox(
+                    width: 140,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ArtworkImage(
+                          url: show.artworkUrl,
+                          size: 140,
+                          radius: 12,
+                          kind: MediaKind.podcast,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          show.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                        Text(
+                          show.author,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.white60,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+        const SizedBox(height: 160),
+      ]),
     );
   }
 

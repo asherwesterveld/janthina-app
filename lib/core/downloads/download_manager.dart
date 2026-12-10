@@ -21,6 +21,7 @@ class DownloadedItem {
     this.artistId,
     this.artworkUrl,
     this.durationMs = 0,
+    this.isSmart = false,
   });
 
   final String trackId;
@@ -35,6 +36,7 @@ class DownloadedItem {
   final MediaKind kind;
   final int durationMs;
   final DateTime downloadedAt;
+  final bool isSmart;
 
   AudioTrack toAudioTrack() => AudioTrack(
         id: trackId,
@@ -62,6 +64,7 @@ class DownloadedItem {
         'kind': kind.name,
         'durationMs': durationMs,
         'downloadedAt': downloadedAt.toIso8601String(),
+        'isSmart': isSmart,
       };
 
   factory DownloadedItem.fromJson(Map<String, dynamic> json) {
@@ -82,6 +85,7 @@ class DownloadedItem {
       durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
       downloadedAt: DateTime.tryParse(json['downloadedAt'] as String? ?? '') ??
           DateTime.now(),
+      isSmart: (json['isSmart'] as bool?) ?? false,
     );
   }
 }
@@ -151,7 +155,22 @@ class DownloadManager {
     return item.localPath;
   }
 
-  Future<void> downloadTrack(AudioTrack track, {int maxCapMb = 2048}) async {
+  static String _safeFilename(String trackId) {
+    final sanitized = trackId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    if (sanitized.length <= 80) return sanitized;
+    var hash = 0x811c9dc5;
+    for (final b in utf8.encode(trackId)) {
+      hash ^= b;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return '${sanitized.substring(0, 60)}_${hash.toRadixString(16).padLeft(8, '0')}';
+  }
+
+  Future<void> downloadTrack(
+    AudioTrack track, {
+    int maxCapMb = 2048,
+    bool isSmart = false,
+  }) async {
     if (state.isDownloaded(track.id) || state.isDownloading(track.id)) return;
 
     final dir = await getApplicationDocumentsDirectory();
@@ -159,7 +178,7 @@ class DownloadManager {
     if (!dlDir.existsSync()) {
       await dlDir.create(recursive: true);
     }
-    final safeId = track.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final safeId = _safeFilename(track.id);
     final filePath = p.join(dlDir.path, '$safeId.audio');
 
     _setProgress(track.id, 0.01);
@@ -189,6 +208,7 @@ class DownloadManager {
         kind: track.kind,
         durationMs: track.duration.inMilliseconds,
         downloadedAt: DateTime.now(),
+        isSmart: isSmart,
       );
 
       final nextItems = Map<String, DownloadedItem>.from(state.items)
@@ -208,9 +228,13 @@ class DownloadManager {
     }
   }
 
-  Future<void> downloadTracks(List<AudioTrack> tracks, {int maxCapMb = 2048}) async {
+  Future<void> downloadTracks(
+    List<AudioTrack> tracks, {
+    int maxCapMb = 2048,
+    bool isSmart = false,
+  }) async {
     for (final t in tracks) {
-      await downloadTrack(t, maxCapMb: maxCapMb);
+      await downloadTrack(t, maxCapMb: maxCapMb, isSmart: isSmart);
     }
   }
 
@@ -245,8 +269,12 @@ class DownloadManager {
     if (maxCapMb <= 0) return;
     final capBytes = maxCapMb * 1024 * 1024;
     if (state.totalBytes <= capBytes) return;
+    // Evict smart downloads (oldest first) before manual downloads.
     final sorted = state.items.values.toList()
-      ..sort((a, b) => a.downloadedAt.compareTo(b.downloadedAt));
+      ..sort((a, b) {
+        if (a.isSmart != b.isSmart) return a.isSmart ? -1 : 1;
+        return a.downloadedAt.compareTo(b.downloadedAt);
+      });
     for (final oldest in sorted) {
       if (state.totalBytes <= capBytes) break;
       await deleteDownload(oldest.trackId);

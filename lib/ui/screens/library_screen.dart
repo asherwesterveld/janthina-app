@@ -157,8 +157,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             duration: const Duration(seconds: 2),
             content: Text(
               next
-                  ? 'Downloads-only mode enabled (system-wide)'
-                  : 'Downloads-only mode disabled',
+                  ? 'Offline mode enabled'
+                  : 'Offline mode disabled',
             ),
           ),
         );
@@ -178,15 +178,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
                   ),
                   const SizedBox(width: 8),
-                  // System-wide Downloads-only / Offline mode toggle right next to Library title
+                  // System-wide Offline mode toggle right next to Library title
                   IconButton(
                     tooltip: downloadedOnly
-                        ? 'Downloads-only mode ON'
-                        : 'Enable Downloads-only mode',
+                        ? 'Offline mode ON'
+                        : 'Enable offline mode',
                     icon: Icon(
                       downloadedOnly
-                          ? Icons.download_done_rounded
-                          : Icons.download_outlined,
+                          ? Icons.cloud_off_rounded
+                          : Icons.cloud_off_outlined,
                       color: downloadedOnly
                           ? scheme.primary
                           : scheme.onSurfaceVariant,
@@ -253,46 +253,29 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ),
 
-            // Active filters / sort strip
-            if (downloadedOnly || _sort != _LibrarySort.recent)
+            // Active sort strip
+            if (_sort != _LibrarySort.recent)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Row(
                   children: [
-                    if (downloadedOnly) ...[
-                      InputChip(
-                        avatar: Icon(
-                          Icons.download_done_rounded,
-                          size: 16,
-                          color: scheme.primary,
-                        ),
-                        label: const Text(
-                          'Downloads only',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        onDeleted: toggleDownloadsOnly,
+                    InputChip(
+                      avatar: Icon(
+                        Icons.sort_rounded,
+                        size: 16,
+                        color: scheme.primary,
                       ),
-                      const SizedBox(width: 8),
-                    ],
-                    if (_sort != _LibrarySort.recent)
-                      InputChip(
-                        avatar: Icon(
-                          Icons.sort_rounded,
-                          size: 16,
-                          color: scheme.primary,
-                        ),
-                        label: Text(
-                          _sort == _LibrarySort.aToZ
-                              ? 'Sort: A – Z'
-                              : 'Sort: Z – A',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        onDeleted: () =>
-                            setState(() => _sort = _LibrarySort.recent),
+                      label: Text(
+                        _sort == _LibrarySort.aToZ
+                            ? 'Sort: A – Z'
+                            : 'Sort: Z – A',
+                        style: const TextStyle(fontSize: 12),
                       ),
+                      visualDensity: VisualDensity.compact,
+                      onDeleted: () =>
+                          setState(() => _sort = _LibrarySort.recent),
+                    ),
                   ],
                 ),
               ),
@@ -568,17 +551,48 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _buildAlbums(WidgetRef ref, bool downloadedOnly) {
     final dlState = ref.watch(downloadsProvider);
+    if (downloadedOnly) {
+      final map = <String, AlbumItem>{};
+      for (final d in dlState.items.values) {
+        if (d.kind != MediaKind.music) continue;
+        final title = (d.album != null && d.album!.isNotEmpty) ? d.album! : d.title;
+        final key = d.albumId ?? 'dl_album:$title:${d.artist}';
+        map.putIfAbsent(
+          key,
+          () => AlbumItem(
+            id: key,
+            title: title,
+            artist: d.artist,
+            artistId: d.artistId,
+            artworkUrl: d.artworkUrl,
+          ),
+        );
+      }
+      final albums = _applySort(map.values.toList(), (a) => a.title);
+      if (albums.isEmpty) {
+        return Center(
+          child: Text(
+            'No downloaded albums',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        );
+      }
+      return _albumsGridView(albums);
+    }
     return ref.watch(albumsProvider).when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('Error: $e')),
           data: (allAlbums) {
-            final filtered = downloadedOnly
-                ? allAlbums
-                    .where((a) => dlState.items.values.any((d) => d.albumId == a.id))
-                    .toList()
-                : allAlbums;
-            final albums = _applySort(filtered, (a) => a.title);
-            return GridView.builder(
+            final albums = _applySort(allAlbums, (a) => a.title);
+            return _albumsGridView(albums);
+          },
+        );
+  }
+
+  Widget _albumsGridView(List<AlbumItem> albums) {
+    return GridView.builder(
               key: const ValueKey('albums_grid'),
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 180),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -635,8 +649,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 );
               },
             );
-          },
-        );
   }
 
   Widget _buildArtists(WidgetRef ref, bool downloadedOnly) {
@@ -803,16 +815,62 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _buildAudiobooks(WidgetRef ref, bool downloadedOnly) {
     final dlState = ref.watch(downloadsProvider);
+    if (downloadedOnly) {
+      final map = <String, AlbumItem>{};
+      for (final d in dlState.items.values) {
+        if (d.kind != MediaKind.audiobook) continue;
+        final title = (d.album != null && d.album!.isNotEmpty) ? d.album! : d.title;
+        final key = d.albumId ?? d.album ?? d.trackId;
+        map.putIfAbsent(
+          key,
+          () => AlbumItem(
+            id: key,
+            title: title,
+            artist: d.artist,
+            artistId: d.artistId,
+            artworkUrl: d.artworkUrl,
+            kind: MediaKind.audiobook,
+          ),
+        );
+      }
+      final books = _applySort(map.values.toList(), (b) => b.title);
+      if (books.isEmpty) {
+        return Center(
+          child: Text(
+            'No downloaded audiobooks',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        );
+      }
+      return ListView.builder(
+        key: const ValueKey('audiobooks_list'),
+        padding: const EdgeInsets.only(bottom: 180),
+        itemCount: books.length,
+        itemBuilder: (context, i) {
+          final book = books[i];
+          return ListTile(
+            leading: ArtworkImage(
+              url: book.artworkUrl,
+              size: 52,
+              kind: MediaKind.audiobook,
+            ),
+            title: Text(book.title, maxLines: 1),
+            subtitle: Text(book.artist, maxLines: 1),
+            onTap: () => Navigator.push(
+              context,
+              buildZoomFadeRoute(AlbumDetailScreen(album: book)),
+            ),
+          );
+        },
+      );
+    }
     return ref.watch(audiobooksProvider).when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('Error: $e')),
           data: (allBooks) {
-            final filtered = downloadedOnly
-                ? allBooks
-                    .where((b) => dlState.items.values.any((d) => d.albumId == b.id))
-                    .toList()
-                : allBooks;
-            final books = _applySort(filtered, (b) => b.title);
+            final books = _applySort(allBooks, (b) => b.title);
             if (books.isEmpty) {
               return Center(
                 child: Text(
@@ -911,16 +969,65 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _buildEpisodes(WidgetRef ref, bool downloadedOnly) {
     final dlState = ref.watch(downloadsProvider);
+    if (downloadedOnly) {
+      final raw = dlState.items.values
+          .where((d) => d.kind == MediaKind.podcast)
+          .toList()
+        ..sort((a, b) => b.downloadedAt.compareTo(a.downloadedAt));
+      final episodes = _applySort(
+        raw.map((d) => d.toAudioTrack()).toList(),
+        (e) => e.title,
+      );
+      if (episodes.isEmpty) {
+        return Center(
+          child: Text(
+            'No downloaded episodes',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        );
+      }
+      return ListView.builder(
+        key: const ValueKey('episodes_list'),
+        padding: const EdgeInsets.only(bottom: 180),
+        itemCount: episodes.length,
+        itemBuilder: (context, i) {
+          final ep = episodes[i];
+          return ListTile(
+            leading: ArtworkImage(
+              url: ep.artworkUrl,
+              size: 48,
+              kind: MediaKind.podcast,
+            ),
+            title: Text(
+              ep.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(ep.artist, maxLines: 1),
+            trailing: IconButton(
+              icon: const Icon(Icons.more_vert_rounded, size: 20),
+              onPressed: () => showTrackOptionsSheet(
+                context,
+                ref,
+                ep,
+                isPodcastInbox: true,
+              ),
+            ),
+            onTap: () => ref
+                .read(audioHandlerProvider)
+                .playQueue(episodes, initialIndex: i),
+          );
+        },
+      );
+    }
+
     return ref.watch(podcastInboxProvider).when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('Error: $e')),
           data: (allEpisodes) {
-            final filtered = downloadedOnly
-                ? allEpisodes
-                    .where((e) => dlState.isDownloaded(e.id))
-                    .toList()
-                : allEpisodes;
-            final episodes = _applySort(filtered, (e) => e.title);
+            final episodes = _applySort(allEpisodes, (e) => e.title);
             if (episodes.isEmpty) {
               return Center(
                 child: Text(
@@ -976,7 +1083,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final filtered = downloadedOnly
         ? raw
             .where((s) => dlState.items.values.any(
-                  (d) => d.kind == MediaKind.podcast && d.artist == s.title,
+                  (d) =>
+                      d.kind == MediaKind.podcast &&
+                      (d.artist.toLowerCase() == s.title.toLowerCase() ||
+                          (d.album?.toLowerCase() == s.title.toLowerCase())),
                 ))
             .toList()
         : raw;

@@ -126,6 +126,136 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
+  SearchResults _buildOfflineSearchResults(
+    String query,
+    SearchResults local,
+    Iterable<dynamic> downloadedItems,
+    List<PodcastShow> subs,
+  ) {
+    final q = query.toLowerCase();
+    final dlList = downloadedItems.cast<dynamic>().toList();
+    final dlIds = <String>{for (final d in dlList) d.trackId as String};
+
+    bool matchesText(String? a, String? b, [String? c]) =>
+        (a != null && a.toLowerCase().contains(q)) ||
+        (b != null && b.toLowerCase().contains(q)) ||
+        (c != null && c.toLowerCase().contains(q));
+
+    final songs = <AudioTrack>[
+      ...local.songs.where((s) => dlIds.contains(s.id)),
+    ];
+    final seenSongIds = songs.map((s) => s.id).toSet();
+    for (final d in dlList) {
+      if (d.kind == MediaKind.music &&
+          !seenSongIds.contains(d.trackId) &&
+          matchesText(d.title as String?, d.artist as String?, d.album as String?)) {
+        seenSongIds.add(d.trackId as String);
+        songs.add(d.toAudioTrack() as AudioTrack);
+      }
+    }
+
+    final albums = <AlbumItem>[
+      ...local.albums.where(
+        (a) => dlList.any((d) => d.albumId == a.id),
+      ),
+    ];
+    final seenAlbumKeys = albums.map((a) => a.id).toSet();
+    for (final d in dlList) {
+      if (d.kind != MediaKind.music) continue;
+      final albumTitle = (d.album as String?) ?? '';
+      if (albumTitle.isEmpty) continue;
+      final key = (d.albumId as String?) ?? 'dl_album:$albumTitle:${d.artist}';
+      if (!seenAlbumKeys.contains(key) &&
+          matchesText(albumTitle, d.artist as String?)) {
+        seenAlbumKeys.add(key);
+        albums.add(
+          AlbumItem(
+            id: key,
+            title: albumTitle,
+            artist: d.artist as String,
+            artistId: d.artistId as String?,
+            artworkUrl: d.artworkUrl as String?,
+          ),
+        );
+      }
+    }
+
+    final artists = <ArtistItem>[
+      ...local.artists.where(
+        (a) => dlList.any((d) => d.artistId == a.id),
+      ),
+    ];
+    final seenArtistKeys = artists.map((a) => a.name.toLowerCase()).toSet();
+    for (final d in dlList) {
+      if (d.kind != MediaKind.music) continue;
+      final artistName = d.artist as String;
+      if (artistName.isEmpty) continue;
+      if (!seenArtistKeys.contains(artistName.toLowerCase()) &&
+          artistName.toLowerCase().contains(q)) {
+        seenArtistKeys.add(artistName.toLowerCase());
+        artists.add(
+          ArtistItem(
+            id: (d.artistId as String?) ?? 'dl_artist:$artistName',
+            name: artistName,
+            artworkUrl: d.artworkUrl as String?,
+          ),
+        );
+      }
+    }
+
+    final audiobooks = <AlbumItem>[
+      ...local.audiobooks.where(
+        (b) => dlList.any((d) => d.albumId == b.id),
+      ),
+    ];
+    final seenBookKeys = audiobooks.map((b) => b.id).toSet();
+    for (final d in dlList) {
+      if (d.kind != MediaKind.audiobook) continue;
+      final bookTitle = (d.album as String?) ?? (d.title as String);
+      final key = (d.albumId as String?) ?? (d.trackId as String);
+      if (!seenBookKeys.contains(key) &&
+          matchesText(d.title as String?, d.artist as String?, d.album as String?)) {
+        seenBookKeys.add(key);
+        audiobooks.add(
+          AlbumItem(
+            id: key,
+            title: bookTitle,
+            artist: d.artist as String,
+            artistId: d.artistId as String?,
+            artworkUrl: d.artworkUrl as String?,
+            kind: MediaKind.audiobook,
+          ),
+        );
+      }
+    }
+
+    final podcasts = subs.where((s) {
+      final hasDl = dlList.any(
+        (d) =>
+            d.kind == MediaKind.podcast &&
+            ((d.artist as String).toLowerCase() == s.title.toLowerCase() ||
+                ((d.album as String?)?.toLowerCase() == s.title.toLowerCase())),
+      );
+      if (!hasDl) return false;
+      if (matchesText(s.title, s.author)) return true;
+      return dlList.any(
+        (d) =>
+            d.kind == MediaKind.podcast &&
+            ((d.artist as String).toLowerCase() == s.title.toLowerCase() ||
+                ((d.album as String?)?.toLowerCase() == s.title.toLowerCase())) &&
+            (d.title as String).toLowerCase().contains(q),
+      );
+    }).toList();
+
+    return SearchResults(
+      songs: songs,
+      albums: albums,
+      artists: artists,
+      audiobooks: audiobooks,
+      podcasts: podcasts,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _ctrl.text.trim();
@@ -135,23 +265,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final dlState = ref.watch(downloadsProvider);
 
     final displayedResults = offlineMode
-        ? SearchResults(
-            songs: _results.songs
-                .where((s) => dlState.isDownloaded(s.id))
-                .toList(),
-            albums: _results.albums
-                .where((a) =>
-                    dlState.items.values.any((d) => d.albumId == a.id))
-                .toList(),
-            artists: _results.artists
-                .where((a) =>
-                    dlState.items.values.any((d) => d.artistId == a.id))
-                .toList(),
-            audiobooks: _results.audiobooks
-                .where((b) =>
-                    dlState.items.values.any((d) => d.albumId == b.id))
-                .toList(),
-          )
+        ? _buildOfflineSearchResults(query, _results, dlState.items.values, subs)
         : _results;
 
     final unownedTracks = offlineMode
@@ -258,20 +372,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
             child: Row(
               children: [
-                if (offlineMode) ...[
-                  InputChip(
-                    avatar: Icon(
-                      Icons.download_done_rounded,
-                      size: 16,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    label: const Text('Offline'),
-                    onDeleted: () => ref
-                        .read(settingsProvider.notifier)
-                        .update(settings.copyWith(offlineMode: false)),
-                  ),
-                  const SizedBox(width: 8),
-                ],
                 for (final entry in const [
                   (_SearchFilter.songs, 'Songs'),
                   (_SearchFilter.albums, 'Albums'),
@@ -304,13 +404,37 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       )
                     : (displayedResults.isEmpty && !hasAnyDiscovery)
                         ? Center(
-                            child: Text(
-                              'No matches for "$query".',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    offlineMode
+                                        ? 'No downloaded matches for "$query".'
+                                        : 'No matches for "$query".',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                                  ),
+                                  if (offlineMode) ...[
+                                    const SizedBox(height: 16),
+                                    FilledButton.tonalIcon(
+                                      icon: const Icon(Icons.cloud_off_rounded),
+                                      label: const Text('Turn off offline mode'),
+                                      onPressed: () {
+                                        ref
+                                            .read(settingsProvider.notifier)
+                                            .update(settings.copyWith(
+                                                offlineMode: false));
+                                        _runSearch(query);
+                                      },
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           )

@@ -44,6 +44,7 @@ class AppSettings {
     this.replayGainEnabled = true,
     this.autoRewindSeconds = 5,
     this.offlineMode = false,
+    this.smartDownloadsEnabled = true,
     this.smartDownloadCapMb = 2048,
     this.autoDeletePlayedPodcasts = true,
   });
@@ -53,6 +54,7 @@ class AppSettings {
   final bool replayGainEnabled;
   final int autoRewindSeconds;
   final bool offlineMode;
+  final bool smartDownloadsEnabled;
   final int smartDownloadCapMb;
   final bool autoDeletePlayedPodcasts;
 
@@ -62,6 +64,7 @@ class AppSettings {
     bool? replayGainEnabled,
     int? autoRewindSeconds,
     bool? offlineMode,
+    bool? smartDownloadsEnabled,
     int? smartDownloadCapMb,
     bool? autoDeletePlayedPodcasts,
   }) {
@@ -71,6 +74,8 @@ class AppSettings {
       replayGainEnabled: replayGainEnabled ?? this.replayGainEnabled,
       autoRewindSeconds: autoRewindSeconds ?? this.autoRewindSeconds,
       offlineMode: offlineMode ?? this.offlineMode,
+      smartDownloadsEnabled:
+          smartDownloadsEnabled ?? this.smartDownloadsEnabled,
       smartDownloadCapMb: smartDownloadCapMb ?? this.smartDownloadCapMb,
       autoDeletePlayedPodcasts:
           autoDeletePlayedPodcasts ?? this.autoDeletePlayedPodcasts,
@@ -83,6 +88,7 @@ class AppSettings {
         'replayGainEnabled': replayGainEnabled,
         'autoRewindSeconds': autoRewindSeconds,
         'offlineMode': offlineMode,
+        'smartDownloadsEnabled': smartDownloadsEnabled,
         'smartDownloadCapMb': smartDownloadCapMb,
         'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
       };
@@ -100,6 +106,8 @@ class AppSettings {
       replayGainEnabled: (json['replayGainEnabled'] as bool?) ?? true,
       autoRewindSeconds: (json['autoRewindSeconds'] as int?) ?? 5,
       offlineMode: (json['offlineMode'] as bool?) ?? false,
+      smartDownloadsEnabled:
+          (json['smartDownloadsEnabled'] as bool?) ?? true,
       smartDownloadCapMb: (json['smartDownloadCapMb'] as int?) ?? 2048,
       autoDeletePlayedPodcasts:
           (json['autoDeletePlayedPodcasts'] as bool?) ?? true,

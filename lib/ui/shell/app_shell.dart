@@ -50,7 +50,18 @@ class _AppShellState extends ConsumerState<AppShell>
   void _warmLibraryCache() {
     if (_warmedUp) return;
     _warmedUp = true;
-    unawaited(ref.read(libraryRepositoryProvider).warmSync());
+    unawaited(
+      ref.read(libraryRepositoryProvider).warmSync().then((_) async {
+        await Future<void>.delayed(const Duration(seconds: 3));
+        if (!mounted) return;
+        final settings = ref.read(settingsProvider);
+        final podcasts = ref.read(podcastsProvider);
+        await ref.read(smartDownloadServiceProvider).run(
+              settings: settings,
+              podcasts: podcasts,
+            );
+      }),
+    );
   }
 
   Widget _buildTabNavigator(int index, Widget root) {
@@ -265,7 +276,7 @@ class _YtmBottomBar extends ConsumerWidget {
                         if (offlineMode && i == 2) ...[
                           const SizedBox(width: 3),
                           Icon(
-                            Icons.download_done_rounded,
+                            Icons.cloud_off_rounded,
                             size: 11,
                             color: scheme.primary,
                           ),

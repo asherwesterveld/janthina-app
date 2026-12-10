@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -120,6 +121,64 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             value: settings.offlineMode,
             onChanged: (v) =>
                 notifier.update(settings.copyWith(offlineMode: v)),
+          ),
+          SwitchListTile(
+            title: const Text('Smart Downloads'),
+            subtitle: const Text('Auto-download favorites, quick picks & enabled podcasts'),
+            secondary: const Icon(Icons.auto_awesome_rounded),
+            value: settings.smartDownloadsEnabled,
+            onChanged: (v) async {
+              await notifier.update(settings.copyWith(smartDownloadsEnabled: v));
+              if (v && context.mounted) {
+                final nextSettings = ref.read(settingsProvider);
+                final podcasts = ref.read(podcastsProvider);
+                unawaited(
+                  ref.read(smartDownloadServiceProvider).run(
+                        settings: nextSettings,
+                        podcasts: podcasts,
+                      ),
+                );
+              }
+            },
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: ref.watch(smartDownloadServiceProvider).runningNotifier,
+            builder: (context, running, _) => ListTile(
+              leading: running
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.download_for_offline_outlined),
+              title: const Text('Run smart downloads now'),
+              subtitle: Text(
+                running
+                    ? 'Downloading recommended tracks & podcasts...'
+                    : 'Cache favorites, quick picks & subscribed podcasts',
+              ),
+              onTap: running
+                  ? null
+                  : () async {
+                      final count = await ref
+                          .read(smartDownloadServiceProvider)
+                          .run(
+                            settings: ref.read(settingsProvider),
+                            podcasts: ref.read(podcastsProvider),
+                          );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              count > 0
+                                  ? 'Smart downloads cached $count item${count == 1 ? '' : 's'}'
+                                  : 'Smart downloads up to date',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+            ),
           ),
           ListTile(
             leading: const Icon(Icons.storage_rounded),

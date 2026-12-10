@@ -7,6 +7,7 @@ import '../audio/app_audio_handler.dart';
 import '../cast/cast_manager.dart';
 import '../discovery/discovery_service.dart';
 import '../downloads/download_manager.dart';
+import '../downloads/smart_download_service.dart';
 import '../lyrics/lyrics_service.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
@@ -32,6 +33,16 @@ final libraryRepositoryProvider = Provider<LibraryRepository>((ref) {
 
 final downloadManagerProvider = Provider<DownloadManager>((ref) {
   throw UnimplementedError('Must be overridden in main()');
+});
+
+final smartDownloadServiceProvider = Provider<SmartDownloadService>((ref) {
+  return SmartDownloadService(
+    downloadManager: ref.watch(downloadManagerProvider),
+    jellyfin: ref.watch(jellyfinClientProvider),
+    podcastService: ref.watch(podcastServiceProvider),
+    db: ref.watch(libraryDbProvider),
+    storage: ref.watch(appStorageProvider),
+  );
 });
 
 final castManagerProvider = Provider<CastManager>((ref) {

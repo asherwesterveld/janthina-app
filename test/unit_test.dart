@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:janthina/core/cast/cast_manager.dart';
+import 'package:janthina/core/downloads/download_manager.dart';
 import 'package:janthina/core/lyrics/lyrics_service.dart';
 import 'package:janthina/core/models/media_models.dart';
 import 'package:janthina/core/podcasts/podcast_service.dart';
@@ -136,6 +137,38 @@ Invalid line without timestamp
       );
       expect(disconnected.isConnected, isFalse);
       expect(disconnected.isPlaying, isFalse);
+    });
+  });
+
+  group('PodcastService.stableEpisodeId & DownloadedItem.isSmart', () {
+    test('stableEpisodeId is deterministic, prefixed, and compact', () {
+      const input = 'guid-12345|https://cdn.example.com/very/long/path/episode.mp3?token=abcdef123456';
+      final id1 = PodcastService.stableEpisodeId(input);
+      final id2 = PodcastService.stableEpisodeId(input);
+      final id3 = PodcastService.stableEpisodeId('${input}x');
+      expect(id1, equals(id2));
+      expect(id1, isNot(equals(id3)));
+      expect(id1, startsWith('pod:'));
+      expect(id1.length, equals(20));
+    });
+
+    test('DownloadedItem round-trips isSmart through JSON', () {
+      final item = DownloadedItem(
+        trackId: 't1',
+        title: 'Track',
+        artist: 'Artist',
+        localPath: '/tmp/t1.audio',
+        sizeBytes: 1024,
+        kind: MediaKind.music,
+        downloadedAt: DateTime.utc(2026, 12, 10),
+        isSmart: true,
+      );
+      final decoded = DownloadedItem.fromJson(item.toJson());
+      expect(decoded.isSmart, isTrue);
+
+      final legacyJson = item.toJson()..remove('isSmart');
+      final legacyDecoded = DownloadedItem.fromJson(legacyJson);
+      expect(legacyDecoded.isSmart, isFalse);
     });
   });
 }

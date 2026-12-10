@@ -27,6 +27,19 @@ class PodcastService {
 
   final Dio _dio;
 
+  /// Deterministic 64-bit FNV-1a episode ID so IDs stay stable across restarts
+  /// and short enough for filesystem download paths.
+  static String stableEpisodeId(String input) {
+    var hash = BigInt.parse('cbf29ce484222325', radix: 16);
+    final prime = BigInt.parse('100000001b3', radix: 16);
+    final mask = BigInt.parse('ffffffffffffffff', radix: 16);
+    for (final byte in utf8.encode(input)) {
+      hash = (hash ^ BigInt.from(byte)) & mask;
+      hash = (hash * prime) & mask;
+    }
+    return 'pod:${hash.toRadixString(16).padLeft(16, '0')}';
+  }
+
   Future<List<PodcastShow>> searchPodcasts(String query) async {
     if (query.trim().isEmpty) return [];
     final res = await _dio.get<String>(
@@ -131,7 +144,7 @@ class PodcastService {
 
       episodes.add(
         AudioTrack(
-          id: 'pod:${guid.hashCode}:$audioUrl',
+          id: stableEpisodeId('$guid|$audioUrl'),
           title: epTitle,
           artist: title,
           album: title,
