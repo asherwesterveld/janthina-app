@@ -83,7 +83,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _showCreatePlaylistDialog() async {
     final name = await showDialog<String>(
       context: context,
-      useRootNavigator: true,
       builder: (_) => const _SimpleInputDialog(
         title: 'New Playlist',
         hintText: 'Playlist name',
@@ -113,7 +112,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _showAddRssDialog() async {
     final url = await showDialog<String>(
       context: context,
-      useRootNavigator: true,
       builder: (_) => const _SimpleInputDialog(
         title: 'Add Podcast RSS Feed',
         hintText: 'https://feeds.example.com/podcast.xml',
@@ -143,7 +141,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final hasTrack = ref.watch(playbackProvider).currentTrack != null;
+    final hasTrack = ref.watch(playbackProvider.select((s) => s.currentTrack != null));
     final settings = ref.watch(settingsProvider);
     final downloadedOnly = settings.offlineMode;
 

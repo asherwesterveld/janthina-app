@@ -225,7 +225,7 @@ final albumsProvider = FutureProvider<List<AlbumItem>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
   final db = ref.read(libraryDbProvider);
   final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getAlbums(kind: MediaKind.music, limit: 1000);
+  final cached = await db.getAlbums(limit: 1000);
   if (cached.isNotEmpty) {
     unawaited(jf.getAlbums(limit: 500).then(db.upsertAlbums).catchError((_) {}));
     return cached;
@@ -283,7 +283,7 @@ final audiobooksProvider = FutureProvider<List<AlbumItem>>((ref) async {
   if (ref.watch(authProvider) == null) return [];
   final db = ref.read(libraryDbProvider);
   final jf = ref.read(jellyfinClientProvider);
-  final cached = await db.getAlbums(kind: MediaKind.audiobook, limit: 100);
+  final cached = await db.getAlbums(kind: MediaKind.audiobook);
   if (cached.isNotEmpty) {
     unawaited(jf.getAudiobooks(limit: 100).then(db.upsertAlbums).catchError((_) {}));
     return cached;

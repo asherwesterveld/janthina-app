@@ -262,7 +262,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         _filter == _HomeFilter.music) &&
                     data.quickPicks.isNotEmpty) ...[
                   const _SectionTitle('Quick picks'),
-                  _TrackPagerGrid(tracks: data.quickPicks, rowsPerPage: 4),
+                  _TrackPagerGrid(tracks: data.quickPicks),
                 ],
 
                 // Latest Albums
@@ -459,12 +459,10 @@ class _TrackPagerGrid extends ConsumerWidget {
                     dense: true,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 4,
-                      vertical: 0,
                     ),
                     leading: ArtworkImage(
                       url: slice[i].artworkUrl,
                       size: 48,
-                      radius: 8,
                       kind: slice[i].kind,
                     ),
                     title: Text(

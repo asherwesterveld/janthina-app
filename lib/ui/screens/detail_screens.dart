@@ -24,9 +24,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
   List<AudioTrack>? _tracks;
   bool _loading = true;
 
-  bool get _isUnowned =>
-      widget.album.id.startsWith('unowned_album:') ||
-      widget.album.id.startsWith('unowned_book:');
+  bool get _isUnowned => widget.album.isUnowned;
 
   @override
   void initState() {
@@ -35,7 +33,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
   }
 
   Future<void> _loadTracks() async {
-    if (widget.album.id.startsWith('unowned_album:')) {
+    if (widget.album.isUnownedAlbum) {
       final found = await ref
           .read(discoveryServiceProvider)
           .getUnownedAlbumTracks(widget.album);
@@ -47,7 +45,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
       }
       return;
     }
-    if (widget.album.id.startsWith('unowned_book:')) {
+    if (widget.album.isUnownedBook) {
       if (mounted) {
         setState(() {
           _tracks = const [];
@@ -87,7 +85,9 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
   Widget build(BuildContext context) {
     final artScheme =
         ref.watch(albumArtSchemeProvider(widget.album.artworkUrl)).value;
-    final playback = ref.watch(playbackProvider);
+    final currentTrackId =
+        ref.watch(playbackProvider.select((s) => s.currentTrack?.id));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
     final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.35);
     final tracks = _tracks ?? const <AudioTrack>[];
@@ -138,13 +138,8 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                       children: [
                         Hero(
                           tag: widget.heroTag ?? 'album_art_${widget.album.id}',
-                          child: ColorFiltered(
-                            colorFilter: _isUnowned
-                                ? const ColorFilter.matrix(grayscaleColorMatrix)
-                                : const ColorFilter.mode(
-                                    Colors.transparent,
-                                    BlendMode.dst,
-                                  ),
+                          child: GrayscaleIf(
+                            enabled: _isUnowned,
                             child: ArtworkImage(
                               url: highResArtworkUrl(widget.album.artworkUrl),
                               size: 164,
@@ -241,7 +236,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                 ? null
                                 : () => ref
                                     .read(audioHandlerProvider)
-                                    .playQueue(tracks, initialIndex: 0),
+                                    .playQueue(tracks),
                             icon: const Icon(Icons.play_arrow_rounded),
                             label: Text(
                               widget.album.kind == MediaKind.audiobook
@@ -262,7 +257,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                             ..shuffle();
                                       ref
                                           .read(audioHandlerProvider)
-                                          .playQueue(shuffled, initialIndex: 0);
+                                          .playQueue(shuffled);
                                     },
                               icon: const Icon(Icons.shuffle_rounded),
                               label: const Text('Shuffle'),
@@ -282,14 +277,14 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
               itemCount: tracks.length,
               itemBuilder: (context, index) {
                 final track = tracks[index];
-                final isCurrent = playback.currentTrack?.id == track.id;
+                final isCurrent = currentTrackId == track.id;
                 final tile = ListTile(
                   leading: SizedBox(
                     width: 32,
                     child: Center(
                       child: isCurrent
                           ? PlayingBarsIndicator(
-                              isPlaying: playback.isPlaying,
+                              isPlaying: isPlaying,
                               size: 16,
                             )
                           : Text(
@@ -321,11 +316,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                       .read(audioHandlerProvider)
                       .playQueue(tracks, initialIndex: index),
                 );
-                if (!_isUnowned) return tile;
-                return ColorFiltered(
-                  colorFilter: const ColorFilter.matrix(grayscaleColorMatrix),
-                  child: tile,
-                );
+                return GrayscaleIf(enabled: _isUnowned, child: tile);
               },
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 150)),
@@ -347,7 +338,7 @@ class ArtistDetailScreen extends ConsumerStatefulWidget {
 class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
   late Future<List<Object>> _dataFuture;
 
-  bool get _isUnowned => widget.artist.id.startsWith('unowned_artist:');
+  bool get _isUnowned => widget.artist.isUnowned;
 
   @override
   void initState() {
@@ -416,13 +407,8 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                 padding: const EdgeInsets.all(20),
                 child: Row(
                   children: [
-                    ColorFiltered(
-                      colorFilter: _isUnowned
-                          ? const ColorFilter.matrix(grayscaleColorMatrix)
-                          : const ColorFilter.mode(
-                              Colors.transparent,
-                              BlendMode.dst,
-                            ),
+                    GrayscaleIf(
+                      enabled: _isUnowned,
                       child: ArtworkImage(
                         url: widget.artist.artworkUrl,
                         size: 84,
@@ -496,13 +482,8 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                   ),
                 ),
                 for (var i = 0; i < tracks.length.clamp(0, 8); i++)
-                  ColorFiltered(
-                    colorFilter: _isUnowned
-                        ? const ColorFilter.matrix(grayscaleColorMatrix)
-                        : const ColorFilter.mode(
-                            Colors.transparent,
-                            BlendMode.dst,
-                          ),
+                  GrayscaleIf(
+                    enabled: _isUnowned,
                     child: ListTile(
                       leading:
                           ArtworkImage(url: tracks[i].artworkUrl, size: 46),
@@ -540,15 +521,10 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                     separatorBuilder: (_, _) => const SizedBox(width: 12),
                     itemBuilder: (context, i) {
                       final album = allAlbums[i];
-                      final isUnowned = album.id.startsWith('unowned_album:');
+                      final isUnowned = album.isUnownedAlbum;
                       final tag = 'artist_album_${album.id}';
-                      return ColorFiltered(
-                        colorFilter: isUnowned
-                            ? const ColorFilter.matrix(grayscaleColorMatrix)
-                            : const ColorFilter.mode(
-                                Colors.transparent,
-                                BlendMode.dst,
-                              ),
+                      return GrayscaleIf(
+                        enabled: isUnowned,
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
                           onTap: () => Navigator.push(
@@ -624,16 +600,10 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                             orElse: () => null,
                           );
                       final hasMusic = ownedMatch != null ||
-                          (ownedArtists.isEmpty &&
-                              !sim.id.startsWith('unowned_artist:'));
+                          (ownedArtists.isEmpty && sim.isOwned);
                       final targetArtist = ownedMatch ?? sim;
-                      return ColorFiltered(
-                        colorFilter: hasMusic
-                            ? const ColorFilter.mode(
-                                Colors.transparent,
-                                BlendMode.dst,
-                              )
-                            : const ColorFilter.matrix(grayscaleColorMatrix),
+                      return GrayscaleIf(
+                        enabled: !hasMusic,
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
                           onTap: () => Navigator.push(
@@ -686,7 +656,8 @@ class FavoritesDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tracks = ref.watch(favoritesProvider);
-    final playback = ref.watch(playbackProvider);
+    final currentTrackId =
+        ref.watch(playbackProvider.select((s) => s.currentTrack?.id));
 
     return Scaffold(
       appBar: AppBar(
@@ -707,7 +678,7 @@ class FavoritesDetailScreen extends ConsumerWidget {
               itemCount: tracks.length,
               itemBuilder: (context, i) {
                 final track = tracks[i];
-                final isCurrent = playback.currentTrack?.id == track.id;
+                final isCurrent = currentTrackId == track.id;
                 return ListTile(
                   leading: ArtworkImage(url: track.artworkUrl, size: 48),
                   title: Text(

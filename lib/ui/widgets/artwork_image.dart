@@ -16,6 +16,26 @@ const List<double> grayscaleColorMatrix = <double>[
   0,      0,      0,      1, 0,
 ];
 
+class GrayscaleIf extends StatelessWidget {
+  const GrayscaleIf({
+    super.key,
+    required this.enabled,
+    required this.child,
+  });
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) return child;
+    return ColorFiltered(
+      colorFilter: const ColorFilter.matrix(grayscaleColorMatrix),
+      child: child,
+    );
+  }
+}
+
 class ArtworkImage extends StatelessWidget {
   const ArtworkImage({
     super.key,

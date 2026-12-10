@@ -326,7 +326,7 @@ class DiscoveryService {
   }
 
   Future<List<AudioTrack>> getUnownedAlbumTracks(AlbumItem album) async {
-    if (!album.id.startsWith('unowned_album:')) return [];
+    if (!album.isUnownedAlbum) return [];
     final dzId = album.id.replaceFirst('unowned_album:', '');
     try {
       final res = await _dio.get<Map<String, dynamic>>(
@@ -363,7 +363,7 @@ class DiscoveryService {
   }
 
   Future<List<AudioTrack>> getUnownedArtistTopTracks(ArtistItem artist) async {
-    if (!artist.id.startsWith('unowned_artist:')) return [];
+    if (!artist.isUnowned) return [];
     final dzId = artist.id.replaceFirst('unowned_artist:', '');
     try {
       final res = await _dio.get<Map<String, dynamic>>(
@@ -402,7 +402,7 @@ class DiscoveryService {
   }
 
   Future<List<ArtistItem>> getUnownedRelatedArtists(ArtistItem artist) async {
-    if (!artist.id.startsWith('unowned_artist:')) return [];
+    if (!artist.isUnowned) return [];
     final dzId = artist.id.replaceFirst('unowned_artist:', '');
     try {
       final res = await _dio.get<Map<String, dynamic>>(

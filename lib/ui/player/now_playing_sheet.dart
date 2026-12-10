@@ -37,7 +37,6 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
 
 class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   _PlayerPanel _panel = _PlayerPanel.artwork;
-  double? _scrubValue;
   int _swipeDirection = 1;
 
   PageController? _coverPageCtrl;
@@ -179,9 +178,25 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final playback = ref.watch(playbackProvider);
-    final track = playback.currentTrack;
+    // Watch only structural playback fields; position ticks live inside _MiniPlayerProgressBar & _FullPlayerSeekBar.
+    final track = ref.watch(playbackProvider.select((s) => s.currentTrack));
     if (track == null) return const SizedBox.shrink();
+    ref.watch(
+      playbackProvider.select(
+        (s) => (
+          s.queue,
+          s.currentIndex,
+          s.isPlaying,
+          s.isBuffering,
+          s.speed,
+          s.shuffleEnabled,
+          s.repeatMode,
+          s.sleepTimerEndsAt,
+          s.sleepAtEndOfTrack,
+        ),
+      ),
+    );
+    final playback = ref.read(playbackProvider);
 
     _syncCoverPageController(playback);
 
@@ -287,7 +302,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                       color: t < 0.02 ? miniSolid : null,
                     ),
                     child: Stack(
-                      clipBehavior: Clip.hardEdge,
                       children: [
                         // Full-screen player UI (dims quickly when minimizing)
                         if (fullUiOpacity > 0.01)
@@ -353,8 +367,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                   },
                                   itemBuilder: (context, idx) {
                                     final qTrack = playback.queue[idx];
-                                    final isUnowned =
-                                        qTrack.id.startsWith('preview:');
+                                    final isUnowned = qTrack.isUnowned;
                                     return Center(
                                       child: SizedBox(
                                         width: fullArtSize,
@@ -378,15 +391,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                                   ),
                                                 ],
                                               ),
-                                              child: ColorFiltered(
-                                                colorFilter: isUnowned
-                                                    ? const ColorFilter.matrix(
-                                                        grayscaleColorMatrix,
-                                                      )
-                                                    : const ColorFilter.mode(
-                                                        Colors.transparent,
-                                                        BlendMode.dst,
-                                                      ),
+                                              child: GrayscaleIf(
+                                                enabled: isUnowned,
                                                 child: ArtworkImage(
                                                   key: ValueKey(
                                                     'pv_art_${qTrack.id}',
@@ -439,15 +445,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                             ]
                                           : null,
                                     ),
-                                    child: ColorFiltered(
-                                      colorFilter: track.id.startsWith('preview:')
-                                          ? const ColorFilter.matrix(
-                                              grayscaleColorMatrix,
-                                            )
-                                          : const ColorFilter.mode(
-                                              Colors.transparent,
-                                              BlendMode.dst,
-                                            ),
+                                    child: GrayscaleIf(
+                                      enabled: track.isUnowned,
                                       child: ArtworkImage(
                                         key: ValueKey('morph_${track.id}'),
                                         url: t > 0.3
@@ -461,7 +460,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                       ),
                                     ),
                                   ),
-                                  if (t > 0.7 && track.id.startsWith('preview:'))
+                                  if (t > 0.7 && track.isUnowned)
                                     _UnownedArtOverlay(track: track),
                                 ],
                               ),
@@ -488,10 +487,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     Color fgMuted,
   ) {
     final handler = ref.read(audioHandlerProvider);
-    final totalMs = playback.duration.inMilliseconds;
-    final progress = totalMs > 0
-        ? (playback.position.inMilliseconds / totalMs).clamp(0.0, 1.0)
-        : 0.0;
 
     return GestureDetector(
       onHorizontalDragEnd: (d) => _handleMiniHorizontalSwipe(d, handler),
@@ -600,12 +595,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                 ),
               ),
             ),
-            LinearProgressIndicator(
-              value: progress,
-              minHeight: 2.5,
-              backgroundColor: fg.withValues(alpha: 0.1),
-              valueColor: AlwaysStoppedAnimation(accent),
-            ),
+            _MiniPlayerProgressBar(fg: fg, accent: accent),
           ],
         ),
       ),
@@ -623,10 +613,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     double maxTravel,
   ) {
     final handler = ref.read(audioHandlerProvider);
-    final durationMs = playback.duration.inMilliseconds.toDouble();
-    final positionMs =
-        (_scrubValue ?? playback.position.inMilliseconds.toDouble())
-            .clamp(0.0, durationMs > 0 ? durationMs : 1.0);
 
     return SafeArea(
       child: Padding(
@@ -820,42 +806,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
             const SizedBox(height: 10),
 
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3.5,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-                activeTrackColor: fg,
-                inactiveTrackColor: fg.withValues(alpha: 0.2),
-                thumbColor: fg,
-              ),
-              child: Slider(
-                value: positionMs,
-                min: 0,
-                max: durationMs > 0 ? durationMs : 1.0,
-                onChanged: (v) => setState(() => _scrubValue = v),
-                onChangeEnd: (v) {
-                  handler.seek(Duration(milliseconds: v.round()));
-                  setState(() => _scrubValue = null);
-                },
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    formatDuration(Duration(milliseconds: positionMs.round())),
-                    style: TextStyle(fontSize: 12, color: fgMuted),
-                  ),
-                  Text(
-                    formatDuration(playback.duration),
-                    style: TextStyle(fontSize: 12, color: fgMuted),
-                  ),
-                ],
-              ),
-            ),
+            _FullPlayerSeekBar(fg: fg, fgMuted: fgMuted),
 
             const SizedBox(height: 12),
 
@@ -1166,77 +1117,84 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
           _lastScrolledLyricIdx = -1;
         }
 
-        int activeIdx = -1;
-        if (result.isSynced) {
-          for (var i = 0; i < result.lines.length; i++) {
-            final start = result.lines[i].start;
-            if (start != null && playback.position >= start) {
-              activeIdx = i;
-            }
-          }
-          if (activeIdx >= 0 && activeIdx != _lastScrolledLyricIdx) {
-            _lastScrolledLyricIdx = activeIdx;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!_lyricsScrollCtrl.hasClients) return;
-              final target = (activeIdx * 54.0 - 110.0).clamp(
-                0.0,
-                _lyricsScrollCtrl.position.maxScrollExtent,
-              );
-              _lyricsScrollCtrl.animateTo(
-                target,
-                duration: const Duration(milliseconds: 360),
-                curve: Curves.easeOutCubic,
-              );
-            });
-          }
-        }
-
-        return Column(
+        return Consumer(
           key: ValueKey('lyrics_${track.id}'),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Source: ${result.source}${result.isSynced ? ' • Tap line to seek' : ''}',
-                style: TextStyle(fontSize: 11, color: fgMuted),
-              ),
-            ),
-            Expanded(
-              child: ListView.builder(
-                controller: _lyricsScrollCtrl,
-                padding: const EdgeInsets.symmetric(vertical: 20),
-                itemCount: result.lines.length,
-                itemBuilder: (context, i) {
-                  final line = result.lines[i];
-                  final isActive = i == activeIdx;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: line.start != null
-                        ? () => handler.seek(line.start!)
-                        : null,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 10,
-                        horizontal: 4,
-                      ),
-                      child: AnimatedDefaultTextStyle(
-                        duration: const Duration(milliseconds: 180),
-                        style: TextStyle(
-                          fontSize: isActive ? 21 : 17,
-                          fontWeight:
-                              isActive ? FontWeight.w700 : FontWeight.w500,
-                          color: isActive ? fg : fg.withValues(alpha: 0.42),
-                          height: 1.35,
-                        ),
-                        child: Text(line.text),
-                      ),
-                    ),
+          builder: (context, ref, _) {
+            final pos = result.isSynced
+                ? ref.watch(playbackProvider.select((s) => s.position))
+                : Duration.zero;
+            int activeIdx = -1;
+            if (result.isSynced) {
+              for (var i = 0; i < result.lines.length; i++) {
+                final start = result.lines[i].start;
+                if (start != null && pos >= start) {
+                  activeIdx = i;
+                }
+              }
+              if (activeIdx >= 0 && activeIdx != _lastScrolledLyricIdx) {
+                _lastScrolledLyricIdx = activeIdx;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!_lyricsScrollCtrl.hasClients) return;
+                  final target = (activeIdx * 54.0 - 110.0).clamp(
+                    0.0,
+                    _lyricsScrollCtrl.position.maxScrollExtent,
                   );
-                },
-              ),
-            ),
-          ],
+                  _lyricsScrollCtrl.animateTo(
+                    target,
+                    duration: const Duration(milliseconds: 360),
+                    curve: Curves.easeOutCubic,
+                  );
+                });
+              }
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Source: ${result.source}${result.isSynced ? ' • Tap line to seek' : ''}',
+                    style: TextStyle(fontSize: 11, color: fgMuted),
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    controller: _lyricsScrollCtrl,
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    itemCount: result.lines.length,
+                    itemBuilder: (context, i) {
+                      final line = result.lines[i];
+                      final isActive = i == activeIdx;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: line.start != null
+                            ? () => handler.seek(line.start!)
+                            : null,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                            horizontal: 4,
+                          ),
+                          child: AnimatedDefaultTextStyle(
+                            duration: const Duration(milliseconds: 180),
+                            style: TextStyle(
+                              fontSize: isActive ? 21 : 17,
+                              fontWeight:
+                                  isActive ? FontWeight.w700 : FontWeight.w500,
+                              color: isActive ? fg : fg.withValues(alpha: 0.42),
+                              height: 1.35,
+                            ),
+                            child: Text(line.text),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -1269,10 +1227,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
             ),
             FilledButton.tonalIcon(
               onPressed: () async {
+                final pos = ref.read(playbackProvider).position;
                 await storage.addBookmark(
                   track.id,
-                  playback.position,
-                  'At ${formatDuration(playback.position)}',
+                  pos,
+                  'At ${formatDuration(pos)}',
                 );
                 if (mounted) setState(() {});
               },
@@ -1329,7 +1288,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   ) async {
     final name = await showDialog<String>(
       context: context,
-      useRootNavigator: true,
       builder: (_) => const _SavePlaylistDialog(),
     );
     if (name == null || name.isEmpty || !mounted) return;
@@ -1477,6 +1435,93 @@ class _SavePlaylistDialogState extends State<_SavePlaylistDialog> {
         FilledButton(
           onPressed: () => Navigator.pop(context, _ctrl.text.trim()),
           child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
+class _MiniPlayerProgressBar extends ConsumerWidget {
+  const _MiniPlayerProgressBar({required this.fg, required this.accent});
+
+  final Color fg;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pos = ref.watch(playbackProvider.select((s) => s.position));
+    final dur = ref.watch(playbackProvider.select((s) => s.duration));
+    final totalMs = dur.inMilliseconds;
+    final progress =
+        totalMs > 0 ? (pos.inMilliseconds / totalMs).clamp(0.0, 1.0) : 0.0;
+    return LinearProgressIndicator(
+      value: progress,
+      minHeight: 2.5,
+      backgroundColor: fg.withValues(alpha: 0.1),
+      valueColor: AlwaysStoppedAnimation(accent),
+    );
+  }
+}
+
+class _FullPlayerSeekBar extends ConsumerStatefulWidget {
+  const _FullPlayerSeekBar({required this.fg, required this.fgMuted});
+
+  final Color fg;
+  final Color fgMuted;
+
+  @override
+  ConsumerState<_FullPlayerSeekBar> createState() => _FullPlayerSeekBarState();
+}
+
+class _FullPlayerSeekBarState extends ConsumerState<_FullPlayerSeekBar> {
+  double? _scrubValue;
+
+  @override
+  Widget build(BuildContext context) {
+    final pos = ref.watch(playbackProvider.select((s) => s.position));
+    final dur = ref.watch(playbackProvider.select((s) => s.duration));
+    final handler = ref.read(audioHandlerProvider);
+    final durationMs = dur.inMilliseconds.toDouble();
+    final positionMs = (_scrubValue ?? pos.inMilliseconds.toDouble())
+        .clamp(0.0, durationMs > 0 ? durationMs : 1.0);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 3.5,
+            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+            activeTrackColor: widget.fg,
+            inactiveTrackColor: widget.fg.withValues(alpha: 0.2),
+            thumbColor: widget.fg,
+          ),
+          child: Slider(
+            value: positionMs,
+            max: durationMs > 0 ? durationMs : 1.0,
+            onChanged: (v) => setState(() => _scrubValue = v),
+            onChangeEnd: (v) {
+              handler.seek(Duration(milliseconds: v.round()));
+              setState(() => _scrubValue = null);
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                formatDuration(Duration(milliseconds: positionMs.round())),
+                style: TextStyle(fontSize: 12, color: widget.fgMuted),
+              ),
+              Text(
+                formatDuration(dur),
+                style: TextStyle(fontSize: 12, color: widget.fgMuted),
+              ),
+            ],
+          ),
         ),
       ],
     );

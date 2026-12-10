@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
@@ -17,7 +18,7 @@ import 'ui/theme/app_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -30,7 +31,8 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final storage = AppStorage(prefs);
   final downloads = DownloadManager(prefs);
-  final castManager = CastManager()..scanDevices(silent: true);
+  final castManager = CastManager();
+  unawaited(castManager.scanDevices(silent: true));
   final libraryDb = await LibraryDb.open();
   final jellyfin = JellyfinClient();
   final existingSession = storage.loadSession();
@@ -50,7 +52,6 @@ Future<void> main() async {
       androidNotificationChannelId: 'app.janthina.player.audio',
       androidNotificationChannelName: 'Janthina Playback',
       androidNotificationOngoing: true,
-      androidStopForegroundOnPause: true,
     ),
   );
 

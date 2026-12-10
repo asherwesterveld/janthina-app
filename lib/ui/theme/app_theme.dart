@@ -84,7 +84,6 @@ class AppTheme {
         navBg = gruvLightBg0;
         final base = ColorScheme.fromSeed(
           seedColor: gruvLightPurple,
-          brightness: Brightness.light,
         );
         scheme = base.copyWith(
           primary: gruvLightPurple,
@@ -100,7 +99,6 @@ class AppTheme {
       case AppThemePreset.materialYouLight:
         final base = ColorScheme.fromSeed(
           seedColor: dynamicSeed ?? const Color(0xFF8F3F71),
-          brightness: Brightness.light,
         );
         bg = base.surface;
         low = base.surfaceContainerLow;

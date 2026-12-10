@@ -115,6 +115,9 @@ class AudioTrack {
   final double? normalizationGain;
   final Map<String, String> headers;
 
+  bool get isUnowned => id.startsWith('preview:');
+  bool get isOwned => !isUnowned;
+
   AudioTrack copyWith({
     Duration? resumePosition,
     bool? isFavorite,
@@ -167,6 +170,11 @@ class AlbumItem {
   final int? trackCount;
   final Duration duration;
   final Duration resumePosition;
+
+  bool get isUnownedAlbum => id.startsWith('unowned_album:');
+  bool get isUnownedBook => id.startsWith('unowned_book:');
+  bool get isUnowned => isUnownedAlbum || isUnownedBook;
+  bool get isOwned => !isUnowned;
 }
 
 class ArtistItem {
@@ -181,6 +189,9 @@ class ArtistItem {
   final String name;
   final String? artworkUrl;
   final int? albumCount;
+
+  bool get isUnowned => id.startsWith('unowned_artist:');
+  bool get isOwned => !isUnowned;
 }
 
 class PlaylistItem {

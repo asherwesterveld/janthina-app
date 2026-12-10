@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../models/media_models.dart';
@@ -78,11 +79,14 @@ class CastState {
 
 class CastManager {
   CastManager() {
-    _channel.setMethodCallHandler(_handleNativeCall);
-    unawaited(_syncInitialState());
+    if (_isAndroid) {
+      _channel.setMethodCallHandler(_handleNativeCall);
+      unawaited(_syncInitialState());
+    }
   }
 
   static const _channel = MethodChannel('app.janthina.player/cast');
+  static bool get _isAndroid => !kIsWeb && Platform.isAndroid;
 
   final ValueNotifier<CastState> stateNotifier =
       ValueNotifier<CastState>(const CastState());
@@ -252,6 +256,7 @@ class CastManager {
   }
 
   Future<void> scanDevices({bool silent = false}) async {
+    if (!_isAndroid) return;
     if (!silent) {
       stateNotifier.value = state.copyWith(isScanning: true);
     }
@@ -274,6 +279,7 @@ class CastManager {
     int startIndex = 0,
     Duration position = Duration.zero,
   }) async {
+    if (!_isAndroid) return;
     _pendingQueue = queue;
     _pendingIndex = startIndex;
     _pendingPosition = position;
@@ -330,7 +336,7 @@ class CastManager {
     int startIndex = 0,
     Duration position = Duration.zero,
   }) async {
-    if (tracks.isEmpty) return;
+    if (!_isAndroid || tracks.isEmpty) return;
     final safeIdx = startIndex.clamp(0, tracks.length - 1);
     final current = tracks[safeIdx];
     stateNotifier.value = state.copyWith(
@@ -355,9 +361,10 @@ class CastManager {
     AudioTrack track, {
     Duration position = Duration.zero,
   }) =>
-      loadQueue([track], startIndex: 0, position: position);
+      loadQueue([track], position: position);
 
   Future<bool> jumpToTrackId(String trackId) async {
+    if (!_isAndroid) return false;
     try {
       final ok = await _channel.invokeMethod<bool>(
         'jumpToTrackId',
@@ -369,15 +376,8 @@ class CastManager {
     }
   }
 
-  void queueNext() {
-    unawaited(_channel.invokeMethod<void>('queueNext').catchError((_) {}));
-  }
-
-  void queuePrev() {
-    unawaited(_channel.invokeMethod<void>('queuePrev').catchError((_) {}));
-  }
-
   void setVolume(double level) {
+    if (!_isAndroid) return;
     final clamped = level.clamp(0.0, 1.0);
     stateNotifier.value = state.copyWith(volume: clamped);
     unawaited(
@@ -388,6 +388,7 @@ class CastManager {
   }
 
   void togglePlayPause(bool play) {
+    if (!_isAndroid) return;
     stateNotifier.value = state.copyWith(isPlaying: play, isBuffering: false);
     unawaited(
       _channel.invokeMethod<void>(play ? 'play' : 'pause').catchError((_) {}),
@@ -395,6 +396,7 @@ class CastManager {
   }
 
   void seekTo(Duration position) {
+    if (!_isAndroid) return;
     stateNotifier.value = state.copyWith(position: position);
     unawaited(
       _channel
@@ -404,6 +406,7 @@ class CastManager {
   }
 
   Future<void> disconnect() async {
+    if (!_isAndroid) return;
     _pendingQueue = const [];
     try {
       await _channel.invokeMethod<void>('disconnect');

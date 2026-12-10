@@ -107,14 +107,12 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   bool _isHandingOffToCast = false;
   final AudioPlayer _player = AudioPlayer();
 
-  final _stateController = StreamController<PlaybackSnapshot>.broadcast();
   final ValueNotifier<PlaybackSnapshot> snapshotNotifier =
       ValueNotifier<PlaybackSnapshot>(const PlaybackSnapshot());
   PlaybackSnapshot _snapshot = const PlaybackSnapshot();
   late AppSettings _settings;
 
   PlaybackSnapshot get snapshot => _snapshot;
-  Stream<PlaybackSnapshot> get snapshotStream => _stateController.stream;
 
   Timer? _persistTimer;
   Timer? _sleepTimer;
@@ -314,9 +312,6 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final prevPlaying = _snapshot.isPlaying;
     _snapshot = next;
     snapshotNotifier.value = next;
-    if (!_stateController.isClosed) {
-      _stateController.add(next);
-    }
     if (next.currentTrack?.id != prevTrackId || next.isPlaying != prevPlaying) {
       _syncHomeWidget(next);
     }
@@ -443,7 +438,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   Future<void> playSingle(AudioTrack track) async {
-    await playQueue([track], initialIndex: 0);
+    await playQueue([track]);
   }
 
   Future<void> _loadGaplessQueue(
@@ -499,14 +494,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _emit(_snapshot.copyWith(queue: current));
     if (_isGaplessPlaylist) {
       try {
-        await _player.insertAudioSource(
-          insertAt,
-          AudioSource.uri(
-            Uri.parse(track.streamUrl),
-            headers: track.headers.isEmpty ? null : track.headers,
-            tag: _toMediaItem(track),
-          ),
-        );
+        await _player.insertAudioSource(insertAt, _buildAudioSource(track));
       } catch (_) {}
     }
   }
@@ -522,13 +510,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _emit(_snapshot.copyWith(queue: current));
     if (_isGaplessPlaylist) {
       try {
-        await _player.addAudioSource(
-          AudioSource.uri(
-            Uri.parse(track.streamUrl),
-            headers: track.headers.isEmpty ? null : track.headers,
-            tag: _toMediaItem(track),
-          ),
-        );
+        await _player.addAudioSource(_buildAudioSource(track));
       } catch (_) {}
     }
   }
@@ -1024,6 +1006,5 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _sleepTimer?.cancel();
     await _player.dispose();
     snapshotNotifier.dispose();
-    await _stateController.close();
   }
 }

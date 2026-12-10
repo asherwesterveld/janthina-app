@@ -68,51 +68,58 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     var podDone = false;
 
     if (jf.isAuthenticated) {
-      jf.search(query).then((jfRes) {
+      unawaited(
+        jf.search(query).then((jfRes) {
+          if (!mounted || gen != _searchGen) return;
+          jfDone = true;
+          setState(() {
+            _results = SearchResults(
+              songs: jfRes.songs.isNotEmpty ? jfRes.songs : _results.songs,
+              albums: jfRes.albums.isNotEmpty ? jfRes.albums : _results.albums,
+              artists:
+                  jfRes.artists.isNotEmpty ? jfRes.artists : _results.artists,
+              audiobooks: jfRes.audiobooks.isNotEmpty
+                  ? jfRes.audiobooks
+                  : _results.audiobooks,
+              podcasts: _results.podcasts,
+            );
+            _loading = !(jfDone && podDone) && _results.isEmpty;
+          });
+        }).catchError((_) {
+          if (!mounted || gen != _searchGen) return;
+          jfDone = true;
+          setState(() => _loading = !(jfDone && podDone) && _results.isEmpty);
+        }),
+      );
+    }
+
+    unawaited(
+      podcastSvc.searchPodcasts(query).then((podRes) {
         if (!mounted || gen != _searchGen) return;
-        jfDone = true;
+        podDone = true;
         setState(() {
           _results = SearchResults(
-            songs: jfRes.songs.isNotEmpty ? jfRes.songs : _results.songs,
-            albums: jfRes.albums.isNotEmpty ? jfRes.albums : _results.albums,
-            artists: jfRes.artists.isNotEmpty ? jfRes.artists : _results.artists,
-            audiobooks: jfRes.audiobooks.isNotEmpty
-                ? jfRes.audiobooks
-                : _results.audiobooks,
-            podcasts: _results.podcasts,
+            songs: _results.songs,
+            albums: _results.albums,
+            artists: _results.artists,
+            audiobooks: _results.audiobooks,
+            podcasts: podRes,
           );
           _loading = !(jfDone && podDone) && _results.isEmpty;
         });
       }).catchError((_) {
         if (!mounted || gen != _searchGen) return;
-        jfDone = true;
+        podDone = true;
         setState(() => _loading = !(jfDone && podDone) && _results.isEmpty);
-      });
-    }
+      }),
+    );
 
-    podcastSvc.searchPodcasts(query).then((podRes) {
-      if (!mounted || gen != _searchGen) return;
-      podDone = true;
-      setState(() {
-        _results = SearchResults(
-          songs: _results.songs,
-          albums: _results.albums,
-          artists: _results.artists,
-          audiobooks: _results.audiobooks,
-          podcasts: podRes,
-        );
-        _loading = !(jfDone && podDone) && _results.isEmpty;
-      });
-    }).catchError((_) {
-      if (!mounted || gen != _searchGen) return;
-      podDone = true;
-      setState(() => _loading = !(jfDone && podDone) && _results.isEmpty);
-    });
-
-    ref.read(discoveryServiceProvider).searchAll(query).then((bundle) {
-      if (!mounted || gen != _searchGen) return;
-      setState(() => _discovery = bundle);
-    }).catchError((_) {});
+    unawaited(
+      ref.read(discoveryServiceProvider).searchAll(query).then((bundle) {
+        if (!mounted || gen != _searchGen) return;
+        setState(() => _discovery = bundle);
+      }).catchError((_) {}),
+    );
   }
 
   @override
@@ -301,10 +308,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                   ),
                                 // Unowned discovery tracks rendered in clean black & white (grayscale)
                                 for (var i = 0; i < unownedTracks.length; i++)
-                                  ColorFiltered(
-                                    colorFilter: const ColorFilter.matrix(
-                                      grayscaleColorMatrix,
-                                    ),
+                                  GrayscaleIf(
+                                    enabled: true,
                                     child: ListTile(
                                       leading: ArtworkImage(
                                         url: unownedTracks[i].artworkUrl,
@@ -367,10 +372,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     ),
                                   ),
                                 for (final album in unownedAlbums)
-                                  ColorFiltered(
-                                    colorFilter: const ColorFilter.matrix(
-                                      grayscaleColorMatrix,
-                                    ),
+                                  GrayscaleIf(
+                                    enabled: true,
                                     child: ListTile(
                                       leading: Hero(
                                         tag: 'search_album_${album.id}',
@@ -423,10 +426,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     ),
                                   ),
                                 for (final artist in unownedArtists)
-                                  ColorFiltered(
-                                    colorFilter: const ColorFilter.matrix(
-                                      grayscaleColorMatrix,
-                                    ),
+                                  GrayscaleIf(
+                                    enabled: true,
                                     child: ListTile(
                                       leading: ArtworkImage(
                                         url: artist.artworkUrl,
@@ -468,10 +469,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     ),
                                   ),
                                 for (final book in unownedBooks)
-                                  ColorFiltered(
-                                    colorFilter: const ColorFilter.matrix(
-                                      grayscaleColorMatrix,
-                                    ),
+                                  GrayscaleIf(
+                                    enabled: true,
                                     child: ListTile(
                                       leading: ArtworkImage(
                                         url: book.artworkUrl,

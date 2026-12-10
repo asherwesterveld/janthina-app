@@ -259,7 +259,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           keyboardType: TextInputType.url,
           autocorrect: false,
           enableSuggestions: false,
-          textCapitalization: TextCapitalization.none,
           textInputAction: TextInputAction.go,
           inputFormatters: [
             FilteringTextInputFormatter.deny(RegExp(r'\s')),

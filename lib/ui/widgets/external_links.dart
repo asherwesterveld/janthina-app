@@ -108,7 +108,7 @@ void showTrackOptionsSheet(
 }) {
   final handler = ref.read(audioHandlerProvider);
   final query = '${track.title.replaceAll(' (Preview)', '')} ${track.artist}';
-  final isUnowned = track.id.startsWith('preview:');
+  final isUnowned = track.isUnowned;
 
   showModalBottomSheet<void>(
     context: context,

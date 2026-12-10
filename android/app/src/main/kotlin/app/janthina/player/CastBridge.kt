@@ -566,20 +566,6 @@ object CastBridge {
                 }
             }
 
-            "queueNext" -> {
-                mainHandler.post {
-                    (attachedClient ?: activeSession?.remoteMediaClient)?.queueNext(null)
-                    result.success(null)
-                }
-            }
-
-            "queuePrev" -> {
-                mainHandler.post {
-                    (attachedClient ?: activeSession?.remoteMediaClient)?.queuePrev(null)
-                    result.success(null)
-                }
-            }
-
             "play" -> {
                 mainHandler.post {
                     (attachedClient ?: activeSession?.remoteMediaClient)?.play()
