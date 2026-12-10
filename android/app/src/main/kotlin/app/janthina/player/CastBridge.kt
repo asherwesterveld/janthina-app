@@ -38,6 +38,7 @@ object CastBridge {
     private var attachedClient: RemoteMediaClient? = null
     private var initialized = false
     private var pendingResumeMs: Long? = null
+    private var pendingQueueLoadRunnable: Runnable? = null
     private var awaitingInitialStatus = false
     private var lastPlayerState: Int = MediaStatus.PLAYER_STATE_UNKNOWN
 
@@ -239,6 +240,8 @@ object CastBridge {
         }
         activeSession = null
         pendingResumeMs = null
+        pendingQueueLoadRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingQueueLoadRunnable = null
         awaitingInitialStatus = false
         lastPlayerState = MediaStatus.PLAYER_STATE_UNKNOWN
     }
@@ -475,42 +478,70 @@ object CastBridge {
                 val posMs = (call.argument<Number>("positionMs")?.toLong() ?: 0L).coerceAtLeast(0L)
 
                 mainHandler.post {
-                    val client = attachedClient ?: activeSession?.remoteMediaClient
-                    if (client == null || rawTracks.isEmpty()) {
+                    pendingQueueLoadRunnable?.let { mainHandler.removeCallbacks(it) }
+                    if (rawTracks.isEmpty()) {
                         result.success(false)
                         return@post
                     }
-                    pendingResumeMs = if (posMs > 10000L) posMs else null
-                    // Window up to 25 items around startIndex so Cast payload stays lightweight
-                    val windowStart = (startIndex - 5).coerceAtLeast(0)
-                    val windowEnd = (windowStart + 25).coerceAtMost(rawTracks.size)
-                    val slice = rawTracks.subList(windowStart, windowEnd)
-                    val localStart = (startIndex - windowStart).coerceIn(0, slice.size - 1)
+                    // Debounce rapid loadQueue calls so overlapping Cast queueLoads never collide (statusCode=2001)
+                    val task = Runnable {
+                        val client = attachedClient ?: activeSession?.remoteMediaClient ?: return@Runnable
+                        pendingResumeMs = if (posMs > 10000L) posMs else null
+                        val windowStart = (startIndex - 5).coerceAtLeast(0)
+                        val windowEnd = (windowStart + 25).coerceAtMost(rawTracks.size)
+                        val slice = rawTracks.subList(windowStart, windowEnd)
+                        val localStart = (startIndex - windowStart).coerceIn(0, slice.size - 1)
 
-                    if (slice.size == 1) {
-                        val info = buildMediaInfo(slice[0])
-                        val req = MediaLoadRequestData.Builder()
-                            .setMediaInfo(info)
-                            .setAutoplay(true)
-                            .setCurrentTime(posMs)
-                            .build()
-                        client.load(req)
-                    } else {
-                        val queueItems = slice.map { trackMap ->
-                            MediaQueueItem.Builder(buildMediaInfo(trackMap))
+                        if (slice.size == 1) {
+                            val info = buildMediaInfo(slice[0])
+                            val req = MediaLoadRequestData.Builder()
+                                .setMediaInfo(info)
                                 .setAutoplay(true)
-                                .setPreloadTime(10.0)
+                                .setCurrentTime(posMs)
                                 .build()
-                        }.toTypedArray()
-                        client.queueLoad(
-                            queueItems,
-                            localStart,
-                            MediaStatus.REPEAT_MODE_REPEAT_OFF,
-                            posMs,
-                            null
-                        )
+                            client.load(req)
+                        } else {
+                            val queueItems = slice.map { trackMap ->
+                                MediaQueueItem.Builder(buildMediaInfo(trackMap))
+                                    .setAutoplay(true)
+                                    .setPreloadTime(10.0)
+                                    .build()
+                            }.toTypedArray()
+                            client.queueLoad(
+                                queueItems,
+                                localStart,
+                                MediaStatus.REPEAT_MODE_REPEAT_OFF,
+                                posMs,
+                                null
+                            )
+                        }
                     }
+                    pendingQueueLoadRunnable = task
+                    mainHandler.postDelayed(task, 260L)
                     result.success(true)
+                }
+            }
+
+            "jumpToTrackId" -> {
+                val trackId = call.argument<String>("trackId")
+                mainHandler.post {
+                    val client = attachedClient ?: activeSession?.remoteMediaClient
+                    val items = client?.mediaStatus?.queueItems
+                    val match = if (!trackId.isNullOrEmpty() && !items.isNullOrEmpty()) {
+                        items.firstOrNull {
+                            it.media?.customData?.optString("trackId", "") == trackId
+                        }
+                    } else {
+                        null
+                    }
+                    if (client != null && match != null) {
+                        pendingQueueLoadRunnable?.let { mainHandler.removeCallbacks(it) }
+                        pendingQueueLoadRunnable = null
+                        client.queueJumpToItem(match.itemId, null)
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
                 }
             }
 

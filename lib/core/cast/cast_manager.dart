@@ -330,6 +330,18 @@ class CastManager {
   }) =>
       loadQueue([track], startIndex: 0, position: position);
 
+  Future<bool> jumpToTrackId(String trackId) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'jumpToTrackId',
+        {'trackId': trackId},
+      );
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   void queueNext() {
     unawaited(_channel.invokeMethod<void>('queueNext').catchError((_) {}));
   }

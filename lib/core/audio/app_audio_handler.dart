@@ -589,11 +589,15 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         isPlaying: false,
         isBuffering: true,
       ));
-      await _cast!.loadQueue(
-        _snapshot.queue,
-        startIndex: index,
-        position: resumeAt,
-      );
+      final jumped = resumeAt == Duration.zero &&
+          await _cast!.jumpToTrackId(track.id);
+      if (!jumped) {
+        await _cast!.loadQueue(
+          _snapshot.queue,
+          startIndex: index,
+          position: resumeAt,
+        );
+      }
       return;
     }
     if (_isGaplessPlaylist) {
@@ -823,7 +827,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         isPlaying: false,
         isBuffering: true,
       ));
-      await _cast!.loadQueue(_snapshot.queue, startIndex: targetIdx);
+      final jumped = await _cast!.jumpToTrackId(track.id);
+      if (!jumped) {
+        await _cast.loadQueue(_snapshot.queue, startIndex: targetIdx);
+      }
       return;
     }
 
@@ -858,7 +865,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         isPlaying: false,
         isBuffering: true,
       ));
-      await _cast!.loadQueue(_snapshot.queue, startIndex: targetIdx);
+      final jumped = await _cast!.jumpToTrackId(track.id);
+      if (!jumped) {
+        await _cast.loadQueue(_snapshot.queue, startIndex: targetIdx);
+      }
       return;
     }
 
