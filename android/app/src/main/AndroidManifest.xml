@@ -55,6 +55,7 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="app.janthina.player.WIDGET_PLAY_PAUSE" />
                 <action android:name="app.janthina.player.WIDGET_FAVORITE" />
+                <action android:name="app.janthina.player.WIDGET_NEXT" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

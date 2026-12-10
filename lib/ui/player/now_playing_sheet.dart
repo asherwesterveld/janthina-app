@@ -35,43 +35,46 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
   ConsumerState<NowPlayingSheet> createState() => _NowPlayingSheetState();
 }
 
-class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
-    with SingleTickerProviderStateMixin {
+class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   _PlayerPanel _panel = _PlayerPanel.artwork;
   double? _scrubValue;
   int _swipeDirection = 1;
 
-  // 1:1 interactive horizontal cover swipe state (ValueNotifier = zero full-tree rebuilds!)
-  final ValueNotifier<double> _coverDragX = ValueNotifier<double>(0.0);
-  late final AnimationController _coverSnapCtrl;
-  Animation<double>? _coverSnapAnim;
-  // Axis lock: null = undecided, true = horizontal cover swipe, false = vertical sheet drag
-  bool? _panLockedHorizontal;
-  Offset _panAccum = Offset.zero;
+  PageController? _coverPageCtrl;
+  int _syncedPageIndex = -1;
 
   final ScrollController _lyricsScrollCtrl = ScrollController();
   int _lastScrolledLyricIdx = -1;
   String? _lastLyricsTrackId;
 
   @override
-  void initState() {
-    super.initState();
-    _coverSnapCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-    )..addListener(() {
-        if (_coverSnapAnim != null) {
-          _coverDragX.value = _coverSnapAnim!.value;
-        }
-      });
-  }
-
-  @override
   void dispose() {
-    _coverSnapCtrl.dispose();
-    _coverDragX.dispose();
+    _coverPageCtrl?.dispose();
     _lyricsScrollCtrl.dispose();
     super.dispose();
+  }
+
+  void _syncCoverPageController(int currentIndex) {
+    if (currentIndex < 0) return;
+    if (_coverPageCtrl == null) {
+      _coverPageCtrl = PageController(initialPage: currentIndex);
+      _syncedPageIndex = currentIndex;
+      return;
+    }
+    if (_syncedPageIndex != currentIndex) {
+      _syncedPageIndex = currentIndex;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !(_coverPageCtrl?.hasClients ?? false)) return;
+        final currentPage = _coverPageCtrl!.page?.round() ?? -1;
+        if (currentPage != currentIndex) {
+          _coverPageCtrl!.animateToPage(
+            currentIndex,
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      });
+    }
   }
 
   void _expand() {
@@ -110,106 +113,12 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     }
   }
 
-  void _onArtPanCancel() {
-    _panLockedHorizontal = null;
-    if (_coverDragX.value != 0) {
-      _animateCoverTo(0);
-    }
-    if (widget.controller.value > 0.01 && widget.controller.value < 0.99) {
-      if (widget.controller.value > 0.5) {
-        _expand();
-      } else {
-        _collapse();
-      }
-    }
-  }
-
-  void _onArtPanStart(DragStartDetails details) {
-    _panLockedHorizontal = null;
-    _panAccum = Offset.zero;
-    _coverSnapCtrl.stop();
-  }
-
-  void _onArtPanUpdate(
-    DragUpdateDetails details,
-    double maxTravel,
-    PlaybackSnapshot playback,
-  ) {
-    if (_panLockedHorizontal == null) {
-      _panAccum += details.delta;
-      if (_panAccum.distance < 8) return;
-      _panLockedHorizontal = widget.controller.value > 0.7 &&
-          _panAccum.dx.abs() > _panAccum.dy.abs() * 1.15 &&
-          playback.queue.length > 1;
-    }
-
-    if (_panLockedHorizontal == true) {
-      _coverDragX.value += details.delta.dx;
+  void _onDragCancel() {
+    if (widget.controller.value > 0.5) {
+      _expand();
     } else {
-      if (maxTravel <= 0) return;
-      final delta = -details.delta.dy / maxTravel;
-      widget.controller.value = (widget.controller.value + delta).clamp(0.0, 1.0);
+      _collapse();
     }
-  }
-
-  void _onArtPanEnd(
-    DragEndDetails details,
-    double screenWidth,
-    PlaybackSnapshot playback,
-    AppAudioHandler handler,
-  ) {
-    final wasHorizontal = _panLockedHorizontal;
-    _panLockedHorizontal = null;
-
-    if (wasHorizontal == true) {
-      final vx = details.velocity.pixelsPerSecond.dx;
-      final dx = _coverDragX.value;
-      final hasNext = playback.currentIndex + 1 < playback.queue.length ||
-          playback.repeatMode == LoopMode.all;
-      final hasPrev = playback.currentIndex > 0;
-
-      final shouldNext =
-          hasNext && (dx < -screenWidth * 0.18 || vx < -300);
-      final shouldPrev =
-          hasPrev && (dx > screenWidth * 0.18 || vx > 300);
-
-      if (shouldNext) {
-        _swipeDirection = 1;
-        _animateCoverTo(-screenWidth, onDone: () {
-          handler.skipToNext();
-          _coverDragX.value = 0;
-        });
-      } else if (shouldPrev) {
-        _swipeDirection = -1;
-        _animateCoverTo(screenWidth, onDone: () {
-          handler.skipToPrevious();
-          _coverDragX.value = 0;
-        });
-      } else {
-        _animateCoverTo(0);
-      }
-    } else {
-      final vy = details.velocity.pixelsPerSecond.dy;
-      if (vy < -450) {
-        _expand();
-      } else if (vy > 450) {
-        _collapse();
-      } else if (widget.controller.value > 0.35) {
-        _expand();
-      } else {
-        _collapse();
-      }
-    }
-  }
-
-  void _animateCoverTo(double target, {VoidCallback? onDone}) {
-    _coverSnapAnim = Tween<double>(begin: _coverDragX.value, end: target)
-        .animate(
-      CurvedAnimation(parent: _coverSnapCtrl, curve: Curves.easeOutCubic),
-    );
-    _coverSnapCtrl.forward(from: 0).whenComplete(() {
-      onDone?.call();
-    });
   }
 
   void _handleMiniHorizontalSwipe(
@@ -252,23 +161,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     );
   }
 
-  AudioTrack? _adjacentTrack(PlaybackSnapshot playback, int delta) {
-    if (playback.queue.length <= 1) return null;
-    final target = playback.currentIndex + delta;
-    if (target >= 0 && target < playback.queue.length) {
-      return playback.queue[target];
-    }
-    if (delta > 0 && playback.repeatMode == LoopMode.all) {
-      return playback.queue.first;
-    }
-    return null;
-  }
-
   @override
   Widget build(BuildContext context) {
     final playback = ref.watch(playbackProvider);
     final track = playback.currentTrack;
     if (track == null) return const SizedBox.shrink();
+
+    _syncCoverPageController(playback.currentIndex);
 
     final handler = ref.read(audioHandlerProvider);
     final artScheme = ref.watch(albumArtSchemeProvider(track.artworkUrl)).value;
@@ -311,9 +210,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final fullArtTop =
         topBarBottom + ((availableArtHeight - fullArtSize) * 0.68).clamp(16.0, 140.0);
 
-    final prevTrack = _adjacentTrack(playback, -1);
-    final nextTrack = _adjacentTrack(playback, 1);
-
     return AnimatedBuilder(
       animation: widget.controller,
       builder: (context, _) {
@@ -352,6 +248,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     ? (d) => _onDragUpdate(d, maxTravel)
                     : null,
                 onVerticalDragEnd: allowSheetVerticalDrag ? _onDragEnd : null,
+                onVerticalDragCancel:
+                    allowSheetVerticalDrag ? _onDragCancel : null,
                 child: Material(
                   color: solidBase,
                   child: Container(
@@ -405,102 +303,88 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             ),
                           ),
 
-                        // 120fps ValueListenable artwork morph + 1:1 horizontal swipe (zero full-sheet rebuilds!)
-                        if (showMorphArt)
-                          ValueListenableBuilder<double>(
-                            valueListenable: _coverDragX,
-                            builder: (context, dragX, _) {
-                              final effectiveX = t > 0.85 ? dragX : 0.0;
-                              return Stack(
-                                children: [
-                                  if (t > 0.85 && prevTrack != null && effectiveX > 0)
-                                    Positioned(
-                                      left: artLeft + effectiveX - screenWidth,
-                                      top: artTop,
-                                      width: artSize,
-                                      height: artSize,
-                                      child: ArtworkImage(
-                                        url: highResArtworkUrl(prevTrack.artworkUrl),
-                                        size: artSize,
-                                        radius: artRadius,
-                                        kind: prevTrack.kind,
-                                      ),
-                                    ),
-                                  if (t > 0.85 && nextTrack != null && effectiveX < 0)
-                                    Positioned(
-                                      left: artLeft + effectiveX + screenWidth,
-                                      top: artTop,
-                                      width: artSize,
-                                      height: artSize,
-                                      child: ArtworkImage(
-                                        url: highResArtworkUrl(nextTrack.artworkUrl),
-                                        size: artSize,
-                                        radius: artRadius,
-                                        kind: nextTrack.kind,
-                                      ),
-                                    ),
-                                  Positioned(
-                                    left: artLeft + effectiveX,
-                                    top: artTop,
-                                    width: artSize,
-                                    height: artSize,
-                                    child: GestureDetector(
-                                      onTap: t < 0.5 ? _expand : null,
-                                      onPanStart: _onArtPanStart,
-                                      onPanUpdate: (d) => _onArtPanUpdate(
-                                        d,
-                                        maxTravel,
-                                        playback,
-                                      ),
-                                      onPanEnd: (d) => _onArtPanEnd(
-                                        d,
-                                        screenWidth,
-                                        playback,
-                                        handler,
-                                      ),
-                                      onPanCancel: _onArtPanCancel,
-                                      child: AnimatedScale(
-                                        scale: (t > 0.7 && !playback.isPlaying)
-                                            ? 0.93
-                                            : 1.0,
-                                        duration:
-                                            const Duration(milliseconds: 240),
-                                        curve: Curves.easeOutBack,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            borderRadius:
-                                                BorderRadius.circular(artRadius),
-                                            boxShadow: t > 0.25
-                                                ? [
-                                                    BoxShadow(
-                                                      color: Colors.black
-                                                          .withValues(
-                                                        alpha: 0.35 * t,
-                                                      ),
-                                                      blurRadius: 28 * t,
-                                                      offset: Offset(0, 14 * t),
-                                                    ),
-                                                  ]
-                                                : null,
+                        // Native PageView 1:1 horizontal swipe when fully expanded;
+                        // Single smooth morphing ArtworkImage during expand/collapse!
+                        if (showMorphArt && t >= 0.98 && playback.queue.length > 1)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            top: fullArtTop,
+                            height: fullArtSize,
+                            child: PageView.builder(
+                              controller: _coverPageCtrl,
+                              itemCount: playback.queue.length,
+                              onPageChanged: (idx) {
+                                if (idx != playback.currentIndex) {
+                                  _syncedPageIndex = idx;
+                                  handler.jumpToQueueIndex(idx);
+                                }
+                              },
+                              itemBuilder: (context, idx) {
+                                final qTrack = playback.queue[idx];
+                                return Center(
+                                  child: AnimatedScale(
+                                    scale: playback.isPlaying ? 1.0 : 0.94,
+                                    duration: const Duration(milliseconds: 220),
+                                    curve: Curves.easeOutBack,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(14),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.35),
+                                            blurRadius: 28,
+                                            offset: const Offset(0, 14),
                                           ),
-                                          child: ArtworkImage(
-                                            key: ValueKey('morph_${track.id}'),
-                                            url: t > 0.3
-                                                ? highResArtworkUrl(
-                                                    track.artworkUrl,
-                                                  )
-                                                : track.artworkUrl,
-                                            size: artSize,
-                                            radius: artRadius,
-                                            kind: track.kind,
-                                          ),
-                                        ),
+                                        ],
+                                      ),
+                                      child: ArtworkImage(
+                                        url: highResArtworkUrl(qTrack.artworkUrl),
+                                        size: fullArtSize,
+                                        radius: 14,
+                                        kind: qTrack.kind,
                                       ),
                                     ),
                                   ),
-                                ],
-                              );
-                            },
+                                );
+                              },
+                            ),
+                          )
+                        else if (showMorphArt)
+                          Positioned(
+                            left: artLeft,
+                            top: artTop,
+                            width: artSize,
+                            height: artSize,
+                            child: GestureDetector(
+                              onTap: t < 0.5 ? _expand : null,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius:
+                                      BorderRadius.circular(artRadius),
+                                  boxShadow: t > 0.25
+                                      ? [
+                                          BoxShadow(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.35 * t),
+                                            blurRadius: 28 * t,
+                                            offset: Offset(0, 14 * t),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: ArtworkImage(
+                                  key: ValueKey('morph_${track.id}'),
+                                  url: t > 0.3
+                                      ? highResArtworkUrl(track.artworkUrl)
+                                      : track.artworkUrl,
+                                  size: artSize,
+                                  radius: artRadius,
+                                  kind: track.kind,
+                                ),
+                              ),
+                            ),
                           ),
                       ],
                     ),
@@ -854,6 +738,34 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
             ),
 
             const SizedBox(height: 10),
+
+            // For unowned preview tracks: Request + Open in another app buttons
+            if (track.id.startsWith('preview:')) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () =>
+                          showRequestStubSnackbar(context, track.title),
+                      icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                      label: const Text('Request'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => showOpenInAnotherAppSheet(
+                        context,
+                        '${track.title.replaceAll(' (Preview)', '')} ${track.artist}',
+                      ),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                      label: const Text('Open in app'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
 
             SliderTheme(
               data: SliderTheme.of(context).copyWith(

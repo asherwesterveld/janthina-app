@@ -297,6 +297,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               _TrackPagerGrid(
                                 tracks: episodes,
                                 rowsPerPage: 3,
+                                isPodcastInbox: true,
                               ),
                             ],
                           );
@@ -426,10 +427,15 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _TrackPagerGrid extends ConsumerWidget {
-  const _TrackPagerGrid({required this.tracks, this.rowsPerPage = 4});
+  const _TrackPagerGrid({
+    required this.tracks,
+    this.rowsPerPage = 4,
+    this.isPodcastInbox = false,
+  });
 
   final List<AudioTrack> tracks;
   final int rowsPerPage;
+  final bool isPodcastInbox;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -478,8 +484,12 @@ class _TrackPagerGrid extends ConsumerWidget {
                     ),
                     trailing: IconButton(
                       icon: const Icon(Icons.more_vert_rounded, size: 18),
-                      onPressed: () =>
-                          showTrackOptionsSheet(context, ref, slice[i]),
+                      onPressed: () => showTrackOptionsSheet(
+                        context,
+                        ref,
+                        slice[i],
+                        isPodcastInbox: isPodcastInbox,
+                      ),
                     ),
                     onTap: () => ref
                         .read(audioHandlerProvider)

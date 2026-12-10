@@ -20,13 +20,19 @@ class CastState {
 }
 
 class CastManager {
+  static const _defaultMediaReceiverAppId = 'CC1AD845';
+
   final ValueNotifier<CastState> stateNotifier =
       ValueNotifier<CastState>(const CastState());
 
   CastSession? _session;
+  String? _appTransportId;
   int? _mediaSessionId;
+  int _requestId = 1;
 
   CastState get state => stateNotifier.value;
+
+  int _nextReqId() => _requestId++;
 
   Future<void> scanDevices({bool silent = false}) async {
     if (!silent) {
@@ -69,20 +75,60 @@ class CastManager {
       await disconnect();
       final session = await CastSessionManager().startSession(device);
       _session = session;
+      _appTransportId = null;
+      _mediaSessionId = null;
+
+      final transportReady = Completer<String>();
+
       session.messageStream.listen((msg) {
-        if (msg['type'] == 'MEDIA_STATUS') {
-          final status = (msg['status'] as List<dynamic>?);
-          if (status != null && status.isNotEmpty) {
-            _mediaSessionId =
-                (status.first as Map<String, dynamic>)['mediaSessionId'] as int?;
+        final type = msg['type'];
+        if (type == 'RECEIVER_STATUS') {
+          final apps =
+              (msg['status']?['applications'] as List<dynamic>?) ?? const [];
+          for (final app in apps) {
+            if (app is Map && app['appId'] == _defaultMediaReceiverAppId) {
+              final tid = app['transportId'] as String?;
+              if (tid != null && tid.isNotEmpty) {
+                if (_appTransportId != tid) {
+                  _appTransportId = tid;
+                  session.socket.sendMessage(
+                    CastSession.kNamespaceConnection,
+                    session.sessionId,
+                    tid,
+                    {'type': 'CONNECT'},
+                  );
+                }
+                if (!transportReady.isCompleted) {
+                  transportReady.complete(tid);
+                }
+              }
+            }
           }
+        } else if (type == 'MEDIA_STATUS') {
+          final status = msg['status'] as List<dynamic>?;
+          if (status != null && status.isNotEmpty && status.first is Map) {
+            _mediaSessionId =
+                (status.first as Map)['mediaSessionId'] as int?;
+          }
+        } else if (type == 'LOAD_FAILED' || type == 'LAUNCH_ERROR') {
+          debugPrint('Cast error message: $msg');
         }
       });
 
-      session.sendMessage(CastSession.kNamespaceReceiver, {
-        'type': 'LAUNCH',
-        'appId': 'CC1AD845', // Default Media Receiver
-      });
+      // Launch Default Media Receiver explicitly on receiver-0
+      session.socket.sendMessage(
+        CastSession.kNamespaceReceiver,
+        session.sessionId,
+        'receiver-0',
+        {
+          'type': 'LAUNCH',
+          'appId': _defaultMediaReceiverAppId,
+          'requestId': _nextReqId(),
+        },
+      );
+
+      // Wait for receiver transportId to connect cleanly
+      await transportReady.future.timeout(const Duration(seconds: 10));
 
       stateNotifier.value = CastState(
         devices: state.devices,
@@ -91,7 +137,7 @@ class CastManager {
       );
 
       if (currentTrack != null) {
-        await Future<void>.delayed(const Duration(milliseconds: 900));
+        await Future<void>.delayed(const Duration(milliseconds: 250));
         await loadTrack(currentTrack, position: position);
       }
     } catch (e) {
@@ -103,19 +149,36 @@ class CastManager {
     }
   }
 
-  Future<void> loadTrack(AudioTrack track, {Duration position = Duration.zero}) async {
+  void _sendMedia(Map<String, dynamic> payload) {
     final s = _session;
-    if (s == null) return;
-    s.sendMessage(CastSession.kNamespaceMedia, {
+    final tid = _appTransportId;
+    if (s == null || tid == null) return;
+    s.socket.sendMessage(
+      CastSession.kNamespaceMedia,
+      s.sessionId,
+      tid,
+      {
+        ...payload,
+        'requestId': _nextReqId(),
+      },
+    );
+  }
+
+  Future<void> loadTrack(
+    AudioTrack track, {
+    Duration position = Duration.zero,
+  }) async {
+    final url = track.fallbackStreamUrl ?? track.streamUrl;
+    _sendMedia({
       'type': 'LOAD',
-      'autoPlay': true,
+      'autoplay': true,
       'currentTime': position.inSeconds,
       'media': {
-        'contentId': track.streamUrl,
+        'contentId': url,
         'contentType': 'audio/mpeg',
         'streamType': 'BUFFERED',
         'metadata': {
-          'metadataType': 3, // MusicTrackMediaMetadata
+          'metadataType': 3,
           'title': track.title,
           'artist': track.artist,
           if (track.album != null) 'albumName': track.album,
@@ -129,18 +192,19 @@ class CastManager {
   }
 
   void togglePlayPause(bool play) {
-    final s = _session;
-    if (s == null || _mediaSessionId == null) return;
-    s.sendMessage(CastSession.kNamespaceMedia, {
+    if (_mediaSessionId == null) {
+      _sendMedia({'type': 'GET_STATUS'});
+      return;
+    }
+    _sendMedia({
       'type': play ? 'PLAY' : 'PAUSE',
       'mediaSessionId': _mediaSessionId,
     });
   }
 
   void seekTo(Duration position) {
-    final s = _session;
-    if (s == null || _mediaSessionId == null) return;
-    s.sendMessage(CastSession.kNamespaceMedia, {
+    if (_mediaSessionId == null) return;
+    _sendMedia({
       'type': 'SEEK',
       'mediaSessionId': _mediaSessionId,
       'currentTime': position.inSeconds,
@@ -152,6 +216,7 @@ class CastManager {
       await _session?.close();
     } catch (_) {}
     _session = null;
+    _appTransportId = null;
     _mediaSessionId = null;
     stateNotifier.value = CastState(devices: state.devices);
   }

@@ -8,7 +8,18 @@ import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
 import 'detail_screens.dart';
 
-enum _LibraryCategory { playlists, songs, albums, artists, audiobooks, podcasts }
+enum _LibraryCategory {
+  playlists,
+  songs,
+  albums,
+  artists,
+  audiobooks,
+  authors,
+  podcasts,
+  episodes,
+}
+
+enum _LibrarySort { recent, aToZ, zToA }
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
@@ -18,8 +29,19 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
-  _LibraryCategory? _category; // null = YTM-style "Recent activity" mixed default
+  _LibraryCategory? _category;
   bool _downloadedOnly = false;
+  _LibrarySort _sort = _LibrarySort.recent;
+
+  List<T> _applySort<T>(List<T> list, String Function(T) keyOf) {
+    if (_sort == _LibrarySort.recent) return list;
+    final copy = List<T>.from(list);
+    copy.sort((a, b) {
+      final cmp = keyOf(a).toLowerCase().compareTo(keyOf(b).toLowerCase());
+      return _sort == _LibrarySort.aToZ ? cmp : -cmp;
+    });
+    return copy;
+  }
 
   void _showNewMenu() {
     showModalBottomSheet<void>(
@@ -129,41 +151,71 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, 6),
-              child: Text(
-                'Library',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+              child: Row(
+                children: [
+                  const Text(
+                    'Library',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
+                  ),
+                  const SizedBox(width: 8),
+                  // Downloaded toggle right next to the Library title
+                  IconButton(
+                    tooltip: _downloadedOnly
+                        ? 'Showing downloaded only'
+                        : 'Filter by downloaded',
+                    icon: Icon(
+                      _downloadedOnly
+                          ? Icons.download_done_rounded
+                          : Icons.download_outlined,
+                      color: _downloadedOnly
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                    ),
+                    onPressed: () =>
+                        setState(() => _downloadedOnly = !_downloadedOnly),
+                  ),
+                  const Spacer(),
+                  PopupMenuButton<_LibrarySort>(
+                    tooltip: 'Sort',
+                    icon: const Icon(Icons.sort_rounded),
+                    initialValue: _sort,
+                    onSelected: (v) => setState(() => _sort = v),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: _LibrarySort.recent,
+                        child: Text('Recent'),
+                      ),
+                      PopupMenuItem(
+                        value: _LibrarySort.aToZ,
+                        child: Text('A – Z'),
+                      ),
+                      PopupMenuItem(
+                        value: _LibrarySort.zToA,
+                        child: Text('Z – A'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
 
-            // YTM-style horizontal filter bar: Downloaded toggle + category chips
+            // Clean category chips (no Downloads pill; separate Authors & Episodes)
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
               child: Row(
                 children: [
-                  FilterChip(
-                    label: const Text('Downloads'),
-                    selected: _downloadedOnly,
-                    showCheckmark: false,
-                    avatar: Icon(
-                      Icons.download_done_rounded,
-                      size: 16,
-                      color: _downloadedOnly
-                          ? scheme.onPrimary
-                          : scheme.onSurfaceVariant,
-                    ),
-                    onSelected: (v) => setState(() => _downloadedOnly = v),
-                  ),
-                  const SizedBox(width: 8),
                   for (final entry in const [
                     (_LibraryCategory.playlists, 'Playlists'),
                     (_LibraryCategory.songs, 'Songs'),
                     (_LibraryCategory.albums, 'Albums'),
                     (_LibraryCategory.artists, 'Artists'),
-                    (_LibraryCategory.audiobooks, 'Audiobooks'),
+                    (_LibraryCategory.audiobooks, 'Books'),
+                    (_LibraryCategory.authors, 'Authors'),
                     (_LibraryCategory.podcasts, 'Podcasts'),
+                    (_LibraryCategory.episodes, 'Episodes'),
                   ]) ...[
                     ChoiceChip(
                       label: Text(entry.$2),
@@ -189,7 +241,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   _LibraryCategory.albums => _buildAlbums(ref),
                   _LibraryCategory.artists => _buildArtists(ref),
                   _LibraryCategory.audiobooks => _buildAudiobooks(ref),
+                  _LibraryCategory.authors => _buildAuthors(ref),
                   _LibraryCategory.podcasts => _buildPodcasts(ref),
+                  _LibraryCategory.episodes => _buildEpisodes(ref),
                 },
               ),
             ),
@@ -698,6 +752,118 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         );
   }
 
+  Widget _buildAuthors(WidgetRef ref) {
+    return ref.watch(audiobooksProvider).when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => Center(child: Text('Error: $e')),
+          data: (books) {
+            final authorMap = <String, List<AlbumItem>>{};
+            for (final b in books) {
+              authorMap.putIfAbsent(b.artist, () => []).add(b);
+            }
+            final names = _applySort(authorMap.keys.toList(), (n) => n);
+            if (names.isEmpty) {
+              return Center(
+                child: Text(
+                  'No audiobook authors found',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              );
+            }
+            return ListView.builder(
+              key: const ValueKey('authors_list'),
+              padding: const EdgeInsets.only(bottom: 180),
+              itemCount: names.length,
+              itemBuilder: (context, i) {
+                final name = names[i];
+                final authorBooks = authorMap[name]!;
+                return ListTile(
+                  leading: ArtworkImage(
+                    url: authorBooks.first.artworkUrl,
+                    size: 48,
+                    circular: true,
+                    kind: MediaKind.audiobook,
+                  ),
+                  title: Text(name),
+                  subtitle: Text(
+                    '${authorBooks.length} book${authorBooks.length == 1 ? '' : 's'}',
+                  ),
+                  onTap: () => Navigator.push(
+                    context,
+                    buildZoomFadeRoute(
+                      AlbumDetailScreen(album: authorBooks.first),
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        );
+  }
+
+  Widget _buildEpisodes(WidgetRef ref) {
+    final dlState = ref.watch(downloadsProvider);
+    return ref.watch(podcastInboxProvider).when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => Center(child: Text('Error: $e')),
+          data: (allEpisodes) {
+            final filtered = _downloadedOnly
+                ? allEpisodes
+                    .where((e) => dlState.isDownloaded(e.id))
+                    .toList()
+                : allEpisodes;
+            final episodes = _applySort(filtered, (e) => e.title);
+            if (episodes.isEmpty) {
+              return Center(
+                child: Text(
+                  _downloadedOnly
+                      ? 'No downloaded episodes'
+                      : 'No podcast episodes yet',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              );
+            }
+            return ListView.builder(
+              key: const ValueKey('episodes_list'),
+              padding: const EdgeInsets.only(bottom: 180),
+              itemCount: episodes.length,
+              itemBuilder: (context, i) {
+                final ep = episodes[i];
+                return ListTile(
+                  leading: ArtworkImage(
+                    url: ep.artworkUrl,
+                    size: 48,
+                    kind: MediaKind.podcast,
+                  ),
+                  title: Text(
+                    ep.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(ep.artist, maxLines: 1),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.more_vert_rounded, size: 20),
+                    onPressed: () => showTrackOptionsSheet(
+                      context,
+                      ref,
+                      ep,
+                      isPodcastInbox: true,
+                    ),
+                  ),
+                  onTap: () => ref
+                      .read(audioHandlerProvider)
+                      .playQueue(episodes, initialIndex: i),
+                );
+              },
+            );
+          },
+        );
+  }
+
   Widget _buildPodcasts(WidgetRef ref) {
     final podcasts = ref.watch(podcastsProvider);
     if (podcasts.isEmpty) {
@@ -846,10 +1012,14 @@ class PodcastInboxScreen extends ConsumerWidget {
                   ),
                 ),
                 subtitle: Text(ep.artist, maxLines: 1),
-                trailing: Icon(
-                  isPlayed
-                      ? Icons.check_circle_rounded
-                      : Icons.play_circle_outline_rounded,
+                trailing: IconButton(
+                  icon: const Icon(Icons.more_vert_rounded, size: 20),
+                  onPressed: () => showTrackOptionsSheet(
+                    context,
+                    ref,
+                    ep,
+                    isPodcastInbox: true,
+                  ),
                 ),
                 onTap: () => ref
                     .read(audioHandlerProvider)

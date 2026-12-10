@@ -24,10 +24,17 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
   List<AudioTrack>? _tracks;
   bool _loading = true;
 
+  bool get _isUnowned => widget.album.id.startsWith('unowned_album:');
+
   @override
   void initState() {
     super.initState();
-    _loadTracks();
+    if (_isUnowned) {
+      _tracks = const [];
+      _loading = false;
+    } else {
+      _loadTracks();
+    }
   }
 
   Future<void> _loadTracks() async {
@@ -113,11 +120,19 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                       children: [
                         Hero(
                           tag: widget.heroTag ?? 'album_art_${widget.album.id}',
-                          child: ArtworkImage(
-                            url: highResArtworkUrl(widget.album.artworkUrl),
-                            size: 164,
-                            radius: 12,
-                            kind: widget.album.kind,
+                          child: ColorFiltered(
+                            colorFilter: _isUnowned
+                                ? const ColorFilter.matrix(grayscaleColorMatrix)
+                                : const ColorFilter.mode(
+                                    Colors.transparent,
+                                    BlendMode.dst,
+                                  ),
+                            child: ArtworkImage(
+                              url: highResArtworkUrl(widget.album.artworkUrl),
+                              size: 164,
+                              radius: 12,
+                              kind: widget.album.kind,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -174,43 +189,70 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: tracks.isEmpty
-                          ? null
-                          : () => ref
-                              .read(audioHandlerProvider)
-                              .playQueue(tracks, initialIndex: 0),
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: Text(
-                        widget.album.kind == MediaKind.audiobook
-                            ? 'Listen'
-                            : 'Play',
-                      ),
-                    ),
-                  ),
-                  if (widget.album.kind == MediaKind.music) ...[
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton.tonalIcon(
-                        onPressed: tracks.isEmpty
-                            ? null
-                            : () {
-                                final shuffled = List<AudioTrack>.from(tracks)
-                                  ..shuffle();
-                                ref
+              child: _isUnowned
+                  ? Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () => showRequestStubSnackbar(
+                              context,
+                              widget.album.title,
+                            ),
+                            icon: const Icon(Icons.add_circle_outline_rounded),
+                            label: const Text('Request'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            onPressed: () => showOpenInAnotherAppSheet(
+                              context,
+                              '${widget.album.title} ${widget.album.artist}',
+                            ),
+                            icon: const Icon(Icons.open_in_new_rounded),
+                            label: const Text('Open in app'),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: tracks.isEmpty
+                                ? null
+                                : () => ref
                                     .read(audioHandlerProvider)
-                                    .playQueue(shuffled, initialIndex: 0);
-                              },
-                        icon: const Icon(Icons.shuffle_rounded),
-                        label: const Text('Shuffle'),
-                      ),
+                                    .playQueue(tracks, initialIndex: 0),
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: Text(
+                              widget.album.kind == MediaKind.audiobook
+                                  ? 'Listen'
+                                  : 'Play',
+                            ),
+                          ),
+                        ),
+                        if (widget.album.kind == MediaKind.music) ...[
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              onPressed: tracks.isEmpty
+                                  ? null
+                                  : () {
+                                      final shuffled =
+                                          List<AudioTrack>.from(tracks)
+                                            ..shuffle();
+                                      ref
+                                          .read(audioHandlerProvider)
+                                          .playQueue(shuffled, initialIndex: 0);
+                                    },
+                              icon: const Icon(Icons.shuffle_rounded),
+                              label: const Text('Shuffle'),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
-              ),
             ),
           ),
           if (_loading && tracks.isEmpty)
@@ -404,23 +446,21 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                       final album = allAlbums[i];
                       final isUnowned = album.id.startsWith('unowned_album:');
                       final tag = 'artist_album_${album.id}';
-                      return Opacity(
-                        opacity: isUnowned ? 0.45 : 1.0,
+                      return ColorFiltered(
+                        colorFilter: isUnowned
+                            ? const ColorFilter.matrix(grayscaleColorMatrix)
+                            : const ColorFilter.mode(
+                                Colors.transparent,
+                                BlendMode.dst,
+                              ),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
-                          onTap: isUnowned
-                              ? () => ExternalLinks.openYouTubeMusic(
-                                    '${album.title} ${album.artist}',
-                                  )
-                              : () => Navigator.push(
-                                    context,
-                                    buildZoomFadeRoute(
-                                      AlbumDetailScreen(
-                                        album: album,
-                                        heroTag: tag,
-                                      ),
-                                    ),
-                                  ),
+                          onTap: () => Navigator.push(
+                            context,
+                            buildZoomFadeRoute(
+                              AlbumDetailScreen(album: album, heroTag: tag),
+                            ),
+                          ),
                           child: SizedBox(
                             width: 144,
                             child: Column(
@@ -483,8 +523,13 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                       final sim = similarArtists[i];
                       final hasMusic = ownedArtists.isEmpty ||
                           ownedArtists.any((a) => a.id == sim.id);
-                      return Opacity(
-                        opacity: hasMusic ? 1.0 : 0.45,
+                      return ColorFiltered(
+                        colorFilter: hasMusic
+                            ? const ColorFilter.mode(
+                                Colors.transparent,
+                                BlendMode.dst,
+                              )
+                            : const ColorFilter.matrix(grayscaleColorMatrix),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
                           onTap: hasMusic
@@ -495,7 +540,10 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                           ArtistDetailScreen(artist: sim),
                                     ),
                                   )
-                              : () => ExternalLinks.openYouTubeMusic(sim.name),
+                              : () => showOpenInAnotherAppSheet(
+                                    context,
+                                    sim.name,
+                                  ),
                           child: SizedBox(
                             width: 108,
                             child: Column(
@@ -671,88 +719,37 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
 
   void _showPodcastSettings() {
     final storage = ref.read(appStorageProvider);
-    var cfg = storage.loadShowSettings(widget.show.feedUrl);
-    var autoDl = (cfg['autoDownload'] as bool?) ?? false;
+    final cfg = storage.loadShowSettings(widget.show.feedUrl);
     var autoInbox = (cfg['autoAddToInbox'] as bool?) ?? true;
-    var speed = (cfg['defaultSpeed'] as num?)?.toDouble() ?? 1.0;
+    var autoDl = (cfg['autoDownload'] as bool?) ?? false;
+    var speed = ((cfg['defaultSpeed'] as num?)?.toDouble() ?? 1.0)
+        .clamp(0.5, 3.0);
 
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  title: Text(
-                    '${widget.show.title} Settings',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                SwitchListTile(
-                  title: const Text('Auto-download new episodes'),
-                  value: autoDl,
-                  onChanged: (v) async {
-                    setSheetState(() => autoDl = v);
-                    await storage.saveShowSettings(
-                      widget.show.feedUrl,
-                      autoDownload: v,
-                    );
-                  },
-                ),
-                SwitchListTile(
-                  title: const Text('Auto-add new episodes to Inbox'),
-                  value: autoInbox,
-                  onChanged: (v) async {
-                    setSheetState(() => autoInbox = v);
-                    await storage.saveShowSettings(
-                      widget.show.feedUrl,
-                      autoAddToInbox: v,
-                    );
-                    ref.invalidate(podcastInboxProvider);
-                  },
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Default playback speed',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        children: [0.75, 1.0, 1.25, 1.5, 1.75, 2.0].map((s) {
-                          return ChoiceChip(
-                            label: Text('${s}x'),
-                            selected: (speed - s).abs() < 0.01,
-                            onSelected: (_) async {
-                              setSheetState(() => speed = s);
-                              await storage.saveShowSettings(
-                                widget.show.feedUrl,
-                                defaultSpeed: s,
-                              );
-                            },
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+      builder: (_) => _PodcastSettingsSheet(
+        title: widget.show.title,
+        initialAutoInbox: autoInbox,
+        initialAutoDownload: autoDl,
+        initialSpeed: speed,
+        onSave: ({
+          required bool autoAddToInbox,
+          required bool autoDownload,
+          required double defaultSpeed,
+        }) async {
+          await storage.saveShowSettings(
+            widget.show.feedUrl,
+            autoAddToInbox: autoAddToInbox,
+            autoDownload: autoDownload,
+            defaultSpeed: defaultSpeed,
+          );
+          ref.invalidate(podcastInboxProvider);
+        },
       ),
     );
   }
@@ -776,16 +773,28 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
           ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: FilledButton.tonal(
-              onPressed: () {
-                final notifier = ref.read(podcastsProvider.notifier);
-                if (isSubscribed) {
-                  notifier.unsubscribe(widget.show.feedUrl);
-                } else {
-                  notifier.subscribe(widget.show);
-                }
-              },
-              child: Text(isSubscribed ? 'Subscribed' : 'Subscribe'),
+            child: SizedBox(
+              width: 118,
+              height: 36,
+              child: isSubscribed
+                  ? FilledButton.tonal(
+                      onPressed: () => ref
+                          .read(podcastsProvider.notifier)
+                          .unsubscribe(widget.show.feedUrl),
+                      style: FilledButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: const Text('Subscribed'),
+                    )
+                  : FilledButton(
+                      onPressed: () => ref
+                          .read(podcastsProvider.notifier)
+                          .subscribe(widget.show),
+                      style: FilledButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: const Text('Subscribe'),
+                    ),
             ),
           ),
         ],
@@ -970,6 +979,171 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
             },
           );
         },
+      ),
+    );
+  }
+}
+
+class _PodcastSettingsSheet extends StatefulWidget {
+  const _PodcastSettingsSheet({
+    required this.title,
+    required this.initialAutoInbox,
+    required this.initialAutoDownload,
+    required this.initialSpeed,
+    required this.onSave,
+  });
+
+  final String title;
+  final bool initialAutoInbox;
+  final bool initialAutoDownload;
+  final double initialSpeed;
+  final Future<void> Function({
+    required bool autoAddToInbox,
+    required bool autoDownload,
+    required double defaultSpeed,
+  }) onSave;
+
+  @override
+  State<_PodcastSettingsSheet> createState() => _PodcastSettingsSheetState();
+}
+
+class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
+  late bool _autoInbox;
+  late bool _autoDl;
+  late double _speed;
+  late final TextEditingController _speedCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _autoInbox = widget.initialAutoInbox;
+    _autoDl = widget.initialAutoDownload;
+    _speed = widget.initialSpeed;
+    _speedCtrl = TextEditingController(text: _speed.toStringAsFixed(2));
+  }
+
+  @override
+  void dispose() {
+    _speedCtrl.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    widget.onSave(
+      autoAddToInbox: _autoInbox,
+      autoDownload: _autoInbox ? _autoDl : false,
+      defaultSpeed: _speed,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom + 12,
+          top: 12,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                '${widget.title} Settings',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            SwitchListTile(
+              title: const Text('Auto-add new episodes to Inbox'),
+              value: _autoInbox,
+              onChanged: (v) {
+                setState(() {
+                  _autoInbox = v;
+                  if (!v) _autoDl = false;
+                });
+                _save();
+              },
+            ),
+            // Auto-download indented as a sub-setting of Auto-add to Inbox
+            Padding(
+              padding: const EdgeInsets.only(left: 24),
+              child: SwitchListTile(
+                title: const Text('Auto-download Inbox episodes'),
+                value: _autoInbox && _autoDl,
+                onChanged: _autoInbox
+                    ? (v) {
+                        setState(() => _autoDl = v);
+                        _save();
+                      }
+                    : null,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Default playback speed',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 78,
+                        child: TextField(
+                          controller: _speedCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          textAlign: TextAlign.center,
+                          decoration: const InputDecoration(
+                            suffixText: 'x',
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 8,
+                            ),
+                          ),
+                          onSubmitted: (raw) {
+                            final parsed = double.tryParse(raw);
+                            if (parsed != null) {
+                              final clamped = parsed.clamp(0.5, 3.0);
+                              final snapped = (clamped * 4).round() / 4.0;
+                              setState(() {
+                                _speed = snapped;
+                                _speedCtrl.text = snapped.toStringAsFixed(2);
+                              });
+                              _save();
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    value: _speed,
+                    min: 0.5,
+                    max: 3.0,
+                    divisions: 10, // 0.25x increments from 0.50 to 3.00
+                    label: '${_speed.toStringAsFixed(2)}x',
+                    onChanged: (v) {
+                      setState(() {
+                        _speed = v;
+                        _speedCtrl.text = v.toStringAsFixed(2);
+                      });
+                    },
+                    onChangeEnd: (_) => _save(),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -32,8 +32,9 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            ACTION_PLAY_PAUSE -> MainActivity.sendWidgetCommand("togglePlayPause")
-            ACTION_FAVORITE -> MainActivity.sendWidgetCommand("toggleFavorite")
+            ACTION_PLAY_PAUSE -> MainActivity.sendWidgetCommand(context, "togglePlayPause")
+            ACTION_FAVORITE -> MainActivity.sendWidgetCommand(context, "toggleFavorite")
+            ACTION_NEXT -> MainActivity.sendWidgetCommand(context, "skipNext")
         }
     }
 
@@ -41,6 +42,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
         private const val PREFS_NAME = "janthina_widget_prefs"
         const val ACTION_PLAY_PAUSE = "app.janthina.player.WIDGET_PLAY_PAUSE"
         const val ACTION_FAVORITE = "app.janthina.player.WIDGET_FAVORITE"
+        const val ACTION_NEXT = "app.janthina.player.WIDGET_NEXT"
 
         private val executor = Executors.newSingleThreadExecutor()
         @Volatile private var cachedArtUrl: String = ""
@@ -146,6 +148,20 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_btn_favorite, favPending)
+
+            val nextIntent = Intent(context, JanthinaWidgetProvider::class.java).apply {
+                action = ACTION_NEXT
+            }
+            val nextPending = PendingIntent.getBroadcast(
+                context,
+                3,
+                nextIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_tile_next, nextPending)
+            views.setOnClickPendingIntent(R.id.widget_tile_liked, openPending)
+            views.setOnClickPendingIntent(R.id.widget_tile_podcasts, openPending)
+            views.setOnClickPendingIntent(R.id.widget_tile_search, openPending)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

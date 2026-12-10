@@ -9,6 +9,8 @@ import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
 import 'detail_screens.dart';
 
+enum _SearchFilter { all, songs, albums, artists, audiobooks, podcasts }
+
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
 
@@ -20,6 +22,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _ctrl = TextEditingController();
   Timer? _debounce;
   bool _loading = false;
+  _SearchFilter _filter = _SearchFilter.all;
   SearchResults _results = const SearchResults();
   List<DiscoveryTrack> _discoveries = const [];
 
@@ -183,38 +186,30 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ),
             ),
-          if (query.isNotEmpty)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Row(
-                children: [
-                  ActionChip(
-                    avatar: const Icon(Icons.play_circle_outline, size: 18),
-                    label: const Text('YouTube Music'),
-                    onPressed: () => ExternalLinks.openYouTubeMusic(query),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+            child: Row(
+              children: [
+                for (final entry in const [
+                  (_SearchFilter.all, 'All'),
+                  (_SearchFilter.songs, 'Songs'),
+                  (_SearchFilter.albums, 'Albums'),
+                  (_SearchFilter.artists, 'Artists'),
+                  (_SearchFilter.audiobooks, 'Audiobooks'),
+                  (_SearchFilter.podcasts, 'Podcasts'),
+                ]) ...[
+                  ChoiceChip(
+                    label: Text(entry.$2),
+                    selected: _filter == entry.$1,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _filter = entry.$1),
                   ),
                   const SizedBox(width: 8),
-                  ActionChip(
-                    avatar: const Icon(Icons.smart_display_outlined, size: 18),
-                    label: const Text('YouTube'),
-                    onPressed: () => ExternalLinks.openYouTube(query),
-                  ),
-                  const SizedBox(width: 8),
-                  ActionChip(
-                    avatar: const Icon(Icons.graphic_eq_rounded, size: 18),
-                    label: const Text('Spotify'),
-                    onPressed: () => ExternalLinks.openSpotify(query),
-                  ),
-                  const SizedBox(width: 8),
-                  ActionChip(
-                    avatar: const Icon(Icons.travel_explore_rounded, size: 18),
-                    label: const Text('Google'),
-                    onPressed: () => ExternalLinks.openGoogle(query),
-                  ),
                 ],
-              ),
+              ],
             ),
+          ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -240,8 +235,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         : ListView(
                             padding: const EdgeInsets.only(bottom: 160),
                             children: [
-                              if (_results.songs.isNotEmpty ||
-                                  _discoveries.isNotEmpty) ...[
+                              if ((_filter == _SearchFilter.all ||
+                                      _filter == _SearchFilter.songs) &&
+                                  (_results.songs.isNotEmpty ||
+                                      _discoveries.isNotEmpty)) ...[
                                 const _Header('Songs'),
                                 for (var i = 0; i < _results.songs.length; i++)
                                   ListTile(
@@ -276,7 +273,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                           initialIndex: i,
                                         ),
                                   ),
-                                // Unowned discovery tracks blended seamlessly (greyed out)
+                                // Unowned discovery tracks rendered in clean black & white (grayscale)
                                 for (final item in _discoveries.where((d) =>
                                     !_results.songs.any((s) =>
                                         s.title.toLowerCase() ==
@@ -284,8 +281,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         s.artist.toLowerCase().contains(
                                               d.artist.toLowerCase(),
                                             ))))
-                                  Opacity(
-                                    opacity: 0.52,
+                                  ColorFiltered(
+                                    colorFilter: const ColorFilter.matrix(
+                                      grayscaleColorMatrix,
+                                    ),
                                     child: ListTile(
                                       leading: ArtworkImage(
                                         url: item.artworkUrl,
@@ -320,7 +319,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     ),
                                   ),
                               ],
-                              if (_results.albums.isNotEmpty) ...[
+                              if ((_filter == _SearchFilter.all ||
+                                      _filter == _SearchFilter.albums) &&
+                                  _results.albums.isNotEmpty) ...[
                                 const _Header('Albums'),
                                 for (final album in _results.albums)
                                   ListTile(
@@ -344,7 +345,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     ),
                                   ),
                               ],
-                              if (_results.artists.isNotEmpty) ...[
+                              if ((_filter == _SearchFilter.all ||
+                                      _filter == _SearchFilter.artists) &&
+                                  _results.artists.isNotEmpty) ...[
                                 const _Header('Artists'),
                                 for (final artist in _results.artists)
                                   ListTile(
@@ -363,7 +366,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     ),
                                   ),
                               ],
-                              if (_results.audiobooks.isNotEmpty) ...[
+                              if ((_filter == _SearchFilter.all ||
+                                      _filter == _SearchFilter.audiobooks) &&
+                                  _results.audiobooks.isNotEmpty) ...[
                                 const _Header('Audiobooks'),
                                 for (final book in _results.audiobooks)
                                   ListTile(
@@ -383,7 +388,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     ),
                                   ),
                               ],
-                              if (_results.podcasts.isNotEmpty) ...[
+                              if ((_filter == _SearchFilter.all ||
+                                      _filter == _SearchFilter.podcasts) &&
+                                  _results.podcasts.isNotEmpty) ...[
                                 const _Header('Podcasts'),
                                 for (final show in _results.podcasts)
                                   ListTile(

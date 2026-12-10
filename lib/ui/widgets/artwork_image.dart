@@ -5,9 +5,16 @@ import '../../core/models/media_models.dart';
 String? highResArtworkUrl(String? url) {
   if (url == null || url.isEmpty) return url;
   return url
-      .replaceAll('fillWidth=360', 'fillWidth=1080')
-      .replaceAll('quality=85', 'quality=95');
+      .replaceAll(RegExp(r'fillWidth=\d+'), 'maxWidth=1200')
+      .replaceAll(RegExp(r'quality=\d+'), 'quality=95');
 }
+
+const List<double> grayscaleColorMatrix = <double>[
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0,      0,      0,      1, 0,
+];
 
 class ArtworkImage extends StatelessWidget {
   const ArtworkImage({

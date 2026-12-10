@@ -3,73 +3,146 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingStart="14dp"
-    android:paddingEnd="14dp"
-    android:paddingTop="12dp"
-    android:paddingBottom="12dp">
+    android:orientation="vertical"
+    android:padding="4dp">
 
-    <ImageView
-        android:id="@+id/widget_art"
-        android:layout_width="60dp"
-        android:layout_height="60dp"
-        android:contentDescription="Album Art"
-        android:scaleType="centerCrop"
-        android:src="@mipmap/ic_launcher_foreground" />
-
+    <!-- Top Now Playing Card -->
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="14dp"
-        android:layout_marginEnd="10dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:id="@+id/widget_top_bar"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1.25"
+        android:background="@drawable/widget_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
+
+        <ImageView
+            android:id="@+id/widget_art"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:contentDescription="Album Art"
+            android:scaleType="centerCrop"
+            android:src="@mipmap/ic_launcher_foreground" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Janthina"
+                android:textColor="#EBDBB2"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_artist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Tap to play music"
+                android:textColor="#A89984"
+                android:textSize="12sp" />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/widget_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:text="Janthina"
-            android:textColor="#EBDBB2"
-            android:textSize="16sp"
+            android:id="@+id/widget_btn_favorite"
+            android:layout_width="44dp"
+            android:layout_height="52dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/widget_btn_fav"
+            android:gravity="center"
+            android:text="♡"
+            android:textColor="#1D2021"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/widget_artist"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="Tap to play music"
-            android:textColor="#A89984"
-            android:textSize="13sp" />
+            android:id="@+id/widget_btn_play_pause"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:background="@drawable/widget_btn_play"
+            android:gravity="center"
+            android:text="▶"
+            android:textColor="#1D2021"
+            android:textSize="18sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/widget_btn_favorite"
-        android:layout_width="46dp"
-        android:layout_height="56dp"
-        android:layout_marginEnd="8dp"
-        android:background="@drawable/widget_btn_fav"
-        android:gravity="center"
-        android:text="♡"
-        android:textColor="#1D2021"
-        android:textSize="22sp"
-        android:textStyle="bold" />
+    <!-- Bottom Quick Tiles Strip (YTM-style) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="0.85"
+        android:background="@drawable/widget_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="6dp">
 
-    <TextView
-        android:id="@+id/widget_btn_play_pause"
-        android:layout_width="54dp"
-        android:layout_height="56dp"
-        android:background="@drawable/widget_btn_play"
-        android:gravity="center"
-        android:text="▶"
-        android:textColor="#1D2021"
-        android:textSize="20sp"
-        android:textStyle="bold" />
+        <TextView
+            android:id="@+id/widget_tile_liked"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_quick_tile"
+            android:gravity="center"
+            android:text="♥ Liked"
+            android:textColor="#EBDBB2"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_tile_podcasts"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_quick_tile"
+            android:gravity="center"
+            android:text="Podcasts"
+            android:textColor="#83A598"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_tile_search"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_quick_tile"
+            android:gravity="center"
+            android:text="Search"
+            android:textColor="#D3869B"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_tile_next"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/widget_quick_tile"
+            android:gravity="center"
+            android:text="Next ⏭"
+            android:textColor="#FABD2F"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 </LinearLayout>

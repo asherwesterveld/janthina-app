@@ -45,16 +45,57 @@ class DiscoveryService {
 
   final Dio _dio;
 
+  /// Searches Deezer's global public catalog first (massive coverage + 30s MP3 previews),
+  /// falling back to iTunes Search API if needed.
   Future<List<DiscoveryTrack>> searchTracks(String query) async {
     if (query.trim().isEmpty) return [];
+    final deezer = await _searchDeezerTracks(query.trim());
+    if (deezer.isNotEmpty) return deezer;
+    return _searchItunesTracks(query.trim());
+  }
+
+  Future<List<DiscoveryTrack>> _searchDeezerTracks(String query) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        'https://api.deezer.com/search',
+        queryParameters: {'q': query, 'limit': 20},
+      );
+      final list = (res.data?['data'] as List<dynamic>?) ?? [];
+      final out = <DiscoveryTrack>[];
+      for (final raw in list) {
+        final m = raw as Map<String, dynamic>;
+        final preview = m['preview'] as String?;
+        if (preview == null || preview.isEmpty) continue;
+        final artistMap = m['artist'] as Map<String, dynamic>?;
+        final albumMap = m['album'] as Map<String, dynamic>?;
+        out.add(
+          DiscoveryTrack(
+            id: 'dz_${m['id']}',
+            title: (m['title'] as String?) ?? 'Track',
+            artist: (artistMap?['name'] as String?) ?? 'Artist',
+            album: (albumMap?['title'] as String?) ?? '',
+            previewUrl: preview,
+            artworkUrl: (albumMap?['cover_xl'] as String?) ??
+                (albumMap?['cover_big'] as String?) ??
+                (albumMap?['cover_medium'] as String?),
+          ),
+        );
+      }
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<List<DiscoveryTrack>> _searchItunesTracks(String query) async {
     try {
       final res = await _dio.get<String>(
         'https://itunes.apple.com/search',
         queryParameters: {
-          'term': query.trim(),
+          'term': query,
           'media': 'music',
           'entity': 'song',
-          'limit': 15,
+          'limit': 20,
         },
         options: Options(responseType: ResponseType.plain),
       );
@@ -68,10 +109,10 @@ class DiscoveryService {
         final preview = m['previewUrl'] as String?;
         if (preview == null || preview.isEmpty) continue;
         final art = (m['artworkUrl100'] as String?)
-            ?.replaceAll('100x100', '400x400');
+            ?.replaceAll('100x100', '600x600');
         out.add(
           DiscoveryTrack(
-            id: '${m['trackId'] ?? preview.hashCode}',
+            id: 'it_${m['trackId'] ?? preview.hashCode}',
             title: (m['trackName'] as String?) ?? 'Track',
             artist: (m['artistName'] as String?) ?? 'Artist',
             album: (m['collectionName'] as String?) ?? '',
@@ -89,40 +130,26 @@ class DiscoveryService {
   Future<List<AlbumItem>> searchAlbumsForArtist(String artistName) async {
     if (artistName.trim().isEmpty) return [];
     try {
-      final res = await _dio.get<String>(
-        'https://itunes.apple.com/search',
-        queryParameters: {
-          'term': artistName.trim(),
-          'media': 'music',
-          'entity': 'album',
-          'attribute': 'artistTerm',
-          'limit': 15,
-        },
-        options: Options(responseType: ResponseType.plain),
+      final res = await _dio.get<Map<String, dynamic>>(
+        'https://api.deezer.com/search/album',
+        queryParameters: {'q': 'artist:"${artistName.trim()}"', 'limit': 18},
       );
-      final raw = res.data;
-      if (raw == null || raw.isEmpty) return [];
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      final list = (decoded['results'] as List<dynamic>?) ?? [];
+      final list = (res.data?['data'] as List<dynamic>?) ?? [];
       final out = <AlbumItem>[];
-      for (final item in list) {
-        final m = item as Map<String, dynamic>;
-        final name = m['collectionName'] as String?;
-        final artist = m['artistName'] as String?;
-        if (name == null || artist == null) continue;
-        final art = (m['artworkUrl100'] as String?)
-            ?.replaceAll('100x100', '400x400');
-        final releaseStr = m['releaseDate'] as String?;
-        final year = releaseStr != null && releaseStr.length >= 4
-            ? int.tryParse(releaseStr.substring(0, 4))
-            : null;
+      for (final raw in list) {
+        final m = raw as Map<String, dynamic>;
+        final name = m['title'] as String?;
+        final artistMap = m['artist'] as Map<String, dynamic>?;
+        final artist = (artistMap?['name'] as String?) ?? artistName;
+        if (name == null) continue;
         out.add(
           AlbumItem(
-            id: 'unowned_album:${m['collectionId'] ?? name.hashCode}',
+            id: 'unowned_album:${m['id'] ?? name.hashCode}',
             title: name,
             artist: artist,
-            artworkUrl: art,
-            year: year,
+            artworkUrl: (m['cover_xl'] as String?) ??
+                (m['cover_big'] as String?) ??
+                (m['cover_medium'] as String?),
           ),
         );
       }
