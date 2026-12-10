@@ -1,4 +1,3 @@
-import 'package:cast_plus/cast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/cast/cast_manager.dart';
@@ -22,13 +21,15 @@ class _CastPickerBody extends ConsumerWidget {
 
   final BuildContext sheetContext;
 
-  IconData _iconForDevice(CastDevice d) {
-    final lower = d.name.toLowerCase();
+  IconData _iconForDevice(CastDeviceInfo d) {
+    final lower = '${d.name} ${d.model}'.toLowerCase();
     if (lower.contains('group')) return Icons.speaker_group_rounded;
     if (lower.contains('tv') || lower.contains('chromecast')) {
       return Icons.tv_rounded;
     }
-    if (lower.contains('clock') || lower.contains('hub') || lower.contains('display')) {
+    if (lower.contains('clock') ||
+        lower.contains('hub') ||
+        lower.contains('display')) {
       return Icons.smart_display_outlined;
     }
     return Icons.speaker_rounded;
@@ -47,16 +48,13 @@ class _CastPickerBody extends ConsumerWidget {
     final sheetHeight = MediaQuery.sizeOf(context).height * 0.54;
 
     final availableDevices = castState.devices
-        .where((d) => d.name != castState.connectedDevice?.name)
+        .where((d) =>
+            !d.isSelected &&
+            d.name != castState.connectedDevice?.name)
         .toList()
-      ..sort((a, b) => parseCastDeviceName(a.name)
-          .$1
-          .toLowerCase()
-          .compareTo(parseCastDeviceName(b.name).$1.toLowerCase()));
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
-    final connectedParsed = castState.connectedDevice != null
-        ? parseCastDeviceName(castState.connectedDevice!.name)
-        : null;
+    final connected = castState.connectedDevice;
 
     return SafeArea(
       child: SizedBox(
@@ -96,7 +94,7 @@ class _CastPickerBody extends ConsumerWidget {
                 ),
               ),
               const Divider(height: 12),
-              if (castState.isConnected && connectedParsed != null) ...[
+              if (connected != null) ...[
                 ListTile(
                   dense: true,
                   leading: Icon(
@@ -104,14 +102,14 @@ class _CastPickerBody extends ConsumerWidget {
                     color: scheme.primary,
                   ),
                   title: Text(
-                    connectedParsed.$1,
+                    connected.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
-                    connectedParsed.$2 != null
-                        ? '${connectedParsed.$2} • Connected'
+                    connected.model.isNotEmpty
+                        ? '${connected.model} • Connected'
                         : 'Connected',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -150,7 +148,7 @@ class _CastPickerBody extends ConsumerWidget {
                         child: Text(
                           castState.isScanning
                               ? 'Searching for Cast devices...'
-                              : (castState.isConnected
+                              : (connected != null
                                   ? 'No other Cast devices found.'
                                   : 'No Cast devices found on this Wi-Fi network.'),
                           textAlign: TextAlign.center,
@@ -161,19 +159,17 @@ class _CastPickerBody extends ConsumerWidget {
                         itemCount: availableDevices.length,
                         itemBuilder: (context, i) {
                           final device = availableDevices[i];
-                          final (friendlyName, modelName) =
-                              parseCastDeviceName(device.name);
                           return ListTile(
                             leading: Icon(_iconForDevice(device)),
                             title: Text(
-                              friendlyName,
+                              device.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontWeight: FontWeight.w500),
                             ),
-                            subtitle: modelName != null
+                            subtitle: device.model.isNotEmpty
                                 ? Text(
-                                    modelName,
+                                    device.model,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(

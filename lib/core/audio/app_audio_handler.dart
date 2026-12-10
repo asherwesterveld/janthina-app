@@ -214,7 +214,6 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     }
 
     queue.add(nextQueue.map(_toMediaItem).toList());
-    mediaItem.add(_toMediaItem(resolvedTrack));
     _emit(_snapshot.copyWith(
       queue: nextQueue,
       currentIndex: nextIdx,
@@ -227,24 +226,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       isBuffering: false,
       clearError: true,
     ));
-    final device = _cast?.state.connectedDevice;
-    if (device != null) {
-      _syncRemoteMediaCardDevice(parseCastDeviceName(device.name).$1);
-    }
   }
 
   bool _wasCasting = false;
-  bool? _lastCastPlaying;
-  String? _lastCastDeviceName;
-  String? _lastCastTrackId;
-
-  void _syncRemoteMediaCardDevice(String? deviceName) {
-    unawaited(
-      _widgetChannel.invokeMethod<void>('setRemoteMediaDevice', {
-        'deviceName': deviceName,
-      }).catchError((_) {}),
-    );
-  }
 
   void _onCastStateChanged() {
     final cs = _cast?.state;
@@ -253,35 +237,18 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (!cs.isConnected) {
       if (_wasCasting) {
         _wasCasting = false;
-        _lastCastPlaying = null;
-        _lastCastDeviceName = null;
-        androidPlaybackInfo.add(LocalAndroidPlaybackInfo());
-        final track = _snapshot.currentTrack;
-        if (track != null) {
-          mediaItem.add(_toMediaItem(track));
-        }
         _emit(_snapshot.copyWith(isPlaying: false, isBuffering: false));
-        _syncRemoteMediaCardDevice(null);
       }
       return;
     }
 
-    final friendlyName = parseCastDeviceName(cs.connectedDevice!.name).$1;
     final justConnected = !_wasCasting;
     _wasCasting = true;
 
-    // Route Android hardware volume keys & SystemUI media card to Remote Cast volume
-    const maxSteps = 20;
-    androidPlaybackInfo.add(
-      RemoteAndroidPlaybackInfo(
-        volumeControlType: AndroidVolumeControlType.absolute,
-        maxVolume: maxSteps,
-        volume: (cs.volume * maxSteps).round().clamp(0, maxSteps),
-      ),
-    );
-
-    if (justConnected && _snapshot.currentTrack != null) {
-      mediaItem.add(_toMediaItem(_snapshot.currentTrack!));
+    if (justConnected) {
+      // Dismiss audio_service's local "This phone" notification so ONLY Google Cast SDK's
+      // single native media card (with the Cast device output pill) is shown.
+      unawaited(_dismissLocalNotificationForCast());
     }
 
     final nextDur = cs.duration > Duration.zero ? cs.duration : _snapshot.duration;
@@ -291,68 +258,22 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       position: cs.position,
       duration: nextDur,
     ));
-    final isLongForm = _snapshot.currentTrack?.kind.isLongForm ?? false;
+  }
+
+  Future<void> _dismissLocalNotificationForCast() async {
+    await _player.stop();
+    _isGaplessPlaylist = false;
     playbackState.add(
       playbackState.value.copyWith(
-        controls: [
-          if (isLongForm) MediaControl.rewind else MediaControl.skipToPrevious,
-          if (cs.isPlaying) MediaControl.pause else MediaControl.play,
-          if (isLongForm) MediaControl.fastForward else MediaControl.skipToNext,
-        ],
-        systemActions: const {
-          MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
-        },
-        androidCompactActionIndices: const [0, 1, 2],
-        processingState: cs.isBuffering
-            ? AudioProcessingState.buffering
-            : AudioProcessingState.ready,
-        playing: cs.isPlaying,
-        updatePosition: cs.position,
-        speed: 1.0,
-        queueIndex: _snapshot.currentIndex >= 0 ? _snapshot.currentIndex : null,
+        processingState: AudioProcessingState.idle,
+        playing: false,
       ),
     );
-
-    // Re-apply MediaStyle.setRemotePlaybackInfo whenever playback state, track, or device changes
-    final curTrackId = _snapshot.currentTrack?.id;
-    if (justConnected ||
-        _lastCastPlaying != cs.isPlaying ||
-        _lastCastDeviceName != friendlyName ||
-        _lastCastTrackId != curTrackId) {
-      _lastCastPlaying = cs.isPlaying;
-      _lastCastDeviceName = friendlyName;
-      _lastCastTrackId = curTrackId;
-      _syncRemoteMediaCardDevice(friendlyName);
-    }
-  }
-
-  @override
-  Future<void> androidSetRemoteVolume(int volumeIndex) async {
-    if (!_isCasting) return;
-    _cast!.setVolume((volumeIndex / 20.0).clamp(0.0, 1.0));
-  }
-
-  @override
-  Future<void> androidAdjustRemoteVolume(
-    AndroidVolumeDirection direction,
-  ) async {
-    final cast = _cast;
-    if (cast == null || !cast.state.isConnected) return;
-    final current = cast.state.volume;
-    final delta = direction == AndroidVolumeDirection.raise
-        ? 0.05
-        : (direction == AndroidVolumeDirection.lower ? -0.05 : 0.0);
-    if (delta != 0.0) {
-      cast.setVolume((current + delta).clamp(0.0, 1.0));
-    }
   }
 
   Future<void> stopLocalForCast() async {
     await _saveCurrentProgress();
-    await _player.stop();
-    _isGaplessPlaylist = false;
+    await _dismissLocalNotificationForCast();
   }
 
   void _emit(PlaybackSnapshot next) {
@@ -804,15 +725,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   MediaItem _toMediaItem(AudioTrack track) {
-    final castDevice = _cast?.state.connectedDevice;
-    final albumLabel = castDevice != null
-        ? 'Casting to ${parseCastDeviceName(castDevice.name).$1}'
-        : (track.album ?? track.kind.label);
     return MediaItem(
       id: track.id,
       title: track.title,
       artist: track.artist,
-      album: albumLabel,
+      album: track.album ?? track.kind.label,
       duration: track.duration > Duration.zero ? track.duration : null,
       artUri: track.artworkUrl != null ? Uri.tryParse(track.artworkUrl!) : null,
     );
