@@ -1,6 +1,7 @@
 import 'package:cast_plus/cast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/cast/cast_manager.dart';
 import '../../core/providers/app_providers.dart';
 
 void showCastPickerSheet(BuildContext context, WidgetRef ref) {
@@ -40,51 +41,83 @@ class _CastPickerBody extends ConsumerWidget {
     final audioHandler = ref.read(audioHandlerProvider);
     final currentTrack = ref.read(playbackProvider).currentTrack;
     final currentPos = ref.read(playbackProvider).position;
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.58;
+    final scheme = Theme.of(context).colorScheme;
+    final sheetHeight = MediaQuery.sizeOf(context).height * 0.54;
 
     final availableDevices = castState.devices
         .where((d) => d.name != castState.connectedDevice?.name)
-        .toList();
+        .toList()
+      ..sort((a, b) => parseCastDeviceName(a.name)
+          .$1
+          .toLowerCase()
+          .compareTo(parseCastDeviceName(b.name).$1.toLowerCase()));
+
+    final connectedParsed = castState.connectedDevice != null
+        ? parseCastDeviceName(castState.connectedDevice!.name)
+        : null;
 
     return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
+      child: SizedBox(
+        height: sheetHeight,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.cast_rounded),
-                  const SizedBox(width: 10),
-                  const Text(
-                    'Cast to device',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                  ),
-                  const Spacer(),
-                  if (castState.isScanning)
-                    const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  else
-                    IconButton(
-                      icon: const Icon(Icons.refresh_rounded, size: 20),
-                      onPressed: castMgr.scanDevices,
+              SizedBox(
+                height: 44,
+                child: Row(
+                  children: [
+                    const Icon(Icons.cast_rounded),
+                    const SizedBox(width: 10),
+                    const Text(
+                      'Cast to device',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                     ),
-                ],
+                    const Spacer(),
+                    SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: Center(
+                        child: castState.isScanning
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : IconButton(
+                                icon: const Icon(Icons.refresh_rounded, size: 20),
+                                onPressed: castMgr.scanDevices,
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const Divider(height: 12),
-              if (castState.isConnected) ...[
+              if (castState.isConnected && connectedParsed != null) ...[
                 ListTile(
+                  dense: true,
                   leading: Icon(
                     Icons.cast_connected_rounded,
-                    color: Theme.of(context).colorScheme.primary,
+                    color: scheme.primary,
                   ),
-                  title: Text(castState.connectedDevice!.name),
-                  subtitle: const Text('Connected'),
+                  title: Text(
+                    connectedParsed.$1,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    connectedParsed.$2 != null
+                        ? '${connectedParsed.$2} • Connected'
+                        : 'Connected',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
                   trailing: TextButton(
                     onPressed: () {
                       Navigator.of(sheetContext).pop();
@@ -109,42 +142,57 @@ class _CastPickerBody extends ConsumerWidget {
                 ),
                 const Divider(height: 8),
               ],
-              if (availableDevices.isEmpty && !castState.isScanning && !castState.isConnected)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 28),
-                  child: Text(
-                    'No Cast devices found on this Wi-Fi network.',
-                    textAlign: TextAlign.center,
-                  ),
-                )
-              else
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: availableDevices.length,
-                    itemBuilder: (context, i) {
-                      final device = availableDevices[i];
-                      return ListTile(
-                        leading: Icon(_iconForDevice(device)),
-                        title: Text(
-                          device.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+              Expanded(
+                child: availableDevices.isEmpty
+                    ? Center(
+                        child: Text(
+                          castState.isScanning
+                              ? 'Searching for Cast devices...'
+                              : (castState.isConnected
+                                  ? 'No other Cast devices found.'
+                                  : 'No Cast devices found on this Wi-Fi network.'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: scheme.onSurfaceVariant),
                         ),
-                        onTap: () {
-                          // Close sheet safely BEFORE async connect & stop local phone audio
-                          Navigator.of(sheetContext).pop();
-                          audioHandler.stopLocalForCast();
-                          castMgr.connect(
-                            device,
-                            currentTrack: currentTrack,
-                            position: currentPos,
+                      )
+                    : ListView.builder(
+                        itemCount: availableDevices.length,
+                        itemBuilder: (context, i) {
+                          final device = availableDevices[i];
+                          final (friendlyName, modelName) =
+                              parseCastDeviceName(device.name);
+                          return ListTile(
+                            leading: Icon(_iconForDevice(device)),
+                            title: Text(
+                              friendlyName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w500),
+                            ),
+                            subtitle: modelName != null
+                                ? Text(
+                                    modelName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  )
+                                : null,
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              audioHandler.stopLocalForCast();
+                              castMgr.connect(
+                                device,
+                                currentTrack: currentTrack,
+                                position: currentPos,
+                              );
+                            },
                           );
                         },
-                      );
-                    },
-                  ),
-                ),
+                      ),
+              ),
             ],
           ),
         ),

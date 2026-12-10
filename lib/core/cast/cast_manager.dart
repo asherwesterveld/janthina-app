@@ -3,6 +3,16 @@ import 'package:cast_plus/cast.dart';
 import 'package:flutter/foundation.dart';
 import '../models/media_models.dart';
 
+/// Splits raw Cast mDNS names like "Google Home Max - Left TV Speaker"
+/// into (friendlyName: "Left TV Speaker", model: "Google Home Max").
+(String name, String? model) parseCastDeviceName(String raw) {
+  final idx = raw.indexOf(' - ');
+  if (idx > 0 && idx + 3 < raw.length) {
+    return (raw.substring(idx + 3).trim(), raw.substring(0, idx).trim());
+  }
+  return (raw.trim(), null);
+}
+
 class CastState {
   const CastState({
     this.devices = const [],

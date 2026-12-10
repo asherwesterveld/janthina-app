@@ -194,6 +194,17 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   bool _wasCasting = false;
+  bool? _lastCastPlaying;
+  String? _lastCastDeviceName;
+  String? _lastCastTrackId;
+
+  void _syncRemoteMediaCardDevice(String? deviceName) {
+    unawaited(
+      _widgetChannel.invokeMethod<void>('setRemoteMediaDevice', {
+        'deviceName': deviceName,
+      }).catchError((_) {}),
+    );
+  }
 
   void _onCastStateChanged() {
     final cs = _cast?.state;
@@ -202,16 +213,20 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (!cs.isConnected) {
       if (_wasCasting) {
         _wasCasting = false;
+        _lastCastPlaying = null;
+        _lastCastDeviceName = null;
         androidPlaybackInfo.add(LocalAndroidPlaybackInfo());
         final track = _snapshot.currentTrack;
         if (track != null) {
           mediaItem.add(_toMediaItem(track));
         }
         _emit(_snapshot.copyWith(isPlaying: false, isBuffering: false));
+        _syncRemoteMediaCardDevice(null);
       }
       return;
     }
 
+    final friendlyName = parseCastDeviceName(cs.connectedDevice!.name).$1;
     final justConnected = !_wasCasting;
     _wasCasting = true;
 
@@ -259,6 +274,18 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         queueIndex: _snapshot.currentIndex >= 0 ? _snapshot.currentIndex : null,
       ),
     );
+
+    // Re-apply MediaStyle.setRemotePlaybackInfo whenever playback state, track, or device changes
+    final curTrackId = _snapshot.currentTrack?.id;
+    if (justConnected ||
+        _lastCastPlaying != cs.isPlaying ||
+        _lastCastDeviceName != friendlyName ||
+        _lastCastTrackId != curTrackId) {
+      _lastCastPlaying = cs.isPlaying;
+      _lastCastDeviceName = friendlyName;
+      _lastCastTrackId = curTrackId;
+      _syncRemoteMediaCardDevice(friendlyName);
+    }
   }
 
   @override
@@ -728,7 +755,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   MediaItem _toMediaItem(AudioTrack track) {
     final castDevice = _cast?.state.connectedDevice;
     final albumLabel = castDevice != null
-        ? 'Casting to ${castDevice.name}'
+        ? 'Casting to ${parseCastDeviceName(castDevice.name).$1}'
         : (track.album ?? track.kind.label);
     return MediaItem(
       id: track.id,
