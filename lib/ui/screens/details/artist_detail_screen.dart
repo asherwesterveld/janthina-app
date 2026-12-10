@@ -1,0 +1,332 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/models/media_models.dart';
+import '../../../core/providers/app_providers.dart';
+import '../../widgets/app_routes.dart';
+import '../../widgets/artwork_image.dart';
+import '../../widgets/external_links.dart';
+import 'album_detail_screen.dart';
+
+class ArtistDetailScreen extends ConsumerStatefulWidget {
+  const ArtistDetailScreen({super.key, required this.artist});
+
+  final ArtistItem artist;
+
+  @override
+  ConsumerState<ArtistDetailScreen> createState() => _ArtistDetailScreenState();
+}
+
+class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
+  late Future<List<Object>> _dataFuture;
+
+  bool get _isUnowned => widget.artist.isUnowned;
+
+  @override
+  void initState() {
+    super.initState();
+    final jf = ref.read(jellyfinClientProvider);
+    final disc = ref.read(discoveryServiceProvider);
+    if (_isUnowned) {
+      _dataFuture = Future.wait([
+        disc.getUnownedArtistTopTracks(widget.artist),
+        Future.value(const <AlbumItem>[]),
+        disc.getUnownedRelatedArtists(widget.artist),
+        disc.searchAlbumsForArtist(
+          widget.artist.name,
+          unownedArtistId: widget.artist.id,
+        ),
+        Future.value(const <ArtistItem>[]),
+      ]);
+    } else {
+      _dataFuture = Future.wait([
+        jf.getArtistTopTracks(widget.artist.id),
+        jf.getArtistAlbums(widget.artist.id),
+        jf.getSimilarArtists(widget.artist.id),
+        disc.searchAlbumsForArtist(widget.artist.name),
+        disc.getRelatedArtistsForName(widget.artist.name),
+      ]);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ownedArtists =
+        ref.watch(artistsProvider).value ?? const <ArtistItem>[];
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.artist.name)),
+      body: FutureBuilder<List<Object>>(
+        future: _dataFuture,
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final tracks = (snap.data?[0] as List<AudioTrack>?) ?? [];
+          final ownedAlbums = (snap.data?[1] as List<AlbumItem>?) ?? [];
+          final jfSimilar = (snap.data?[2] as List<ArtistItem>?) ?? [];
+          final discoveredAlbums = (snap.data?[3] as List<AlbumItem>?) ?? [];
+          final discSimilar = (snap.data?[4] as List<ArtistItem>?) ?? [];
+
+          final seenSimNames = <String>{widget.artist.name.toLowerCase()};
+          final similarArtists = <ArtistItem>[];
+          for (final a in [...jfSimilar, ...discSimilar]) {
+            if (seenSimNames.add(a.name.toLowerCase())) {
+              similarArtists.add(a);
+            }
+          }
+
+          final ownedTitles =
+              ownedAlbums.map((a) => a.title.toLowerCase()).toSet();
+          final unownedAlbums = discoveredAlbums
+              .where((a) => !ownedTitles.contains(a.title.toLowerCase()))
+              .toList();
+          final allAlbums = [...ownedAlbums, ...unownedAlbums];
+
+          return ListView(
+            padding: const EdgeInsets.only(bottom: 150),
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Row(
+                  children: [
+                    GrayscaleIf(
+                      enabled: _isUnowned,
+                      child: ArtworkImage(
+                        url: widget.artist.artworkUrl,
+                        size: 84,
+                        circular: true,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.artist.name,
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (_isUnowned)
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: () => showRequestStubSnackbar(
+                                    context,
+                                    widget.artist.name,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.add_circle_outline_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Request'),
+                                ),
+                                FilledButton.tonalIcon(
+                                  onPressed: () => showOpenInAnotherAppSheet(
+                                    context,
+                                    widget.artist.name,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Open in app'),
+                                ),
+                              ],
+                            )
+                          else
+                            FilledButton.icon(
+                              onPressed: tracks.isEmpty
+                                  ? null
+                                  : () => ref
+                                      .read(audioHandlerProvider)
+                                      .playQueue(tracks),
+                              icon: const Icon(Icons.play_arrow_rounded),
+                              label: const Text('Play Top Songs'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (tracks.isNotEmpty) ...[
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Text(
+                    'Songs',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                for (var i = 0; i < tracks.length.clamp(0, 8); i++)
+                  GrayscaleIf(
+                    enabled: _isUnowned,
+                    child: ListTile(
+                      leading:
+                          ArtworkImage(url: tracks[i].artworkUrl, size: 46),
+                      title: Text(
+                        tracks[i].title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(tracks[i].album ?? ''),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.more_vert_rounded, size: 20),
+                        onPressed: () =>
+                            showTrackOptionsSheet(context, ref, tracks[i]),
+                      ),
+                      onTap: () => ref
+                          .read(audioHandlerProvider)
+                          .playQueue(tracks, initialIndex: i),
+                    ),
+                  ),
+              ],
+              if (allAlbums.isNotEmpty) ...[
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 10),
+                  child: Text(
+                    'Albums',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                SizedBox(
+                  height: 205,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: allAlbums.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    itemBuilder: (context, i) {
+                      final album = allAlbums[i];
+                      final isUnowned = album.isUnownedAlbum;
+                      final tag = 'artist_album_${album.id}';
+                      return GrayscaleIf(
+                        enabled: isUnowned,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => Navigator.push(
+                            context,
+                            buildZoomFadeRoute(
+                              AlbumDetailScreen(album: album, heroTag: tag),
+                            ),
+                          ),
+                          child: SizedBox(
+                            width: 144,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Hero(
+                                  tag: tag,
+                                  child: ArtworkImage(
+                                    url: album.artworkUrl,
+                                    size: 144,
+                                    radius: 12,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  album.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (album.year != null)
+                                  Text(
+                                    '${album.year}${isUnowned ? ' • Not in library' : ''}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+              if (similarArtists.isNotEmpty) ...[
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 20, 16, 10),
+                  child: Text(
+                    'Similar Artists',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                SizedBox(
+                  height: 150,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: similarArtists.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 14),
+                    itemBuilder: (context, i) {
+                      final sim = similarArtists[i];
+                      final ownedMatch = ownedArtists.cast<ArtistItem?>().firstWhere(
+                            (a) =>
+                                a!.id == sim.id ||
+                                a.name.toLowerCase() == sim.name.toLowerCase(),
+                            orElse: () => null,
+                          );
+                      final hasMusic = ownedMatch != null ||
+                          (ownedArtists.isEmpty && sim.isOwned);
+                      final targetArtist = ownedMatch ?? sim;
+                      return GrayscaleIf(
+                        enabled: !hasMusic,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  ArtistDetailScreen(artist: targetArtist),
+                            ),
+                          ),
+                          child: SizedBox(
+                            width: 108,
+                            child: Column(
+                              children: [
+                                ArtworkImage(
+                                  url: sim.artworkUrl,
+                                  size: 98,
+                                  circular: true,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  sim.name,
+                                  maxLines: 2,
+                                  textAlign: TextAlign.center,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

@@ -1,0 +1,330 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/models/media_models.dart';
+import '../../../core/providers/app_providers.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/artwork_image.dart';
+import '../../widgets/external_links.dart';
+import '../../widgets/playing_indicator.dart';
+import 'artist_detail_screen.dart';
+
+class AlbumDetailScreen extends ConsumerStatefulWidget {
+  const AlbumDetailScreen({super.key, required this.album, this.heroTag});
+
+  final AlbumItem album;
+  final String? heroTag;
+
+  @override
+  ConsumerState<AlbumDetailScreen> createState() => _AlbumDetailScreenState();
+}
+
+class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
+  List<AudioTrack>? _tracks;
+  bool _loading = true;
+
+  bool get _isUnowned => widget.album.isUnowned;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadTracks());
+  }
+
+  Future<void> _loadTracks() async {
+    if (widget.album.isUnownedAlbum) {
+      final found = await ref
+          .read(discoveryServiceProvider)
+          .getUnownedAlbumTracks(widget.album);
+      if (mounted) {
+        setState(() {
+          _tracks = found;
+          _loading = false;
+        });
+      }
+      return;
+    }
+    if (widget.album.isUnownedBook) {
+      if (mounted) {
+        setState(() {
+          _tracks = const [];
+          _loading = false;
+        });
+      }
+      return;
+    }
+    final db = ref.read(libraryDbProvider);
+    final jf = ref.read(jellyfinClientProvider);
+    final cached =
+        await db.getAlbumTracks(widget.album.id, headers: jf.streamHeaders);
+    if (cached.isNotEmpty && mounted) {
+      setState(() {
+        _tracks = cached;
+        _loading = false;
+      });
+    }
+    try {
+      final fresh = await jf.getAlbumTracks(
+        widget.album.id,
+        kind: widget.album.kind,
+      );
+      unawaited(db.upsertTracks(fresh));
+      if (mounted) {
+        setState(() {
+          _tracks = fresh;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final artScheme =
+        ref.watch(albumArtSchemeProvider(widget.album.artworkUrl)).value;
+    final currentTrackId =
+        ref.watch(playbackProvider.select((s) => s.currentTrack?.id));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+        Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.35);
+    final tracks = _tracks ?? const <AudioTrack>[];
+
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            expandedHeight: 340,
+            pinned: true,
+            actions: [
+              if (tracks.isNotEmpty && !_isUnowned)
+                IconButton(
+                  icon: const Icon(Icons.download_for_offline_outlined),
+                  tooltip: 'Download all',
+                  onPressed: () {
+                    final cap = ref.read(settingsProvider).smartDownloadCapMb;
+                    unawaited(
+                      ref
+                          .read(downloadManagerProvider)
+                          .downloadTracks(tracks, maxCapMb: cap),
+                    );
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Downloading ${tracks.length} tracks...'),
+                      ),
+                    );
+                  },
+                ),
+            ],
+            flexibleSpace: FlexibleSpaceBar(
+              background: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      headerTint,
+                      Theme.of(context).colorScheme.surface,
+                    ],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 44, 20, 14),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Hero(
+                          tag: widget.heroTag ?? 'album_art_${widget.album.id}',
+                          child: GrayscaleIf(
+                            enabled: _isUnowned,
+                            child: ArtworkImage(
+                              url: highResArtworkUrl(widget.album.artworkUrl),
+                              size: 164,
+                              radius: 12,
+                              kind: widget.album.kind,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          widget.album.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: widget.album.artistId != null
+                              ? () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => ArtistDetailScreen(
+                                        artist: ArtistItem(
+                                          id: widget.album.artistId!,
+                                          name: widget.album.artist,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              '${widget.album.artist}${widget.album.year != null ? ' • ${widget.album.year}' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: _isUnowned
+                  ? Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () => showRequestStubSnackbar(
+                              context,
+                              widget.album.title,
+                            ),
+                            icon: const Icon(Icons.add_circle_outline_rounded),
+                            label: const Text('Request'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            onPressed: () => showOpenInAnotherAppSheet(
+                              context,
+                              '${widget.album.title} ${widget.album.artist}',
+                            ),
+                            icon: const Icon(Icons.open_in_new_rounded),
+                            label: const Text('Open in app'),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: tracks.isEmpty
+                                ? null
+                                : () => ref
+                                    .read(audioHandlerProvider)
+                                    .playQueue(tracks),
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: Text(
+                              widget.album.kind == MediaKind.audiobook
+                                  ? 'Listen'
+                                  : 'Play',
+                            ),
+                          ),
+                        ),
+                        if (widget.album.kind == MediaKind.music) ...[
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              onPressed: tracks.isEmpty
+                                  ? null
+                                  : () {
+                                      final shuffled =
+                                          List<AudioTrack>.from(tracks)
+                                            ..shuffle();
+                                      unawaited(
+                                        ref
+                                            .read(audioHandlerProvider)
+                                            .playQueue(shuffled),
+                                      );
+                                    },
+                              icon: const Icon(Icons.shuffle_rounded),
+                              label: const Text('Shuffle'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+            ),
+          ),
+          if (_loading && tracks.isEmpty)
+            const SliverFillRemaining(
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else
+            SliverList.builder(
+              itemCount: tracks.length,
+              itemBuilder: (context, index) {
+                final track = tracks[index];
+                final isCurrent = currentTrackId == track.id;
+                final tile = ListTile(
+                  leading: SizedBox(
+                    width: 32,
+                    child: Center(
+                      child: isCurrent
+                          ? PlayingBarsIndicator(
+                              isPlaying: isPlaying,
+                              size: 16,
+                            )
+                          : Text(
+                              '${track.trackNumber ?? index + 1}',
+                              style: const TextStyle(color: Colors.white54),
+                            ),
+                    ),
+                  ),
+                  title: Text(
+                    track.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isCurrent
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                      fontWeight: isCurrent ? FontWeight.w700 : null,
+                    ),
+                  ),
+                  subtitle: Text(
+                    formatDuration(track.duration),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.more_vert_rounded, size: 20),
+                    onPressed: () => showTrackOptionsSheet(context, ref, track),
+                  ),
+                  onTap: () => ref
+                      .read(audioHandlerProvider)
+                      .playQueue(tracks, initialIndex: index),
+                );
+                return GrayscaleIf(enabled: _isUnowned, child: tile);
+              },
+            ),
+          const SliverToBoxAdapter(child: SizedBox(height: 150)),
+        ],
+      ),
+    );
+  }
+}

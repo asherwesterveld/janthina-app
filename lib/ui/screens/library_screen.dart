@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
+import '../widgets/simple_input_dialog.dart';
 import 'detail_screens.dart';
 
 enum _LibraryCategory {
@@ -83,7 +83,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _showCreatePlaylistDialog() async {
     final name = await showDialog<String>(
       context: context,
-      builder: (_) => const _SimpleInputDialog(
+      builder: (_) => const SimpleInputDialog(
         title: 'New Playlist',
         hintText: 'Playlist name',
         actionLabel: 'Create',
@@ -112,7 +112,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _showAddRssDialog() async {
     final url = await showDialog<String>(
       context: context,
-      builder: (_) => const _SimpleInputDialog(
+      builder: (_) => const SimpleInputDialog(
         title: 'Add Podcast RSS Feed',
         hintText: 'https://feeds.example.com/podcast.xml',
         actionLabel: 'Subscribe',
@@ -1020,132 +1020,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         );
       },
-    );
-  }
-}
-
-class _SimpleInputDialog extends StatefulWidget {
-  const _SimpleInputDialog({
-    required this.title,
-    required this.hintText,
-    required this.actionLabel,
-    this.isUrl = false,
-  });
-
-  final String title;
-  final String hintText;
-  final String actionLabel;
-  final bool isUrl;
-
-  @override
-  State<_SimpleInputDialog> createState() => _SimpleInputDialogState();
-}
-
-class _SimpleInputDialogState extends State<_SimpleInputDialog> {
-  final _ctrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: TextField(
-        controller: _ctrl,
-        autofocus: true,
-        autocorrect: !widget.isUrl,
-        enableSuggestions: !widget.isUrl,
-        keyboardType: widget.isUrl ? TextInputType.url : TextInputType.text,
-        inputFormatters: widget.isUrl
-            ? [FilteringTextInputFormatter.deny(RegExp(r'\s'))]
-            : null,
-        onSubmitted: (v) => Navigator.pop(context, v.trim()),
-        decoration: InputDecoration(hintText: widget.hintText),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _ctrl.text.trim()),
-          child: Text(widget.actionLabel),
-        ),
-      ],
-    );
-  }
-}
-
-class PodcastInboxScreen extends ConsumerWidget {
-  const PodcastInboxScreen({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final inboxAsync = ref.watch(podcastInboxProvider);
-    final storage = ref.watch(appStorageProvider);
-    final playedIds = storage.loadPlayedIds();
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('New Episodes'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => ref.invalidate(podcastInboxProvider),
-          ),
-        ],
-      ),
-      body: inboxAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error loading inbox: $e')),
-        data: (episodes) {
-          if (episodes.isEmpty) {
-            return const Center(
-              child: Text('Subscribe to podcasts to see new episodes here.'),
-            );
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.only(bottom: 160),
-            itemCount: episodes.length,
-            itemBuilder: (context, i) {
-              final ep = episodes[i];
-              final isPlayed = playedIds.contains(ep.id);
-              return ListTile(
-                leading: ArtworkImage(
-                  url: ep.artworkUrl,
-                  size: 48,
-                  kind: MediaKind.podcast,
-                ),
-                title: Text(
-                  ep.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: isPlayed ? FontWeight.w400 : FontWeight.w600,
-                  ),
-                ),
-                subtitle: Text(ep.artist, maxLines: 1),
-                trailing: IconButton(
-                  icon: const Icon(Icons.more_vert_rounded, size: 20),
-                  onPressed: () => showTrackOptionsSheet(
-                    context,
-                    ref,
-                    ep,
-                    isPodcastInbox: true,
-                  ),
-                ),
-                onTap: () => ref
-                    .read(audioHandlerProvider)
-                    .playQueue(episodes, initialIndex: i),
-              );
-            },
-          );
-        },
-      ),
     );
   }
 }

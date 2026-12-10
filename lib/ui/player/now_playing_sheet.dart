@@ -5,11 +5,14 @@ import 'package:just_audio/just_audio.dart';
 import '../../core/audio/app_audio_handler.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
-import '../theme/app_theme.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/cast_sheet.dart';
 import '../widgets/external_links.dart';
-import '../widgets/playing_indicator.dart';
+import 'bookmarks_panel.dart';
+import 'lyrics_panel.dart';
+import 'player_seek_bar.dart';
+import 'unowned_art_overlay.dart';
+import 'up_next_panel.dart';
 
 enum _PlayerPanel { artwork, queue, lyrics, bookmarks }
 
@@ -44,14 +47,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   String _syncedQueueKey = '';
   bool _isProgrammaticJump = false;
 
-  final ScrollController _lyricsScrollCtrl = ScrollController();
-  int _lastScrolledLyricIdx = -1;
-  String? _lastLyricsTrackId;
-
   @override
   void dispose() {
     _coverPageCtrl?.dispose();
-    _lyricsScrollCtrl.dispose();
     super.dispose();
   }
 
@@ -407,7 +405,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                               ),
                                             ),
                                             if (isUnowned)
-                                              _UnownedArtOverlay(
+                                              UnownedArtOverlay(
                                                 track: qTrack,
                                               ),
                                           ],
@@ -461,7 +459,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                     ),
                                   ),
                                   if (t > 0.7 && track.isUnowned)
-                                    _UnownedArtOverlay(track: track),
+                                    UnownedArtOverlay(track: track),
                                 ],
                               ),
                             ),
@@ -595,7 +593,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                 ),
               ),
             ),
-            _MiniPlayerProgressBar(fg: fg, accent: accent),
+            MiniPlayerProgressBar(fg: fg, accent: accent),
           ],
         ),
       ),
@@ -702,31 +700,23 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                   _PlayerPanel.artwork => const SizedBox.expand(
                       key: ValueKey('art_spacer'),
                     ),
-                  _PlayerPanel.queue => _buildQueuePanel(
-                      context,
-                      playback,
-                      handler,
-                      accent,
-                      fg,
-                      fgMuted,
+                  _PlayerPanel.queue => UpNextPanel(
+                      key: const ValueKey('queue_panel'),
+                      playback: playback,
+                      accent: accent,
+                      fg: fg,
+                      fgMuted: fgMuted,
                     ),
-                  _PlayerPanel.lyrics => _buildLyricsPanel(
-                      context,
-                      track,
-                      playback,
-                      handler,
-                      accent,
-                      fg,
-                      fgMuted,
+                  _PlayerPanel.lyrics => LyricsPanel(
+                      track: track,
+                      fg: fg,
+                      fgMuted: fgMuted,
                     ),
-                  _PlayerPanel.bookmarks => _buildBookmarksPanel(
-                      context,
-                      track,
-                      playback,
-                      handler,
-                      accent,
-                      fg,
-                      fgMuted,
+                  _PlayerPanel.bookmarks => BookmarksPanel(
+                      track: track,
+                      accent: accent,
+                      fg: fg,
+                      fgMuted: fgMuted,
                     ),
                 },
               ),
@@ -806,7 +796,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
             const SizedBox(height: 10),
 
-            _FullPlayerSeekBar(fg: fg, fgMuted: fgMuted),
+            FullPlayerSeekBar(fg: fg, fgMuted: fgMuted),
 
             const SizedBox(height: 12),
 
@@ -839,7 +829,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                       _panel = _panel == _PlayerPanel.lyrics
                           ? _PlayerPanel.artwork
                           : _PlayerPanel.lyrics;
-                      _lastScrolledLyricIdx = -1;
                     }),
                     icon: const Icon(Icons.lyrics_outlined, size: 19),
                     label: const Text('LYRICS'),
@@ -978,343 +967,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     );
   }
 
-  Widget _buildQueuePanel(
-    BuildContext context,
-    PlaybackSnapshot playback,
-    AppAudioHandler handler,
-    Color accent,
-    Color fg,
-    Color fgMuted,
-  ) {
-    if (playback.queue.isEmpty) {
-      return const Center(child: Text('Queue is empty'));
-    }
-    return Column(
-      key: const ValueKey('queue_panel'),
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Up Next (${playback.queue.length})',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-                color: fg,
-              ),
-            ),
-            if (ref.read(jellyfinClientProvider).isAuthenticated)
-              TextButton.icon(
-                onPressed: () => _saveQueueAsPlaylist(context, playback),
-                icon: const Icon(Icons.playlist_add_rounded, size: 18),
-                label: const Text('Save as playlist'),
-              ),
-          ],
-        ),
-        Expanded(
-          child: ReorderableListView.builder(
-            buildDefaultDragHandles: false,
-            itemCount: playback.queue.length,
-            onReorderItem: handler.reorderQueue,
-            itemBuilder: (context, index) {
-              final item = playback.queue[index];
-              final isCurrent = index == playback.currentIndex;
-              return Dismissible(
-                key: ValueKey('q_${item.id}_$index'),
-                direction: playback.queue.length > 1
-                    ? DismissDirection.endToStart
-                    : DismissDirection.none,
-                background: Container(
-                  alignment: Alignment.centerRight,
-                  padding: const EdgeInsets.only(right: 16),
-                  color: Colors.redAccent.withValues(alpha: 0.35),
-                  child: const Icon(Icons.delete_outline_rounded),
-                ),
-                onDismissed: (_) => handler.removeFromQueue(index),
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: ArtworkImage(
-                    url: item.artworkUrl,
-                    size: 42,
-                    kind: item.kind,
-                  ),
-                  title: Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-                      color: isCurrent ? accent : fg,
-                    ),
-                  ),
-                  subtitle: Text(
-                    item.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: fgMuted),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (isCurrent)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: PlayingBarsIndicator(
-                            isPlaying: playback.isPlaying,
-                            color: accent,
-                            size: 16,
-                          ),
-                        ),
-                      ReorderableDragStartListener(
-                        index: index,
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Icon(
-                            Icons.drag_handle_rounded,
-                            size: 22,
-                            color: fgMuted.withValues(alpha: 0.75),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  onTap: () => handler.jumpToQueueIndex(index),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildLyricsPanel(
-    BuildContext context,
-    AudioTrack track,
-    PlaybackSnapshot playback,
-    AppAudioHandler handler,
-    Color accent,
-    Color fg,
-    Color fgMuted,
-  ) {
-    final lyricsAsync = ref.watch(lyricsProvider(track));
-    return lyricsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, _) => const Center(child: Text('Lyrics unavailable')),
-      data: (result) {
-        if (result == null || result.lines.isEmpty) {
-          return Center(
-            child: Text(
-              'No lyrics found for this track',
-              style: TextStyle(color: fgMuted),
-            ),
-          );
-        }
-
-        if (_lastLyricsTrackId != track.id) {
-          _lastLyricsTrackId = track.id;
-          _lastScrolledLyricIdx = -1;
-        }
-
-        return Consumer(
-          key: ValueKey('lyrics_${track.id}'),
-          builder: (context, ref, _) {
-            final pos = result.isSynced
-                ? ref.watch(playbackProvider.select((s) => s.position))
-                : Duration.zero;
-            int activeIdx = -1;
-            if (result.isSynced) {
-              for (var i = 0; i < result.lines.length; i++) {
-                final start = result.lines[i].start;
-                if (start != null && pos >= start) {
-                  activeIdx = i;
-                }
-              }
-              if (activeIdx >= 0 && activeIdx != _lastScrolledLyricIdx) {
-                _lastScrolledLyricIdx = activeIdx;
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!_lyricsScrollCtrl.hasClients) return;
-                  final target = (activeIdx * 54.0 - 110.0).clamp(
-                    0.0,
-                    _lyricsScrollCtrl.position.maxScrollExtent,
-                  );
-                  _lyricsScrollCtrl.animateTo(
-                    target,
-                    duration: const Duration(milliseconds: 360),
-                    curve: Curves.easeOutCubic,
-                  );
-                });
-              }
-            }
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'Source: ${result.source}${result.isSynced ? ' • Tap line to seek' : ''}',
-                    style: TextStyle(fontSize: 11, color: fgMuted),
-                  ),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    controller: _lyricsScrollCtrl,
-                    padding: const EdgeInsets.symmetric(vertical: 20),
-                    itemCount: result.lines.length,
-                    itemBuilder: (context, i) {
-                      final line = result.lines[i];
-                      final isActive = i == activeIdx;
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: line.start != null
-                            ? () => handler.seek(line.start!)
-                            : null,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 10,
-                            horizontal: 4,
-                          ),
-                          child: AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 180),
-                            style: TextStyle(
-                              fontSize: isActive ? 21 : 17,
-                              fontWeight:
-                                  isActive ? FontWeight.w700 : FontWeight.w500,
-                              color: isActive ? fg : fg.withValues(alpha: 0.42),
-                              height: 1.35,
-                            ),
-                            child: Text(line.text),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildBookmarksPanel(
-    BuildContext context,
-    AudioTrack track,
-    PlaybackSnapshot playback,
-    AppAudioHandler handler,
-    Color accent,
-    Color fg,
-    Color fgMuted,
-  ) {
-    final storage = ref.read(appStorageProvider);
-    final marks = storage.loadBookmarks(track.id);
-    return Column(
-      key: ValueKey('marks_${track.id}_${marks.length}'),
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Bookmarks (${marks.length})',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-                color: fg,
-              ),
-            ),
-            FilledButton.tonalIcon(
-              onPressed: () async {
-                final pos = ref.read(playbackProvider).position;
-                await storage.addBookmark(
-                  track.id,
-                  pos,
-                  'At ${formatDuration(pos)}',
-                );
-                if (mounted) setState(() {});
-              },
-              icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-              label: const Text('Add'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: marks.isEmpty
-              ? Center(
-                  child: Text(
-                    'No bookmarks yet. Tap Add to save your spot.',
-                    style: TextStyle(color: fgMuted),
-                  ),
-                )
-              : ListView.builder(
-                  itemCount: marks.length,
-                  itemBuilder: (context, i) {
-                    final m = marks[i];
-                    final pos = Duration(milliseconds: m['positionMs'] as int);
-                    return ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.bookmark_rounded, color: accent),
-                      title: Text(
-                        m['note'] as String? ?? 'Bookmark',
-                        style: TextStyle(color: fg),
-                      ),
-                      subtitle: Text(
-                        formatDuration(pos),
-                        style: TextStyle(color: fgMuted),
-                      ),
-                      trailing: IconButton(
-                        icon: Icon(Icons.delete_outline, color: fgMuted, size: 20),
-                        onPressed: () async {
-                          await storage.removeBookmark(track.id, i);
-                          if (mounted) setState(() {});
-                        },
-                      ),
-                      onTap: () => handler.seek(pos),
-                    );
-                  },
-                ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _saveQueueAsPlaylist(
-    BuildContext context,
-    PlaybackSnapshot playback,
-  ) async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (_) => const _SavePlaylistDialog(),
-    );
-    if (name == null || name.isEmpty || !mounted) return;
-    final ids = playback.queue
-        .where((t) => t.kind != MediaKind.podcast)
-        .map((t) => t.id)
-        .toList();
-    if (ids.isEmpty) return;
-    try {
-      await ref
-          .read(jellyfinClientProvider)
-          .createPlaylist(name: name, itemIds: ids);
-      ref.invalidate(playlistsProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(this.context).showSnackBar(
-          SnackBar(content: Text('Saved playlist "$name"')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(this.context).showSnackBar(
-          SnackBar(content: Text('Could not save playlist: $e')),
-        );
-      }
-    }
-  }
-
   void _showSpeedSheet(
     BuildContext context,
     AppAudioHandler handler,
@@ -1394,184 +1046,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                   Navigator.pop(ctx);
                 },
               ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SavePlaylistDialog extends StatefulWidget {
-  const _SavePlaylistDialog();
-
-  @override
-  State<_SavePlaylistDialog> createState() => _SavePlaylistDialogState();
-}
-
-class _SavePlaylistDialogState extends State<_SavePlaylistDialog> {
-  final _ctrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Save Queue as Playlist'),
-      content: TextField(
-        controller: _ctrl,
-        autofocus: true,
-        decoration: const InputDecoration(hintText: 'Playlist name'),
-        onSubmitted: (v) => Navigator.pop(context, v.trim()),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _ctrl.text.trim()),
-          child: const Text('Save'),
-        ),
-      ],
-    );
-  }
-}
-
-class _MiniPlayerProgressBar extends ConsumerWidget {
-  const _MiniPlayerProgressBar({required this.fg, required this.accent});
-
-  final Color fg;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final pos = ref.watch(playbackProvider.select((s) => s.position));
-    final dur = ref.watch(playbackProvider.select((s) => s.duration));
-    final totalMs = dur.inMilliseconds;
-    final progress =
-        totalMs > 0 ? (pos.inMilliseconds / totalMs).clamp(0.0, 1.0) : 0.0;
-    return LinearProgressIndicator(
-      value: progress,
-      minHeight: 2.5,
-      backgroundColor: fg.withValues(alpha: 0.1),
-      valueColor: AlwaysStoppedAnimation(accent),
-    );
-  }
-}
-
-class _FullPlayerSeekBar extends ConsumerStatefulWidget {
-  const _FullPlayerSeekBar({required this.fg, required this.fgMuted});
-
-  final Color fg;
-  final Color fgMuted;
-
-  @override
-  ConsumerState<_FullPlayerSeekBar> createState() => _FullPlayerSeekBarState();
-}
-
-class _FullPlayerSeekBarState extends ConsumerState<_FullPlayerSeekBar> {
-  double? _scrubValue;
-
-  @override
-  Widget build(BuildContext context) {
-    final pos = ref.watch(playbackProvider.select((s) => s.position));
-    final dur = ref.watch(playbackProvider.select((s) => s.duration));
-    final handler = ref.read(audioHandlerProvider);
-    final durationMs = dur.inMilliseconds.toDouble();
-    final positionMs = (_scrubValue ?? pos.inMilliseconds.toDouble())
-        .clamp(0.0, durationMs > 0 ? durationMs : 1.0);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            trackHeight: 3.5,
-            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-            overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-            activeTrackColor: widget.fg,
-            inactiveTrackColor: widget.fg.withValues(alpha: 0.2),
-            thumbColor: widget.fg,
-          ),
-          child: Slider(
-            value: positionMs,
-            max: durationMs > 0 ? durationMs : 1.0,
-            onChanged: (v) => setState(() => _scrubValue = v),
-            onChangeEnd: (v) {
-              handler.seek(Duration(milliseconds: v.round()));
-              setState(() => _scrubValue = null);
-            },
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                formatDuration(Duration(milliseconds: positionMs.round())),
-                style: TextStyle(fontSize: 12, color: widget.fgMuted),
-              ),
-              Text(
-                formatDuration(dur),
-                style: TextStyle(fontSize: 12, color: widget.fgMuted),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _UnownedArtOverlay extends StatelessWidget {
-  const _UnownedArtOverlay({required this.track});
-
-  final AudioTrack track;
-
-  @override
-  Widget build(BuildContext context) {
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 0,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 24, 12, 12),
-        decoration: BoxDecoration(
-          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(14)),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.transparent,
-              Colors.black.withValues(alpha: 0.78),
-            ],
-          ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: () => showRequestStubSnackbar(context, track.title),
-                icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                label: const Text('Request'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: FilledButton.tonalIcon(
-                onPressed: () => showOpenInAnotherAppSheet(
-                  context,
-                  '${track.title} ${track.artist}',
-                ),
-                icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                label: const Text('Open in app'),
-              ),
-            ),
           ],
         ),
       ),

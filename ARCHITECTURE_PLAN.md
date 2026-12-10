@@ -33,11 +33,11 @@ This document captures the cleanup, architectural refactoring, and long-term eng
 - [x] Verify with `flutter analyze` & `flutter test`, commit locally
 
 ### Phase 2 — Split Monolith UI Files & Extract Shared Widgets
-- [ ] Extract `SimpleInputDialog` (`lib/ui/widgets/simple_input_dialog.dart`) and `MediaTrackTile` (`lib/ui/widgets/media_track_tile.dart`)
-- [ ] Split `lib/ui/screens/detail_screens.dart` (1,249 lines) into `lib/ui/screens/details/` (`album_detail_screen.dart`, `artist_detail_screen.dart`, `playlist_detail_screen.dart`, `favorites_detail_screen.dart`, `podcast_detail_screen.dart`) + barrel export
-- [ ] Split `lib/ui/screens/library_screen.dart` (1,153 lines): move `PodcastInboxScreen` to `lib/ui/screens/details/podcast_inbox_screen.dart`
-- [ ] Split `lib/ui/player/now_playing_sheet.dart` (1,580 lines) into `lib/ui/player/` (`player_seek_bar.dart`, `up_next_panel.dart`, `lyrics_panel.dart`, `bookmarks_panel.dart`, `unowned_art_overlay.dart`)
-- [ ] Verify with `flutter analyze` & `flutter test`, commit locally
+- [x] Extract `SimpleInputDialog` (`lib/ui/widgets/simple_input_dialog.dart`) and `MediaTrackTile` (`lib/ui/widgets/media_track_tile.dart`)
+- [x] Split `lib/ui/screens/detail_screens.dart` (1,249 lines) into `lib/ui/screens/details/` (`album_detail_screen.dart`, `artist_detail_screen.dart`, `playlist_detail_screen.dart`, `favorites_detail_screen.dart`, `podcast_detail_screen.dart`) + barrel export
+- [x] Split `lib/ui/screens/library_screen.dart` (1,153 lines): move `PodcastInboxScreen` to `lib/ui/screens/details/podcast_inbox_screen.dart`
+- [x] Split `lib/ui/player/now_playing_sheet.dart` (1,580 lines) into `lib/ui/player/` (`player_seek_bar.dart`, `up_next_panel.dart`, `lyrics_panel.dart`, `bookmarks_panel.dart`, `unowned_art_overlay.dart`)
+- [x] Verify with `flutter analyze` & `flutter test`, commit locally
 
 ### Phase 3 — Core Architecture (`LibraryRepository`, SQLite Prep, Playback Cleanup & Unit Tests)
 - [ ] Add `lib/core/storage/library_repository.dart` to unify cache-first reads & `warmSync`
