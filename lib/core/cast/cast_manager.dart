@@ -282,10 +282,33 @@ class CastManager {
     }
   }
 
+  String _castUrlForTrack(AudioTrack track) {
+    final direct = track.fallbackStreamUrl;
+    if (track.kind == MediaKind.audiobook &&
+        direct != null &&
+        direct.contains('/Audio/') &&
+        direct.contains('/stream')) {
+      // Transcode large .m4b audiobooks to clean MP3 for Chromecast speaker stability
+      final uri = Uri.parse(direct);
+      final token = uri.queryParameters['api_key'];
+      final mp3Path = uri.path.endsWith('/stream')
+          ? '${uri.path}.mp3'
+          : uri.path;
+      return uri.replace(
+        path: mp3Path,
+        queryParameters: {
+          'api_key': ?token,
+          'audioCodec': 'mp3',
+          'audioBitrate': '128000',
+        },
+      ).toString();
+    }
+    return direct ?? track.streamUrl;
+  }
+
   Map<String, dynamic> _serializeTrack(AudioTrack track) {
-    // Always use Jellyfin universal streamUrl (transcoded/Chromecast-safe) instead of raw static m4b/flac!
     return {
-      'url': track.streamUrl,
+      'url': _castUrlForTrack(track),
       'title': track.title,
       'artist': track.artist,
       'album': track.album,

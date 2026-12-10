@@ -91,7 +91,9 @@ object CastBridge {
 
             emitSessionState()
 
-            if (playerState == MediaStatus.PLAYER_STATE_IDLE &&
+            val hasCastQueue = (status?.queueItems?.size ?: 0) > 1
+            if (!hasCastQueue &&
+                playerState == MediaStatus.PLAYER_STATE_IDLE &&
                 idleReason == MediaStatus.IDLE_REASON_FINISHED &&
                 lastPlayerState != MediaStatus.PLAYER_STATE_IDLE
             ) {
