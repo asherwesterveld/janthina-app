@@ -53,20 +53,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         slivers: [
           SliverAppBar(
             floating: true,
-            title: Row(
-              children: [
-                Image.asset(
-                  'assets/logos/janthina_icon.png',
-                  width: 28,
-                  height: 28,
-                  fit: BoxFit.contain,
-                ),
-                const SizedBox(width: 10),
-                const Text(
-                  'Janthina',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
-                ),
-              ],
+            title: Image.asset(
+              Theme.of(context).brightness == Brightness.dark
+                  ? 'assets/logos/janthina_full_logo_light.png'
+                  : 'assets/logos/janthina_full_logo_dark.png',
+              height: 36,
+              fit: BoxFit.contain,
             ),
             actions: [
               if (offlineMode)
