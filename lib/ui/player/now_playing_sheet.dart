@@ -42,6 +42,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
   PageController? _coverPageCtrl;
   int _syncedPageIndex = -1;
+  String _syncedQueueKey = '';
+  bool _isProgrammaticJump = false;
 
   final ScrollController _lyricsScrollCtrl = ScrollController();
   int _lastScrolledLyricIdx = -1;
@@ -54,24 +56,33 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     super.dispose();
   }
 
-  void _syncCoverPageController(int currentIndex) {
-    if (currentIndex < 0) return;
-    if (_coverPageCtrl == null) {
+  void _syncCoverPageController(PlaybackSnapshot playback) {
+    final currentIndex = playback.currentIndex;
+    if (currentIndex < 0 || playback.queue.isEmpty) return;
+    final qKey = '${playback.queue.first.id}_${playback.queue.length}';
+
+    if (_coverPageCtrl == null || _syncedQueueKey != qKey) {
+      _coverPageCtrl?.dispose();
       _coverPageCtrl = PageController(initialPage: currentIndex);
+      _syncedQueueKey = qKey;
       _syncedPageIndex = currentIndex;
       return;
     }
+
     if (_syncedPageIndex != currentIndex) {
       _syncedPageIndex = currentIndex;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !(_coverPageCtrl?.hasClients ?? false)) return;
         final currentPage = _coverPageCtrl!.page?.round() ?? -1;
         if (currentPage != currentIndex) {
-          _coverPageCtrl!.animateToPage(
-            currentIndex,
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-          );
+          _isProgrammaticJump = true;
+          _coverPageCtrl!
+              .animateToPage(
+                currentIndex,
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+              )
+              .whenComplete(() => _isProgrammaticJump = false);
         }
       });
     }
@@ -167,7 +178,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     final track = playback.currentTrack;
     if (track == null) return const SizedBox.shrink();
 
-    _syncCoverPageController(playback.currentIndex);
+    _syncCoverPageController(playback);
 
     final handler = ref.read(audioHandlerProvider);
     final artScheme = ref.watch(albumArtSchemeProvider(track.artworkUrl)).value;
@@ -312,9 +323,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                             top: fullArtTop,
                             height: fullArtSize,
                             child: PageView.builder(
+                              key: ValueKey('pv_$_syncedQueueKey'),
                               controller: _coverPageCtrl,
                               itemCount: playback.queue.length,
                               onPageChanged: (idx) {
+                                if (_isProgrammaticJump) return;
                                 if (idx != playback.currentIndex) {
                                   _syncedPageIndex = idx;
                                   handler.jumpToQueueIndex(idx);
@@ -322,28 +335,55 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                               },
                               itemBuilder: (context, idx) {
                                 final qTrack = playback.queue[idx];
+                                final isUnowned =
+                                    qTrack.id.startsWith('preview:');
                                 return Center(
                                   child: AnimatedScale(
                                     scale: playback.isPlaying ? 1.0 : 0.94,
                                     duration: const Duration(milliseconds: 220),
                                     curve: Curves.easeOutBack,
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(14),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black
-                                                .withValues(alpha: 0.35),
-                                            blurRadius: 28,
-                                            offset: const Offset(0, 14),
+                                    child: SizedBox(
+                                      width: fullArtSize,
+                                      height: fullArtSize,
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.35),
+                                                  blurRadius: 28,
+                                                  offset: const Offset(0, 14),
+                                                ),
+                                              ],
+                                            ),
+                                            child: ColorFiltered(
+                                              colorFilter: isUnowned
+                                                  ? const ColorFilter.matrix(
+                                                      grayscaleColorMatrix,
+                                                    )
+                                                  : const ColorFilter.mode(
+                                                      Colors.transparent,
+                                                      BlendMode.dst,
+                                                    ),
+                                              child: ArtworkImage(
+                                                key: ValueKey('pv_art_${qTrack.id}'),
+                                                url: highResArtworkUrl(
+                                                  qTrack.artworkUrl,
+                                                ),
+                                                size: fullArtSize,
+                                                radius: 14,
+                                                kind: qTrack.kind,
+                                              ),
+                                            ),
                                           ),
+                                          if (isUnowned)
+                                            _UnownedArtOverlay(track: qTrack),
                                         ],
-                                      ),
-                                      child: ArtworkImage(
-                                        url: highResArtworkUrl(qTrack.artworkUrl),
-                                        size: fullArtSize,
-                                        radius: 14,
-                                        kind: qTrack.kind,
                                       ),
                                     ),
                                   ),
@@ -359,30 +399,49 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                             height: artSize,
                             child: GestureDetector(
                               onTap: t < 0.5 ? _expand : null,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius:
-                                      BorderRadius.circular(artRadius),
-                                  boxShadow: t > 0.25
-                                      ? [
-                                          BoxShadow(
-                                            color: Colors.black
-                                                .withValues(alpha: 0.35 * t),
-                                            blurRadius: 28 * t,
-                                            offset: Offset(0, 14 * t),
-                                          ),
-                                        ]
-                                      : null,
-                                ),
-                                child: ArtworkImage(
-                                  key: ValueKey('morph_${track.id}'),
-                                  url: t > 0.3
-                                      ? highResArtworkUrl(track.artworkUrl)
-                                      : track.artworkUrl,
-                                  size: artSize,
-                                  radius: artRadius,
-                                  kind: track.kind,
-                                ),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius:
+                                          BorderRadius.circular(artRadius),
+                                      boxShadow: t > 0.25
+                                          ? [
+                                              BoxShadow(
+                                                color: Colors.black
+                                                    .withValues(alpha: 0.35 * t),
+                                                blurRadius: 28 * t,
+                                                offset: Offset(0, 14 * t),
+                                              ),
+                                            ]
+                                          : null,
+                                    ),
+                                    child: ColorFiltered(
+                                      colorFilter: track.id.startsWith('preview:')
+                                          ? const ColorFilter.matrix(
+                                              grayscaleColorMatrix,
+                                            )
+                                          : const ColorFilter.mode(
+                                              Colors.transparent,
+                                              BlendMode.dst,
+                                            ),
+                                      child: ArtworkImage(
+                                        key: ValueKey('morph_${track.id}'),
+                                        url: t > 0.3
+                                            ? highResArtworkUrl(
+                                                track.artworkUrl,
+                                              )
+                                            : track.artworkUrl,
+                                        size: artSize,
+                                        radius: artRadius,
+                                        kind: track.kind,
+                                      ),
+                                    ),
+                                  ),
+                                  if (t > 0.7 && track.id.startsWith('preview:'))
+                                    _UnownedArtOverlay(track: track),
+                                ],
                               ),
                             ),
                           ),
@@ -739,34 +798,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
             const SizedBox(height: 10),
 
-            // For unowned preview tracks: Request + Open in another app buttons
-            if (track.id.startsWith('preview:')) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      onPressed: () =>
-                          showRequestStubSnackbar(context, track.title),
-                      icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                      label: const Text('Request'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => showOpenInAnotherAppSheet(
-                        context,
-                        '${track.title.replaceAll(' (Preview)', '')} ${track.artist}',
-                      ),
-                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                      label: const Text('Open in app'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-            ],
-
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
                 trackHeight: 3.5,
@@ -1003,7 +1034,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
               TextButton.icon(
                 onPressed: () => _saveQueueAsPlaylist(context, playback),
                 icon: const Icon(Icons.playlist_add_rounded, size: 18),
-                label: const Text('Save Playlist'),
+                label: const Text('Save as playlist'),
               ),
           ],
         ),
@@ -1426,6 +1457,57 @@ class _SavePlaylistDialogState extends State<_SavePlaylistDialog> {
           child: const Text('Save'),
         ),
       ],
+    );
+  }
+}
+
+class _UnownedArtOverlay extends StatelessWidget {
+  const _UnownedArtOverlay({required this.track});
+
+  final AudioTrack track;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 24, 12, 12),
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(14)),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.transparent,
+              Colors.black.withValues(alpha: 0.78),
+            ],
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () => showRequestStubSnackbar(context, track.title),
+                icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                label: const Text('Request'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton.tonalIcon(
+                onPressed: () => showOpenInAnotherAppSheet(
+                  context,
+                  '${track.title} ${track.artist}',
+                ),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: const Text('Open in app'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

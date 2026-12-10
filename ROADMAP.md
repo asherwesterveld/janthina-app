@@ -59,7 +59,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [x] One-tap **Offline Mode** toggle in Settings
 
 ### Home Screen Widgets & Car Integration
-- [x] **Android Home Screen Widget** (`JanthinaWidgetProvider` with live track title/artist/status)
+- [x] **Android Home Screen Widget** (basic MVP; full YTM widget polish moved to P2)
 
 ### Podcasts (Direct RSS)
 - [x] In-app Podcast search (iTunes Search API) & one-tap subscribe
@@ -91,6 +91,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [ ] **Server-Side Management**:
   - [ ] Synced app preferences & smart download profiles across devices
   - [ ] Curated Home screen sections / server-wide featured playlists
+- [ ] **Android Home Screen Widget Polish** (live artwork sync, working background Play/Pause/Favorite, dynamic quick-access tiles)
 
 ---
 

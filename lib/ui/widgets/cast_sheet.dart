@@ -77,7 +77,7 @@ class _CastPickerBody extends ConsumerWidget {
                 ],
               ),
               const Divider(height: 12),
-              if (castState.isConnected)
+              if (castState.isConnected) ...[
                 ListTile(
                   leading: Icon(
                     Icons.cast_connected_rounded,
@@ -93,6 +93,22 @@ class _CastPickerBody extends ConsumerWidget {
                     child: const Text('Disconnect'),
                   ),
                 ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.volume_up_rounded, size: 20),
+                      Expanded(
+                        child: Slider(
+                          value: castState.volume,
+                          onChanged: castMgr.setVolume,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 8),
+              ],
               if (availableDevices.isEmpty && !castState.isScanning && !castState.isConnected)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 28),
@@ -116,9 +132,9 @@ class _CastPickerBody extends ConsumerWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                         onTap: () {
-                          // Close sheet safely BEFORE async connect so we never pop the wrong route
+                          // Close sheet safely BEFORE async connect & stop local phone audio
                           Navigator.of(sheetContext).pop();
-                          audioHandler.pause();
+                          audioHandler.stop();
                           castMgr.connect(
                             device,
                             currentTrack: currentTrack,

@@ -9,12 +9,14 @@ class CastState {
     this.connectedDevice,
     this.isScanning = false,
     this.isConnecting = false,
+    this.volume = 0.6,
   });
 
   final List<CastDevice> devices;
   final CastDevice? connectedDevice;
   final bool isScanning;
   final bool isConnecting;
+  final double volume;
 
   bool get isConnected => connectedDevice != null;
 }
@@ -83,8 +85,19 @@ class CastManager {
       session.messageStream.listen((msg) {
         final type = msg['type'];
         if (type == 'RECEIVER_STATUS') {
-          final apps =
-              (msg['status']?['applications'] as List<dynamic>?) ?? const [];
+          final statusMap = msg['status'] as Map?;
+          final volMap = statusMap?['volume'] as Map?;
+          final volLevel = (volMap?['level'] as num?)?.toDouble();
+          if (volLevel != null) {
+            stateNotifier.value = CastState(
+              devices: state.devices,
+              connectedDevice: state.connectedDevice,
+              isScanning: state.isScanning,
+              isConnecting: state.isConnecting,
+              volume: volLevel.clamp(0.0, 1.0),
+            );
+          }
+          final apps = (statusMap?['applications'] as List<dynamic>?) ?? const [];
           for (final app in apps) {
             if (app is Map && app['appId'] == _defaultMediaReceiverAppId) {
               final tid = app['transportId'] as String?;
@@ -168,6 +181,7 @@ class CastManager {
     AudioTrack track, {
     Duration position = Duration.zero,
   }) async {
+    _mediaSessionId = null;
     final url = track.fallbackStreamUrl ?? track.streamUrl;
     _sendMedia({
       'type': 'LOAD',
@@ -189,6 +203,27 @@ class CastManager {
         },
       },
     });
+  }
+
+  void setVolume(double level) {
+    final s = _session;
+    if (s == null) return;
+    final clamped = level.clamp(0.0, 1.0);
+    s.socket.sendMessage(
+      CastSession.kNamespaceReceiver,
+      s.sessionId,
+      'receiver-0',
+      {
+        'type': 'SET_VOLUME',
+        'volume': {'level': clamped},
+        'requestId': _nextReqId(),
+      },
+    );
+    stateNotifier.value = CastState(
+      devices: state.devices,
+      connectedDevice: state.connectedDevice,
+      volume: clamped,
+    );
   }
 
   void togglePlayPause(bool play) {

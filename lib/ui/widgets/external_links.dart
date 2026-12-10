@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../screens/detail_screens.dart';
+import '../theme/app_theme.dart';
 import 'artwork_image.dart';
 
 class ExternalLinks {
@@ -201,6 +203,41 @@ void showTrackOptionsSheet(
                     );
                   },
                 ),
+                if (track.kind == MediaKind.podcast) ...[
+                  ListTile(
+                    leading: const Icon(Icons.notes_rounded),
+                    title: const Text('Episode details & show notes'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      showEpisodeDetailsSheet(context, ref, track);
+                    },
+                  ),
+                  Builder(
+                    builder: (_) {
+                      final shows = ref.read(podcastsProvider);
+                      final match = shows.cast<PodcastShow?>().firstWhere(
+                            (s) =>
+                                s!.title.toLowerCase() ==
+                                track.artist.toLowerCase(),
+                            orElse: () => null,
+                          );
+                      if (match == null) return const SizedBox.shrink();
+                      return ListTile(
+                        leading: const Icon(Icons.podcasts_rounded),
+                        title: const Text('Go to podcast'),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => PodcastDetailScreen(show: match),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ],
                 if (isPodcastInbox)
                   ListTile(
                     leading: const Icon(Icons.inbox_outlined),
@@ -245,5 +282,123 @@ void showTrackOptionsSheet(
         ),
       );
     },
+  );
+}
+
+String _stripHtml(String input) {
+  return input
+      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+      .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n\n')
+      .replaceAll(RegExp(r'<[^>]*>'), '')
+      .replaceAll('&amp;', '&')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&nbsp;', ' ')
+      .trim();
+}
+
+void showEpisodeDetailsSheet(
+  BuildContext context,
+  WidgetRef ref,
+  AudioTrack episode,
+) {
+  final notes = episode.description != null && episode.description!.isNotEmpty
+      ? _stripHtml(episode.description!)
+      : 'No show notes available for this episode.';
+  showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.6,
+      maxChildSize: 0.9,
+      minChildSize: 0.35,
+      builder: (_, scrollCtrl) => SafeArea(
+        child: ListView(
+          controller: scrollCtrl,
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Theme.of(ctx)
+                      .colorScheme
+                      .onSurfaceVariant
+                      .withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ArtworkImage(
+                  url: episode.artworkUrl,
+                  size: 64,
+                  radius: 10,
+                  kind: MediaKind.podcast,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        episode.title,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${episode.artist}${episode.duration > Duration.zero ? ' • ${formatDuration(episode.duration)}' : ''}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                ref.read(audioHandlerProvider).playSingle(episode);
+              },
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Play Episode'),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Show Notes',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            SelectableText(
+              notes,
+              style: const TextStyle(fontSize: 14, height: 1.5),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }

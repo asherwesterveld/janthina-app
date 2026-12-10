@@ -24,20 +24,38 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
   List<AudioTrack>? _tracks;
   bool _loading = true;
 
-  bool get _isUnowned => widget.album.id.startsWith('unowned_album:');
+  bool get _isUnowned =>
+      widget.album.id.startsWith('unowned_album:') ||
+      widget.album.id.startsWith('unowned_book:');
 
   @override
   void initState() {
     super.initState();
-    if (_isUnowned) {
-      _tracks = const [];
-      _loading = false;
-    } else {
-      _loadTracks();
-    }
+    _loadTracks();
   }
 
   Future<void> _loadTracks() async {
+    if (widget.album.id.startsWith('unowned_album:')) {
+      final found = await ref
+          .read(discoveryServiceProvider)
+          .getUnownedAlbumTracks(widget.album);
+      if (mounted) {
+        setState(() {
+          _tracks = found;
+          _loading = false;
+        });
+      }
+      return;
+    }
+    if (widget.album.id.startsWith('unowned_book:')) {
+      if (mounted) {
+        setState(() {
+          _tracks = const [];
+          _loading = false;
+        });
+      }
+      return;
+    }
     final db = ref.read(libraryDbProvider);
     final jf = ref.read(jellyfinClientProvider);
     final cached =
@@ -81,7 +99,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
             expandedHeight: 340,
             pinned: true,
             actions: [
-              if (tracks.isNotEmpty)
+              if (tracks.isNotEmpty && !_isUnowned)
                 IconButton(
                   icon: const Icon(Icons.download_for_offline_outlined),
                   tooltip: 'Download all',
@@ -265,7 +283,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
               itemBuilder: (context, index) {
                 final track = tracks[index];
                 final isCurrent = playback.currentTrack?.id == track.id;
-                return ListTile(
+                final tile = ListTile(
                   leading: SizedBox(
                     width: 32,
                     child: Center(
@@ -303,6 +321,11 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                       .read(audioHandlerProvider)
                       .playQueue(tracks, initialIndex: index),
                 );
+                if (!_isUnowned) return tile;
+                return ColorFiltered(
+                  colorFilter: const ColorFilter.matrix(grayscaleColorMatrix),
+                  child: tile,
+                );
               },
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 150)),
@@ -324,17 +347,28 @@ class ArtistDetailScreen extends ConsumerStatefulWidget {
 class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
   late Future<List<Object>> _dataFuture;
 
+  bool get _isUnowned => widget.artist.id.startsWith('unowned_artist:');
+
   @override
   void initState() {
     super.initState();
     final jf = ref.read(jellyfinClientProvider);
     final disc = ref.read(discoveryServiceProvider);
-    _dataFuture = Future.wait([
-      jf.getArtistTopTracks(widget.artist.id),
-      jf.getArtistAlbums(widget.artist.id),
-      jf.getSimilarArtists(widget.artist.id),
-      disc.searchAlbumsForArtist(widget.artist.name),
-    ]);
+    if (_isUnowned) {
+      _dataFuture = Future.wait([
+        disc.getUnownedArtistTopTracks(widget.artist),
+        Future.value(const <AlbumItem>[]),
+        disc.getUnownedRelatedArtists(widget.artist),
+        disc.searchAlbumsForArtist(widget.artist.name),
+      ]);
+    } else {
+      _dataFuture = Future.wait([
+        jf.getArtistTopTracks(widget.artist.id),
+        jf.getArtistAlbums(widget.artist.id),
+        jf.getSimilarArtists(widget.artist.id),
+        disc.searchAlbumsForArtist(widget.artist.name),
+      ]);
+    }
   }
 
   @override
@@ -367,10 +401,18 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                 padding: const EdgeInsets.all(20),
                 child: Row(
                   children: [
-                    ArtworkImage(
-                      url: widget.artist.artworkUrl,
-                      size: 84,
-                      circular: true,
+                    ColorFiltered(
+                      colorFilter: _isUnowned
+                          ? const ColorFilter.matrix(grayscaleColorMatrix)
+                          : const ColorFilter.mode(
+                              Colors.transparent,
+                              BlendMode.dst,
+                            ),
+                      child: ArtworkImage(
+                        url: widget.artist.artworkUrl,
+                        size: 84,
+                        circular: true,
+                      ),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -385,15 +427,45 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          FilledButton.icon(
-                            onPressed: tracks.isEmpty
-                                ? null
-                                : () => ref
-                                    .read(audioHandlerProvider)
-                                    .playQueue(tracks),
-                            icon: const Icon(Icons.play_arrow_rounded),
-                            label: const Text('Play Top Songs'),
-                          ),
+                          if (_isUnowned)
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: () => showRequestStubSnackbar(
+                                    context,
+                                    widget.artist.name,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.add_circle_outline_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Request'),
+                                ),
+                                FilledButton.tonalIcon(
+                                  onPressed: () => showOpenInAnotherAppSheet(
+                                    context,
+                                    widget.artist.name,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Open in app'),
+                                ),
+                              ],
+                            )
+                          else
+                            FilledButton.icon(
+                              onPressed: tracks.isEmpty
+                                  ? null
+                                  : () => ref
+                                      .read(audioHandlerProvider)
+                                      .playQueue(tracks),
+                              icon: const Icon(Icons.play_arrow_rounded),
+                              label: const Text('Play Top Songs'),
+                            ),
                         ],
                       ),
                     ),
@@ -409,22 +481,31 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                   ),
                 ),
                 for (var i = 0; i < tracks.length.clamp(0, 8); i++)
-                  ListTile(
-                    leading: ArtworkImage(url: tracks[i].artworkUrl, size: 46),
-                    title: Text(
-                      tracks[i].title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  ColorFiltered(
+                    colorFilter: _isUnowned
+                        ? const ColorFilter.matrix(grayscaleColorMatrix)
+                        : const ColorFilter.mode(
+                            Colors.transparent,
+                            BlendMode.dst,
+                          ),
+                    child: ListTile(
+                      leading:
+                          ArtworkImage(url: tracks[i].artworkUrl, size: 46),
+                      title: Text(
+                        tracks[i].title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(tracks[i].album ?? ''),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.more_vert_rounded, size: 20),
+                        onPressed: () =>
+                            showTrackOptionsSheet(context, ref, tracks[i]),
+                      ),
+                      onTap: () => ref
+                          .read(audioHandlerProvider)
+                          .playQueue(tracks, initialIndex: i),
                     ),
-                    subtitle: Text(tracks[i].album ?? ''),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.more_vert_rounded, size: 20),
-                      onPressed: () =>
-                          showTrackOptionsSheet(context, ref, tracks[i]),
-                    ),
-                    onTap: () => ref
-                        .read(audioHandlerProvider)
-                        .playQueue(tracks, initialIndex: i),
                   ),
               ],
               if (allAlbums.isNotEmpty) ...[
@@ -521,8 +602,16 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                     separatorBuilder: (_, _) => const SizedBox(width: 14),
                     itemBuilder: (context, i) {
                       final sim = similarArtists[i];
-                      final hasMusic = ownedArtists.isEmpty ||
-                          ownedArtists.any((a) => a.id == sim.id);
+                      final ownedMatch = ownedArtists.cast<ArtistItem?>().firstWhere(
+                            (a) =>
+                                a!.id == sim.id ||
+                                a.name.toLowerCase() == sim.name.toLowerCase(),
+                            orElse: () => null,
+                          );
+                      final hasMusic = ownedMatch != null ||
+                          (ownedArtists.isEmpty &&
+                              !sim.id.startsWith('unowned_artist:'));
+                      final targetArtist = ownedMatch ?? sim;
                       return ColorFiltered(
                         colorFilter: hasMusic
                             ? const ColorFilter.mode(
@@ -532,18 +621,13 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                             : const ColorFilter.matrix(grayscaleColorMatrix),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
-                          onTap: hasMusic
-                              ? () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute<void>(
-                                      builder: (_) =>
-                                          ArtistDetailScreen(artist: sim),
-                                    ),
-                                  )
-                              : () => showOpenInAnotherAppSheet(
-                                    context,
-                                    sim.name,
-                                  ),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  ArtistDetailScreen(artist: targetArtist),
+                            ),
+                          ),
                           child: SizedBox(
                             width: 108,
                             child: Column(

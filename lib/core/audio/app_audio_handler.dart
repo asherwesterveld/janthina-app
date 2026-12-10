@@ -279,9 +279,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       clearError: true,
     ));
 
-    // If casting, send straight to Cast device instead of playing on phone
+    // If casting, stop local phone player and send straight to Cast device
     if (_isCasting) {
-      await _player.pause();
+      await _player.stop();
       _isGaplessPlaylist = false;
       mediaItem.add(_toMediaItem(firstTrack));
       await _cast!.loadTrack(firstTrack);
@@ -445,6 +445,21 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> jumpToQueueIndex(int index) async {
     if (index < 0 || index >= _snapshot.queue.length) return;
     await _saveCurrentProgress();
+    if (_isCasting) {
+      await _player.stop();
+      final track = _snapshot.queue[index];
+      mediaItem.add(_toMediaItem(track));
+      _emit(_snapshot.copyWith(
+        currentIndex: index,
+        currentTrack: track,
+        position: Duration.zero,
+        duration: track.duration,
+        isPlaying: true,
+        isBuffering: false,
+      ));
+      await _cast!.loadTrack(track);
+      return;
+    }
     if (_isGaplessPlaylist) {
       await _player.seek(Duration.zero, index: index);
       unawaited(_player.play());
