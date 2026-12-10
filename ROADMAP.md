@@ -46,9 +46,9 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 *The big features missing from Finamp and Jellybox.*
 
 ### Chromecast & Casting
-- [x] **Chromecast support** (`cast_plus` LAN discovery + device picker in Home & Now Playing + media casting)
-- [ ] Seamless local ↔ Cast handoff (preserve position & queue)
-- [ ] Cast volume control & remote queue sync
+- [x] **Chromecast support** (native Google Cast SDK `play-services-cast-framework` + `MediaRouter` instant discovery + Cast picker)
+- [x] Seamless local ↔ Cast handoff (preserve position, audiobook resume, & speaker-first session adoption on reconnect)
+- [x] Cast volume control (in-app slider + hardware volume keys) & native Cast queue (`queueLoad` / `queueJumpToItem`)
 
 ### Smart Downloads & Offline Mode
 - [x] **Download manager** with local file playback (`AudioSource.file`) + Library Downloads view
@@ -92,6 +92,9 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
   - [ ] Synced app preferences & smart download profiles across devices
   - [ ] Curated Home screen sections / server-wide featured playlists
 - [ ] **Android Home Screen Widget Polish** (live artwork sync, working background Play/Pause/Favorite, dynamic quick-access tiles)
+- [ ] **Custom Janthina Cast Web Receiver (`janthina.app/cast/`)**:
+  - [ ] Register Custom Web Receiver App ID in Google Cast Developer Console
+  - [ ] Janthina branding + snail logo, dynamic album-art background, touch Previous/Play-Pause/Next controls, and YouTube Music–style Up Next artwork strip at the bottom for Nest Hub / Chromecast TV displays
 
 ---
 
