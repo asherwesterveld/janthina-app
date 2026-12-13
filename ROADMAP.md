@@ -42,19 +42,6 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 
 ---
 
-## P1.5 — Architecture Foundations (Done)
-- [x] Persistent per-install `deviceId`, dynamic `Device`/`Version` headers, and `flutter_secure_storage` token storage
-- [x] Dio `401` session-expired interceptor with re-auth notification
-- [x] `StreamResolver` (`local` / `cast` / `download`) — no URLs or tokens stored in models or DB
-- [x] Typed `MediaSource { jellyfin, podcast, discovery }` ownership model
-- [x] Migrated persistence from `sqflite` to **Drift** with `serverId`, `updatedAt`, `syncGeneration` deletion tracking, unlimited pagination, and reactive `.watch()` repository streams
-- [x] `guid`-only podcast IDs, `Isolate.run` XML parsing, and UTC-preserving RFC-822 date parsing
-- [x] Pure-Dart `QueueController` (with original-order restore on un-shuffle), `PlaybackEngine` interface, separate `playbackPositionProvider`, and decoupled home-widget sync
-- [x] `background_downloader` with real container extensions, relative paths in Drift, active-track eviction guard, and intentional logout policy (preserves podcast state & downloads)
-- [x] Domain model value equality (`==`/`hashCode`) and configurable Android Cast receiver ID (`strings.xml`)
-
----
-
 ## P1 — Daily Driver Differentiators (Android)
 *The big features missing from Finamp and Jellybox.*
 
@@ -92,6 +79,21 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 
 ---
 
+## P1.5 — Architecture Foundations (Done)
+- [x] Persistent per-install `deviceId`, dynamic `Device`/`Version` headers, and `flutter_secure_storage` token storage
+- [x] Dio `401` session-expired interceptor with re-auth notification
+- [x] `StreamResolver` (`local` / `cast` / `download`) — no URLs or tokens stored in models or DB
+- [x] Typed `MediaSource { jellyfin, podcast, discovery }` ownership model
+- [x] Migrated persistence from `sqflite` to **Drift** with `serverId`, `updatedAt`, `syncGeneration` deletion tracking, unlimited pagination, and reactive `.watch()` repository streams
+- [x] `guid`-only podcast IDs, `Isolate.run` XML parsing, and UTC-preserving RFC-822 date parsing
+- [x] Pure-Dart `QueueController` (with original-order restore on un-shuffle), `PlaybackEngine` interface, separate `playbackPositionProvider`, and decoupled home-widget sync
+- [x] `background_downloader` with real container extensions, relative paths in Drift, active-track eviction guard, and intentional logout policy (preserves podcast state & downloads)
+- [x] Domain model value equality (`==`/`hashCode`) and configurable Android Cast receiver ID (`strings.xml`)
+- [x] Drift-backed podcast show settings, episode states (`played`/`inboxState`), episode cache, and HTTP `ETag`/`If-Modified-Since` conditional GETs
+- [x] Completed `PlaybackEngine` split (`LocalAudioEngine` + `CastAudioEngine`) and in-app `App Logs` viewer with copy, save, and share
+
+---
+
 ## P2 — Jellyfin Companion Plugin (`Jellyfin.Plugin.Janthina`)
 *Optional C# Jellyfin plugin detected automatically via `/Janthina/capabilities` — app works 100% without it, lights up extra features when installed.*
 
@@ -104,6 +106,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [ ] **Server-Side Management**:
   - [ ] Synced app preferences & smart download profiles across devices
   - [ ] Curated Home screen sections / server-wide featured playlists
+- [ ] **App page design polish & layout lock-in** (final visual/spacing pass across Home, Library, Search, Album, Artist, Audiobook, Podcast, and Now Playing screens)
 - [ ] **Android Home Screen Widget Polish** (live artwork sync, working background Play/Pause/Favorite, dynamic quick-access tiles)
 - [ ] **Custom Janthina Cast Web Receiver (`janthina.app/cast/`)**:
   - [ ] Register Custom Web Receiver App ID in Google Cast Developer Console
