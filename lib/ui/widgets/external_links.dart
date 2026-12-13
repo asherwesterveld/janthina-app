@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -88,12 +89,50 @@ void showOpenInAnotherAppSheet(BuildContext context, String query) {
   );
 }
 
-void showRequestStubSnackbar(BuildContext context, String title) {
-  ScaffoldMessenger.of(context)
+Future<void> submitOrStubMediaRequest(
+  BuildContext context,
+  WidgetRef ref, {
+  required String title,
+  String artist = '',
+  String? album,
+  String kind = 'music',
+  String? externalId,
+  String? sourceUrl,
+}) async {
+  final caps = ref.read(pluginCapabilitiesProvider).value;
+  final messenger = ScaffoldMessenger.of(context);
+  if (caps?.features.mediaRequests == true) {
+    try {
+      await ref.read(janthinaPluginClientProvider).submitMediaRequest(
+            title: title,
+            artist: artist,
+            album: album,
+            kind: kind,
+            externalId: externalId,
+            sourceUrl: sourceUrl,
+          );
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Requested "$title" on your Jellyfin server')),
+        );
+    } catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Request failed: $e')),
+        );
+    }
+    return;
+  }
+
+  messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text('Requested "$title" (connect Janthina server plugin to fulfill)'),
+        content: Text(
+          'Requested "$title" (install Janthina server plugin to save requests)',
+        ),
       ),
     );
 }
@@ -149,7 +188,18 @@ void showTrackOptionsSheet(
                   title: const Text('Request'),
                   onTap: () {
                     Navigator.pop(ctx);
-                    showRequestStubSnackbar(context, track.title);
+                    unawaited(
+                      submitOrStubMediaRequest(
+                        context,
+                        ref,
+                        title: track.title,
+                        artist: track.artist,
+                        album: track.album,
+                        kind: track.kind.name,
+                        externalId: track.id,
+                        sourceUrl: track.externalUrl,
+                      ),
+                    );
                   },
                 ),
                 ListTile(

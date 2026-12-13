@@ -115,9 +115,13 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                               runSpacing: 8,
                               children: [
                                 FilledButton.icon(
-                                  onPressed: () => showRequestStubSnackbar(
+                                  onPressed: () => submitOrStubMediaRequest(
                                     context,
-                                    widget.artist.name,
+                                    ref,
+                                    title: widget.artist.name,
+                                    artist: widget.artist.name,
+                                    kind: 'artist',
+                                    externalId: widget.artist.id,
                                   ),
                                   icon: const Icon(
                                     Icons.add_circle_outline_rounded,

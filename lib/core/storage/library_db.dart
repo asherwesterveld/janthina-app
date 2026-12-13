@@ -188,6 +188,95 @@ class LibraryDb {
     return rows.map(_podcastFromRow).toList();
   }
 
+  Future<List<Podcast>> getPodcastRows() async {
+    return (_db.select(_db.podcasts)
+          ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
+        .get();
+  }
+
+  Future<void> upsertPodcastFromSync({
+    required PodcastShow show,
+    required bool autoDownload,
+    required bool autoAddToInbox,
+    required double defaultSpeed,
+    required int updatedAt,
+  }) async {
+    final existing = await (_db.select(_db.podcasts)
+          ..where((t) => t.feedUrl.equals(show.feedUrl))
+          ..limit(1))
+        .getSingleOrNull();
+    if (existing != null && existing.updatedAt > updatedAt) return;
+    await _db.into(_db.podcasts).insertOnConflictUpdate(
+          PodcastsCompanion.insert(
+            feedUrl: show.feedUrl,
+            title: show.title,
+            author: show.author,
+            artworkUrl: Value(show.artworkUrl),
+            description: Value(show.description),
+            autoDownload: Value(autoDownload),
+            autoAddToInbox: Value(autoAddToInbox),
+            defaultSpeed: Value(defaultSpeed),
+            etag: Value(existing?.etag),
+            lastModified: Value(existing?.lastModified),
+            updatedAt: Value(updatedAt),
+          ),
+        );
+  }
+
+  Future<void> upsertEpisodeStateFromSync({
+    required String episodeId,
+    required bool played,
+    required int inboxState,
+    required int updatedAt,
+  }) async {
+    final existing = await (_db.select(_db.episodeStates)
+          ..where((t) => t.episodeId.equals(episodeId))
+          ..limit(1))
+        .getSingleOrNull();
+    if (existing != null && existing.updatedAt > updatedAt) return;
+    await _db.into(_db.episodeStates).insertOnConflictUpdate(
+          EpisodeStatesCompanion.insert(
+            episodeId: episodeId,
+            played: Value(played),
+            inboxState: Value(inboxState),
+            updatedAt: updatedAt,
+          ),
+        );
+  }
+
+  Future<Map<String, ({Duration position, int updatedAt})>>
+      getPodcastResumePositionsWithTimestamps() async {
+    final rows = await (_db.select(_db.resumePositions)
+          ..where((t) => t.trackId.like('pod:%')))
+        .get();
+    return {
+      for (final r in rows)
+        r.trackId: (
+          position: Duration(milliseconds: r.positionMs),
+          updatedAt: r.updatedAt,
+        ),
+    };
+  }
+
+  Future<void> saveResumePositionIfNewer(
+    String trackId,
+    Duration position,
+    int updatedAt,
+  ) async {
+    final existing = await (_db.select(_db.resumePositions)
+          ..where((t) => t.trackId.equals(trackId))
+          ..limit(1))
+        .getSingleOrNull();
+    if (existing != null && existing.updatedAt > updatedAt) return;
+    await _db.into(_db.resumePositions).insertOnConflictUpdate(
+          ResumePositionsCompanion.insert(
+            trackId: trackId,
+            positionMs: position.inMilliseconds,
+            updatedAt: updatedAt,
+          ),
+        );
+  }
+
   Stream<List<PodcastShow>> watchPodcasts() {
     return (_db.select(_db.podcasts)
           ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))

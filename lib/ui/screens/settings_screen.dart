@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/app_settings.dart';
+import '../../core/plugin/janthina_plugin_client.dart';
 import '../../core/providers/app_providers.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -14,6 +15,60 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _syncing = false;
+  bool _syncingPlugin = false;
+
+  Future<void> _syncPluginNow() async {
+    setState(() => _syncingPlugin = true);
+    try {
+      final plugin = ref.read(janthinaPluginClientProvider);
+      final caps = await ref.refresh(pluginCapabilitiesProvider.future);
+      if (caps == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Janthina plugin not detected')),
+          );
+        }
+        return;
+      }
+      if (caps.features.podcastSync) {
+        await plugin.syncPodcasts();
+        await ref.read(podcastsProvider.notifier).reloadFromDb();
+        ref.invalidate(podcastInboxProvider);
+      }
+      if (caps.features.preferencesSync) {
+        final merged =
+            await plugin.syncPreferences(ref.read(settingsProvider));
+        if (merged != null) {
+          ref.read(settingsProvider.notifier).applySynced(merged);
+        }
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Companion plugin synced!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Plugin sync failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _syncingPlugin = false);
+    }
+  }
+
+  void _showMediaRequestsSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => const _MediaRequestsSheet(),
+    );
+  }
 
   Future<void> _syncNow() async {
     setState(() => _syncing = true);
@@ -238,6 +293,62 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
 
           const Divider(height: 24),
+          const _SettingsSection('Companion Plugin'),
+          ...() {
+            final capsAsync = ref.watch(pluginCapabilitiesProvider);
+            final caps = capsAsync.value;
+            return [
+              ListTile(
+                leading: Icon(
+                  caps != null
+                      ? Icons.extension_rounded
+                      : Icons.extension_outlined,
+                  color: caps != null
+                      ? Theme.of(context).colorScheme.primary
+                      : null,
+                ),
+                title: Text(
+                  caps != null
+                      ? 'Janthina Plugin v${caps.version} connected'
+                      : 'Not detected (optional)',
+                ),
+                subtitle: Text(
+                  caps != null
+                      ? (caps.features.activeLabels.isEmpty
+                          ? 'Connected'
+                          : caps.features.activeLabels.join(' • '))
+                      : 'Install Jellyfin.Plugin.Janthina on your server for sync & mixes',
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.refresh_rounded),
+                  tooltip: 'Re-check plugin',
+                  onPressed: () => ref.invalidate(pluginCapabilitiesProvider),
+                ),
+              ),
+              if (caps != null) ...[
+                ListTile(
+                  leading: _syncingPlugin
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cloud_sync_rounded),
+                  title: const Text('Sync podcasts & preferences now'),
+                  onTap: _syncingPlugin ? null : _syncPluginNow,
+                ),
+                if (caps.features.mediaRequests)
+                  ListTile(
+                    leading: const Icon(Icons.queue_music_rounded),
+                    title: const Text('Media requests'),
+                    subtitle: const Text('View or remove requested items'),
+                    onTap: () => _showMediaRequestsSheet(context),
+                  ),
+              ],
+            ];
+          }(),
+
+          const Divider(height: 24),
           const _SettingsSection('Library Cache'),
           ListTile(
             leading: _syncing
@@ -379,6 +490,91 @@ class _SettingsSection extends StatelessWidget {
           letterSpacing: 1.1,
           fontWeight: FontWeight.w700,
           color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    );
+  }
+}
+
+class _MediaRequestsSheet extends ConsumerStatefulWidget {
+  const _MediaRequestsSheet();
+
+  @override
+  ConsumerState<_MediaRequestsSheet> createState() =>
+      _MediaRequestsSheetState();
+}
+
+class _MediaRequestsSheetState extends ConsumerState<_MediaRequestsSheet> {
+  late Future<List<MediaRequestItem>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = ref.read(janthinaPluginClientProvider).getMediaRequests();
+  }
+
+  void _reload() {
+    setState(() {
+      _future = ref.read(janthinaPluginClientProvider).getMediaRequests();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: SizedBox(
+        height: 420,
+        child: Column(
+          children: [
+            const ListTile(
+              title: Text(
+                'Media Requests',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: FutureBuilder<List<MediaRequestItem>>(
+                future: _future,
+                builder: (context, snap) {
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snap.hasError) {
+                    return Center(child: Text('Error: ${snap.error}'));
+                  }
+                  final items = snap.data ?? const [];
+                  if (items.isEmpty) {
+                    return const Center(child: Text('No requests yet.'));
+                  }
+                  return ListView.builder(
+                    itemCount: items.length,
+                    itemBuilder: (context, i) {
+                      final item = items[i];
+                      return ListTile(
+                        title: Text(item.title),
+                        subtitle: Text(
+                          [
+                            if (item.artist.isNotEmpty) item.artist,
+                            item.status,
+                          ].join(' • '),
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline_rounded),
+                          onPressed: () async {
+                            await ref
+                                .read(janthinaPluginClientProvider)
+                                .deleteMediaRequest(item.id);
+                            if (mounted) _reload();
+                          },
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

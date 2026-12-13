@@ -53,6 +53,9 @@ class _AppShellState extends ConsumerState<AppShell>
     unawaited(
       ref.read(libraryRepositoryProvider).warmSync().then((_) async {
         if (mounted) ref.invalidate(audiobooksProvider);
+        if (mounted && !ref.read(settingsProvider).offlineMode) {
+          unawaited(_syncCompanionPlugin());
+        }
         await Future<void>.delayed(const Duration(seconds: 3));
         if (!mounted) return;
         final settings = ref.read(settingsProvider);
@@ -63,6 +66,28 @@ class _AppShellState extends ConsumerState<AppShell>
             );
       }),
     );
+  }
+
+  Future<void> _syncCompanionPlugin() async {
+    try {
+      final caps = await ref.read(pluginCapabilitiesProvider.future);
+      if (caps == null || !mounted) return;
+      final plugin = ref.read(janthinaPluginClientProvider);
+      if (caps.features.podcastSync) {
+        final ok = await plugin.syncPodcasts();
+        if (ok && mounted) {
+          await ref.read(podcastsProvider.notifier).reloadFromDb();
+          ref.invalidate(podcastInboxProvider);
+        }
+      }
+      if (caps.features.preferencesSync && mounted) {
+        final merged =
+            await plugin.syncPreferences(ref.read(settingsProvider));
+        if (merged != null && mounted) {
+          ref.read(settingsProvider.notifier).applySynced(merged);
+        }
+      }
+    } catch (_) {}
   }
 
   Widget _buildTabNavigator(int index, Widget root) {

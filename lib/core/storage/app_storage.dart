@@ -33,6 +33,9 @@ class AppStorage {
   static const _audiobookSpeedKey = 'speed_audiobook_v1';
   static const _podcastSpeedKey = 'speed_podcast_v1';
   static const _settingsKey = 'app_settings_v1';
+  static const _settingsUpdatedAtKey = 'app_settings_updated_at_v1';
+  static const _lastPodcastSyncKey = 'plugin_last_podcast_sync_v1';
+  static const _deletedPodcastsKey = 'plugin_deleted_podcasts_v1';
 
   AppSettings loadSettings() {
     final raw = _prefs.getString(_settingsKey);
@@ -44,8 +47,48 @@ class AppStorage {
     }
   }
 
-  Future<void> saveSettings(AppSettings settings) async {
+  Future<void> saveSettings(AppSettings settings, {int? updatedAtMs}) async {
     await _prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
+    await _prefs.setInt(
+      _settingsUpdatedAtKey,
+      updatedAtMs ?? DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  int getSettingsUpdatedAt() => _prefs.getInt(_settingsUpdatedAtKey) ?? 0;
+
+  int getLastPodcastSyncMs() => _prefs.getInt(_lastPodcastSyncKey) ?? 0;
+
+  Future<void> setLastPodcastSyncMs(int ms) async {
+    await _prefs.setInt(_lastPodcastSyncKey, ms);
+  }
+
+  Map<String, int> getDeletedPodcastTombstones() {
+    final raw = _prefs.getString(_deletedPodcastsKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, (v as num).toInt()));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> recordDeletedPodcast(String feedUrl, int deletedAtMs) async {
+    final map = getDeletedPodcastTombstones();
+    map[feedUrl] = deletedAtMs;
+    await _prefs.setString(_deletedPodcastsKey, jsonEncode(map));
+  }
+
+  Future<void> clearDeletedPodcast(String feedUrl) async {
+    final map = getDeletedPodcastTombstones();
+    if (map.remove(feedUrl) != null) {
+      await _prefs.setString(_deletedPodcastsKey, jsonEncode(map));
+    }
+  }
+
+  Future<void> clearPluginSyncState() async {
+    await _prefs.remove(_lastPodcastSyncKey);
   }
 
   Future<JellyfinSession?> loadSessionAsync() async {

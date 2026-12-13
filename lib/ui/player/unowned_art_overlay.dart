@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../widgets/external_links.dart';
 
-class UnownedArtOverlay extends StatelessWidget {
+class UnownedArtOverlay extends ConsumerWidget {
   const UnownedArtOverlay({super.key, required this.track});
 
   final AudioTrack track;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Positioned(
       left: 0,
       right: 0,
@@ -30,7 +31,16 @@ class UnownedArtOverlay extends StatelessWidget {
           children: [
             Expanded(
               child: FilledButton.icon(
-                onPressed: () => showRequestStubSnackbar(context, track.title),
+                onPressed: () => submitOrStubMediaRequest(
+                  context,
+                  ref,
+                  title: track.title,
+                  artist: track.artist,
+                  album: track.album,
+                  kind: track.kind.name,
+                  externalId: track.id,
+                  sourceUrl: track.externalUrl,
+                ),
                 icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
                 label: const Text('Request'),
               ),

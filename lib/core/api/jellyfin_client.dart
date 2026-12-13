@@ -53,6 +53,9 @@ class JellyfinClient {
 
   JellyfinSession? get session => _session;
   bool get isAuthenticated => _session != null;
+  Dio get dio => _dio;
+  String? get baseUrl => _session?.serverUrl;
+  Options authedOptions() => _authedOptions();
 
   void setStreamingQuality(StreamingQuality quality) {
     _streamingQuality = quality;

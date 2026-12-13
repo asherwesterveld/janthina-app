@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
@@ -13,10 +14,13 @@ import 'package:janthina/core/logging/app_logger.dart';
 import 'package:janthina/core/lyrics/lyrics_service.dart';
 import 'package:janthina/core/models/app_settings.dart';
 import 'package:janthina/core/models/media_models.dart';
+import 'package:janthina/core/plugin/janthina_plugin_client.dart';
 import 'package:janthina/core/podcasts/podcast_service.dart';
 import 'package:janthina/core/storage/app_database.dart';
+import 'package:janthina/core/storage/app_storage.dart';
 import 'package:janthina/core/storage/library_db.dart';
 import 'package:just_audio/just_audio.dart' show LoopMode;
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('MediaModels ownership & serialization', () {
@@ -860,6 +864,195 @@ Invalid line without timestamp
       logger.resetForTesting();
     });
   });
+
+  group('JanthinaPluginClient', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+    });
+
+    JellyfinClient makeAuthedClient(HttpClientAdapter adapter) {
+      final dio = Dio()..httpClientAdapter = adapter;
+      final client = JellyfinClient(dio: dio);
+      client.setSession(
+        const JellyfinSession(
+          serverUrl: 'https://jf.example.com',
+          userId: 'u1',
+          username: 'asher',
+          accessToken: 'tok',
+          deviceId: 'dev1',
+        ),
+      );
+      return client;
+    }
+
+    test('detectCapabilities parses valid response and returns null on 404', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final storage = AppStorage(prefs);
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      final okClient = JanthinaPluginClient(
+        jellyfin: makeAuthedClient(
+          _JsonAdapter({
+            'pluginName': 'Janthina',
+            'version': '0.1.0',
+            'serverTimeMs': 123456,
+            'features': {
+              'podcastSync': true,
+              'preferencesSync': true,
+              'mediaRequests': true,
+              'smartMixes': true,
+              'audioMuse': false,
+            },
+          }),
+        ),
+        db: db,
+        storage: storage,
+      );
+      final caps = await okClient.detectCapabilities();
+      expect(caps, isNotNull);
+      expect(caps!.version, '0.1.0');
+      expect(caps.features.podcastSync, isTrue);
+      expect(caps.features.mediaRequests, isTrue);
+      expect(caps.features.audioMuse, isFalse);
+
+      final missingClient = JanthinaPluginClient(
+        jellyfin: makeAuthedClient(_StatusAdapter(404)),
+        db: db,
+        storage: storage,
+      );
+      expect(await missingClient.detectCapabilities(), isNull);
+    });
+
+    test('syncPodcasts merges remote subscriptions, tombstones, and episode states', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final storage = AppStorage(prefs);
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      await db.upsertPodcast(
+        const PodcastShow(
+          feedUrl: 'https://example.com/del.xml',
+          title: 'To Delete',
+          author: 'Old',
+        ),
+      );
+
+      final plugin = JanthinaPluginClient(
+        jellyfin: makeAuthedClient(
+          _JsonAdapter({
+            'serverTimeMs': 999999,
+            'subscriptions': [
+              {
+                'feedUrl': 'https://example.com/new.xml',
+                'title': 'Synced Show',
+                'author': 'Host',
+                'autoDownload': true,
+                'autoAddToInbox': false,
+                'defaultSpeed': 1.5,
+                'isDeleted': false,
+                'updatedAt': 5000,
+              },
+              {
+                'feedUrl': 'https://example.com/del.xml',
+                'title': '',
+                'author': '',
+                'isDeleted': true,
+                'updatedAt': DateTime.now().millisecondsSinceEpoch + 10000,
+              },
+            ],
+            'episodeStates': [
+              {
+                'episodeId': 'pod:ep_sync',
+                'played': true,
+                'inboxState': -1,
+                'positionMs': 60000,
+                'updatedAt': 7000,
+              },
+            ],
+          }),
+        ),
+        db: db,
+        storage: storage,
+      );
+
+      expect(await plugin.syncPodcasts(), isTrue);
+      expect(storage.getLastPodcastSyncMs(), 999999);
+
+      final subs = await db.getPodcasts();
+      expect(subs.length, 1);
+      expect(subs.first.feedUrl, 'https://example.com/new.xml');
+      final cfg = await db.getShowSettings('https://example.com/new.xml');
+      expect(cfg.autoDownload, isTrue);
+      expect(cfg.autoAddToInbox, isFalse);
+      expect(cfg.defaultSpeed, 1.5);
+
+      final states = await db.getEpisodeStates();
+      expect(states['pod:ep_sync']!.played, isTrue);
+      expect(states['pod:ep_sync']!.inboxState, -1);
+      expect(
+        await db.getResumePosition('pod:ep_sync'),
+        const Duration(milliseconds: 60000),
+      );
+    });
+
+    test('submitMediaRequest posts to plugin and parses response', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final storage = AppStorage(prefs);
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      final plugin = JanthinaPluginClient(
+        jellyfin: makeAuthedClient(
+          _JsonAdapter(
+            {
+              'id': 'req_1',
+              'title': 'Shut Up',
+              'artist': 'Alan Walker',
+              'kind': 'music',
+              'status': 'pending',
+              'createdAt': 42,
+            },
+            statusCode: 201,
+          ),
+        ),
+        db: db,
+        storage: storage,
+      );
+
+      final item = await plugin.submitMediaRequest(
+        title: 'Shut Up',
+        artist: 'Alan Walker',
+      );
+      expect(item, isNotNull);
+      expect(item!.id, 'req_1');
+      expect(item.status, 'pending');
+    });
+  });
+}
+
+class _JsonAdapter implements HttpClientAdapter {
+  _JsonAdapter(this.payload, {this.statusCode = 200});
+  final Object payload;
+  final int statusCode;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromString(
+      jsonEncode(payload),
+      statusCode,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class _StatusAdapter implements HttpClientAdapter {

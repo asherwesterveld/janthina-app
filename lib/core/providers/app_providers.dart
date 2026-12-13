@@ -12,6 +12,7 @@ import '../downloads/smart_download_service.dart';
 import '../lyrics/lyrics_service.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
+import '../plugin/janthina_plugin_client.dart';
 import '../podcasts/podcast_service.dart';
 import '../storage/app_storage.dart';
 import '../storage/library_db.dart';
@@ -90,6 +91,21 @@ final streamResolverProvider = Provider<StreamResolver>((ref) {
   throw UnimplementedError('Must be overridden in main()');
 });
 
+final janthinaPluginClientProvider = Provider<JanthinaPluginClient>((ref) {
+  return JanthinaPluginClient(
+    jellyfin: ref.watch(jellyfinClientProvider),
+    db: ref.watch(libraryDbProvider),
+    storage: ref.watch(appStorageProvider),
+  );
+});
+
+final pluginCapabilitiesProvider = FutureProvider<PluginCapabilities?>((ref) async {
+  final session = ref.watch(authProvider);
+  final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
+  if (session == null || offlineMode) return null;
+  return ref.read(janthinaPluginClientProvider).detectCapabilities();
+});
+
 final podcastServiceProvider = Provider<PodcastService>((ref) {
   return PodcastService();
 });
@@ -144,6 +160,17 @@ class SettingsNotifier extends Notifier<AppSettings> {
     return ref.watch(appStorageProvider).loadSettings();
   }
 
+  void applySynced(AppSettings merged) {
+    final prev = state;
+    state = merged;
+    if (merged.streamingQuality != prev.streamingQuality) {
+      ref.read(jellyfinClientProvider).setStreamingQuality(merged.streamingQuality);
+    }
+    if (merged.replayGainEnabled != prev.replayGainEnabled) {
+      ref.read(audioHandlerProvider).refreshReplayGain();
+    }
+  }
+
   Future<void> update(AppSettings next) async {
     final prev = state;
     state = next;
@@ -153,6 +180,16 @@ class SettingsNotifier extends Notifier<AppSettings> {
     }
     if (next.replayGainEnabled != prev.replayGainEnabled) {
       ref.read(audioHandlerProvider).refreshReplayGain();
+    }
+    if (!next.offlineMode &&
+        ref.read(pluginCapabilitiesProvider).value?.features.preferencesSync ==
+            true) {
+      unawaited(
+        ref
+            .read(janthinaPluginClientProvider)
+            .syncPreferences(next)
+            .catchError((_) => null),
+      );
     }
   }
 }
@@ -184,6 +221,7 @@ class AuthNotifier extends Notifier<JellyfinSession?> {
 
   Future<void> handleUnauthorized() async {
     if (state == null) return;
+    await ref.read(appStorageProvider).clearPluginSyncState();
     await ref.read(appStorageProvider).clearSession();
     ref.read(jellyfinClientProvider).setSession(null);
     ref.read(sessionExpiredProvider.notifier).markExpired();
@@ -234,6 +272,7 @@ class AuthNotifier extends Notifier<JellyfinSession?> {
     await ref.read(libraryDbProvider).clearAll();
     await ref.read(libraryDbProvider).clearJellyfinUserState();
     await ref.read(downloadManagerProvider).clearJellyfinDownloads();
+    await ref.read(appStorageProvider).clearPluginSyncState();
     await ref.read(appStorageProvider).clearSession();
     ref.read(jellyfinClientProvider).setSession(null);
     state = null;
@@ -256,10 +295,27 @@ class PodcastsNotifier extends Notifier<List<PodcastShow>> {
     state = shows;
   }
 
+  Future<void> reloadFromDb() => _loadFromDb();
+
+  void _triggerPodcastSyncIfAvailable() {
+    if (ref.read(settingsProvider).offlineMode) return;
+    if (ref.read(pluginCapabilitiesProvider).value?.features.podcastSync ==
+        true) {
+      unawaited(
+        ref
+            .read(janthinaPluginClientProvider)
+            .syncPodcasts()
+            .catchError((_) => false),
+      );
+    }
+  }
+
   Future<void> subscribe(PodcastShow show) async {
     if (state.any((s) => s.feedUrl == show.feedUrl)) return;
     state = [show, ...state];
+    await ref.read(appStorageProvider).clearDeletedPodcast(show.feedUrl);
     await ref.read(libraryDbProvider).upsertPodcast(show);
+    _triggerPodcastSyncIfAvailable();
   }
 
   Future<PodcastFeedResult> subscribeByUrl(String feedUrl) async {
@@ -280,7 +336,12 @@ class PodcastsNotifier extends Notifier<List<PodcastShow>> {
 
   Future<void> unsubscribe(String feedUrl) async {
     state = state.where((s) => s.feedUrl != feedUrl).toList();
+    await ref.read(appStorageProvider).recordDeletedPodcast(
+          feedUrl,
+          DateTime.now().millisecondsSinceEpoch,
+        );
     await ref.read(libraryDbProvider).deletePodcast(feedUrl);
+    _triggerPodcastSyncIfAvailable();
   }
 }
 

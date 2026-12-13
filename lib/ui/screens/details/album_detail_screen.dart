@@ -214,9 +214,14 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                       children: [
                         Expanded(
                           child: FilledButton.icon(
-                            onPressed: () => showRequestStubSnackbar(
+                            onPressed: () => submitOrStubMediaRequest(
                               context,
-                              widget.album.title,
+                              ref,
+                              title: widget.album.title,
+                              artist: widget.album.artist,
+                              album: widget.album.title,
+                              kind: 'album',
+                              externalId: widget.album.id,
                             ),
                             icon: const Icon(Icons.add_circle_outline_rounded),
                             label: const Text('Request'),
