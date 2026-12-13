@@ -15,7 +15,7 @@ class MiniPlayerProgressBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pos = ref.watch(playbackProvider.select((s) => s.position));
+    final pos = ref.watch(playbackPositionProvider);
     final dur = ref.watch(playbackProvider.select((s) => s.duration));
     final totalMs = dur.inMilliseconds;
     final progress =
@@ -48,7 +48,7 @@ class _FullPlayerSeekBarState extends ConsumerState<FullPlayerSeekBar> {
 
   @override
   Widget build(BuildContext context) {
-    final pos = ref.watch(playbackProvider.select((s) => s.position));
+    final pos = ref.watch(playbackPositionProvider);
     final dur = ref.watch(playbackProvider.select((s) => s.duration));
     final handler = ref.read(audioHandlerProvider);
     final durationMs = dur.inMilliseconds.toDouble();

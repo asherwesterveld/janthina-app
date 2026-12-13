@@ -185,7 +185,7 @@ class _CastPickerBody extends ConsumerWidget {
                                 startIndex: liveSnap.currentIndex < 0
                                     ? 0
                                     : liveSnap.currentIndex,
-                                position: liveSnap.position,
+                                position: audioHandler.currentPosition,
                               );
                             },
                           );

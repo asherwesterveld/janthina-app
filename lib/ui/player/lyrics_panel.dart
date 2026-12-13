@@ -67,7 +67,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
           key: ValueKey('lyrics_${widget.track.id}'),
           builder: (context, ref, _) {
             final pos = result.isSynced
-                ? ref.watch(playbackProvider.select((s) => s.position))
+                ? ref.watch(playbackPositionProvider)
                 : Duration.zero;
             int activeIdx = -1;
             if (result.isSynced) {

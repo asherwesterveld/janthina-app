@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
@@ -5,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:janthina/core/api/jellyfin_client.dart';
 import 'package:janthina/core/api/stream_resolver.dart';
+import 'package:janthina/core/audio/queue_controller.dart';
 import 'package:janthina/core/cast/cast_manager.dart';
 import 'package:janthina/core/downloads/download_manager.dart';
 import 'package:janthina/core/lyrics/lyrics_service.dart';
@@ -13,6 +15,7 @@ import 'package:janthina/core/models/media_models.dart';
 import 'package:janthina/core/podcasts/podcast_service.dart';
 import 'package:janthina/core/storage/app_database.dart';
 import 'package:janthina/core/storage/library_db.dart';
+import 'package:just_audio/just_audio.dart' show LoopMode;
 
 void main() {
   group('MediaModels ownership & serialization', () {
@@ -578,6 +581,73 @@ Invalid line without timestamp
       expect(rows.length, 1);
       expect(rows.first.relativePath, 'downloads/t_dl.audio');
       expect(rows.first.isSmart, isTrue);
+    });
+  });
+
+  group('QueueController', () {
+    AudioTrack mkTrack(String id) => AudioTrack(
+          id: id,
+          title: 'Track $id',
+          artist: 'Artist',
+          kind: MediaKind.music,
+        );
+
+    test('setQueue, enqueueNext, enqueueLast, reorder, removeAt', () {
+      final qc = QueueController();
+      qc.setQueue([mkTrack('1'), mkTrack('2'), mkTrack('3')], initialIndex: 1);
+      expect(qc.currentTrack?.id, '2');
+
+      final insertAt = qc.enqueueNext(mkTrack('2b'));
+      expect(insertAt, 2);
+      expect(qc.queue.map((t) => t.id), ['1', '2', '2b', '3']);
+
+      qc.enqueueLast(mkTrack('4'));
+      expect(qc.queue.map((t) => t.id), ['1', '2', '2b', '3', '4']);
+
+      expect(qc.reorder(0, 2), isTrue);
+      expect(qc.queue.map((t) => t.id), ['2', '2b', '1', '3', '4']);
+      expect(qc.currentIndex, 0);
+      expect(qc.currentTrack?.id, '2');
+
+      final res = qc.removeAt(0);
+      expect(res.removed, isTrue);
+      expect(res.removedCurrent, isTrue);
+      expect(res.newIndex, 0);
+      expect(qc.currentTrack?.id, '2b');
+    });
+
+    test('toggleShuffle preserves current track and restores original order', () {
+      final qc = QueueController();
+      qc.setQueue(
+        [mkTrack('1'), mkTrack('2'), mkTrack('3'), mkTrack('4'), mkTrack('5')],
+        initialIndex: 2,
+      );
+      expect(qc.currentTrack?.id, '3');
+
+      qc.toggleShuffle(random: math.Random(42));
+      expect(qc.shuffleEnabled, isTrue);
+      expect(qc.currentIndex, 0);
+      expect(qc.currentTrack?.id, '3');
+      expect(qc.queue.map((t) => t.id).toSet(), {'1', '2', '3', '4', '5'});
+
+      qc.toggleShuffle();
+      expect(qc.shuffleEnabled, isFalse);
+      expect(qc.queue.map((t) => t.id), ['1', '2', '3', '4', '5']);
+      expect(qc.currentIndex, 2);
+      expect(qc.currentTrack?.id, '3');
+    });
+
+    test('cycleRepeatMode and nextIndex/previousIndex', () {
+      final qc = QueueController();
+      qc.setQueue([mkTrack('1'), mkTrack('2')], initialIndex: 1);
+      expect(qc.nextIndex(), isNull);
+      expect(qc.previousIndex(), 0);
+
+      expect(qc.cycleRepeatMode(), LoopMode.all);
+      expect(qc.nextIndex(), 0);
+
+      expect(qc.cycleRepeatMode(), LoopMode.one);
+      expect(qc.cycleRepeatMode(), LoopMode.off);
     });
   });
 }

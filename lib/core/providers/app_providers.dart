@@ -119,6 +119,25 @@ class PlaybackNotifier extends Notifier<PlaybackSnapshot> {
 final playbackProvider =
     NotifierProvider<PlaybackNotifier, PlaybackSnapshot>(PlaybackNotifier.new);
 
+class PlaybackPositionNotifier extends Notifier<Duration> {
+  @override
+  Duration build() {
+    final handler = ref.watch(audioHandlerProvider);
+    void listener() {
+      state = handler.positionNotifier.value;
+    }
+
+    handler.positionNotifier.addListener(listener);
+    ref.onDispose(() => handler.positionNotifier.removeListener(listener));
+    return handler.positionNotifier.value;
+  }
+}
+
+final playbackPositionProvider =
+    NotifierProvider<PlaybackPositionNotifier, Duration>(
+  PlaybackPositionNotifier.new,
+);
+
 class SettingsNotifier extends Notifier<AppSettings> {
   @override
   AppSettings build() {

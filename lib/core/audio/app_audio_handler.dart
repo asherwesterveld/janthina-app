@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import '../api/jellyfin_client.dart';
 import '../api/stream_resolver.dart';
@@ -13,6 +12,7 @@ import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../storage/app_storage.dart';
 import '../storage/library_db.dart';
+import 'queue_controller.dart';
 
 class PlaybackSnapshot {
   const PlaybackSnapshot({
@@ -100,8 +100,6 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     unawaited(_init());
   }
 
-  static const _widgetChannel = MethodChannel('app.janthina.player/widget');
-
   final AppStorage _storage;
   final JellyfinClient _jellyfin;
   final StreamResolver _streamResolver;
@@ -112,13 +110,17 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   bool get _isCasting => _cast?.state.isConnected ?? false;
   bool _isHandingOffToCast = false;
   final AudioPlayer _player = AudioPlayer();
+  final QueueController _queueCtrl = QueueController();
 
   final ValueNotifier<PlaybackSnapshot> snapshotNotifier =
       ValueNotifier<PlaybackSnapshot>(const PlaybackSnapshot());
+  final ValueNotifier<Duration> positionNotifier =
+      ValueNotifier<Duration>(Duration.zero);
   PlaybackSnapshot _snapshot = const PlaybackSnapshot();
   late AppSettings _settings;
 
   PlaybackSnapshot get snapshot => _snapshot;
+  Duration get currentPosition => positionNotifier.value;
 
   final Map<String, Duration> _resumeCache = {};
   final List<StreamSubscription<dynamic>> _subs = [];
@@ -200,6 +202,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           _emit(_snapshot.copyWith(clearSleepTimer: true));
         }
 
+        _queueCtrl.jumpTo(resolvedIdx);
         mediaItem.add(_toMediaItem(track));
         unawaited(_applyReplayGain(track));
         _emit(_snapshot.copyWith(
@@ -228,7 +231,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _subs.add(
       _player.positionStream.listen((pos) {
         if (_isCasting || _isHandingOffToCast) return;
-        _emit(_snapshot.copyWith(position: pos));
+        positionNotifier.value = pos;
       }),
     );
 
@@ -279,11 +282,13 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       resolvedTrack = track;
     }
 
+    _queueCtrl.setQueue(nextQueue, initialIndex: nextIdx);
+    positionNotifier.value = position;
     queue.add(nextQueue.map(_toMediaItem).toList());
     mediaItem.add(_toMediaItem(resolvedTrack));
     _emit(_snapshot.copyWith(
-      queue: nextQueue,
-      currentIndex: nextIdx,
+      queue: _queueCtrl.queue,
+      currentIndex: _queueCtrl.currentIndex,
       currentTrack: resolvedTrack,
       position: position,
       duration: resolvedTrack.duration > Duration.zero
@@ -336,17 +341,29 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     // Don't flash 0:00 while Cast is still connecting/buffering the handoff
     final nextPos = (cs.position == Duration.zero &&
             !cs.isPlaying &&
-            _snapshot.position > Duration.zero)
-        ? _snapshot.position
+            positionNotifier.value > Duration.zero)
+        ? positionNotifier.value
         : cs.position;
-    _emit(_snapshot.copyWith(
-      currentIndex: syncedIdx,
-      currentTrack: syncedTrack,
-      isPlaying: cs.isPlaying,
-      isBuffering: cs.isBuffering,
-      position: nextPos,
-      duration: nextDur,
-    ));
+    positionNotifier.value = nextPos;
+    final trackChanged = syncedTrack?.id != _snapshot.currentTrack?.id;
+    final stateChanged = trackChanged ||
+        syncedIdx != _snapshot.currentIndex ||
+        cs.isPlaying != _snapshot.isPlaying ||
+        cs.isBuffering != _snapshot.isBuffering ||
+        nextDur != _snapshot.duration;
+    if (stateChanged) {
+      if (trackChanged && cs.currentTrackId != null) {
+        _queueCtrl.syncIndexByTrackId(cs.currentTrackId!);
+      }
+      _emit(_snapshot.copyWith(
+        currentIndex: syncedIdx,
+        currentTrack: syncedTrack,
+        isPlaying: cs.isPlaying,
+        isBuffering: cs.isBuffering,
+        position: nextPos,
+        duration: nextDur,
+      ));
+    }
   }
 
   Future<void> _dismissLocalNotificationForCast() async {
@@ -370,26 +387,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   void _emit(PlaybackSnapshot next) {
-    final prevTrackId = _snapshot.currentTrack?.id;
-    final prevPlaying = _snapshot.isPlaying;
     _snapshot = next;
     snapshotNotifier.value = next;
-    if (next.currentTrack?.id != prevTrackId || next.isPlaying != prevPlaying) {
-      _syncHomeWidget(next);
-    }
-  }
-
-  void _syncHomeWidget(PlaybackSnapshot snap) {
-    final t = snap.currentTrack;
-    unawaited(
-      _widgetChannel.invokeMethod<void>('updateWidget', {
-        'title': t?.title ?? 'Janthina',
-        'artist': t?.artist ?? 'Nothing playing',
-        'artworkUrl': t?.artworkUrl ?? '',
-        'isPlaying': snap.isPlaying,
-        'isFavorite': t?.isFavorite ?? false,
-      }).catchError((_) {}),
-    );
   }
 
   AudioSource _buildAudioSource(AudioTrack t) {
@@ -462,15 +461,17 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _isLoadingSource = true;
     _isGaplessPlaylist = false;
     await _saveCurrentProgress();
-    final safeIndex = initialIndex.clamp(0, tracks.length - 1);
-    final updatedQueue = List<AudioTrack>.from(tracks);
-    final firstTrack = updatedQueue[safeIndex];
+    _queueCtrl.setQueue(tracks, initialIndex: initialIndex);
+    final safeIndex = _queueCtrl.currentIndex;
+    final updatedQueue = _queueCtrl.queue;
+    final firstTrack = _queueCtrl.currentTrack!;
 
     queue.add(updatedQueue.map(_toMediaItem).toList());
     _emit(_snapshot.copyWith(
       queue: updatedQueue,
       currentIndex: safeIndex,
       currentTrack: firstTrack,
+      shuffleEnabled: false,
       clearError: true,
     ));
 
@@ -562,88 +563,94 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   Future<void> enqueueNext(AudioTrack track) async {
-    final current = List<AudioTrack>.from(_snapshot.queue);
-    if (current.isEmpty) {
+    if (_queueCtrl.isEmpty) {
       await playSingle(track);
       return;
     }
-    final insertAt = (_snapshot.currentIndex + 1).clamp(0, current.length);
-    current.insert(insertAt, track);
-    queue.add(current.map(_toMediaItem).toList());
-    _emit(_snapshot.copyWith(queue: current));
+    final insertAt = _queueCtrl.enqueueNext(track);
+    final nextQueue = _queueCtrl.queue;
+    queue.add(nextQueue.map(_toMediaItem).toList());
+    _emit(_snapshot.copyWith(queue: nextQueue));
     if (_isGaplessPlaylist) {
       try {
         await _player.insertAudioSource(insertAt, _buildAudioSource(track));
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('Janthina enqueueNext player sync error: $e');
+      }
     }
   }
 
   Future<void> enqueueLast(AudioTrack track) async {
-    final current = List<AudioTrack>.from(_snapshot.queue);
-    if (current.isEmpty) {
+    if (_queueCtrl.isEmpty) {
       await playSingle(track);
       return;
     }
-    current.add(track);
-    queue.add(current.map(_toMediaItem).toList());
-    _emit(_snapshot.copyWith(queue: current));
+    _queueCtrl.enqueueLast(track);
+    final nextQueue = _queueCtrl.queue;
+    queue.add(nextQueue.map(_toMediaItem).toList());
+    _emit(_snapshot.copyWith(queue: nextQueue));
     if (_isGaplessPlaylist) {
       try {
         await _player.addAudioSource(_buildAudioSource(track));
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('Janthina enqueueLast player sync error: $e');
+      }
     }
   }
 
   Future<void> reorderQueue(int oldIndex, int newIndex) async {
-    final list = List<AudioTrack>.from(_snapshot.queue);
-    if (oldIndex < 0 || oldIndex >= list.length) return;
-    if (newIndex < 0 || newIndex >= list.length || oldIndex == newIndex) return;
-
-    final moved = list.removeAt(oldIndex);
-    list.insert(newIndex, moved);
-
-    var nextCurrentIdx = _snapshot.currentIndex;
-    if (oldIndex == nextCurrentIdx) {
-      nextCurrentIdx = newIndex;
-    } else if (oldIndex < nextCurrentIdx && newIndex >= nextCurrentIdx) {
-      nextCurrentIdx -= 1;
-    } else if (oldIndex > nextCurrentIdx && newIndex <= nextCurrentIdx) {
-      nextCurrentIdx += 1;
-    }
-
-    queue.add(list.map(_toMediaItem).toList());
-    _emit(_snapshot.copyWith(queue: list, currentIndex: nextCurrentIdx));
-
-    if (_isGaplessPlaylist) {
-      try {
-        await _player.moveAudioSource(oldIndex, newIndex);
-      } catch (_) {}
-    }
-  }
-
-  Future<void> removeFromQueue(int index) async {
-    final list = List<AudioTrack>.from(_snapshot.queue);
-    if (index < 0 || index >= list.length || list.length <= 1) return;
-    list.removeAt(index);
-
-    var nextIdx = _snapshot.currentIndex;
-    if (index < nextIdx) {
-      nextIdx -= 1;
-    } else if (index == nextIdx) {
-      nextIdx = nextIdx.clamp(0, list.length - 1);
-    }
-
-    queue.add(list.map(_toMediaItem).toList());
+    if (!_queueCtrl.reorder(oldIndex, newIndex)) return;
+    final nextQueue = _queueCtrl.queue;
+    queue.add(nextQueue.map(_toMediaItem).toList());
     _emit(_snapshot.copyWith(
-      queue: list,
-      currentIndex: nextIdx,
-      currentTrack: list[nextIdx],
+      queue: nextQueue,
+      currentIndex: _queueCtrl.currentIndex,
     ));
 
     if (_isGaplessPlaylist) {
       try {
+        await _player.moveAudioSource(oldIndex, newIndex);
+      } catch (e) {
+        debugPrint('Janthina reorderQueue player sync error: $e');
+      }
+    }
+  }
+
+  Future<void> removeFromQueue(int index) async {
+    final res = _queueCtrl.removeAt(index);
+    if (!res.removed) return;
+
+    final nextQueue = _queueCtrl.queue;
+    final nextTrack = _queueCtrl.currentTrack!;
+    queue.add(nextQueue.map(_toMediaItem).toList());
+    _emit(_snapshot.copyWith(
+      queue: nextQueue,
+      currentIndex: res.newIndex,
+      currentTrack: nextTrack,
+    ));
+
+    if (res.removedCurrent) {
+      if (_isCasting) {
+        await _castJumpOrLoad(res.newIndex, forceLoadQueue: true);
+      } else if (_isGaplessPlaylist) {
+        try {
+          await _player.removeAudioSourceAt(index);
+          await _player.seek(Duration.zero, index: res.newIndex);
+        } catch (e) {
+          debugPrint('Janthina removeFromQueue player sync error: $e');
+        }
+      } else {
+        await _loadSingleIndex(res.newIndex);
+      }
+      return;
+    }
+
+    if (_isGaplessPlaylist) {
+      try {
         await _player.removeAudioSourceAt(index);
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('Janthina removeFromQueue player sync error: $e');
+      }
     }
   }
 
@@ -924,6 +931,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   @override
   Future<void> seek(Duration position) async {
+    positionNotifier.value = position;
     if (_isCasting) {
       _cast!.seekTo(position);
       _emit(_snapshot.copyWith(position: position));
@@ -1018,14 +1026,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (track == null || track.kind == MediaKind.podcast) return;
     final nextFav = !track.isFavorite;
     final updatedTrack = track.copyWith(isFavorite: nextFav);
-    final updatedQueue = List<AudioTrack>.from(_snapshot.queue);
-    if (_snapshot.currentIndex >= 0 &&
-        _snapshot.currentIndex < updatedQueue.length) {
-      updatedQueue[_snapshot.currentIndex] = updatedTrack;
-    }
+    _queueCtrl.replaceCurrentTrack(updatedTrack);
     _emit(_snapshot.copyWith(
       currentTrack: updatedTrack,
-      queue: updatedQueue,
+      queue: _queueCtrl.queue,
     ));
     try {
       await _jellyfin.toggleFavorite(track.id, nextFav);
@@ -1035,61 +1039,66 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   void toggleShuffle() {
-    final nextShuffle = !_snapshot.shuffleEnabled;
-    if (nextShuffle && _snapshot.queue.length > 2) {
-      final oldCurrentIdx = _snapshot.currentIndex;
-      final current = _snapshot.currentTrack;
-      final rest = _snapshot.queue
-          .where((t) => t.id != current?.id)
-          .toList()
-        ..shuffle();
-      final reordered = [?current, ...rest];
-      queue.add(reordered.map(_toMediaItem).toList());
-      _emit(_snapshot.copyWith(
-        queue: reordered,
-        currentIndex: 0,
-        shuffleEnabled: true,
-      ));
-      if (_isGaplessPlaylist) {
-        unawaited(_syncGaplessShuffle(oldCurrentIdx, rest));
-      }
-    } else {
-      _emit(_snapshot.copyWith(shuffleEnabled: nextShuffle));
-      if (_isGaplessPlaylist) {
-        unawaited(_player.setShuffleModeEnabled(false));
-      }
+    final oldCurrentIdx = _queueCtrl.currentIndex;
+    _queueCtrl.toggleShuffle();
+    final nextQueue = _queueCtrl.queue;
+    final nextIdx = _queueCtrl.currentIndex;
+    queue.add(nextQueue.map(_toMediaItem).toList());
+    _emit(_snapshot.copyWith(
+      queue: nextQueue,
+      currentIndex: nextIdx,
+      shuffleEnabled: _queueCtrl.shuffleEnabled,
+    ));
+    if (_isGaplessPlaylist && nextQueue.isNotEmpty) {
+      unawaited(
+        _syncGaplessOrder(
+          oldCurrentIdx: oldCurrentIdx,
+          newQueue: nextQueue,
+          newCurrentIdx: nextIdx,
+        ),
+      );
     }
   }
 
-  Future<void> _syncGaplessShuffle(
-    int oldCurrentIdx,
-    List<AudioTrack> rest,
-  ) async {
+  Future<void> _syncGaplessOrder({
+    required int oldCurrentIdx,
+    required List<AudioTrack> newQueue,
+    required int newCurrentIdx,
+  }) async {
     _isLoadingSource = true;
     try {
       await _player.setShuffleModeEnabled(false);
+      // Remove items after oldCurrentIdx, then before oldCurrentIdx, leaving
+      // the currently playing source untouched in place.
+      if (oldCurrentIdx >= 0 && oldCurrentIdx + 1 < _player.audioSources.length) {
+        await _player.removeAudioSourceRange(
+          oldCurrentIdx + 1,
+          _player.audioSources.length,
+        );
+      }
       if (oldCurrentIdx > 0) {
         await _player.removeAudioSourceRange(0, oldCurrentIdx);
       }
-      if (_player.audioSources.length > 1) {
-        await _player.removeAudioSourceRange(1, _player.audioSources.length);
+      final before = newQueue.sublist(0, newCurrentIdx);
+      final after = newQueue.sublist(newCurrentIdx + 1);
+      if (after.isNotEmpty) {
+        await _player.addAudioSources(after.map(_buildAudioSource).toList());
       }
-      if (rest.isNotEmpty) {
-        await _player.addAudioSources(rest.map(_buildAudioSource).toList());
+      if (before.isNotEmpty) {
+        await _player.insertAudioSources(
+          0,
+          before.map(_buildAudioSource).toList(),
+        );
       }
     } catch (e) {
-      debugPrint('Janthina shuffle queue sync error: $e');
+      debugPrint('Janthina queue order sync error: $e');
     } finally {
       _isLoadingSource = false;
     }
   }
 
   void cycleRepeatMode() {
-    final next = switch (_snapshot.repeatMode) {
-      LoopMode.off => LoopMode.all,
-      LoopMode.all => LoopMode.one,
-      LoopMode.one => LoopMode.off,
-    };
+    final next = _queueCtrl.cycleRepeatMode();
     _emit(_snapshot.copyWith(repeatMode: next));
     if (_isGaplessPlaylist) {
       unawaited(_player.setLoopMode(next));
@@ -1142,5 +1151,6 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _sleepTimer?.cancel();
     await _player.dispose();
     snapshotNotifier.dispose();
+    positionNotifier.dispose();
   }
 }

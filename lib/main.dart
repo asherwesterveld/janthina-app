@@ -93,9 +93,9 @@ Future<void> main() async {
     ),
   );
 
-  // Listen for Android Home Screen Widget button taps
-  const MethodChannel('app.janthina.player/widget')
-      .setMethodCallHandler((call) async {
+  // Listen for Android Home Screen Widget button taps & sync state updates
+  const widgetChannel = MethodChannel('app.janthina.player/widget');
+  widgetChannel.setMethodCallHandler((call) async {
     if (call.method == 'togglePlayPause') {
       if (audioHandler.snapshot.isPlaying) {
         await audioHandler.pause();
@@ -107,6 +107,31 @@ Future<void> main() async {
     } else if (call.method == 'skipNext') {
       await audioHandler.skipToNext();
     }
+  });
+
+  String? lastWidgetTrackId;
+  bool? lastWidgetPlaying;
+  bool? lastWidgetFavorite;
+  audioHandler.snapshotNotifier.addListener(() {
+    final snap = audioHandler.snapshotNotifier.value;
+    final t = snap.currentTrack;
+    if (t?.id == lastWidgetTrackId &&
+        snap.isPlaying == lastWidgetPlaying &&
+        (t?.isFavorite ?? false) == lastWidgetFavorite) {
+      return;
+    }
+    lastWidgetTrackId = t?.id;
+    lastWidgetPlaying = snap.isPlaying;
+    lastWidgetFavorite = t?.isFavorite ?? false;
+    unawaited(
+      widgetChannel.invokeMethod<void>('updateWidget', {
+        'title': t?.title ?? 'Janthina',
+        'artist': t?.artist ?? 'Nothing playing',
+        'artworkUrl': t?.artworkUrl ?? '',
+        'isPlaying': snap.isPlaying,
+        'isFavorite': t?.isFavorite ?? false,
+      }).catchError((_) {}),
+    );
   });
 
   Color? dynamicSeed;

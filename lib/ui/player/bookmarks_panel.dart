@@ -48,7 +48,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                 ),
                 FilledButton.tonalIcon(
                   onPressed: () async {
-                    final pos = ref.read(playbackProvider).position;
+                    final pos = ref.read(audioHandlerProvider).currentPosition;
                     await db.saveBookmark(
                       id: '${widget.track.id}_${DateTime.now().microsecondsSinceEpoch}',
                       trackId: widget.track.id,
