@@ -13,16 +13,35 @@ class LibraryRepository {
     Future<List<T>> Function(int startIndex, int limit) fetcher,
     Future<void> Function(List<T> items) upsert, {
     int pageSize = 250,
-    int maxPages = 40,
   }) async {
     var startIndex = 0;
-    for (var page = 0; page < maxPages; page++) {
+    while (true) {
       final batch = await fetcher(startIndex, pageSize);
       if (batch.isEmpty) break;
       await upsert(batch);
       if (batch.length < pageSize) break;
       startIndex += pageSize;
     }
+  }
+
+  Stream<List<AlbumItem>> watchAlbums() => db.watchAlbums();
+  Stream<List<ArtistItem>> watchArtists() => db.watchArtists();
+  Stream<List<AudioTrack>> watchSongs() => db.watchTracks();
+  Stream<List<PlaylistItem>> watchPlaylists() => db.watchPlaylists();
+  Stream<List<AlbumItem>> watchAudiobooks() =>
+      db.watchAlbums(kind: MediaKind.audiobook);
+
+  Future<List<AudioTrack>> getAlbumTracks(
+    String albumId, {
+    MediaKind kind = MediaKind.music,
+  }) async {
+    final fresh = await jellyfin.getAlbumTracks(albumId, kind: kind);
+    unawaited(db.upsertTracks(fresh));
+    return fresh;
+  }
+
+  Future<List<AudioTrack>> getCachedAlbumTracks(String albumId) {
+    return db.getAlbumTracks(albumId);
   }
 
   Future<List<AlbumItem>> getAlbums({int limit = 500}) async {
@@ -55,8 +74,7 @@ class LibraryRepository {
   }
 
   Future<List<AudioTrack>> getSongs({int limit = 300}) async {
-    final cached =
-        await db.getTracks(limit: 10000, headers: jellyfin.streamHeaders);
+    final cached = await db.getTracks(limit: 10000);
     if (cached.isNotEmpty) {
       unawaited(
         jellyfin.getSongs(limit: limit).then(db.upsertTracks).catchError((_) {}),
@@ -102,24 +120,33 @@ class LibraryRepository {
 
   Future<void> warmSync() async {
     if (!jellyfin.isAuthenticated) return;
+    final gen = DateTime.now().millisecondsSinceEpoch;
     try {
       await _fetchAllPages<AlbumItem>(
         (start, limit) => jellyfin.getAlbums(startIndex: start, limit: limit),
-        db.upsertAlbums,
+        (batch) => db.upsertAlbums(batch, syncGeneration: gen),
       );
+      await db.pruneStaleAlbums(gen, kind: MediaKind.music);
+
       await _fetchAllPages<ArtistItem>(
         (start, limit) => jellyfin.getArtists(startIndex: start, limit: limit),
-        db.upsertArtists,
+        (batch) => db.upsertArtists(batch, syncGeneration: gen),
       );
-      final playlists = await jellyfin.getPlaylists(limit: 100);
-      await db.upsertPlaylists(playlists);
-      final books = await jellyfin.getAudiobooks(limit: 200);
-      await db.replaceAudiobooks(books);
+      await db.pruneStaleArtists(gen);
+
+      final playlists = await jellyfin.getPlaylists(limit: 200);
+      await db.upsertPlaylists(playlists, syncGeneration: gen);
+      await db.pruneStalePlaylists(gen);
+
+      final books = await jellyfin.getAudiobooks(limit: 500);
+      await db.replaceAudiobooks(books, syncGeneration: gen);
+
       await _fetchAllPages<AudioTrack>(
         (start, limit) => jellyfin.getSongs(startIndex: start, limit: limit),
-        db.upsertTracks,
+        (batch) => db.upsertTracks(batch, syncGeneration: gen),
         pageSize: 300,
       );
+      await db.pruneStaleTracks(gen);
     } catch (_) {}
   }
 }

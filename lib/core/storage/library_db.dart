@@ -1,179 +1,153 @@
-import 'package:path/path.dart' as p;
-import 'package:sqflite/sqflite.dart';
+import 'package:drift/drift.dart';
 import '../models/media_models.dart';
+import 'app_database.dart';
 
 class LibraryDb {
   LibraryDb._(this._db);
 
-  final Database _db;
+  final AppDatabase _db;
 
   static Future<LibraryDb> open() async {
-    final dbDir = await getDatabasesPath();
-    final dbPath = p.join(dbDir, 'janthina_library_v1.db');
-    final db = await openDatabase(
-      dbPath,
-      version: 2,
-      onCreate: (db, version) async {
-        await db.execute('''
-          CREATE TABLE albums (
-            id TEXT PRIMARY KEY,
-            title TEXT NOT NULL,
-            artist TEXT NOT NULL,
-            artist_id TEXT,
-            artwork_url TEXT,
-            year INTEGER,
-            kind TEXT NOT NULL,
-            track_count INTEGER,
-            duration_ms INTEGER NOT NULL DEFAULT 0,
-            resume_ms INTEGER NOT NULL DEFAULT 0
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE artists (
-            id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            artwork_url TEXT,
-            album_count INTEGER
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE playlists (
-            id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            artwork_url TEXT,
-            track_count INTEGER,
-            duration_ms INTEGER NOT NULL DEFAULT 0
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE tracks (
-            id TEXT PRIMARY KEY,
-            title TEXT NOT NULL,
-            artist TEXT NOT NULL,
-            album TEXT,
-            album_id TEXT,
-            artist_id TEXT,
-            stream_url TEXT NOT NULL,
-            fallback_stream_url TEXT,
-            artwork_url TEXT,
-            duration_ms INTEGER NOT NULL DEFAULT 0,
-            resume_ms INTEGER NOT NULL DEFAULT 0,
-            kind TEXT NOT NULL,
-            is_favorite INTEGER NOT NULL DEFAULT 0,
-            track_number INTEGER,
-            normalization_gain REAL
-          )
-        ''');
-        await db.execute('CREATE INDEX idx_tracks_album ON tracks(album_id)');
-        await db.execute('CREATE INDEX idx_tracks_title ON tracks(title)');
-        await db.execute('CREATE INDEX idx_albums_kind ON albums(kind, title)');
-        await _createSyncTables(db);
-      },
-      onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
-          await _createSyncTables(db);
-        }
-      },
-    );
-    return LibraryDb._(db);
+    return LibraryDb._(AppDatabase());
   }
 
-  static Future<void> _createSyncTables(Database db) async {
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS podcasts (
-        feed_url TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        author TEXT NOT NULL,
-        artwork_url TEXT,
-        description TEXT,
-        updated_at INTEGER NOT NULL
-      )
-    ''');
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS resume_positions (
-        track_id TEXT PRIMARY KEY,
-        position_ms INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      )
-    ''');
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS bookmarks (
-        id TEXT PRIMARY KEY,
-        track_id TEXT NOT NULL,
-        position_ms INTEGER NOT NULL,
-        note TEXT NOT NULL,
-        created_at INTEGER NOT NULL
-      )
-    ''');
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_bookmarks_track ON bookmarks(track_id)',
-    );
-  }
+  factory LibraryDb.forTesting(AppDatabase db) => LibraryDb._(db);
+
+  Future<void> close() => _db.close();
+
+  static int _nowMs() => DateTime.now().millisecondsSinceEpoch;
+
+  static MediaKind _parseKind(String raw) => MediaKind.values.firstWhere(
+        (k) => k.name == raw,
+        orElse: () => MediaKind.music,
+      );
+
+  static MediaSource _parseSource(String raw) => MediaSource.values.firstWhere(
+        (s) => s.name == raw,
+        orElse: () => MediaSource.jellyfin,
+      );
+
+  AlbumItem _albumFromRow(Album r) => AlbumItem(
+        id: r.id,
+        title: r.title,
+        artist: r.artist,
+        source: _parseSource(r.source),
+        artistId: r.artistId,
+        artworkUrl: r.artworkUrl,
+        year: r.year,
+        kind: _parseKind(r.kind),
+        trackCount: r.trackCount,
+        duration: Duration(milliseconds: r.durationMs),
+        resumePosition: Duration(milliseconds: r.resumeMs),
+      );
+
+  ArtistItem _artistFromRow(Artist r) => ArtistItem(
+        id: r.id,
+        name: r.name,
+        source: _parseSource(r.source),
+        artworkUrl: r.artworkUrl,
+        albumCount: r.albumCount,
+      );
+
+  PlaylistItem _playlistFromRow(Playlist r) => PlaylistItem(
+        id: r.id,
+        name: r.name,
+        artworkUrl: r.artworkUrl,
+        trackCount: r.trackCount,
+        duration: Duration(milliseconds: r.durationMs),
+      );
+
+  AudioTrack _trackFromRow(Track r) => AudioTrack(
+        id: r.id,
+        title: r.title,
+        artist: r.artist,
+        album: r.album,
+        albumId: r.albumId,
+        artistId: r.artistId,
+        source: _parseSource(r.source),
+        externalUrl: r.externalUrl,
+        artworkUrl: r.artworkUrl,
+        duration: Duration(milliseconds: r.durationMs),
+        resumePosition: Duration(milliseconds: r.resumeMs),
+        kind: _parseKind(r.kind),
+        isFavorite: r.isFavorite,
+        trackNumber: r.trackNumber,
+        normalizationGain: r.normalizationGain,
+      );
+
+  PodcastShow _podcastFromRow(Podcast r) => PodcastShow(
+        feedUrl: r.feedUrl,
+        title: r.title,
+        author: r.author,
+        artworkUrl: r.artworkUrl,
+        description: r.description,
+      );
+
+  // --- Podcasts ---
 
   Future<void> upsertPodcast(PodcastShow show) async {
-    await _db.insert(
-      'podcasts',
-      {
-        'feed_url': show.feedUrl,
-        'title': show.title,
-        'author': show.author,
-        'artwork_url': show.artworkUrl,
-        'description': show.description,
-        'updated_at': DateTime.now().millisecondsSinceEpoch,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _db.into(_db.podcasts).insertOnConflictUpdate(
+          PodcastsCompanion.insert(
+            feedUrl: show.feedUrl,
+            title: show.title,
+            author: show.author,
+            artworkUrl: Value(show.artworkUrl),
+            description: Value(show.description),
+            updatedAt: Value(_nowMs()),
+          ),
+        );
   }
 
   Future<void> deletePodcast(String feedUrl) async {
-    await _db.delete('podcasts', where: 'feed_url = ?', whereArgs: [feedUrl]);
+    await (_db.delete(_db.podcasts)
+          ..where((t) => t.feedUrl.equals(feedUrl)))
+        .go();
   }
 
   Future<List<PodcastShow>> getPodcasts() async {
-    final rows = await _db.query('podcasts', orderBy: 'updated_at DESC');
-    return rows
-        .map(
-          (r) => PodcastShow(
-            feedUrl: r['feed_url'] as String,
-            title: r['title'] as String,
-            author: r['author'] as String,
-            artworkUrl: r['artwork_url'] as String?,
-            description: r['description'] as String?,
-          ),
-        )
-        .toList();
+    final rows = await (_db.select(_db.podcasts)
+          ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
+        .get();
+    return rows.map(_podcastFromRow).toList();
   }
 
-  Future<void> saveResumePosition(String trackId, Duration position) async {
-    await _db.insert(
-      'resume_positions',
-      {
-        'track_id': trackId,
-        'position_ms': position.inMilliseconds,
-        'updated_at': DateTime.now().millisecondsSinceEpoch,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+  Stream<List<PodcastShow>> watchPodcasts() {
+    return (_db.select(_db.podcasts)
+          ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
+        .watch()
+        .map((rows) => rows.map(_podcastFromRow).toList());
+  }
+
+  // --- Resume positions & Bookmarks ---
+
+  Future<void> saveResumePosition(
+    String trackId,
+    Duration position, {
+    String serverId = '',
+  }) async {
+    await _db.into(_db.resumePositions).insertOnConflictUpdate(
+          ResumePositionsCompanion.insert(
+            trackId: trackId,
+            serverId: Value(serverId),
+            positionMs: position.inMilliseconds,
+            updatedAt: _nowMs(),
+          ),
+        );
   }
 
   Future<Duration> getResumePosition(String trackId) async {
-    final rows = await _db.query(
-      'resume_positions',
-      where: 'track_id = ?',
-      whereArgs: [trackId],
-      limit: 1,
-    );
-    if (rows.isEmpty) return Duration.zero;
-    return Duration(milliseconds: (rows.first['position_ms'] as int?) ?? 0);
+    final row = await (_db.select(_db.resumePositions)
+          ..where((t) => t.trackId.equals(trackId))
+          ..limit(1))
+        .getSingleOrNull();
+    if (row == null) return Duration.zero;
+    return Duration(milliseconds: row.positionMs);
   }
 
   Future<Map<String, Duration>> getAllResumePositions() async {
-    final rows = await _db.query('resume_positions');
+    final rows = await _db.select(_db.resumePositions).get();
     return {
-      for (final r in rows)
-        r['track_id'] as String: Duration(
-          milliseconds: (r['position_ms'] as int?) ?? 0,
-        ),
+      for (final r in rows) r.trackId: Duration(milliseconds: r.positionMs),
     };
   }
 
@@ -182,104 +156,154 @@ class LibraryDb {
     required String trackId,
     required Duration position,
     required String note,
+    String serverId = '',
   }) async {
-    await _db.insert(
-      'bookmarks',
-      {
-        'id': id,
-        'track_id': trackId,
-        'position_ms': position.inMilliseconds,
-        'note': note,
-        'created_at': DateTime.now().millisecondsSinceEpoch,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _db.into(_db.bookmarks).insertOnConflictUpdate(
+          BookmarksCompanion.insert(
+            id: id,
+            trackId: trackId,
+            serverId: Value(serverId),
+            positionMs: position.inMilliseconds,
+            note: note,
+            createdAt: _nowMs(),
+          ),
+        );
   }
 
   Future<List<Map<String, dynamic>>> getBookmarks(String trackId) async {
-    final rows = await _db.query(
-      'bookmarks',
-      where: 'track_id = ?',
-      whereArgs: [trackId],
-      orderBy: 'position_ms ASC',
-    );
+    final rows = await (_db.select(_db.bookmarks)
+          ..where((t) => t.trackId.equals(trackId))
+          ..orderBy([(t) => OrderingTerm.asc(t.positionMs)]))
+        .get();
     return rows
         .map(
           (r) => {
-            'id': r['id'],
-            'positionMs': r['position_ms'],
-            'note': r['note'],
+            'id': r.id,
+            'positionMs': r.positionMs,
+            'note': r.note,
           },
         )
         .toList();
   }
 
   Future<void> deleteBookmark(String id) async {
-    await _db.delete('bookmarks', where: 'id = ?', whereArgs: [id]);
+    await (_db.delete(_db.bookmarks)..where((t) => t.id.equals(id))).go();
   }
+
+  // --- Downloads ---
+
+  Future<List<Download>> getDownloads() async {
+    return (_db.select(_db.downloads)
+          ..orderBy([(t) => OrderingTerm.desc(t.downloadedAt)]))
+        .get();
+  }
+
+  Future<void> upsertDownload(DownloadsCompanion entry) async {
+    await _db.into(_db.downloads).insertOnConflictUpdate(entry);
+  }
+
+  Future<void> deleteDownloadRecord(String trackId) async {
+    await (_db.delete(_db.downloads)..where((t) => t.trackId.equals(trackId)))
+        .go();
+  }
+
+  Future<void> clearDownloadRecords() async {
+    await _db.delete(_db.downloads).go();
+  }
+
+  // --- Library Clear ---
 
   Future<void> clearAll() async {
-    await _db.transaction((txn) async {
-      await txn.delete('albums');
-      await txn.delete('artists');
-      await txn.delete('playlists');
-      await txn.delete('tracks');
+    await _db.transaction(() async {
+      await _db.delete(_db.albums).go();
+      await _db.delete(_db.artists).go();
+      await _db.delete(_db.playlists).go();
+      await _db.delete(_db.tracks).go();
     });
   }
 
-  Future<void> upsertAlbums(List<AlbumItem> items) async {
+  // --- Albums & Audiobooks ---
+
+  Future<void> upsertAlbums(
+    List<AlbumItem> items, {
+    int syncGeneration = 0,
+    String serverId = '',
+  }) async {
     if (items.isEmpty) return;
-    final batch = _db.batch();
-    for (final a in items) {
-      batch.insert(
-        'albums',
-        {
-          'id': a.id,
-          'title': a.title,
-          'artist': a.artist,
-          'artist_id': a.artistId,
-          'artwork_url': a.artworkUrl,
-          'year': a.year,
-          'kind': a.kind.name,
-          'track_count': a.trackCount,
-          'duration_ms': a.duration.inMilliseconds,
-          'resume_ms': a.resumePosition.inMilliseconds,
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
+    final now = _nowMs();
+    await _db.batch((batch) {
+      batch.insertAllOnConflictUpdate(
+        _db.albums,
+        [
+          for (final a in items)
+            AlbumsCompanion.insert(
+              id: a.id,
+              serverId: Value(serverId),
+              title: a.title,
+              artist: a.artist,
+              artistId: Value(a.artistId),
+              artworkUrl: Value(a.artworkUrl),
+              year: Value(a.year),
+              kind: a.kind.name,
+              source: Value(a.source.name),
+              trackCount: Value(a.trackCount),
+              durationMs: Value(a.duration.inMilliseconds),
+              resumeMs: Value(a.resumePosition.inMilliseconds),
+              syncGeneration: Value(syncGeneration),
+              updatedAt: Value(now),
+            ),
+        ],
       );
-    }
-    await batch.commit(noResult: true);
+    });
   }
 
-  Future<void> replaceAudiobooks(List<AlbumItem> items) async {
-    await _db.transaction((txn) async {
-      await txn.delete(
-        'albums',
-        where: 'kind = ?',
-        whereArgs: [MediaKind.audiobook.name],
-      );
+  Future<void> replaceAudiobooks(
+    List<AlbumItem> items, {
+    int syncGeneration = 0,
+    String serverId = '',
+  }) async {
+    await _db.transaction(() async {
+      await (_db.delete(_db.albums)
+            ..where((t) => t.kind.equals(MediaKind.audiobook.name)))
+          .go();
       if (items.isEmpty) return;
-      final batch = txn.batch();
-      for (final a in items) {
-        batch.insert(
-          'albums',
-          {
-            'id': a.id,
-            'title': a.title,
-            'artist': a.artist,
-            'artist_id': a.artistId,
-            'artwork_url': a.artworkUrl,
-            'year': a.year,
-            'kind': a.kind.name,
-            'track_count': a.trackCount,
-            'duration_ms': a.duration.inMilliseconds,
-            'resume_ms': a.resumePosition.inMilliseconds,
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
+      final now = _nowMs();
+      await _db.batch((batch) {
+        batch.insertAllOnConflictUpdate(
+          _db.albums,
+          [
+            for (final a in items)
+              AlbumsCompanion.insert(
+                id: a.id,
+                serverId: Value(serverId),
+                title: a.title,
+                artist: a.artist,
+                artistId: Value(a.artistId),
+                artworkUrl: Value(a.artworkUrl),
+                year: Value(a.year),
+                kind: a.kind.name,
+                source: Value(a.source.name),
+                trackCount: Value(a.trackCount),
+                durationMs: Value(a.duration.inMilliseconds),
+                resumeMs: Value(a.resumePosition.inMilliseconds),
+                syncGeneration: Value(syncGeneration),
+                updatedAt: Value(now),
+              ),
+          ],
         );
-      }
-      await batch.commit(noResult: true);
+      });
     });
+  }
+
+  Future<int> pruneStaleAlbums(
+    int syncGeneration, {
+    required MediaKind kind,
+  }) {
+    return (_db.delete(_db.albums)
+          ..where((t) =>
+              t.kind.equals(kind.name) &
+              t.syncGeneration.isSmallerThanValue(syncGeneration)))
+        .go();
   }
 
   Future<List<AlbumItem>> getAlbums({
@@ -287,118 +311,174 @@ class LibraryDb {
     int limit = 5000,
     int offset = 0,
   }) async {
-    final rows = await _db.query(
-      'albums',
-      where: 'kind = ?',
-      whereArgs: [kind.name],
-      orderBy: 'title COLLATE NOCASE ASC',
-      limit: limit,
-      offset: offset,
-    );
-    return rows.map(_rowToAlbum).toList();
+    final rows = await (_db.select(_db.albums)
+          ..where((t) => t.kind.equals(kind.name))
+          ..orderBy([(t) => OrderingTerm.asc(t.title.collate(Collate.noCase))])
+          ..limit(limit, offset: offset))
+        .get();
+    return rows.map(_albumFromRow).toList();
   }
 
-  Future<void> upsertArtists(List<ArtistItem> items) async {
+  Stream<List<AlbumItem>> watchAlbums({
+    MediaKind kind = MediaKind.music,
+    int limit = 5000,
+  }) {
+    return (_db.select(_db.albums)
+          ..where((t) => t.kind.equals(kind.name))
+          ..orderBy([(t) => OrderingTerm.asc(t.title.collate(Collate.noCase))])
+          ..limit(limit))
+        .watch()
+        .map((rows) => rows.map(_albumFromRow).toList());
+  }
+
+  // --- Artists ---
+
+  Future<void> upsertArtists(
+    List<ArtistItem> items, {
+    int syncGeneration = 0,
+    String serverId = '',
+  }) async {
     if (items.isEmpty) return;
-    final batch = _db.batch();
-    for (final a in items) {
-      batch.insert(
-        'artists',
-        {
-          'id': a.id,
-          'name': a.name,
-          'artwork_url': a.artworkUrl,
-          'album_count': a.albumCount,
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
+    final now = _nowMs();
+    await _db.batch((batch) {
+      batch.insertAllOnConflictUpdate(
+        _db.artists,
+        [
+          for (final a in items)
+            ArtistsCompanion.insert(
+              id: a.id,
+              serverId: Value(serverId),
+              name: a.name,
+              artworkUrl: Value(a.artworkUrl),
+              source: Value(a.source.name),
+              albumCount: Value(a.albumCount),
+              syncGeneration: Value(syncGeneration),
+              updatedAt: Value(now),
+            ),
+        ],
       );
-    }
-    await batch.commit(noResult: true);
+    });
   }
 
-  Future<List<ArtistItem>> getArtists({int limit = 5000, int offset = 0}) async {
-    final rows = await _db.query(
-      'artists',
-      orderBy: 'name COLLATE NOCASE ASC',
-      limit: limit,
-      offset: offset,
-    );
-    return rows
-        .map(
-          (r) => ArtistItem(
-            id: r['id'] as String,
-            name: r['name'] as String,
-            artworkUrl: r['artwork_url'] as String?,
-            albumCount: r['album_count'] as int?,
-          ),
-        )
-        .toList();
+  Future<int> pruneStaleArtists(int syncGeneration) {
+    return (_db.delete(_db.artists)
+          ..where((t) => t.syncGeneration.isSmallerThanValue(syncGeneration)))
+        .go();
   }
 
-  Future<void> upsertPlaylists(List<PlaylistItem> items) async {
+  Future<List<ArtistItem>> getArtists({
+    int limit = 5000,
+    int offset = 0,
+  }) async {
+    final rows = await (_db.select(_db.artists)
+          ..orderBy([(t) => OrderingTerm.asc(t.name.collate(Collate.noCase))])
+          ..limit(limit, offset: offset))
+        .get();
+    return rows.map(_artistFromRow).toList();
+  }
+
+  Stream<List<ArtistItem>> watchArtists({int limit = 5000}) {
+    return (_db.select(_db.artists)
+          ..orderBy([(t) => OrderingTerm.asc(t.name.collate(Collate.noCase))])
+          ..limit(limit))
+        .watch()
+        .map((rows) => rows.map(_artistFromRow).toList());
+  }
+
+  // --- Playlists ---
+
+  Future<void> upsertPlaylists(
+    List<PlaylistItem> items, {
+    int syncGeneration = 0,
+    String serverId = '',
+  }) async {
     if (items.isEmpty) return;
-    final batch = _db.batch();
-    for (final pl in items) {
-      batch.insert(
-        'playlists',
-        {
-          'id': pl.id,
-          'name': pl.name,
-          'artwork_url': pl.artworkUrl,
-          'track_count': pl.trackCount,
-          'duration_ms': pl.duration.inMilliseconds,
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
+    final now = _nowMs();
+    await _db.batch((batch) {
+      batch.insertAllOnConflictUpdate(
+        _db.playlists,
+        [
+          for (final p in items)
+            PlaylistsCompanion.insert(
+              id: p.id,
+              serverId: Value(serverId),
+              name: p.name,
+              artworkUrl: Value(p.artworkUrl),
+              trackCount: Value(p.trackCount),
+              durationMs: Value(p.duration.inMilliseconds),
+              syncGeneration: Value(syncGeneration),
+              updatedAt: Value(now),
+            ),
+        ],
       );
-    }
-    await batch.commit(noResult: true);
+    });
+  }
+
+  Future<int> pruneStalePlaylists(int syncGeneration) {
+    return (_db.delete(_db.playlists)
+          ..where((t) => t.syncGeneration.isSmallerThanValue(syncGeneration)))
+        .go();
   }
 
   Future<List<PlaylistItem>> getPlaylists() async {
-    final rows = await _db.query(
-      'playlists',
-      orderBy: 'name COLLATE NOCASE ASC',
-    );
-    return rows
-        .map(
-          (r) => PlaylistItem(
-            id: r['id'] as String,
-            name: r['name'] as String,
-            artworkUrl: r['artwork_url'] as String?,
-            trackCount: r['track_count'] as int?,
-            duration: Duration(milliseconds: (r['duration_ms'] as int?) ?? 0),
-          ),
-        )
-        .toList();
+    final rows = await (_db.select(_db.playlists)
+          ..orderBy([(t) => OrderingTerm.asc(t.name.collate(Collate.noCase))]))
+        .get();
+    return rows.map(_playlistFromRow).toList();
   }
 
-  Future<void> upsertTracks(List<AudioTrack> items) async {
+  Stream<List<PlaylistItem>> watchPlaylists() {
+    return (_db.select(_db.playlists)
+          ..orderBy([(t) => OrderingTerm.asc(t.name.collate(Collate.noCase))]))
+        .watch()
+        .map((rows) => rows.map(_playlistFromRow).toList());
+  }
+
+  // --- Tracks ---
+
+  Future<void> upsertTracks(
+    List<AudioTrack> items, {
+    int syncGeneration = 0,
+    String serverId = '',
+  }) async {
     if (items.isEmpty) return;
-    final batch = _db.batch();
-    for (final t in items) {
-      batch.insert(
-        'tracks',
-        {
-          'id': t.id,
-          'title': t.title,
-          'artist': t.artist,
-          'album': t.album,
-          'album_id': t.albumId,
-          'artist_id': t.artistId,
-          'stream_url': '',
-          'fallback_stream_url': null,
-          'artwork_url': t.artworkUrl,
-          'duration_ms': t.duration.inMilliseconds,
-          'resume_ms': t.resumePosition.inMilliseconds,
-          'kind': t.kind.name,
-          'is_favorite': t.isFavorite ? 1 : 0,
-          'track_number': t.trackNumber,
-          'normalization_gain': t.normalizationGain,
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
+    final now = _nowMs();
+    await _db.batch((batch) {
+      batch.insertAllOnConflictUpdate(
+        _db.tracks,
+        [
+          for (final t in items)
+            TracksCompanion.insert(
+              id: t.id,
+              serverId: Value(serverId),
+              title: t.title,
+              artist: t.artist,
+              album: Value(t.album),
+              albumId: Value(t.albumId),
+              artistId: Value(t.artistId),
+              source: Value(t.source.name),
+              externalUrl: Value(t.externalUrl),
+              artworkUrl: Value(t.artworkUrl),
+              durationMs: Value(t.duration.inMilliseconds),
+              resumeMs: Value(t.resumePosition.inMilliseconds),
+              kind: t.kind.name,
+              isFavorite: Value(t.isFavorite),
+              trackNumber: Value(t.trackNumber),
+              normalizationGain: Value(t.normalizationGain),
+              syncGeneration: Value(syncGeneration),
+              updatedAt: Value(now),
+            ),
+        ],
       );
-    }
-    await batch.commit(noResult: true);
+    });
+  }
+
+  Future<int> pruneStaleTracks(int syncGeneration) {
+    return (_db.delete(_db.tracks)
+          ..where((t) =>
+              t.kind.equals(MediaKind.music.name) &
+              t.syncGeneration.isSmallerThanValue(syncGeneration)))
+        .go();
   }
 
   Future<List<AudioTrack>> getTracks({
@@ -406,116 +486,79 @@ class LibraryDb {
     int offset = 0,
     Map<String, String> headers = const {},
   }) async {
-    final rows = await _db.query(
-      'tracks',
-      where: 'kind = ?',
-      whereArgs: [MediaKind.music.name],
-      orderBy: 'title COLLATE NOCASE ASC',
-      limit: limit,
-      offset: offset,
-    );
-    return rows.map((r) => _rowToTrack(r, headers)).toList();
+    final rows = await (_db.select(_db.tracks)
+          ..where((t) => t.kind.equals(MediaKind.music.name))
+          ..orderBy([(t) => OrderingTerm.asc(t.title.collate(Collate.noCase))])
+          ..limit(limit, offset: offset))
+        .get();
+    return rows.map(_trackFromRow).toList();
+  }
+
+  Stream<List<AudioTrack>> watchTracks({int limit = 5000}) {
+    return (_db.select(_db.tracks)
+          ..where((t) => t.kind.equals(MediaKind.music.name))
+          ..orderBy([(t) => OrderingTerm.asc(t.title.collate(Collate.noCase))])
+          ..limit(limit))
+        .watch()
+        .map((rows) => rows.map(_trackFromRow).toList());
   }
 
   Future<List<AudioTrack>> getAlbumTracks(
     String albumId, {
     Map<String, String> headers = const {},
   }) async {
-    final rows = await _db.query(
-      'tracks',
-      where: 'album_id = ?',
-      whereArgs: [albumId],
-      orderBy: 'track_number ASC, title COLLATE NOCASE ASC',
-    );
-    return rows.map((r) => _rowToTrack(r, headers)).toList();
+    final rows = await (_db.select(_db.tracks)
+          ..where((t) => t.albumId.equals(albumId))
+          ..orderBy([
+            (t) => OrderingTerm.asc(t.trackNumber),
+            (t) => OrderingTerm.asc(t.title.collate(Collate.noCase)),
+          ]))
+        .get();
+    return rows.map(_trackFromRow).toList();
   }
+
+  // --- Search ---
 
   Future<SearchResults> searchLocal(
     String query, {
     Map<String, String> headers = const {},
   }) async {
-    final pattern = '%${query.trim()}%';
-    final trackRows = await _db.query(
-      'tracks',
-      where: 'title LIKE ? OR artist LIKE ? OR album LIKE ?',
-      whereArgs: [pattern, pattern, pattern],
-      limit: 20,
-    );
-    final albumRows = await _db.query(
-      'albums',
-      where: '(title LIKE ? OR artist LIKE ?) AND kind = ?',
-      whereArgs: [pattern, pattern, MediaKind.music.name],
-      limit: 15,
-    );
-    final bookRows = await _db.query(
-      'albums',
-      where: '(title LIKE ? OR artist LIKE ?) AND kind = ?',
-      whereArgs: [pattern, pattern, MediaKind.audiobook.name],
-      limit: 10,
-    );
-    final artistRows = await _db.query(
-      'artists',
-      where: 'name LIKE ?',
-      whereArgs: [pattern],
-      limit: 15,
-    );
+    final q = query.trim();
+    if (q.isEmpty) return const SearchResults();
+    final pattern = '%$q%';
+
+    final songRows = await (_db.select(_db.tracks)
+          ..where((t) =>
+              t.title.like(pattern) |
+              t.artist.like(pattern) |
+              t.album.like(pattern))
+          ..limit(25))
+        .get();
+
+    final albumRows = await (_db.select(_db.albums)
+          ..where((t) =>
+              (t.title.like(pattern) | t.artist.like(pattern)) &
+              t.kind.equals(MediaKind.music.name))
+          ..limit(20))
+        .get();
+
+    final bookRows = await (_db.select(_db.albums)
+          ..where((t) =>
+              (t.title.like(pattern) | t.artist.like(pattern)) &
+              t.kind.equals(MediaKind.audiobook.name))
+          ..limit(20))
+        .get();
+
+    final artistRows = await (_db.select(_db.artists)
+          ..where((t) => t.name.like(pattern))
+          ..limit(20))
+        .get();
 
     return SearchResults(
-      songs: trackRows.map((r) => _rowToTrack(r, headers)).toList(),
-      albums: albumRows.map(_rowToAlbum).toList(),
-      audiobooks: bookRows.map(_rowToAlbum).toList(),
-      artists: artistRows
-          .map(
-            (r) => ArtistItem(
-              id: r['id'] as String,
-              name: r['name'] as String,
-              artworkUrl: r['artwork_url'] as String?,
-              albumCount: r['album_count'] as int?,
-            ),
-          )
-          .toList(),
-    );
-  }
-
-  AlbumItem _rowToAlbum(Map<String, Object?> r) {
-    return AlbumItem(
-      id: r['id'] as String,
-      title: r['title'] as String,
-      artist: r['artist'] as String,
-      artistId: r['artist_id'] as String?,
-      artworkUrl: r['artwork_url'] as String?,
-      year: r['year'] as int?,
-      kind: MediaKind.values.firstWhere(
-        (k) => k.name == r['kind'],
-        orElse: () => MediaKind.music,
-      ),
-      trackCount: r['track_count'] as int?,
-      duration: Duration(milliseconds: (r['duration_ms'] as int?) ?? 0),
-      resumePosition: Duration(milliseconds: (r['resume_ms'] as int?) ?? 0),
-    );
-  }
-
-  AudioTrack _rowToTrack(Map<String, Object?> r, Map<String, String> headers) {
-    return AudioTrack(
-      id: r['id'] as String,
-      title: r['title'] as String,
-      artist: r['artist'] as String,
-      album: r['album'] as String?,
-      albumId: r['album_id'] as String?,
-      artistId: r['artist_id'] as String?,
-      source: (r['kind'] as String?) == MediaKind.podcast.name
-          ? MediaSource.podcast
-          : MediaSource.jellyfin,
-      artworkUrl: r['artwork_url'] as String?,
-      duration: Duration(milliseconds: (r['duration_ms'] as int?) ?? 0),
-      resumePosition: Duration(milliseconds: (r['resume_ms'] as int?) ?? 0),
-      kind: MediaKind.values.firstWhere(
-        (k) => k.name == r['kind'],
-        orElse: () => MediaKind.music,
-      ),
-      isFavorite: (r['is_favorite'] as int?) == 1,
-      trackNumber: r['track_number'] as int?,
-      normalizationGain: (r['normalization_gain'] as num?)?.toDouble(),
+      songs: songRows.map(_trackFromRow).toList(),
+      albums: albumRows.map(_albumFromRow).toList(),
+      artists: artistRows.map(_artistFromRow).toList(),
+      audiobooks: bookRows.map(_albumFromRow).toList(),
     );
   }
 }

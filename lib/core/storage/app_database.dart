@@ -1,0 +1,165 @@
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+
+part 'app_database.g.dart';
+
+class Albums extends Table {
+  TextColumn get id => text()();
+  TextColumn get serverId => text().withDefault(const Constant(''))();
+  TextColumn get title => text()();
+  TextColumn get artist => text()();
+  TextColumn get artistId => text().nullable()();
+  TextColumn get artworkUrl => text().nullable()();
+  IntColumn get year => integer().nullable()();
+  TextColumn get kind => text()();
+  TextColumn get source => text().withDefault(const Constant('jellyfin'))();
+  IntColumn get trackCount => integer().nullable()();
+  IntColumn get durationMs => integer().withDefault(const Constant(0))();
+  IntColumn get resumeMs => integer().withDefault(const Constant(0))();
+  IntColumn get syncGeneration => integer().withDefault(const Constant(0))();
+  IntColumn get updatedAt => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class Artists extends Table {
+  TextColumn get id => text()();
+  TextColumn get serverId => text().withDefault(const Constant(''))();
+  TextColumn get name => text()();
+  TextColumn get artworkUrl => text().nullable()();
+  TextColumn get source => text().withDefault(const Constant('jellyfin'))();
+  IntColumn get albumCount => integer().nullable()();
+  IntColumn get syncGeneration => integer().withDefault(const Constant(0))();
+  IntColumn get updatedAt => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class Playlists extends Table {
+  TextColumn get id => text()();
+  TextColumn get serverId => text().withDefault(const Constant(''))();
+  TextColumn get name => text()();
+  TextColumn get artworkUrl => text().nullable()();
+  IntColumn get trackCount => integer().nullable()();
+  IntColumn get durationMs => integer().withDefault(const Constant(0))();
+  IntColumn get syncGeneration => integer().withDefault(const Constant(0))();
+  IntColumn get updatedAt => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class Tracks extends Table {
+  TextColumn get id => text()();
+  TextColumn get serverId => text().withDefault(const Constant(''))();
+  TextColumn get title => text()();
+  TextColumn get artist => text()();
+  TextColumn get album => text().nullable()();
+  TextColumn get albumId => text().nullable()();
+  TextColumn get artistId => text().nullable()();
+  TextColumn get source => text().withDefault(const Constant('jellyfin'))();
+  TextColumn get externalUrl => text().nullable()();
+  TextColumn get artworkUrl => text().nullable()();
+  IntColumn get durationMs => integer().withDefault(const Constant(0))();
+  IntColumn get resumeMs => integer().withDefault(const Constant(0))();
+  TextColumn get kind => text()();
+  BoolColumn get isFavorite => boolean().withDefault(const Constant(false))();
+  IntColumn get trackNumber => integer().nullable()();
+  RealColumn get normalizationGain => real().nullable()();
+  IntColumn get syncGeneration => integer().withDefault(const Constant(0))();
+  IntColumn get updatedAt => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class Podcasts extends Table {
+  TextColumn get feedUrl => text()();
+  TextColumn get title => text()();
+  TextColumn get author => text()();
+  TextColumn get artworkUrl => text().nullable()();
+  TextColumn get description => text().nullable()();
+  BoolColumn get autoDownload => boolean().withDefault(const Constant(false))();
+  BoolColumn get autoAddToInbox => boolean().withDefault(const Constant(true))();
+  RealColumn get defaultSpeed => real().withDefault(const Constant(1.0))();
+  IntColumn get updatedAt => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl};
+}
+
+class ResumePositions extends Table {
+  TextColumn get trackId => text()();
+  TextColumn get serverId => text().withDefault(const Constant(''))();
+  IntColumn get positionMs => integer()();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {trackId};
+}
+
+class Bookmarks extends Table {
+  TextColumn get id => text()();
+  TextColumn get trackId => text()();
+  TextColumn get serverId => text().withDefault(const Constant(''))();
+  IntColumn get positionMs => integer()();
+  TextColumn get note => text()();
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class Downloads extends Table {
+  TextColumn get trackId => text()();
+  TextColumn get serverId => text().withDefault(const Constant(''))();
+  TextColumn get title => text()();
+  TextColumn get artist => text()();
+  TextColumn get album => text().nullable()();
+  TextColumn get albumId => text().nullable()();
+  TextColumn get artistId => text().nullable()();
+  TextColumn get artworkUrl => text().nullable()();
+  TextColumn get relativePath => text()();
+  IntColumn get sizeBytes => integer()();
+  TextColumn get kind => text()();
+  IntColumn get durationMs => integer().withDefault(const Constant(0))();
+  BoolColumn get isSmart => boolean().withDefault(const Constant(false))();
+  IntColumn get downloadedAt => integer()();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {trackId};
+}
+
+class EpisodeStates extends Table {
+  TextColumn get episodeId => text()();
+  BoolColumn get played => boolean().withDefault(const Constant(false))();
+  IntColumn get inboxState => integer().withDefault(const Constant(0))();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {episodeId};
+}
+
+@DriftDatabase(
+  tables: [
+    Albums,
+    Artists,
+    Playlists,
+    Tracks,
+    Podcasts,
+    ResumePositions,
+    Bookmarks,
+    Downloads,
+    EpisodeStates,
+  ],
+)
+class AppDatabase extends _$AppDatabase {
+  AppDatabase([QueryExecutor? executor])
+      : super(executor ?? driftDatabase(name: 'janthina_library'));
+
+  @override
+  int get schemaVersion => 1;
+}

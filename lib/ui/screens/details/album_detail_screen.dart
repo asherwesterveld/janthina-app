@@ -56,10 +56,8 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
       }
       return;
     }
-    final db = ref.read(libraryDbProvider);
-    final jf = ref.read(jellyfinClientProvider);
-    final cached =
-        await db.getAlbumTracks(widget.album.id, headers: jf.streamHeaders);
+    final repo = ref.read(libraryRepositoryProvider);
+    final cached = await repo.getCachedAlbumTracks(widget.album.id);
     if (cached.isNotEmpty && mounted) {
       setState(() {
         _tracks = cached;
@@ -67,11 +65,10 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
       });
     }
     try {
-      final fresh = await jf.getAlbumTracks(
+      final fresh = await repo.getAlbumTracks(
         widget.album.id,
         kind: widget.album.kind,
       );
-      unawaited(db.upsertTracks(fresh));
       if (mounted) {
         setState(() {
           _tracks = fresh;

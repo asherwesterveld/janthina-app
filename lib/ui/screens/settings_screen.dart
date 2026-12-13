@@ -19,28 +19,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _syncing = true);
     try {
       final db = ref.read(libraryDbProvider);
-      final jf = ref.read(jellyfinClientProvider);
       await db.clearAll();
-      if (jf.isAuthenticated) {
-        final results = await Future.wait([
-          jf.getAlbums(limit: 250),
-          jf.getArtists(limit: 250),
-          jf.getSongs(limit: 250),
-          jf.getPlaylists(),
-          jf.getAudiobooks(limit: 120),
-        ]);
-        await db.upsertAlbums(results[0] as dynamic);
-        await db.upsertArtists(results[1] as dynamic);
-        await db.upsertTracks(results[2] as dynamic);
-        await db.upsertPlaylists(results[3] as dynamic);
-        await db.upsertAlbums(results[4] as dynamic);
-      }
+      await ref.read(libraryRepositoryProvider).warmSync();
       ref.invalidate(homeFeedProvider);
-      ref.invalidate(albumsProvider);
-      ref.invalidate(artistsProvider);
-      ref.invalidate(songsProvider);
-      ref.invalidate(playlistsProvider);
-      ref.invalidate(audiobooksProvider);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

@@ -264,29 +264,39 @@ final homeFeedProvider = FutureProvider<HomeFeedData>((ref) async {
   return data;
 });
 
-final albumsProvider = FutureProvider<List<AlbumItem>>((ref) async {
-  if (ref.watch(authProvider) == null) return [];
-  return ref.read(libraryRepositoryProvider).getAlbums();
+final albumsProvider = StreamProvider<List<AlbumItem>>((ref) {
+  if (ref.watch(authProvider) == null) return Stream.value(const []);
+  final repo = ref.read(libraryRepositoryProvider);
+  unawaited(repo.getAlbums().catchError((_) => const <AlbumItem>[]));
+  return repo.watchAlbums();
 });
 
-final artistsProvider = FutureProvider<List<ArtistItem>>((ref) async {
-  if (ref.watch(authProvider) == null) return [];
-  return ref.read(libraryRepositoryProvider).getArtists();
+final artistsProvider = StreamProvider<List<ArtistItem>>((ref) {
+  if (ref.watch(authProvider) == null) return Stream.value(const []);
+  final repo = ref.read(libraryRepositoryProvider);
+  unawaited(repo.getArtists().catchError((_) => const <ArtistItem>[]));
+  return repo.watchArtists();
 });
 
-final songsProvider = FutureProvider<List<AudioTrack>>((ref) async {
-  if (ref.watch(authProvider) == null) return [];
-  return ref.read(libraryRepositoryProvider).getSongs();
+final songsProvider = StreamProvider<List<AudioTrack>>((ref) {
+  if (ref.watch(authProvider) == null) return Stream.value(const []);
+  final repo = ref.read(libraryRepositoryProvider);
+  unawaited(repo.getSongs().catchError((_) => const <AudioTrack>[]));
+  return repo.watchSongs();
 });
 
-final playlistsProvider = FutureProvider<List<PlaylistItem>>((ref) async {
-  if (ref.watch(authProvider) == null) return [];
-  return ref.read(libraryRepositoryProvider).getPlaylists();
+final playlistsProvider = StreamProvider<List<PlaylistItem>>((ref) {
+  if (ref.watch(authProvider) == null) return Stream.value(const []);
+  final repo = ref.read(libraryRepositoryProvider);
+  unawaited(repo.getPlaylists().catchError((_) => const <PlaylistItem>[]));
+  return repo.watchPlaylists();
 });
 
-final audiobooksProvider = FutureProvider<List<AlbumItem>>((ref) async {
-  if (ref.watch(authProvider) == null) return [];
-  return ref.read(libraryRepositoryProvider).getAudiobooks();
+final audiobooksProvider = StreamProvider<List<AlbumItem>>((ref) {
+  if (ref.watch(authProvider) == null) return Stream.value(const []);
+  final repo = ref.read(libraryRepositoryProvider);
+  unawaited(repo.getAudiobooks().catchError((_) => const <AlbumItem>[]));
+  return repo.watchAudiobooks();
 });
 
 class FavoritesNotifier extends Notifier<List<AudioTrack>> {

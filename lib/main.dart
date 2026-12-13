@@ -35,10 +35,10 @@ Future<void> main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final storage = AppStorage(prefs);
-  final downloads = DownloadManager(prefs);
+  final libraryDb = await LibraryDb.open();
+  final downloads = await DownloadManager.open(libraryDb);
   final castManager = CastManager();
   unawaited(castManager.scanDevices(silent: true));
-  final libraryDb = await LibraryDb.open();
 
   String appVersion = '1.0.0';
   try {

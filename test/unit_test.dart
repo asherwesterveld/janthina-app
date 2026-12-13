@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:janthina/core/api/jellyfin_client.dart';
 import 'package:janthina/core/api/stream_resolver.dart';
@@ -9,6 +11,8 @@ import 'package:janthina/core/lyrics/lyrics_service.dart';
 import 'package:janthina/core/models/app_settings.dart';
 import 'package:janthina/core/models/media_models.dart';
 import 'package:janthina/core/podcasts/podcast_service.dart';
+import 'package:janthina/core/storage/app_database.dart';
+import 'package:janthina/core/storage/library_db.dart';
 
 void main() {
   group('MediaModels ownership & serialization', () {
@@ -171,7 +175,8 @@ Invalid line without timestamp
         trackId: 't1',
         title: 'Track',
         artist: 'Artist',
-        localPath: '/tmp/t1.audio',
+        localPath: '/tmp/downloads/t1.audio',
+        relativePath: 'downloads/t1.audio',
         sizeBytes: 1024,
         kind: MediaKind.music,
         downloadedAt: DateTime.utc(2026, 12, 10),
@@ -513,6 +518,66 @@ Invalid line without timestamp
       expect(minus7, expected);
       expect(gmt, expected);
       expect(est, expected);
+    });
+  });
+
+  group('Drift LibraryDb sync deletions, reactivity, and downloads', () {
+    test('pruneStaleAlbums removes old generation rows and watchAlbums reacts', () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      final emissions = <List<AlbumItem>>[];
+      final sub = db.watchAlbums().listen(emissions.add);
+      addTearDown(sub.cancel);
+
+      await db.upsertAlbums(
+        const [
+          AlbumItem(id: 'a1', title: 'Old Album', artist: 'A'),
+          AlbumItem(id: 'a2', title: 'Kept Album', artist: 'B'),
+        ],
+        syncGeneration: 100,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect((await db.getAlbums()).map((a) => a.id), ['a2', 'a1']);
+
+      await db.upsertAlbums(
+        const [
+          AlbumItem(id: 'a2', title: 'Kept Album', artist: 'B'),
+          AlbumItem(id: 'a3', title: 'New Album', artist: 'C'),
+        ],
+        syncGeneration: 200,
+      );
+      final pruned = await db.pruneStaleAlbums(200, kind: MediaKind.music);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(pruned, 1);
+      final remaining = await db.getAlbums();
+      expect(remaining.map((a) => a.id).toSet(), {'a2', 'a3'});
+      expect(emissions.isNotEmpty, isTrue);
+      expect(emissions.last.map((a) => a.id).toSet(), {'a2', 'a3'});
+    });
+
+    test('downloads table stores relativePath and isSmart', () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      await db.upsertDownload(
+        DownloadsCompanion.insert(
+          trackId: 't_dl',
+          title: 'Downloaded Song',
+          artist: 'Artist',
+          relativePath: 'downloads/t_dl.audio',
+          sizeBytes: 2048,
+          kind: MediaKind.music.name,
+          isSmart: const Value(true),
+          downloadedAt: 1000,
+          updatedAt: 1000,
+        ),
+      );
+      final rows = await db.getDownloads();
+      expect(rows.length, 1);
+      expect(rows.first.relativePath, 'downloads/t_dl.audio');
+      expect(rows.first.isSmart, isTrue);
     });
   });
 }
