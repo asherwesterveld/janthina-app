@@ -46,7 +46,7 @@ final smartDownloadServiceProvider = Provider<SmartDownloadService>((ref) {
 });
 
 final castManagerProvider = Provider<CastManager>((ref) {
-  return CastManager();
+  throw UnimplementedError('Must be overridden in main()');
 });
 
 final discoveryServiceProvider = Provider<DiscoveryService>((ref) {
@@ -82,14 +82,7 @@ final castStateProvider =
     NotifierProvider<CastStateNotifier, CastState>(CastStateNotifier.new);
 
 final jellyfinClientProvider = Provider<JellyfinClient>((ref) {
-  final storage = ref.watch(appStorageProvider);
-  final client = JellyfinClient();
-  final existing = storage.loadSession();
-  if (existing != null) {
-    client.setSession(existing);
-  }
-  client.setStreamingQuality(storage.loadSettings().streamingQuality);
-  return client;
+  throw UnimplementedError('Must be overridden in main()');
 });
 
 final podcastServiceProvider = Provider<PodcastService>((ref) {
@@ -138,13 +131,34 @@ class SettingsNotifier extends Notifier<AppSettings> {
 final settingsProvider =
     NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
 
+class SessionExpiredNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void markExpired() => state = true;
+  void clear() => state = false;
+}
+
+final sessionExpiredProvider =
+    NotifierProvider<SessionExpiredNotifier, bool>(SessionExpiredNotifier.new);
+
 class AuthNotifier extends Notifier<JellyfinSession?> {
   @override
   JellyfinSession? build() {
     final storage = ref.watch(appStorageProvider);
-    final session = storage.loadSession();
-    ref.read(jellyfinClientProvider).setSession(session);
-    return session;
+    final client = ref.read(jellyfinClientProvider);
+    client.onUnauthorized = () {
+      unawaited(handleUnauthorized());
+    };
+    return storage.loadSession();
+  }
+
+  Future<void> handleUnauthorized() async {
+    if (state == null) return;
+    await ref.read(appStorageProvider).clearSession();
+    ref.read(jellyfinClientProvider).setSession(null);
+    ref.read(sessionExpiredProvider.notifier).markExpired();
+    state = null;
   }
 
   Future<void> login({
@@ -155,7 +169,7 @@ class AuthNotifier extends Notifier<JellyfinSession?> {
   }) async {
     final client = ref.read(jellyfinClientProvider);
     final storage = ref.read(appStorageProvider);
-    final deviceId = 'janthina-${DateTime.now().millisecondsSinceEpoch}';
+    final deviceId = storage.getOrCreateDeviceId();
     final session = await client.authenticate(
       serverUrl: serverUrl,
       username: username,
@@ -164,6 +178,7 @@ class AuthNotifier extends Notifier<JellyfinSession?> {
       serverName: serverName,
     );
     await storage.saveSession(session);
+    ref.read(sessionExpiredProvider.notifier).clear();
     state = session;
   }
 
@@ -317,15 +332,35 @@ final podcastInboxProvider = FutureProvider<List<AudioTrack>>((ref) async {
       .toList();
 });
 
-final lyricsProvider = FutureProvider.family<LyricsResult?, AudioTrack>(
-  (ref, track) async {
+typedef LyricsRequest = ({
+  String id,
+  String title,
+  String artist,
+  String? album,
+  int durationMs,
+  MediaKind kind,
+});
+
+final lyricsProvider =
+    FutureProvider.autoDispose.family<LyricsResult?, LyricsRequest>(
+  (ref, req) async {
     final svc = ref.read(lyricsServiceProvider);
     final jf = ref.read(jellyfinClientProvider);
+    final track = AudioTrack(
+      id: req.id,
+      title: req.title,
+      artist: req.artist,
+      album: req.album,
+      streamUrl: '',
+      duration: Duration(milliseconds: req.durationMs),
+      kind: req.kind,
+    );
     return svc.getLyrics(track, jf);
   },
 );
 
-final albumArtSchemeProvider = FutureProvider.family<ColorScheme?, String?>(
+final albumArtSchemeProvider =
+    FutureProvider.autoDispose.family<ColorScheme?, String?>(
   (ref, artworkUrl) async {
     if (artworkUrl == null || artworkUrl.isEmpty) return null;
     try {

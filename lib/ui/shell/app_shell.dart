@@ -102,6 +102,17 @@ class _AppShellState extends ConsumerState<AppShell>
       }
     });
 
+    ref.listen(sessionExpiredProvider, (prev, expired) {
+      if (expired && prev != true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Session expired — please sign in again'),
+          ),
+        );
+        ref.read(sessionExpiredProvider.notifier).clear();
+      }
+    });
+
     if (session == null && !_skippedLogin) {
       _warmedUp = false;
       return LoginScreen(

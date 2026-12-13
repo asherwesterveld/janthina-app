@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:audio_service/audio_service.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/api/jellyfin_client.dart';
 import 'core/audio/app_audio_handler.dart';
@@ -34,8 +38,30 @@ Future<void> main() async {
   final castManager = CastManager();
   unawaited(castManager.scanDevices(silent: true));
   final libraryDb = await LibraryDb.open();
-  final jellyfin = JellyfinClient();
-  final existingSession = storage.loadSession();
+
+  String appVersion = '1.0.0';
+  try {
+    final pkg = await PackageInfo.fromPlatform();
+    if (pkg.version.isNotEmpty) appVersion = pkg.version;
+  } catch (_) {}
+
+  String deviceName = 'Janthina';
+  try {
+    final deviceInfo = DeviceInfoPlugin();
+    if (!kIsWeb && Platform.isAndroid) {
+      final info = await deviceInfo.androidInfo;
+      if (info.model.isNotEmpty) deviceName = info.model;
+    } else if (!kIsWeb && Platform.isIOS) {
+      final info = await deviceInfo.iosInfo;
+      if (info.name.isNotEmpty) deviceName = info.name;
+    }
+  } catch (_) {}
+
+  final jellyfin = JellyfinClient(
+    deviceName: deviceName,
+    appVersion: appVersion,
+  );
+  final existingSession = await storage.loadSessionAsync();
   if (existingSession != null) {
     jellyfin.setSession(existingSession);
   }

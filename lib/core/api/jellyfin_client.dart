@@ -1,19 +1,50 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../lyrics/lyrics_service.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
 
+enum ApiErrorKind { unauthorized, offline, timeout, server, unknown }
+
+class ApiException implements Exception {
+  const ApiException(this.kind, this.message, {this.statusCode});
+  final ApiErrorKind kind;
+  final String message;
+  final int? statusCode;
+
+  @override
+  String toString() => 'ApiException($kind, status=$statusCode): $message';
+}
+
 class JellyfinClient {
-  JellyfinClient({Dio? dio})
-      : _dio = dio ??
+  JellyfinClient({
+    Dio? dio,
+    this.deviceName = 'Android',
+    this.appVersion = '1.0.0',
+    this.onUnauthorized,
+  }) : _dio = dio ??
             Dio(
               BaseOptions(
                 connectTimeout: const Duration(seconds: 10),
                 receiveTimeout: const Duration(seconds: 15),
               ),
-            );
+            ) {
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onError: (DioException err, ErrorInterceptorHandler handler) {
+          if (err.response?.statusCode == 401 && _session != null) {
+            onUnauthorized?.call();
+          }
+          handler.next(err);
+        },
+      ),
+    );
+  }
 
   final Dio _dio;
+  final String deviceName;
+  final String appVersion;
+  VoidCallback? onUnauthorized;
   JellyfinSession? _session;
   StreamingQuality _streamingQuality = StreamingQuality.original;
 
@@ -41,14 +72,37 @@ class JellyfinClient {
     return trimmed;
   }
 
-  String _authHeader({String? token, required String deviceId}) {
+  static String _sanitizeHeaderValue(String value) =>
+      value.replaceAll('"', '').replaceAll('\r', '').replaceAll('\n', '').trim();
+
+  static String buildAuthHeader({
+    String? token,
+    required String deviceId,
+    String deviceName = 'Android',
+    String appVersion = '1.0.0',
+  }) {
+    final safeDevice = _sanitizeHeaderValue(deviceName).isEmpty
+        ? 'Janthina'
+        : _sanitizeHeaderValue(deviceName);
+    final safeVersion = _sanitizeHeaderValue(appVersion).isEmpty
+        ? '1.0.0'
+        : _sanitizeHeaderValue(appVersion);
+    final safeDeviceId = _sanitizeHeaderValue(deviceId);
     final base =
-        'MediaBrowser Client="Janthina", Device="Android", DeviceId="$deviceId", Version="0.1.0"';
+        'MediaBrowser Client="Janthina", Device="$safeDevice", DeviceId="$safeDeviceId", Version="$safeVersion"';
     if (token != null && token.isNotEmpty) {
       return '$base, Token="$token"';
     }
     return base;
   }
+
+  String _authHeader({String? token, required String deviceId}) =>
+      buildAuthHeader(
+        token: token,
+        deviceId: deviceId,
+        deviceName: deviceName,
+        appVersion: appVersion,
+      );
 
   Options _authedOptions() {
     final s = _session;

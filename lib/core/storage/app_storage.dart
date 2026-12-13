@@ -1,18 +1,38 @@
 import 'dart:convert';
+import 'dart:math';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
 
 class AppStorage {
-  AppStorage(this._prefs);
+  AppStorage(this._prefs, {FlutterSecureStorage? secureStorage})
+      : _secureStorage = secureStorage ?? const FlutterSecureStorage();
 
   final SharedPreferences _prefs;
+  final FlutterSecureStorage _secureStorage;
 
   static const _sessionKey = 'jf_session_v1';
+  static const _accessTokenKey = 'jf_access_token_v1';
+  static const _deviceIdKey = 'janthina_device_id_v1';
   static const _podcastSettingsKey = 'podcast_show_settings_v1';
   static const _inboxHiddenKey = 'podcast_inbox_hidden_v1';
   static const _inboxAddedKey = 'podcast_inbox_added_v1';
   static const _playedIdsKey = 'played_episodes_v1';
+
+  JellyfinSession? _cachedSession;
+
+  /// Returns a stable per-install device ID, generating one on first call.
+  String getOrCreateDeviceId() {
+    final existing = _prefs.getString(_deviceIdKey);
+    if (existing != null && existing.isNotEmpty) return existing;
+    final rng = Random.secure();
+    final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    final id = 'janthina-$hex';
+    _prefs.setString(_deviceIdKey, id);
+    return id;
+  }
 
   Map<String, dynamic> loadShowSettings(String feedUrl) {
     final raw = _prefs.getString(_podcastSettingsKey);
@@ -99,21 +119,75 @@ class AppStorage {
     await _prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
   }
 
+  Future<JellyfinSession?> loadSessionAsync() async {
+    final raw = _prefs.getString(_sessionKey);
+    if (raw == null || raw.isEmpty) {
+      _cachedSession = null;
+      return null;
+    }
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      String? token;
+      try {
+        token = await _secureStorage.read(key: _accessTokenKey);
+      } catch (_) {
+        token = null;
+      }
+      final legacyToken = (map['accessToken'] as String?) ?? '';
+      if ((token == null || token.isEmpty) && legacyToken.isNotEmpty) {
+        token = legacyToken;
+        try {
+          await _secureStorage.write(key: _accessTokenKey, value: legacyToken);
+        } catch (_) {}
+        final scrubbed = Map<String, dynamic>.from(map)..['accessToken'] = '';
+        await _prefs.setString(_sessionKey, jsonEncode(scrubbed));
+      }
+      if (token == null || token.isEmpty) {
+        _cachedSession = null;
+        return null;
+      }
+      final merged = Map<String, dynamic>.from(map)..['accessToken'] = token;
+      final session = JellyfinSession.fromJson(merged);
+      _cachedSession = session;
+      return session;
+    } catch (_) {
+      _cachedSession = null;
+      return null;
+    }
+  }
+
   JellyfinSession? loadSession() {
+    if (_cachedSession != null) return _cachedSession;
     final raw = _prefs.getString(_sessionKey);
     if (raw == null || raw.isEmpty) return null;
     try {
-      return JellyfinSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final token = (map['accessToken'] as String?) ?? '';
+      if (token.isEmpty) return null;
+      final session = JellyfinSession.fromJson(map);
+      _cachedSession = session;
+      return session;
     } catch (_) {
       return null;
     }
   }
 
   Future<void> saveSession(JellyfinSession session) async {
-    await _prefs.setString(_sessionKey, jsonEncode(session.toJson()));
+    _cachedSession = session;
+    await _secureStorage.write(
+      key: _accessTokenKey,
+      value: session.accessToken,
+    );
+    final scrubbed = Map<String, dynamic>.from(session.toJson())
+      ..['accessToken'] = '';
+    await _prefs.setString(_sessionKey, jsonEncode(scrubbed));
   }
 
   Future<void> clearSession() async {
+    _cachedSession = null;
+    try {
+      await _secureStorage.delete(key: _accessTokenKey);
+    } catch (_) {}
     await _prefs.remove(_sessionKey);
   }
 

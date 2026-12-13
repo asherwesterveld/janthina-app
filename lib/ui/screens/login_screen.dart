@@ -129,7 +129,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     try {
-      final deviceId = 'janthina-${DateTime.now().millisecondsSinceEpoch}';
+      final deviceId = ref.read(appStorageProvider).getOrCreateDeviceId();
       final client = ref.read(jellyfinClientProvider);
       final session = await client.initiateQuickConnect(
         serverUrl: server,

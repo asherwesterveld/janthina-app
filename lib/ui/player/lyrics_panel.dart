@@ -34,7 +34,17 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
   @override
   Widget build(BuildContext context) {
     final handler = ref.read(audioHandlerProvider);
-    final lyricsAsync = ref.watch(lyricsProvider(widget.track));
+    final t = widget.track;
+    final lyricsAsync = ref.watch(
+      lyricsProvider((
+        id: t.id,
+        title: t.title,
+        artist: t.artist,
+        album: t.album,
+        durationMs: t.duration.inMilliseconds,
+        kind: t.kind,
+      )),
+    );
     return lyricsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, _) => const Center(child: Text('Lyrics unavailable')),

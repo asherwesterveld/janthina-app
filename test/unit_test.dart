@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:janthina/core/api/jellyfin_client.dart';
 import 'package:janthina/core/cast/cast_manager.dart';
@@ -380,4 +382,58 @@ Invalid line without timestamp
       );
     });
   });
+
+  group('JellyfinClient auth header & 401 interceptor', () {
+    test('buildAuthHeader uses provided deviceName, appVersion, deviceId, and token', () {
+      final header = JellyfinClient.buildAuthHeader(
+        deviceId: 'janthina-abc123',
+        deviceName: 'Pixel "11"',
+        appVersion: '1.2.3',
+        token: 'tok_xyz',
+      );
+      expect(
+        header,
+        'MediaBrowser Client="Janthina", Device="Pixel 11", DeviceId="janthina-abc123", Version="1.2.3", Token="tok_xyz"',
+      );
+    });
+
+    test('401 response triggers onUnauthorized when authenticated', () async {
+      final dio = Dio();
+      dio.httpClientAdapter = _StatusAdapter(401);
+      var called = false;
+      final client = JellyfinClient(
+        dio: dio,
+        onUnauthorized: () => called = true,
+      );
+      client.setSession(
+        const JellyfinSession(
+          serverUrl: 'https://jf.example.com',
+          accessToken: 'expired',
+          userId: 'u1',
+          username: 'asher',
+          deviceId: 'janthina-dev',
+        ),
+      );
+
+      await expectLater(client.getPlaylists(), throwsA(isA<DioException>()));
+      expect(called, isTrue);
+    });
+  });
+}
+
+class _StatusAdapter implements HttpClientAdapter {
+  _StatusAdapter(this.statusCode);
+  final int statusCode;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromString('Unauthorized', statusCode);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
