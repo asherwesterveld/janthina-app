@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../api/stream_resolver.dart';
 import '../models/media_models.dart';
 
 class DownloadedItem {
@@ -45,7 +46,9 @@ class DownloadedItem {
         album: album,
         albumId: albumId,
         artistId: artistId,
-        streamUrl: localPath,
+        source: kind == MediaKind.podcast
+            ? MediaSource.podcast
+            : MediaSource.jellyfin,
         artworkUrl: artworkUrl,
         duration: Duration(milliseconds: durationMs),
         kind: kind,
@@ -113,14 +116,19 @@ class DownloadsState {
 }
 
 class DownloadManager {
-  DownloadManager(this._prefs, {Dio? dio})
+  DownloadManager(this._prefs, {Dio? dio, this.streamResolver})
       : _dio = dio ?? Dio(BaseOptions(receiveTimeout: const Duration(minutes: 5))) {
     _load();
   }
 
   final SharedPreferences _prefs;
   final Dio _dio;
+  StreamResolver? streamResolver;
   static const _key = 'janthina_downloads_v1';
+
+  void setStreamResolver(StreamResolver resolver) {
+    streamResolver = resolver;
+  }
 
   final ValueNotifier<DownloadsState> stateNotifier =
       ValueNotifier<DownloadsState>(const DownloadsState());
@@ -183,10 +191,19 @@ class DownloadManager {
 
     _setProgress(track.id, 0.01);
     try {
+      final resolved = streamResolver?.resolve(
+            track,
+            target: StreamTarget.download,
+          ) ??
+          ResolvedStream(url: track.externalUrl ?? '');
+      if (resolved.url.isEmpty) {
+        throw StateError('No download URL resolved for ${track.title}');
+      }
       await _dio.download(
-        track.streamUrl,
+        resolved.url,
         filePath,
-        options: Options(headers: track.headers.isEmpty ? null : track.headers),
+        options:
+            Options(headers: resolved.headers.isEmpty ? null : resolved.headers),
         onReceiveProgress: (received, total) {
           if (total > 0) {
             _setProgress(track.id, (received / total).clamp(0.01, 0.99));

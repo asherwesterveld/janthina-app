@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import '../api/stream_resolver.dart';
 import '../models/media_models.dart';
 
 class CastDeviceInfo {
@@ -78,11 +79,17 @@ class CastState {
 }
 
 class CastManager {
-  CastManager() {
+  CastManager({this.streamResolver}) {
     if (_isAndroid) {
       _channel.setMethodCallHandler(_handleNativeCall);
       unawaited(_syncInitialState());
     }
+  }
+
+  StreamResolver? streamResolver;
+
+  void setStreamResolver(StreamResolver resolver) {
+    streamResolver = resolver;
   }
 
   static const _channel = MethodChannel('app.janthina.player/cast');
@@ -218,7 +225,10 @@ class CastManager {
       album: map['album'] as String?,
       albumId: map['albumId'] as String?,
       artistId: map['artistId'] as String?,
-      streamUrl: contentId,
+      source: kind == MediaKind.podcast
+          ? MediaSource.podcast
+          : MediaSource.jellyfin,
+      externalUrl: kind == MediaKind.podcast ? contentId : null,
       artworkUrl: map['artworkUrl'] as String?,
       duration: Duration(milliseconds: durMs > 0 ? durMs : 0),
       kind: kind,
@@ -293,27 +303,11 @@ class CastManager {
   }
 
   String _castUrlForTrack(AudioTrack track) {
-    final direct = track.fallbackStreamUrl;
-    if (track.kind == MediaKind.audiobook &&
-        direct != null &&
-        direct.contains('/Audio/') &&
-        direct.contains('/stream')) {
-      // Transcode large .m4b audiobooks to clean MP3 for Chromecast speaker stability
-      final uri = Uri.parse(direct);
-      final token = uri.queryParameters['api_key'];
-      final mp3Path = uri.path.endsWith('/stream')
-          ? '${uri.path}.mp3'
-          : uri.path;
-      return uri.replace(
-        path: mp3Path,
-        queryParameters: {
-          'api_key': ?token,
-          'audioCodec': 'mp3',
-          'audioBitrate': '128000',
-        },
-      ).toString();
+    final resolved = streamResolver?.resolve(track, target: StreamTarget.cast);
+    if (resolved != null && resolved.url.isNotEmpty) {
+      return resolved.url;
     }
-    return direct ?? track.streamUrl;
+    return track.externalUrl ?? '';
   }
 
   Map<String, dynamic> _serializeTrack(AudioTrack track) {

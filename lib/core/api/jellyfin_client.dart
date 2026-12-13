@@ -316,14 +316,15 @@ class JellyfinClient {
     }
   }
 
-  String streamUrl(String itemId) {
+  String streamUrl(String itemId, {StreamingQuality? quality}) {
     final s = _session!;
+    final q = quality ?? _streamingQuality;
     return Uri.parse('${s.serverUrl}/Audio/$itemId/universal')
         .replace(
           queryParameters: {
             'UserId': s.userId,
             'DeviceId': s.deviceId,
-            'MaxStreamingBitrate': '${_streamingQuality.maxBitrate}',
+            'MaxStreamingBitrate': '${q.maxBitrate}',
             'Container': 'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg',
             'TranscodingContainer': 'mp3',
             'TranscodingProtocol': 'http',
@@ -341,6 +342,20 @@ class JellyfinClient {
           queryParameters: {
             'static': 'true',
             'api_key': s.accessToken,
+          },
+        )
+        .toString();
+  }
+
+  /// Transcodes large .m4b audiobooks to clean MP3 for Chromecast stability.
+  String castAudiobookUrl(String itemId) {
+    final s = _session!;
+    return Uri.parse('${s.serverUrl}/Audio/$itemId/stream.mp3')
+        .replace(
+          queryParameters: {
+            'api_key': s.accessToken,
+            'audioCodec': 'mp3',
+            'audioBitrate': '128000',
           },
         )
         .toString();
@@ -466,8 +481,6 @@ class JellyfinClient {
       album: item['Album'] as String?,
       albumId: albumId,
       artistId: firstArtistId,
-      streamUrl: streamUrl(id),
-      fallbackStreamUrl: directStreamUrl(id),
       artworkUrl: artworkUrl(artId, tag: artTag),
       duration: _ticksToDuration(item['RunTimeTicks']),
       resumePosition: _ticksToDuration(resumeTicks),
@@ -475,7 +488,6 @@ class JellyfinClient {
       isFavorite: isFav,
       trackNumber: item['IndexNumber'] as int?,
       normalizationGain: (item['NormalizationGain'] as num?)?.toDouble(),
-      headers: streamHeaders,
     );
   }
 

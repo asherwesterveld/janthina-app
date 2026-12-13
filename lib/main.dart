@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/api/jellyfin_client.dart';
+import 'core/api/stream_resolver.dart';
 import 'core/audio/app_audio_handler.dart';
 import 'core/cast/cast_manager.dart';
 import 'core/downloads/download_manager.dart';
@@ -65,12 +66,22 @@ Future<void> main() async {
   if (existingSession != null) {
     jellyfin.setSession(existingSession);
   }
-  jellyfin.setStreamingQuality(storage.loadSettings().streamingQuality);
+  final initialSettings = storage.loadSettings();
+  jellyfin.setStreamingQuality(initialSettings.streamingQuality);
+
+  final streamResolver = StreamResolver(
+    jellyfin: jellyfin,
+    downloads: downloads,
+    qualityProvider: () => storage.loadSettings().streamingQuality,
+  );
+  downloads.setStreamResolver(streamResolver);
+  castManager.setStreamResolver(streamResolver);
 
   final audioHandler = await AudioService.init(
     builder: () => AppAudioHandler(
       storage: storage,
       jellyfin: jellyfin,
+      streamResolver: streamResolver,
       downloads: downloads,
       cast: castManager,
       libraryDb: libraryDb,
@@ -118,6 +129,7 @@ Future<void> main() async {
         castManagerProvider.overrideWithValue(castManager),
         libraryDbProvider.overrideWithValue(libraryDb),
         jellyfinClientProvider.overrideWithValue(jellyfin),
+        streamResolverProvider.overrideWithValue(streamResolver),
         audioHandlerProvider.overrideWithValue(audioHandler),
       ],
       child: JanthinaApp(dynamicSeed: dynamicSeed),

@@ -2,27 +2,29 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:janthina/core/api/jellyfin_client.dart';
+import 'package:janthina/core/api/stream_resolver.dart';
 import 'package:janthina/core/cast/cast_manager.dart';
 import 'package:janthina/core/downloads/download_manager.dart';
 import 'package:janthina/core/lyrics/lyrics_service.dart';
+import 'package:janthina/core/models/app_settings.dart';
 import 'package:janthina/core/models/media_models.dart';
 import 'package:janthina/core/podcasts/podcast_service.dart';
 
 void main() {
   group('MediaModels ownership & serialization', () {
-    test('AudioTrack distinguishes owned vs unowned preview tracks', () {
+    test('AudioTrack distinguishes owned vs unowned via MediaSource', () {
       const owned = AudioTrack(
         id: 'jf_123',
         title: 'Owned',
         artist: 'Artist',
-        streamUrl: 'https://example.com/1',
         kind: MediaKind.music,
       );
       const unowned = AudioTrack(
-        id: 'preview:dz_456',
+        id: 'dz_456',
         title: 'Unowned',
         artist: 'Artist',
-        streamUrl: 'https://example.com/2',
+        source: MediaSource.discovery,
+        externalUrl: 'https://example.com/preview.mp3',
         kind: MediaKind.music,
       );
       expect(owned.isOwned, isTrue);
@@ -31,18 +33,27 @@ void main() {
       expect(unowned.isUnowned, isTrue);
     });
 
-    test('AlbumItem and ArtistItem distinguish owned vs unowned', () {
+    test('AlbumItem and ArtistItem distinguish owned vs unowned via MediaSource', () {
       const ownedAlbum = AlbumItem(id: 'jf_a1', title: 'A', artist: 'Art');
-      const unownedAlbum =
-          AlbumItem(id: 'unowned_album:99', title: 'B', artist: 'Art');
+      const unownedAlbum = AlbumItem(
+        id: '99',
+        title: 'B',
+        artist: 'Art',
+        source: MediaSource.discovery,
+      );
       const unownedBook = AlbumItem(
-        id: 'unowned_book:88',
+        id: '88',
         title: 'Book',
         artist: 'Author',
+        source: MediaSource.discovery,
         kind: MediaKind.audiobook,
       );
       const ownedArtist = ArtistItem(id: 'jf_art1', name: 'Art');
-      const unownedArtist = ArtistItem(id: 'unowned_artist:42', name: 'Art');
+      const unownedArtist = ArtistItem(
+        id: '42',
+        name: 'Art',
+        source: MediaSource.discovery,
+      );
 
       expect(ownedAlbum.isOwned, isTrue);
       expect(unownedAlbum.isUnownedAlbum, isTrue);
@@ -314,7 +325,6 @@ Invalid line without timestamp
         id: 'book_1',
         title: 'Dune',
         artist: 'Frank Herbert',
-        streamUrl: 'https://jf/Audio/book_1/universal',
         kind: MediaKind.audiobook,
         duration: Duration(hours: 21),
       );
@@ -417,6 +427,92 @@ Invalid line without timestamp
 
       await expectLater(client.getPlaylists(), throwsA(isA<DioException>()));
       expect(called, isTrue);
+    });
+  });
+
+  group('StreamResolver & PodcastService.parseRfc822Date', () {
+    test('resolves local, cast, download, and external URLs correctly', () {
+      final client = JellyfinClient();
+      client.setSession(
+        const JellyfinSession(
+          serverUrl: 'https://jf.example.com',
+          accessToken: 'tok_123',
+          userId: 'u1',
+          username: 'asher',
+          deviceId: 'dev_1',
+        ),
+      );
+      final resolver = StreamResolver(
+        jellyfin: client,
+        qualityProvider: () => StreamingQuality.medium192,
+      );
+
+      const music = AudioTrack(
+        id: 'm1',
+        title: 'Song',
+        artist: 'Artist',
+        kind: MediaKind.music,
+      );
+      const book = AudioTrack(
+        id: 'b1',
+        title: 'Book',
+        artist: 'Author',
+        kind: MediaKind.audiobook,
+      );
+      const podcast = AudioTrack(
+        id: 'pod:123',
+        title: 'Ep',
+        artist: 'Show',
+        source: MediaSource.podcast,
+        externalUrl: 'https://cdn.example.com/ep.mp3',
+        kind: MediaKind.podcast,
+      );
+
+      final localMusic = resolver.resolve(music, target: StreamTarget.local);
+      expect(localMusic.url, contains('MaxStreamingBitrate=192000'));
+      expect(localMusic.fallbackUrl, contains('/Audio/m1/stream'));
+      expect(localMusic.headers['Authorization'], isNotNull);
+
+      final localOverride = resolver.resolve(
+        music,
+        target: StreamTarget.local,
+        qualityOverride: StreamingQuality.low128,
+      );
+      expect(localOverride.url, contains('MaxStreamingBitrate=128000'));
+
+      final castBook = resolver.resolve(book, target: StreamTarget.cast);
+      expect(castBook.url, contains('/Audio/b1/stream.mp3'));
+      expect(castBook.url, contains('audioCodec=mp3'));
+
+      final castMusic = resolver.resolve(music, target: StreamTarget.cast);
+      expect(castMusic.url, contains('/Audio/m1/stream?'));
+
+      final dlMusic = resolver.resolve(music, target: StreamTarget.download);
+      expect(dlMusic.url, contains('/Audio/m1/stream?static=true'));
+
+      final podLocal = resolver.resolve(podcast, target: StreamTarget.local);
+      expect(podLocal.url, 'https://cdn.example.com/ep.mp3');
+      expect(podLocal.headers, isEmpty);
+    });
+
+    test('parseRfc822Date preserves numeric and named timezone offsets as UTC', () {
+      final plus2 = PodcastService.parseRfc822Date(
+        'Mon, 01 Dec 2025 14:00:00 +0200',
+      );
+      final minus7 = PodcastService.parseRfc822Date(
+        'Mon, 01 Dec 2025 05:00:00 -0700',
+      );
+      final gmt = PodcastService.parseRfc822Date(
+        'Mon, 01 Dec 2025 12:00:00 GMT',
+      );
+      final est = PodcastService.parseRfc822Date(
+        'Mon, 01 Dec 2025 07:00:00 EST',
+      );
+      final expected = DateTime.utc(2025, 12, 1, 12);
+      expect(plus2, expected);
+      expect(minus7, expected);
+      expect(gmt, expected);
+      expect(est, expected);
     });
   });
 }

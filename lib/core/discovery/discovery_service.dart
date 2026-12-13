@@ -32,7 +32,8 @@ class DiscoveryTrack {
         album: album,
         albumId: albumId,
         artistId: artistId,
-        streamUrl: previewUrl,
+        source: MediaSource.discovery,
+        externalUrl: previewUrl,
         artworkUrl: artworkUrl,
         duration: duration,
         kind: MediaKind.music,
@@ -181,6 +182,7 @@ class DiscoveryService {
           id: 'unowned_album:${m['id']}',
           title: (m['title'] as String?) ?? 'Album',
           artist: (artistMap?['name'] as String?) ?? 'Artist',
+          source: MediaSource.discovery,
           artistId: dzArtistId != null ? 'unowned_artist:$dzArtistId' : null,
           artworkUrl: (m['cover_xl'] as String?) ??
               (m['cover_big'] as String?) ??
@@ -204,6 +206,7 @@ class DiscoveryService {
         return ArtistItem(
           id: 'unowned_artist:${m['id']}',
           name: (m['name'] as String?) ?? 'Artist',
+          source: MediaSource.discovery,
           artworkUrl: (m['picture_xl'] as String?) ??
               (m['picture_big'] as String?) ??
               (m['picture_medium'] as String?),
@@ -238,6 +241,7 @@ class DiscoveryService {
           id: 'unowned_book:${m['collectionId'] ?? m['collectionName'].hashCode}',
           title: (m['collectionName'] as String?) ?? 'Audiobook',
           artist: (m['artistName'] as String?) ?? 'Author',
+          source: MediaSource.discovery,
           artworkUrl: art,
           kind: MediaKind.audiobook,
         );
@@ -297,6 +301,7 @@ class DiscoveryService {
             id: 'unowned_album:${m['id']}',
             title: title,
             artist: artistName,
+            source: MediaSource.discovery,
             artistId: 'unowned_artist:$dzId',
             year: year,
             artworkUrl: (m['cover_xl'] as String?) ??
@@ -321,7 +326,11 @@ class DiscoveryService {
     );
     if (dzId == null || dzId.isEmpty) return [];
     return getUnownedRelatedArtists(
-      ArtistItem(id: 'unowned_artist:$dzId', name: artistName),
+      ArtistItem(
+        id: 'unowned_artist:$dzId',
+        name: artistName,
+        source: MediaSource.discovery,
+      ),
     );
   }
 
@@ -348,7 +357,8 @@ class DiscoveryService {
             album: album.title,
             albumId: album.id,
             artistId: album.artistId,
-            streamUrl: preview,
+            source: MediaSource.discovery,
+            externalUrl: preview,
             artworkUrl: album.artworkUrl,
             duration: const Duration(seconds: 30),
             kind: MediaKind.music,
@@ -386,7 +396,8 @@ class DiscoveryService {
             album: albumMap?['title'] as String?,
             albumId: dzAlbumId != null ? 'unowned_album:$dzAlbumId' : null,
             artistId: artist.id,
-            streamUrl: preview,
+            source: MediaSource.discovery,
+            externalUrl: preview,
             artworkUrl: (albumMap?['cover_xl'] as String?) ??
                 (albumMap?['cover_big'] as String?) ??
                 artist.artworkUrl,
@@ -415,6 +426,7 @@ class DiscoveryService {
         return ArtistItem(
           id: 'unowned_artist:${m['id']}',
           name: (m['name'] as String?) ?? 'Artist',
+          source: MediaSource.discovery,
           artworkUrl: (m['picture_xl'] as String?) ??
               (m['picture_big'] as String?) ??
               (m['picture_medium'] as String?),

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
 import 'package:xml/xml.dart';
@@ -77,11 +78,17 @@ class PodcastService {
   }
 
   Future<PodcastFeedResult> fetchFeed(String feedUrl) async {
+    final trimmedUrl = feedUrl.trim();
     final res = await _dio.get<String>(
-      feedUrl.trim(),
+      trimmedUrl,
       options: Options(responseType: ResponseType.plain),
     );
-    final doc = XmlDocument.parse(res.data!);
+    final rawXml = res.data ?? '';
+    return Isolate.run(() => _parseFeedXml(rawXml, trimmedUrl));
+  }
+
+  static PodcastFeedResult _parseFeedXml(String rawXml, String feedUrl) {
+    final doc = XmlDocument.parse(rawXml);
     final channel = doc.findAllElements('channel').first;
 
     final title = _textOf(channel, 'title') ?? 'Podcast';
@@ -108,7 +115,7 @@ class PodcastService {
     }
 
     final show = PodcastShow(
-      feedUrl: feedUrl.trim(),
+      feedUrl: feedUrl,
       title: title,
       author: author,
       artworkUrl: showArt,
@@ -122,7 +129,9 @@ class PodcastService {
       if (audioUrl == null || audioUrl.isEmpty) continue;
 
       final epTitle = _textOf(item, 'title') ?? 'Untitled Episode';
-      final guid = _textOf(item, 'guid') ?? audioUrl;
+      final rawGuid = _textOf(item, 'guid')?.trim();
+      final idSeed =
+          (rawGuid != null && rawGuid.isNotEmpty) ? rawGuid : audioUrl;
       final epDesc = _stripHtml(
         _textOf(item, 'summary', namespace: '*') ??
             _textOf(item, 'description') ??
@@ -144,16 +153,17 @@ class PodcastService {
 
       episodes.add(
         AudioTrack(
-          id: stableEpisodeId('$guid|$audioUrl'),
+          id: stableEpisodeId(idSeed),
           title: epTitle,
           artist: title,
           album: title,
-          streamUrl: audioUrl,
+          source: MediaSource.podcast,
+          externalUrl: audioUrl,
           artworkUrl: epArt,
           duration: _parseDuration(durationStr),
           kind: MediaKind.podcast,
           description: epDesc,
-          publishedAt: _parseRfc822Date(pubDateStr),
+          publishedAt: parseRfc822Date(pubDateStr),
         ),
       );
     }
@@ -161,7 +171,7 @@ class PodcastService {
     return PodcastFeedResult(show: show, episodes: episodes);
   }
 
-  String? _textOf(XmlElement parent, String localName, {String? namespace}) {
+  static String? _textOf(XmlElement parent, String localName, {String? namespace}) {
     for (final el in parent.childElements) {
       if (el.name.local == localName) {
         final text = el.innerText.trim();
@@ -171,7 +181,7 @@ class PodcastService {
     return null;
   }
 
-  Duration _parseDuration(String? raw) {
+  static Duration _parseDuration(String? raw) {
     if (raw == null || raw.isEmpty) return Duration.zero;
     final trimmed = raw.trim();
     if (!trimmed.contains(':')) {
@@ -188,14 +198,52 @@ class PodcastService {
     return Duration.zero;
   }
 
-  DateTime? _parseRfc822Date(String? raw) {
+  static const Map<String, int> _tzOffsetsMinutes = {
+    'GMT': 0,
+    'UTC': 0,
+    'UT': 0,
+    'Z': 0,
+    'EST': -300,
+    'EDT': -240,
+    'CST': -360,
+    'CDT': -300,
+    'MST': -420,
+    'MDT': -360,
+    'PST': -480,
+    'PDT': -420,
+    'CET': 60,
+    'CEST': 120,
+    'BST': 60,
+  };
+
+  /// Parses RFC-822 dates preserving numeric (`+0200`, `-0700`) and common
+  /// named timezone offsets, returning a UTC [DateTime].
+  static DateTime? parseRfc822Date(String? raw) {
     if (raw == null || raw.isEmpty) return null;
+    final trimmed = raw.trim();
     try {
-      return DateFormat('EEE, dd MMM yyyy HH:mm:ss', 'en_US').parse(
-        raw.replaceAll(RegExp(r'\s+[A-Z]{2,5}$|\s+[+-]\d{4}$'), '').trim(),
-      );
+      var offsetMinutes = 0;
+      var withoutTz = trimmed;
+      final numMatch = RegExp(r'\s+([+-])(\d{2})(\d{2})$').firstMatch(trimmed);
+      if (numMatch != null) {
+        final sign = numMatch.group(1) == '-' ? -1 : 1;
+        final hours = int.parse(numMatch.group(2)!);
+        final mins = int.parse(numMatch.group(3)!);
+        offsetMinutes = sign * (hours * 60 + mins);
+        withoutTz = trimmed.substring(0, numMatch.start).trim();
+      } else {
+        final namedMatch = RegExp(r'\s+([A-Z]{1,5})$').firstMatch(trimmed);
+        if (namedMatch != null) {
+          final zone = namedMatch.group(1)!;
+          offsetMinutes = _tzOffsetsMinutes[zone] ?? 0;
+          withoutTz = trimmed.substring(0, namedMatch.start).trim();
+        }
+      }
+      final local =
+          DateFormat('EEE, dd MMM yyyy HH:mm:ss', 'en_US').parseUtc(withoutTz);
+      return local.subtract(Duration(minutes: offsetMinutes));
     } catch (_) {
-      return DateTime.tryParse(raw);
+      return DateTime.tryParse(trimmed)?.toUtc();
     }
   }
 
@@ -255,7 +303,7 @@ class PodcastService {
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;');
 
-  String _stripHtml(String input) {
+  static String _stripHtml(String input) {
     return input
         .replaceAll(RegExp(r'<[^>]*>'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')

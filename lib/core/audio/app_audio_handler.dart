@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import '../api/jellyfin_client.dart';
+import '../api/stream_resolver.dart';
 import '../cast/cast_manager.dart';
 import '../downloads/download_manager.dart';
 import '../models/app_settings.dart';
@@ -90,6 +91,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   AppAudioHandler({
     required this._storage,
     required this._jellyfin,
+    required this._streamResolver,
     this._downloads,
     this._cast,
     this._libraryDb,
@@ -102,6 +104,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   final AppStorage _storage;
   final JellyfinClient _jellyfin;
+  final StreamResolver _streamResolver;
   final DownloadManager? _downloads;
   final CastManager? _cast;
   final LibraryDb? _libraryDb;
@@ -390,13 +393,13 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   AudioSource _buildAudioSource(AudioTrack t) {
-    final localPath = _downloads?.getLocalPath(t.id);
-    if (localPath != null) {
-      return AudioSource.file(localPath, tag: _toMediaItem(t));
+    final resolved = _streamResolver.resolve(t, target: StreamTarget.local);
+    if (resolved.isLocalFile) {
+      return AudioSource.file(resolved.url, tag: _toMediaItem(t));
     }
     return AudioSource.uri(
-      Uri.parse(t.streamUrl),
-      headers: t.headers.isEmpty ? null : t.headers,
+      Uri.parse(resolved.url),
+      headers: resolved.headers.isEmpty ? null : resolved.headers,
       tag: _toMediaItem(t),
     );
   }
@@ -719,10 +722,39 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       clearError: true,
     ));
 
+    final resolved = _streamResolver.resolve(track, target: StreamTarget.local);
+    if (resolved.isLocalFile) {
+      _isLoadingSource = true;
+      try {
+        await _player.setFilePath(resolved.url);
+        if (generation != _loadGeneration) return;
+        await _player.setSpeed(speed);
+        await _applyReplayGain(track);
+        if (resumeAt > const Duration(seconds: 2)) {
+          await _player.seek(resumeAt);
+        }
+        if (generation != _loadGeneration) return;
+        unawaited(_player.play());
+      } on PlayerInterruptedException {
+        return;
+      } catch (err) {
+        if (generation != _loadGeneration) return;
+        await _player.stop();
+        _emit(_snapshot.copyWith(
+          isBuffering: false,
+          isPlaying: false,
+          lastError: 'Playback failed: $err',
+        ));
+      } finally {
+        if (generation == _loadGeneration) _isLoadingSource = false;
+      }
+      return;
+    }
+
     try {
       await _setSourceAndPlay(
-        track.streamUrl,
-        track.headers,
+        resolved.url,
+        resolved.headers,
         speed,
         resumeAt,
         generation,
@@ -733,12 +765,12 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     } catch (primaryErr) {
       if (generation != _loadGeneration) return;
       debugPrint('Janthina playback primary URL failed: $primaryErr');
-      if (track.fallbackStreamUrl != null &&
-          track.fallbackStreamUrl != track.streamUrl) {
+      if (resolved.fallbackUrl != null &&
+          resolved.fallbackUrl != resolved.url) {
         try {
           await _setSourceAndPlay(
-            track.fallbackStreamUrl!,
-            track.headers,
+            resolved.fallbackUrl!,
+            resolved.headers,
             speed,
             resumeAt,
             generation,

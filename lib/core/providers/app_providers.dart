@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/jellyfin_client.dart';
+import '../api/stream_resolver.dart';
 import '../audio/app_audio_handler.dart';
 import '../cast/cast_manager.dart';
 import '../discovery/discovery_service.dart';
@@ -82,6 +83,10 @@ final castStateProvider =
     NotifierProvider<CastStateNotifier, CastState>(CastStateNotifier.new);
 
 final jellyfinClientProvider = Provider<JellyfinClient>((ref) {
+  throw UnimplementedError('Must be overridden in main()');
+});
+
+final streamResolverProvider = Provider<StreamResolver>((ref) {
   throw UnimplementedError('Must be overridden in main()');
 });
 
@@ -351,7 +356,6 @@ final lyricsProvider =
       title: req.title,
       artist: req.artist,
       album: req.album,
-      streamUrl: '',
       duration: Duration(milliseconds: req.durationMs),
       kind: req.kind,
     );

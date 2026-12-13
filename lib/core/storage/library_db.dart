@@ -385,8 +385,8 @@ class LibraryDb {
           'album': t.album,
           'album_id': t.albumId,
           'artist_id': t.artistId,
-          'stream_url': t.streamUrl,
-          'fallback_stream_url': t.fallbackStreamUrl,
+          'stream_url': '',
+          'fallback_stream_url': null,
           'artwork_url': t.artworkUrl,
           'duration_ms': t.duration.inMilliseconds,
           'resume_ms': t.resumePosition.inMilliseconds,
@@ -503,8 +503,9 @@ class LibraryDb {
       album: r['album'] as String?,
       albumId: r['album_id'] as String?,
       artistId: r['artist_id'] as String?,
-      streamUrl: r['stream_url'] as String,
-      fallbackStreamUrl: r['fallback_stream_url'] as String?,
+      source: (r['kind'] as String?) == MediaKind.podcast.name
+          ? MediaSource.podcast
+          : MediaSource.jellyfin,
       artworkUrl: r['artwork_url'] as String?,
       duration: Duration(milliseconds: (r['duration_ms'] as int?) ?? 0),
       resumePosition: Duration(milliseconds: (r['resume_ms'] as int?) ?? 0),
@@ -515,7 +516,6 @@ class LibraryDb {
       isFavorite: (r['is_favorite'] as int?) == 1,
       trackNumber: r['track_number'] as int?,
       normalizationGain: (r['normalization_gain'] as num?)?.toDouble(),
-      headers: headers,
     );
   }
 }

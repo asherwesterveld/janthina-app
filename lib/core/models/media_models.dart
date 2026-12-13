@@ -1,3 +1,9 @@
+enum MediaSource {
+  jellyfin,
+  podcast,
+  discovery,
+}
+
 enum MediaKind {
   music,
   audiobook,
@@ -79,9 +85,9 @@ class AudioTrack {
     required this.id,
     required this.title,
     required this.artist,
-    required this.streamUrl,
     required this.kind,
-    this.fallbackStreamUrl,
+    this.source = MediaSource.jellyfin,
+    this.externalUrl,
     this.album,
     this.albumId,
     this.artistId,
@@ -93,7 +99,6 @@ class AudioTrack {
     this.publishedAt,
     this.trackNumber,
     this.normalizationGain,
-    this.headers = const {},
   });
 
   final String id;
@@ -102,8 +107,8 @@ class AudioTrack {
   final String? album;
   final String? albumId;
   final String? artistId;
-  final String streamUrl;
-  final String? fallbackStreamUrl;
+  final MediaSource source;
+  final String? externalUrl;
   final String? artworkUrl;
   final Duration duration;
   final Duration resumePosition;
@@ -113,9 +118,8 @@ class AudioTrack {
   final DateTime? publishedAt;
   final int? trackNumber;
   final double? normalizationGain;
-  final Map<String, String> headers;
 
-  bool get isUnowned => id.startsWith('preview:');
+  bool get isUnowned => source == MediaSource.discovery;
   bool get isOwned => !isUnowned;
 
   AudioTrack copyWith({
@@ -130,8 +134,8 @@ class AudioTrack {
       album: album,
       albumId: albumId,
       artistId: artistId,
-      streamUrl: streamUrl,
-      fallbackStreamUrl: fallbackStreamUrl,
+      source: source,
+      externalUrl: externalUrl,
       artworkUrl: artworkUrl,
       duration: duration ?? this.duration,
       resumePosition: resumePosition ?? this.resumePosition,
@@ -141,7 +145,6 @@ class AudioTrack {
       publishedAt: publishedAt,
       trackNumber: trackNumber,
       normalizationGain: normalizationGain,
-      headers: headers,
     );
   }
 }
@@ -151,6 +154,7 @@ class AlbumItem {
     required this.id,
     required this.title,
     required this.artist,
+    this.source = MediaSource.jellyfin,
     this.artistId,
     this.artworkUrl,
     this.year,
@@ -163,6 +167,7 @@ class AlbumItem {
   final String id;
   final String title;
   final String artist;
+  final MediaSource source;
   final String? artistId;
   final String? artworkUrl;
   final int? year;
@@ -171,9 +176,9 @@ class AlbumItem {
   final Duration duration;
   final Duration resumePosition;
 
-  bool get isUnownedAlbum => id.startsWith('unowned_album:');
-  bool get isUnownedBook => id.startsWith('unowned_book:');
-  bool get isUnowned => isUnownedAlbum || isUnownedBook;
+  bool get isUnowned => source == MediaSource.discovery;
+  bool get isUnownedAlbum => isUnowned && kind == MediaKind.music;
+  bool get isUnownedBook => isUnowned && kind == MediaKind.audiobook;
   bool get isOwned => !isUnowned;
 }
 
@@ -181,16 +186,18 @@ class ArtistItem {
   const ArtistItem({
     required this.id,
     required this.name,
+    this.source = MediaSource.jellyfin,
     this.artworkUrl,
     this.albumCount,
   });
 
   final String id;
   final String name;
+  final MediaSource source;
   final String? artworkUrl;
   final int? albumCount;
 
-  bool get isUnowned => id.startsWith('unowned_artist:');
+  bool get isUnowned => source == MediaSource.discovery;
   bool get isOwned => !isUnowned;
 }
 
