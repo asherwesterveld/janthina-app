@@ -54,6 +54,27 @@ class JellyfinSession {
       serverName: json['serverName'] as String?,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is JellyfinSession &&
+          serverUrl == other.serverUrl &&
+          accessToken == other.accessToken &&
+          userId == other.userId &&
+          username == other.username &&
+          deviceId == other.deviceId &&
+          serverName == other.serverName;
+
+  @override
+  int get hashCode => Object.hash(
+        serverUrl,
+        accessToken,
+        userId,
+        username,
+        deviceId,
+        serverName,
+      );
 }
 
 class PublicUser {
@@ -147,6 +168,31 @@ class AudioTrack {
       normalizationGain: normalizationGain,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioTrack &&
+          id == other.id &&
+          source == other.source &&
+          title == other.title &&
+          artist == other.artist &&
+          albumId == other.albumId &&
+          duration == other.duration &&
+          isFavorite == other.isFavorite &&
+          kind == other.kind;
+
+  @override
+  int get hashCode => Object.hash(
+        id,
+        source,
+        title,
+        artist,
+        albumId,
+        duration,
+        isFavorite,
+        kind,
+      );
 }
 
 class AlbumItem {
@@ -180,6 +226,22 @@ class AlbumItem {
   bool get isUnownedAlbum => isUnowned && kind == MediaKind.music;
   bool get isUnownedBook => isUnowned && kind == MediaKind.audiobook;
   bool get isOwned => !isUnowned;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AlbumItem &&
+          id == other.id &&
+          source == other.source &&
+          title == other.title &&
+          artist == other.artist &&
+          kind == other.kind &&
+          trackCount == other.trackCount &&
+          resumePosition == other.resumePosition;
+
+  @override
+  int get hashCode =>
+      Object.hash(id, source, title, artist, kind, trackCount, resumePosition);
 }
 
 class ArtistItem {
@@ -199,6 +261,18 @@ class ArtistItem {
 
   bool get isUnowned => source == MediaSource.discovery;
   bool get isOwned => !isUnowned;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ArtistItem &&
+          id == other.id &&
+          source == other.source &&
+          name == other.name &&
+          albumCount == other.albumCount;
+
+  @override
+  int get hashCode => Object.hash(id, source, name, albumCount);
 }
 
 class PlaylistItem {
@@ -215,6 +289,18 @@ class PlaylistItem {
   final String? artworkUrl;
   final int? trackCount;
   final Duration duration;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PlaylistItem &&
+          id == other.id &&
+          name == other.name &&
+          trackCount == other.trackCount &&
+          duration == other.duration;
+
+  @override
+  int get hashCode => Object.hash(id, name, trackCount, duration);
 }
 
 class PodcastShow {
@@ -249,6 +335,17 @@ class PodcastShow {
       description: json['description'] as String?,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PodcastShow &&
+          feedUrl == other.feedUrl &&
+          title == other.title &&
+          author == other.author;
+
+  @override
+  int get hashCode => Object.hash(feedUrl, title, author);
 }
 
 class HomeFeedData {

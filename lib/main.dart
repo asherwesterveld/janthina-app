@@ -92,6 +92,9 @@ Future<void> main() async {
       androidNotificationOngoing: true,
     ),
   );
+  downloads.setActiveTrackIdProvider(
+    () => audioHandler.snapshot.currentTrack?.id,
+  );
 
   // Listen for Android Home Screen Widget button taps & sync state updates
   const widgetChannel = MethodChannel('app.janthina.player/widget');

@@ -183,7 +183,7 @@ object CastBridge {
                 val selector = MediaRouteSelector.Builder()
                     .addControlCategory(
                         CastMediaControlIntent.categoryForCast(
-                            CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID
+                            ctx.getString(R.string.cast_receiver_app_id)
                         )
                     )
                     .build()

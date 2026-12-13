@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:dio/dio.dart';
+import 'package:background_downloader/background_downloader.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -127,15 +127,14 @@ class DownloadManager {
   DownloadManager._(
     this._db,
     this._docsDirPath, {
-    Dio? dio,
     this.streamResolver,
-  }) : _dio = dio ??
-            Dio(BaseOptions(receiveTimeout: const Duration(minutes: 5)));
+    this.activeTrackIdProvider,
+  });
 
   final LibraryDb _db;
   final String _docsDirPath;
-  final Dio _dio;
   StreamResolver? streamResolver;
+  String? Function()? activeTrackIdProvider;
 
   final ValueNotifier<DownloadsState> stateNotifier =
       ValueNotifier<DownloadsState>(const DownloadsState());
@@ -144,15 +143,15 @@ class DownloadManager {
 
   static Future<DownloadManager> open(
     LibraryDb db, {
-    Dio? dio,
     StreamResolver? streamResolver,
+    String? Function()? activeTrackIdProvider,
   }) async {
     final dir = await getApplicationDocumentsDirectory();
     final mgr = DownloadManager._(
       db,
       dir.path,
-      dio: dio,
       streamResolver: streamResolver,
+      activeTrackIdProvider: activeTrackIdProvider,
     );
     await mgr._load();
     return mgr;
@@ -160,6 +159,35 @@ class DownloadManager {
 
   void setStreamResolver(StreamResolver resolver) {
     streamResolver = resolver;
+  }
+
+  void setActiveTrackIdProvider(String? Function() provider) {
+    activeTrackIdProvider = provider;
+  }
+
+  static const _knownAudioExts = {
+    '.mp3',
+    '.m4b',
+    '.m4a',
+    '.flac',
+    '.ogg',
+    '.opus',
+    '.wav',
+    '.aac',
+    '.webm',
+  };
+
+  /// Infers a real audio container extension from [url], falling back to a
+  /// sensible default for [kind].
+  static String inferExtension(String url, MediaKind kind) {
+    final parsed = Uri.tryParse(url);
+    final path = (parsed?.path ?? url).toLowerCase();
+    final dotIdx = path.lastIndexOf('.');
+    if (dotIdx >= 0) {
+      final candidate = path.substring(dotIdx);
+      if (_knownAudioExts.contains(candidate)) return candidate;
+    }
+    return kind == MediaKind.audiobook ? '.m4b' : '.mp3';
   }
 
   Future<void> _load() async {
@@ -215,37 +243,51 @@ class DownloadManager {
   }) async {
     if (state.isDownloaded(track.id) || state.isDownloading(track.id)) return;
 
+    final resolved = streamResolver?.resolve(
+          track,
+          target: StreamTarget.download,
+        ) ??
+        ResolvedStream(url: track.externalUrl ?? '');
+    if (resolved.url.isEmpty) {
+      debugPrint('No download URL resolved for ${track.title}');
+      return;
+    }
+
     final dlDir = Directory(p.join(_docsDirPath, 'downloads'));
     if (!dlDir.existsSync()) {
       await dlDir.create(recursive: true);
     }
     final safeId = _safeFilename(track.id);
-    final relativePath = p.join('downloads', '$safeId.audio');
+    final ext = inferExtension(resolved.url, track.kind);
+    final filename = '$safeId$ext';
+    final relativePath = p.join('downloads', filename);
     final filePath = p.join(_docsDirPath, relativePath);
 
     _setProgress(track.id, 0.01);
     try {
-      final resolved = streamResolver?.resolve(
-            track,
-            target: StreamTarget.download,
-          ) ??
-          ResolvedStream(url: track.externalUrl ?? '');
-      if (resolved.url.isEmpty) {
-        throw StateError('No download URL resolved for ${track.title}');
-      }
-      await _dio.download(
-        resolved.url,
-        filePath,
-        options:
-            Options(headers: resolved.headers.isEmpty ? null : resolved.headers),
-        onReceiveProgress: (received, total) {
-          if (total > 0) {
-            _setProgress(track.id, (received / total).clamp(0.01, 0.99));
+      final task = DownloadTask(
+        url: resolved.url,
+        headers: resolved.headers,
+        filename: filename,
+        directory: 'downloads',
+        updates: Updates.statusAndProgress,
+        allowPause: true,
+        displayName: track.title,
+      );
+      final result = await FileDownloader().download(
+        task,
+        onProgress: (progress) {
+          if (progress >= 0 && progress <= 1) {
+            _setProgress(track.id, progress.clamp(0.01, 0.99));
           }
         },
       );
+      if (result.status != TaskStatus.complete) {
+        throw StateError('Download ended with status ${result.status}');
+      }
+
       final file = File(filePath);
-      final size = await file.length();
+      final size = file.existsSync() ? await file.length() : 0;
       final now = DateTime.now();
       final record = DownloadedItem(
         trackId: track.id,
@@ -327,6 +369,17 @@ class DownloadManager {
     );
   }
 
+  /// Deletes only Jellyfin downloads (music/audiobooks), preserving podcasts.
+  Future<void> clearJellyfinDownloads() async {
+    final ids = state.items.values
+        .where((e) => e.kind != MediaKind.podcast)
+        .map((e) => e.trackId)
+        .toList();
+    for (final id in ids) {
+      await deleteDownload(id);
+    }
+  }
+
   Future<void> clearAll() async {
     for (final item in state.items.values) {
       final f = File(item.localPath);
@@ -342,7 +395,9 @@ class DownloadManager {
     if (maxCapMb <= 0) return;
     final capBytes = maxCapMb * 1024 * 1024;
     if (state.totalBytes <= capBytes) return;
-    // Evict smart downloads (oldest first) before manual downloads.
+    final activeId = activeTrackIdProvider?.call();
+    // Evict smart downloads (oldest first) before manual downloads, and never
+    // delete the file currently being played.
     final sorted = state.items.values.toList()
       ..sort((a, b) {
         if (a.isSmart != b.isSmart) return a.isSmart ? -1 : 1;
@@ -350,6 +405,7 @@ class DownloadManager {
       });
     for (final oldest in sorted) {
       if (state.totalBytes <= capBytes) break;
+      if (activeId != null && oldest.trackId == activeId) continue;
       await deleteDownload(oldest.trackId);
     }
   }

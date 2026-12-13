@@ -96,7 +96,6 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     this._cast,
     this._libraryDb,
   }) {
-    _settings = _storage.loadSettings();
     unawaited(_init());
   }
 
@@ -117,7 +116,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   final ValueNotifier<Duration> positionNotifier =
       ValueNotifier<Duration>(Duration.zero);
   PlaybackSnapshot _snapshot = const PlaybackSnapshot();
-  late AppSettings _settings;
+  AppSettings get _settings => _storage.loadSettings();
 
   PlaybackSnapshot get snapshot => _snapshot;
   Duration get currentPosition => positionNotifier.value;
@@ -143,8 +142,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     await _libraryDb?.saveResumePosition(trackId, position);
   }
 
-  void updateSettings(AppSettings settings) {
-    _settings = settings;
+  void refreshReplayGain() {
     final track = _snapshot.currentTrack;
     if (track != null) {
       unawaited(_applyReplayGain(track));

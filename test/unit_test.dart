@@ -650,6 +650,93 @@ Invalid line without timestamp
       expect(qc.cycleRepeatMode(), LoopMode.off);
     });
   });
+
+  group('Tier 2: extensions, equality, and logout state policy', () {
+    test('DownloadManager.inferExtension extracts real extensions with fallbacks', () {
+      expect(
+        DownloadManager.inferExtension(
+          'https://cdn.example.com/show/ep.mp3?token=abc',
+          MediaKind.podcast,
+        ),
+        '.mp3',
+      );
+      expect(
+        DownloadManager.inferExtension(
+          'https://jf.example.com/Audio/1/stream.flac?static=true',
+          MediaKind.music,
+        ),
+        '.flac',
+      );
+      expect(
+        DownloadManager.inferExtension(
+          'https://jf.example.com/Audio/2/stream?static=true',
+          MediaKind.audiobook,
+        ),
+        '.m4b',
+      );
+      expect(
+        DownloadManager.inferExtension(
+          'https://jf.example.com/Audio/3/stream?static=true',
+          MediaKind.music,
+        ),
+        '.mp3',
+      );
+    });
+
+    test('domain models implement value equality and hashCode', () {
+      const t1 = AudioTrack(
+        id: 'x',
+        title: 'Title',
+        artist: 'Artist',
+        kind: MediaKind.music,
+      );
+      const t2 = AudioTrack(
+        id: 'x',
+        title: 'Title',
+        artist: 'Artist',
+        kind: MediaKind.music,
+      );
+      expect(t1, equals(t2));
+      expect(t1.hashCode, equals(t2.hashCode));
+
+      const a1 = AlbumItem(id: 'a', title: 'Alb', artist: 'Art');
+      const a2 = AlbumItem(id: 'a', title: 'Alb', artist: 'Art');
+      expect(a1, equals(a2));
+      expect(a1.hashCode, equals(a2.hashCode));
+
+      const s1 = AppSettings(smartDownloadCapMb: 1024);
+      const s2 = AppSettings(smartDownloadCapMb: 1024);
+      expect(s1, equals(s2));
+      expect(s1.hashCode, equals(s2.hashCode));
+    });
+
+    test('clearJellyfinUserState clears Jellyfin resume/bookmarks but keeps podcasts', () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      await db.saveResumePosition('jf_book_1', const Duration(minutes: 10));
+      await db.saveResumePosition('pod:abc123', const Duration(minutes: 5));
+      await db.saveBookmark(
+        id: 'bm_jf',
+        trackId: 'jf_book_1',
+        position: const Duration(minutes: 10),
+        note: 'JF mark',
+      );
+      await db.saveBookmark(
+        id: 'bm_pod',
+        trackId: 'pod:abc123',
+        position: const Duration(minutes: 5),
+        note: 'Pod mark',
+      );
+
+      await db.clearJellyfinUserState();
+
+      expect(await db.getResumePosition('jf_book_1'), Duration.zero);
+      expect(await db.getResumePosition('pod:abc123'), const Duration(minutes: 5));
+      expect(await db.getBookmarks('jf_book_1'), isEmpty);
+      expect((await db.getBookmarks('pod:abc123')).length, 1);
+    });
+  });
 }
 
 class _StatusAdapter implements HttpClientAdapter {

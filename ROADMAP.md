@@ -6,7 +6,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 
 ---
 
-## P0 — Core Foundation & MVP (In Progress)
+## P0 — Core Foundation & MVP (Done)
 *Make the app a rock-solid, fast daily driver on Android.*
 
 ### Authentication & Server
@@ -39,6 +39,19 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [x] **Time-synced Lyrics** (Jellyfin lyrics API + LRCLIB fallback, tap-to-seek lines)
 - [x] **Theme presets**: Material You Dark, AMOLED Pitch Black, and **Gruvbox Dark Hard**
 - [x] **Adaptive Android icon** (foreground/background layers + Android 13+ themed monochrome icon)
+
+---
+
+## P1.5 — Architecture Foundations (Done)
+- [x] Persistent per-install `deviceId`, dynamic `Device`/`Version` headers, and `flutter_secure_storage` token storage
+- [x] Dio `401` session-expired interceptor with re-auth notification
+- [x] `StreamResolver` (`local` / `cast` / `download`) — no URLs or tokens stored in models or DB
+- [x] Typed `MediaSource { jellyfin, podcast, discovery }` ownership model
+- [x] Migrated persistence from `sqflite` to **Drift** with `serverId`, `updatedAt`, `syncGeneration` deletion tracking, unlimited pagination, and reactive `.watch()` repository streams
+- [x] `guid`-only podcast IDs, `Isolate.run` XML parsing, and UTC-preserving RFC-822 date parsing
+- [x] Pure-Dart `QueueController` (with original-order restore on un-shuffle), `PlaybackEngine` interface, separate `playbackPositionProvider`, and decoupled home-widget sync
+- [x] `background_downloader` with real container extensions, relative paths in Drift, active-track eviction guard, and intentional logout policy (preserves podcast state & downloads)
+- [x] Domain model value equality (`==`/`hashCode`) and configurable Android Cast receiver ID (`strings.xml`)
 
 ---
 

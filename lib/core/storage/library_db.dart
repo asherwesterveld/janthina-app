@@ -222,6 +222,19 @@ class LibraryDb {
     });
   }
 
+  /// Clears Jellyfin resume positions and bookmarks while preserving podcast
+  /// state (prefixed with `pod:`).
+  Future<void> clearJellyfinUserState() async {
+    await _db.transaction(() async {
+      await (_db.delete(_db.resumePositions)
+            ..where((t) => t.trackId.like('pod:%').not()))
+          .go();
+      await (_db.delete(_db.bookmarks)
+            ..where((t) => t.trackId.like('pod:%').not()))
+          .go();
+    });
+  }
+
   // --- Albums & Audiobooks ---
 
   Future<void> upsertAlbums(

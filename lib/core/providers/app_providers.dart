@@ -145,10 +145,15 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 
   Future<void> update(AppSettings next) async {
+    final prev = state;
     state = next;
     await ref.read(appStorageProvider).saveSettings(next);
-    ref.read(jellyfinClientProvider).setStreamingQuality(next.streamingQuality);
-    ref.read(audioHandlerProvider).updateSettings(next);
+    if (next.streamingQuality != prev.streamingQuality) {
+      ref.read(jellyfinClientProvider).setStreamingQuality(next.streamingQuality);
+    }
+    if (next.replayGainEnabled != prev.replayGainEnabled) {
+      ref.read(audioHandlerProvider).refreshReplayGain();
+    }
   }
 }
 
@@ -227,6 +232,8 @@ class AuthNotifier extends Notifier<JellyfinSession?> {
   Future<void> logout() async {
     await ref.read(audioHandlerProvider).stop();
     await ref.read(libraryDbProvider).clearAll();
+    await ref.read(libraryDbProvider).clearJellyfinUserState();
+    await ref.read(downloadManagerProvider).clearJellyfinDownloads();
     await ref.read(appStorageProvider).clearSession();
     ref.read(jellyfinClientProvider).setSession(null);
     state = null;

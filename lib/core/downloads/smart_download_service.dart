@@ -95,17 +95,8 @@ class SmartDownloadService {
         } catch (_) {}
 
         try {
-          final home = await jellyfin.getHomeData();
-          addCandidates(home.quickPicks);
+          addCandidates(await db.getTracks(limit: 40));
         } catch (_) {}
-
-        if (candidates.isEmpty) {
-          try {
-            addCandidates(
-              await db.getTracks(limit: 40, headers: jellyfin.streamHeaders),
-            );
-          } catch (_) {}
-        }
 
         for (final track in candidates) {
           if (added >= maxNewPerRun || !hasRoom()) break;

@@ -113,4 +113,29 @@ class AppSettings {
           (json['autoDeletePlayedPodcasts'] as bool?) ?? true,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppSettings &&
+          themePreset == other.themePreset &&
+          streamingQuality == other.streamingQuality &&
+          replayGainEnabled == other.replayGainEnabled &&
+          autoRewindSeconds == other.autoRewindSeconds &&
+          offlineMode == other.offlineMode &&
+          smartDownloadsEnabled == other.smartDownloadsEnabled &&
+          smartDownloadCapMb == other.smartDownloadCapMb &&
+          autoDeletePlayedPodcasts == other.autoDeletePlayedPodcasts;
+
+  @override
+  int get hashCode => Object.hash(
+        themePreset,
+        streamingQuality,
+        replayGainEnabled,
+        autoRewindSeconds,
+        offlineMode,
+        smartDownloadsEnabled,
+        smartDownloadCapMb,
+        autoDeletePlayedPodcasts,
+      );
 }
