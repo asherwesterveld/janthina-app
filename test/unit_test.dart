@@ -1028,6 +1028,82 @@ Invalid line without timestamp
       expect(item!.id, 'req_1');
       expect(item.status, 'pending');
     });
+
+    test('handles Jellyfin PascalCase JSON responses', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final storage = AppStorage(prefs);
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      final capsPlugin = JanthinaPluginClient(
+        jellyfin: makeAuthedClient(
+          _JsonAdapter({
+            'PluginName': 'Janthina',
+            'Version': '0.1.0',
+            'ServerTimeMs': 55555,
+            'Features': {
+              'PodcastSync': true,
+              'SmartMixes': true,
+              'PreferencesSync': true,
+              'MediaRequests': true,
+              'AudioMuse': true,
+            },
+          }),
+        ),
+        db: db,
+        storage: storage,
+      );
+
+      final caps = await capsPlugin.detectCapabilities();
+      expect(caps, isNotNull);
+      expect(caps!.version, '0.1.0');
+      expect(caps.serverTimeMs, 55555);
+      expect(caps.features.podcastSync, isTrue);
+      expect(caps.features.audioMuse, isTrue);
+
+      final syncPlugin = JanthinaPluginClient(
+        jellyfin: makeAuthedClient(
+          _JsonAdapter({
+            'ServerTimeMs': 88888,
+            'Subscriptions': [
+              {
+                'FeedUrl': 'https://example.com/pascal.xml',
+                'Title': 'Pascal Show',
+                'Author': 'Host',
+                'AutoDownload': true,
+                'AutoAddToInbox': true,
+                'DefaultSpeed': 1.25,
+                'IsDeleted': false,
+                'UpdatedAt': 3000,
+              },
+            ],
+            'EpisodeStates': [
+              {
+                'EpisodeId': 'pod:pascal1',
+                'Played': true,
+                'InboxState': 1,
+                'PositionMs': 15000,
+                'UpdatedAt': 4000,
+              },
+            ],
+          }),
+        ),
+        db: db,
+        storage: storage,
+      );
+
+      expect(await syncPlugin.syncPodcasts(), isTrue);
+      expect(storage.getLastPodcastSyncMs(), 88888);
+      final subs = await db.getPodcasts();
+      expect(subs.length, 1);
+      expect(subs.first.title, 'Pascal Show');
+      final states = await db.getEpisodeStates();
+      expect(states['pod:pascal1']!.played, isTrue);
+      expect(
+        await db.getResumePosition('pod:pascal1'),
+        const Duration(milliseconds: 15000),
+      );
+    });
   });
 }
 

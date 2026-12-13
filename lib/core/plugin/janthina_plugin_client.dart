@@ -7,6 +7,12 @@ import '../models/media_models.dart';
 import '../storage/app_storage.dart';
 import '../storage/library_db.dart';
 
+T? _jsonVal<T>(Map<String, dynamic> map, String camel, String pascal) {
+  final raw = map[camel] ?? map[pascal];
+  if (raw is T) return raw;
+  return null;
+}
+
 class PluginFeatures {
   const PluginFeatures({
     this.podcastSync = false,
@@ -24,11 +30,13 @@ class PluginFeatures {
 
   factory PluginFeatures.fromJson(Map<String, dynamic> json) {
     return PluginFeatures(
-      podcastSync: (json['podcastSync'] as bool?) ?? false,
-      smartMixes: (json['smartMixes'] as bool?) ?? false,
-      preferencesSync: (json['preferencesSync'] as bool?) ?? false,
-      mediaRequests: (json['mediaRequests'] as bool?) ?? false,
-      audioMuse: (json['audioMuse'] as bool?) ?? false,
+      podcastSync: _jsonVal<bool>(json, 'podcastSync', 'PodcastSync') ?? false,
+      smartMixes: _jsonVal<bool>(json, 'smartMixes', 'SmartMixes') ?? false,
+      preferencesSync:
+          _jsonVal<bool>(json, 'preferencesSync', 'PreferencesSync') ?? false,
+      mediaRequests:
+          _jsonVal<bool>(json, 'mediaRequests', 'MediaRequests') ?? false,
+      audioMuse: _jsonVal<bool>(json, 'audioMuse', 'AudioMuse') ?? false,
     );
   }
 
@@ -54,10 +62,12 @@ class PluginCapabilities {
 
   factory PluginCapabilities.fromJson(Map<String, dynamic> json) {
     return PluginCapabilities(
-      version: (json['version'] as String?) ?? '0.0.0',
-      serverTimeMs: (json['serverTimeMs'] as num?)?.toInt() ?? 0,
+      version: _jsonVal<String>(json, 'version', 'Version') ?? '0.0.0',
+      serverTimeMs:
+          _jsonVal<num>(json, 'serverTimeMs', 'ServerTimeMs')?.toInt() ?? 0,
       features: PluginFeatures.fromJson(
-        (json['features'] as Map<String, dynamic>?) ?? const {},
+        _jsonVal<Map<String, dynamic>>(json, 'features', 'Features') ??
+            const {},
       ),
     );
   }
@@ -88,15 +98,15 @@ class MediaRequestItem {
 
   factory MediaRequestItem.fromJson(Map<String, dynamic> json) {
     return MediaRequestItem(
-      id: (json['id'] as String?) ?? '',
-      title: (json['title'] as String?) ?? '',
-      artist: (json['artist'] as String?) ?? '',
-      album: json['album'] as String?,
-      kind: (json['kind'] as String?) ?? 'music',
-      externalId: json['externalId'] as String?,
-      sourceUrl: json['sourceUrl'] as String?,
-      status: (json['status'] as String?) ?? 'pending',
-      createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+      id: _jsonVal<String>(json, 'id', 'Id') ?? '',
+      title: _jsonVal<String>(json, 'title', 'Title') ?? '',
+      artist: _jsonVal<String>(json, 'artist', 'Artist') ?? '',
+      album: _jsonVal<String>(json, 'album', 'Album'),
+      kind: _jsonVal<String>(json, 'kind', 'Kind') ?? 'music',
+      externalId: _jsonVal<String>(json, 'externalId', 'ExternalId'),
+      sourceUrl: _jsonVal<String>(json, 'sourceUrl', 'SourceUrl'),
+      status: _jsonVal<String>(json, 'status', 'Status') ?? 'pending',
+      createdAt: _jsonVal<num>(json, 'createdAt', 'CreatedAt')?.toInt() ?? 0,
     );
   }
 }
@@ -127,16 +137,36 @@ class JanthinaPluginClient {
   /// Returns `null` when not installed, unauthenticated, or unreachable.
   Future<PluginCapabilities?> detectCapabilities() async {
     final url = _baseUrl;
-    if (!jellyfin.isAuthenticated || url == null) return null;
+    if (!jellyfin.isAuthenticated || url == null) {
+      debugPrint('Janthina plugin detect skipped: not authenticated');
+      return null;
+    }
     try {
       final res = await jellyfin.dio.get<Map<String, dynamic>>(
         '$url/Janthina/capabilities',
         options: _options(receiveTimeout: const Duration(seconds: 5)),
       );
       final data = res.data;
-      if (data == null || data['pluginName'] != 'Janthina') return null;
-      return PluginCapabilities.fromJson(data);
-    } catch (_) {
+      final pluginName =
+          data == null ? null : _jsonVal<String>(data, 'pluginName', 'PluginName');
+      if (data == null || pluginName != 'Janthina') {
+        debugPrint(
+          'Janthina plugin detect unexpected payload from $url/Janthina/capabilities: $data',
+        );
+        return null;
+      }
+      final caps = PluginCapabilities.fromJson(data);
+      debugPrint(
+        'Janthina plugin detected: v${caps.version} (${caps.features.activeLabels.join(', ')})',
+      );
+      return caps;
+    } on DioException catch (e) {
+      debugPrint(
+        'Janthina plugin detect failed (${e.response?.statusCode ?? e.type}): ${e.message}',
+      );
+      return null;
+    } catch (e) {
+      debugPrint('Janthina plugin detect parse error: $e');
       return null;
     }
   }
@@ -210,12 +240,17 @@ class JanthinaPluginClient {
       final data = res.data;
       if (data == null) return false;
 
-      final remoteSubs = (data['subscriptions'] as List<dynamic>?) ?? const [];
+      final remoteSubs =
+          _jsonVal<List<dynamic>>(data, 'subscriptions', 'Subscriptions') ??
+              const [];
       for (final raw in remoteSubs.whereType<Map<String, dynamic>>()) {
-        final feedUrl = (raw['feedUrl'] as String?)?.trim() ?? '';
+        final feedUrl =
+            (_jsonVal<String>(raw, 'feedUrl', 'FeedUrl') ?? '').trim();
         if (feedUrl.isEmpty) continue;
-        final isDeleted = (raw['isDeleted'] as bool?) ?? false;
-        final remoteTs = (raw['updatedAt'] as num?)?.toInt() ?? 0;
+        final isDeleted =
+            _jsonVal<bool>(raw, 'isDeleted', 'IsDeleted') ?? false;
+        final remoteTs =
+            _jsonVal<num>(raw, 'updatedAt', 'UpdatedAt')?.toInt() ?? 0;
         final local = localByUrl[feedUrl];
 
         if (isDeleted) {
@@ -230,33 +265,46 @@ class JanthinaPluginClient {
             await db.upsertPodcastFromSync(
               show: PodcastShow(
                 feedUrl: feedUrl,
-                title: (raw['title'] as String?) ?? 'Podcast',
-                author: (raw['author'] as String?) ?? '',
-                artworkUrl: raw['artworkUrl'] as String?,
-                description: raw['description'] as String?,
+                title: _jsonVal<String>(raw, 'title', 'Title') ?? 'Podcast',
+                author: _jsonVal<String>(raw, 'author', 'Author') ?? '',
+                artworkUrl: _jsonVal<String>(raw, 'artworkUrl', 'ArtworkUrl'),
+                description:
+                    _jsonVal<String>(raw, 'description', 'Description'),
               ),
-              autoDownload: (raw['autoDownload'] as bool?) ?? false,
-              autoAddToInbox: (raw['autoAddToInbox'] as bool?) ?? true,
-              defaultSpeed: ((raw['defaultSpeed'] as num?)?.toDouble() ?? 1.0)
-                  .clamp(0.5, 3.0),
+              autoDownload:
+                  _jsonVal<bool>(raw, 'autoDownload', 'AutoDownload') ?? false,
+              autoAddToInbox:
+                  _jsonVal<bool>(raw, 'autoAddToInbox', 'AutoAddToInbox') ??
+                      true,
+              defaultSpeed:
+                  (_jsonVal<num>(raw, 'defaultSpeed', 'DefaultSpeed')
+                              ?.toDouble() ??
+                          1.0)
+                      .clamp(0.5, 3.0),
               updatedAt: remoteTs,
             );
           }
         }
       }
 
-      final remoteStates = (data['episodeStates'] as List<dynamic>?) ?? const [];
+      final remoteStates =
+          _jsonVal<List<dynamic>>(data, 'episodeStates', 'EpisodeStates') ??
+              const [];
       for (final raw in remoteStates.whereType<Map<String, dynamic>>()) {
-        final epId = (raw['episodeId'] as String?)?.trim() ?? '';
+        final epId =
+            (_jsonVal<String>(raw, 'episodeId', 'EpisodeId') ?? '').trim();
         if (epId.isEmpty) continue;
-        final remoteTs = (raw['updatedAt'] as num?)?.toInt() ?? 0;
+        final remoteTs =
+            _jsonVal<num>(raw, 'updatedAt', 'UpdatedAt')?.toInt() ?? 0;
         await db.upsertEpisodeStateFromSync(
           episodeId: epId,
-          played: (raw['played'] as bool?) ?? false,
-          inboxState: (raw['inboxState'] as num?)?.toInt() ?? 0,
+          played: _jsonVal<bool>(raw, 'played', 'Played') ?? false,
+          inboxState:
+              _jsonVal<num>(raw, 'inboxState', 'InboxState')?.toInt() ?? 0,
           updatedAt: remoteTs,
         );
-        final posMs = (raw['positionMs'] as num?)?.toInt() ?? 0;
+        final posMs =
+            _jsonVal<num>(raw, 'positionMs', 'PositionMs')?.toInt() ?? 0;
         if (posMs > 0) {
           await db.saveResumePositionIfNewer(
             epId,
@@ -266,10 +314,14 @@ class JanthinaPluginClient {
         }
       }
 
-      final serverTime = (data['serverTimeMs'] as num?)?.toInt() ?? 0;
+      final serverTime =
+          _jsonVal<num>(data, 'serverTimeMs', 'ServerTimeMs')?.toInt() ?? 0;
       if (serverTime > 0) {
         await storage.setLastPodcastSyncMs(serverTime);
       }
+      debugPrint(
+        'Janthina plugin podcast sync complete (${remoteSubs.length} subs, ${remoteStates.length} states)',
+      );
       return true;
     } catch (e) {
       debugPrint('Janthina plugin podcast sync error: $e');
@@ -290,8 +342,12 @@ class JanthinaPluginClient {
         options: _options(),
       );
       final serverData = getRes.data;
-      final serverTs = (serverData?['updatedAt'] as num?)?.toInt() ?? 0;
-      final serverJson = (serverData?['json'] as String?) ?? '{}';
+      final serverTs = serverData == null
+          ? 0
+          : (_jsonVal<num>(serverData, 'updatedAt', 'UpdatedAt')?.toInt() ?? 0);
+      final serverJson = serverData == null
+          ? '{}'
+          : (_jsonVal<String>(serverData, 'json', 'Json') ?? '{}');
 
       if (serverTs > localTs && serverJson.isNotEmpty && serverJson != '{}') {
         final decoded = jsonDecode(serverJson);
