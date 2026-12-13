@@ -84,10 +84,29 @@ class Podcasts extends Table {
   BoolColumn get autoDownload => boolean().withDefault(const Constant(false))();
   BoolColumn get autoAddToInbox => boolean().withDefault(const Constant(true))();
   RealColumn get defaultSpeed => real().withDefault(const Constant(1.0))();
+  TextColumn get etag => text().nullable()();
+  TextColumn get lastModified => text().nullable()();
   IntColumn get updatedAt => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column> get primaryKey => {feedUrl};
+}
+
+class PodcastEpisodes extends Table {
+  TextColumn get id => text()();
+  TextColumn get feedUrl => text()();
+  TextColumn get title => text()();
+  TextColumn get artist => text()();
+  TextColumn get album => text().nullable()();
+  TextColumn get artworkUrl => text().nullable()();
+  TextColumn get externalUrl => text().nullable()();
+  IntColumn get durationMs => integer().withDefault(const Constant(0))();
+  TextColumn get description => text().nullable()();
+  IntColumn get publishedAtMs => integer().nullable()();
+  IntColumn get updatedAt => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
 }
 
 class ResumePositions extends Table {
@@ -150,6 +169,7 @@ class EpisodeStates extends Table {
     Playlists,
     Tracks,
     Podcasts,
+    PodcastEpisodes,
     ResumePositions,
     Bookmarks,
     Downloads,
@@ -161,5 +181,17 @@ class AppDatabase extends _$AppDatabase {
       : super(executor ?? driftDatabase(name: 'janthina_library'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) => m.createAll(),
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.addColumn(podcasts, podcasts.etag);
+            await m.addColumn(podcasts, podcasts.lastModified);
+            await m.createTable(podcastEpisodes);
+          }
+        },
+      );
 }

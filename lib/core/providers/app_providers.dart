@@ -264,7 +264,17 @@ class PodcastsNotifier extends Notifier<List<PodcastShow>> {
 
   Future<PodcastFeedResult> subscribeByUrl(String feedUrl) async {
     final feed = await ref.read(podcastServiceProvider).fetchFeed(feedUrl);
-    await subscribe(feed.show);
+    final show = feed.show;
+    if (show != null) {
+      await subscribe(show);
+      final db = ref.read(libraryDbProvider);
+      await db.replacePodcastEpisodes(show.feedUrl, feed.episodes);
+      await db.updatePodcastHttpCache(
+        show.feedUrl,
+        etag: feed.etag,
+        lastModified: feed.lastModified,
+      );
+    }
     return feed;
   }
 
@@ -357,20 +367,48 @@ class FavoritesNotifier extends Notifier<List<AudioTrack>> {
 final favoritesProvider =
     NotifierProvider<FavoritesNotifier, List<AudioTrack>>(FavoritesNotifier.new);
 
-final podcastInboxProvider = FutureProvider<List<AudioTrack>>((ref) async {
+final episodeStatesProvider = StreamProvider<Map<String, EpisodeStateRecord>>(
+  (ref) => ref.read(libraryDbProvider).watchEpisodeStates(),
+);
+
+final podcastInboxProvider = StreamProvider<List<AudioTrack>>((ref) async* {
   final shows = ref.watch(podcastsProvider);
-  if (shows.isEmpty) return [];
-  final storage = ref.read(appStorageProvider);
-  final hidden = storage.loadInboxHidden();
-  final pinned = storage.loadInboxPinned();
-  final enabledShows = shows.where((s) {
-    final cfg = storage.loadShowSettings(s.feedUrl);
-    return (cfg['autoAddToInbox'] as bool?) ?? true;
-  }).toList();
-  final all = await ref.read(podcastServiceProvider).fetchInbox(enabledShows);
-  return all
-      .where((ep) => pinned.contains(ep.id) || !hidden.contains(ep.id))
+  if (shows.isEmpty) {
+    yield const [];
+    return;
+  }
+  final episodeStates =
+      ref.watch(episodeStatesProvider).value ?? const <String, EpisodeStateRecord>{};
+  final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
+  final db = ref.read(libraryDbProvider);
+  final svc = ref.read(podcastServiceProvider);
+
+  final showSettings = await db.getAllShowSettings();
+  final enabledShows = shows
+      .where((s) => showSettings[s.feedUrl]?.autoAddToInbox ?? true)
       .toList();
+  if (enabledShows.isEmpty) {
+    yield const [];
+    return;
+  }
+
+  if (!offlineMode) {
+    unawaited(
+      Future.wait(
+        enabledShows.map(
+          (s) => svc.refreshFeedIntoDb(s.feedUrl, db).catchError((_) => null),
+        ),
+      ),
+    );
+  }
+
+  final feedUrls = enabledShows.map((s) => s.feedUrl).toList();
+  yield* db.watchCachedInboxEpisodes(feedUrls).map(
+        (episodes) => episodes.where((ep) {
+          final st = episodeStates[ep.id];
+          return st == null || st.inboxState == 1 || st.inboxState != -1;
+        }).toList(),
+      );
 });
 
 typedef LyricsRequest = ({

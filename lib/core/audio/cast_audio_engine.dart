@@ -1,0 +1,114 @@
+import 'package:just_audio/just_audio.dart' show LoopMode;
+import '../cast/cast_manager.dart';
+import '../models/media_models.dart';
+import 'playback_engine.dart';
+
+/// Remote Cast playback engine wrapping [CastManager].
+class CastAudioEngine implements PlaybackEngine {
+  CastAudioEngine(this._cast);
+
+  final CastManager _cast;
+
+  @override
+  bool get isActive => _cast.state.isConnected;
+
+  @override
+  Duration get position => _cast.state.position;
+
+  @override
+  Duration? get duration => _cast.state.duration;
+
+  @override
+  bool get isPlaying => _cast.state.isPlaying;
+
+  @override
+  double get speed => 1.0;
+
+  @override
+  Future<void> play() async {
+    _cast.togglePlayPause(true);
+  }
+
+  @override
+  Future<void> pause() async {
+    _cast.togglePlayPause(false);
+  }
+
+  /// Stopping the local handler must NOT tear down an active Cast session.
+  @override
+  Future<void> stop() async {
+    _cast.togglePlayPause(false);
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    _cast.seekTo(position);
+  }
+
+  @override
+  Future<void> setSpeed(double speed) async {}
+
+  @override
+  Future<void> setLoopMode(LoopMode mode) async {}
+
+  @override
+  Future<void> setVolume(double volume) async {}
+
+  @override
+  Future<void> loadQueue(
+    List<AudioTrack> tracks, {
+    required int initialIndex,
+    required Duration initialPosition,
+    double speed = 1.0,
+    LoopMode loopMode = LoopMode.off,
+  }) async {
+    await _cast.loadQueue(
+      tracks,
+      startIndex: initialIndex,
+      position: initialPosition,
+    );
+  }
+
+  @override
+  Future<void> jumpToIndex(
+    int index, {
+    Duration position = Duration.zero,
+    AudioTrack? track,
+    List<AudioTrack>? fullQueue,
+    bool forceReload = false,
+  }) async {
+    final jumped = !forceReload &&
+        position == Duration.zero &&
+        track != null &&
+        await _cast.jumpToTrackId(track.id);
+    if (!jumped && fullQueue != null && fullQueue.isNotEmpty) {
+      await _cast.loadQueue(
+        fullQueue,
+        startIndex: index,
+        position: position,
+      );
+    }
+  }
+
+  @override
+  Future<void> insertTrack(int index, AudioTrack track) async {}
+
+  @override
+  Future<void> appendTrack(AudioTrack track) async {}
+
+  @override
+  Future<void> moveTrack(int oldIndex, int newIndex) async {}
+
+  @override
+  Future<void> removeTrackAt(int index) async {}
+
+  @override
+  Future<void> syncQueueOrder(
+    List<AudioTrack> tracks, {
+    required int oldCurrentIndex,
+    required int newCurrentIndex,
+  }) async {}
+
+  @override
+  Future<void> dispose() async {}
+}

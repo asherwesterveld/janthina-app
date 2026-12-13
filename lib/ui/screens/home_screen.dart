@@ -8,6 +8,7 @@ import '../widgets/artwork_image.dart';
 import '../widgets/cast_sheet.dart';
 import '../widgets/external_links.dart';
 import 'detail_screens.dart';
+import 'logs_screen.dart';
 import 'settings_screen.dart';
 
 enum _HomeFilter { all, music, audiobooks, podcasts }
@@ -115,6 +116,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         builder: (_) => const SettingsScreen(),
                       ),
                     );
+                  } else if (value == 'logs') {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LogsScreen(),
+                      ),
+                    );
                   } else if (value == 'logout') {
                     ref.read(authProvider.notifier).logout();
                   } else if (value == 'login') {
@@ -135,6 +143,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   const PopupMenuItem<String>(
                     value: 'settings',
                     child: Text('Settings'),
+                  ),
+                  const PopupMenuItem<String>(
+                    value: 'logs',
+                    child: Text('App logs'),
                   ),
                   if (session != null)
                     const PopupMenuItem<String>(

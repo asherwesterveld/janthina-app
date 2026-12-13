@@ -4,15 +4,22 @@ import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
 import 'package:xml/xml.dart';
 import '../models/media_models.dart';
+import '../storage/library_db.dart';
 
 class PodcastFeedResult {
   const PodcastFeedResult({
-    required this.show,
-    required this.episodes,
+    this.show,
+    this.episodes = const [],
+    this.notModified = false,
+    this.etag,
+    this.lastModified,
   });
 
-  final PodcastShow show;
+  final PodcastShow? show;
   final List<AudioTrack> episodes;
+  final bool notModified;
+  final String? etag;
+  final String? lastModified;
 }
 
 class PodcastService {
@@ -77,14 +84,71 @@ class PodcastService {
     return shows;
   }
 
-  Future<PodcastFeedResult> fetchFeed(String feedUrl) async {
+  Future<PodcastFeedResult> fetchFeed(
+    String feedUrl, {
+    String? etag,
+    String? ifModifiedSince,
+  }) async {
     final trimmedUrl = feedUrl.trim();
+    final headers = <String, dynamic>{};
+    if (etag != null && etag.isNotEmpty) {
+      headers['If-None-Match'] = etag;
+    }
+    if (ifModifiedSince != null && ifModifiedSince.isNotEmpty) {
+      headers['If-Modified-Since'] = ifModifiedSince;
+    }
     final res = await _dio.get<String>(
       trimmedUrl,
-      options: Options(responseType: ResponseType.plain),
+      options: Options(
+        responseType: ResponseType.plain,
+        headers: headers.isEmpty ? null : headers,
+        validateStatus: (s) =>
+            s != null && ((s >= 200 && s < 300) || s == 304),
+      ),
     );
+    final resEtag = res.headers.value('etag');
+    final resLastMod = res.headers.value('last-modified');
+    if (res.statusCode == 304) {
+      return PodcastFeedResult(
+        notModified: true,
+        etag: resEtag ?? etag,
+        lastModified: resLastMod ?? ifModifiedSince,
+      );
+    }
     final rawXml = res.data ?? '';
-    return Isolate.run(() => _parseFeedXml(rawXml, trimmedUrl));
+    final parsed = await Isolate.run(() => _parseFeedXml(rawXml, trimmedUrl));
+    return PodcastFeedResult(
+      show: parsed.show,
+      episodes: parsed.episodes,
+      etag: resEtag,
+      lastModified: resLastMod,
+    );
+  }
+
+  Future<PodcastFeedResult?> refreshFeedIntoDb(
+    String feedUrl,
+    LibraryDb db,
+  ) async {
+    final cache = await db.getPodcastHttpCache(feedUrl);
+    final result = await fetchFeed(
+      feedUrl,
+      etag: cache.etag,
+      ifModifiedSince: cache.lastModified,
+    );
+    if (result.notModified) return result;
+    final subscribed = await db.hasPodcast(feedUrl);
+    if (subscribed) {
+      if (result.show != null) {
+        await db.upsertPodcast(result.show!);
+      }
+      await db.replacePodcastEpisodes(feedUrl, result.episodes);
+      await db.updatePodcastHttpCache(
+        feedUrl,
+        etag: result.etag,
+        lastModified: result.lastModified,
+      );
+    }
+    return result;
   }
 
   static PodcastFeedResult _parseFeedXml(String rawXml, String feedUrl) {

@@ -2,6 +2,44 @@ import 'package:drift/drift.dart';
 import '../models/media_models.dart';
 import 'app_database.dart';
 
+class PodcastShowSettings {
+  const PodcastShowSettings({
+    this.autoDownload = false,
+    this.autoAddToInbox = true,
+    this.defaultSpeed = 1.0,
+  });
+
+  final bool autoDownload;
+  final bool autoAddToInbox;
+  final double defaultSpeed;
+}
+
+class PodcastHttpCache {
+  const PodcastHttpCache({
+    this.etag,
+    this.lastModified,
+  });
+
+  final String? etag;
+  final String? lastModified;
+}
+
+class EpisodeStateRecord {
+  const EpisodeStateRecord({
+    required this.episodeId,
+    required this.played,
+    required this.inboxState,
+    required this.updatedAt,
+  });
+
+  final String episodeId;
+  final bool played;
+
+  /// `0` = default, `1` = pinned to inbox, `-1` = hidden from inbox.
+  final int inboxState;
+  final int updatedAt;
+}
+
 class LibraryDb {
   LibraryDb._(this._db);
 
@@ -83,25 +121,64 @@ class LibraryDb {
         description: r.description,
       );
 
+  AudioTrack _episodeFromRow(PodcastEpisode r) => AudioTrack(
+        id: r.id,
+        title: r.title,
+        artist: r.artist,
+        album: r.album,
+        source: MediaSource.podcast,
+        externalUrl: r.externalUrl,
+        artworkUrl: r.artworkUrl,
+        duration: Duration(milliseconds: r.durationMs),
+        kind: MediaKind.podcast,
+        description: r.description,
+        publishedAt: r.publishedAtMs != null
+            ? DateTime.fromMillisecondsSinceEpoch(r.publishedAtMs!, isUtc: true)
+            : null,
+      );
+
   // --- Podcasts ---
 
   Future<void> upsertPodcast(PodcastShow show) async {
-    await _db.into(_db.podcasts).insertOnConflictUpdate(
+    final now = _nowMs();
+    await _db.into(_db.podcasts).insert(
           PodcastsCompanion.insert(
             feedUrl: show.feedUrl,
             title: show.title,
             author: show.author,
             artworkUrl: Value(show.artworkUrl),
             description: Value(show.description),
-            updatedAt: Value(_nowMs()),
+            updatedAt: Value(now),
+          ),
+          onConflict: DoUpdate(
+            (old) => PodcastsCompanion(
+              title: Value(show.title),
+              author: Value(show.author),
+              artworkUrl: Value(show.artworkUrl),
+              description: Value(show.description),
+              updatedAt: Value(now),
+            ),
           ),
         );
   }
 
+  Future<bool> hasPodcast(String feedUrl) async {
+    final row = await (_db.select(_db.podcasts)
+          ..where((t) => t.feedUrl.equals(feedUrl))
+          ..limit(1))
+        .getSingleOrNull();
+    return row != null;
+  }
+
   Future<void> deletePodcast(String feedUrl) async {
-    await (_db.delete(_db.podcasts)
-          ..where((t) => t.feedUrl.equals(feedUrl)))
-        .go();
+    await _db.transaction(() async {
+      await (_db.delete(_db.podcasts)
+            ..where((t) => t.feedUrl.equals(feedUrl)))
+          .go();
+      await (_db.delete(_db.podcastEpisodes)
+            ..where((t) => t.feedUrl.equals(feedUrl)))
+          .go();
+    });
   }
 
   Future<List<PodcastShow>> getPodcasts() async {
@@ -116,6 +193,207 @@ class LibraryDb {
           ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
         .watch()
         .map((rows) => rows.map(_podcastFromRow).toList());
+  }
+
+  Future<PodcastShowSettings> getShowSettings(String feedUrl) async {
+    final row = await (_db.select(_db.podcasts)
+          ..where((t) => t.feedUrl.equals(feedUrl))
+          ..limit(1))
+        .getSingleOrNull();
+    if (row == null) return const PodcastShowSettings();
+    return PodcastShowSettings(
+      autoDownload: row.autoDownload,
+      autoAddToInbox: row.autoAddToInbox,
+      defaultSpeed: row.defaultSpeed,
+    );
+  }
+
+  Future<Map<String, PodcastShowSettings>> getAllShowSettings() async {
+    final rows = await _db.select(_db.podcasts).get();
+    return {
+      for (final r in rows)
+        r.feedUrl: PodcastShowSettings(
+          autoDownload: r.autoDownload,
+          autoAddToInbox: r.autoAddToInbox,
+          defaultSpeed: r.defaultSpeed,
+        ),
+    };
+  }
+
+  Future<void> saveShowSettings(
+    String feedUrl, {
+    bool? autoDownload,
+    bool? autoAddToInbox,
+    double? defaultSpeed,
+  }) async {
+    await (_db.update(_db.podcasts)..where((t) => t.feedUrl.equals(feedUrl)))
+        .write(
+      PodcastsCompanion(
+        autoDownload:
+            autoDownload != null ? Value(autoDownload) : const Value.absent(),
+        autoAddToInbox: autoAddToInbox != null
+            ? Value(autoAddToInbox)
+            : const Value.absent(),
+        defaultSpeed:
+            defaultSpeed != null ? Value(defaultSpeed) : const Value.absent(),
+        updatedAt: Value(_nowMs()),
+      ),
+    );
+  }
+
+  Future<PodcastHttpCache> getPodcastHttpCache(String feedUrl) async {
+    final row = await (_db.select(_db.podcasts)
+          ..where((t) => t.feedUrl.equals(feedUrl))
+          ..limit(1))
+        .getSingleOrNull();
+    if (row == null) return const PodcastHttpCache();
+    return PodcastHttpCache(
+      etag: row.etag,
+      lastModified: row.lastModified,
+    );
+  }
+
+  Future<void> updatePodcastHttpCache(
+    String feedUrl, {
+    String? etag,
+    String? lastModified,
+  }) async {
+    await (_db.update(_db.podcasts)..where((t) => t.feedUrl.equals(feedUrl)))
+        .write(
+      PodcastsCompanion(
+        etag: etag != null ? Value(etag) : const Value.absent(),
+        lastModified:
+            lastModified != null ? Value(lastModified) : const Value.absent(),
+        updatedAt: Value(_nowMs()),
+      ),
+    );
+  }
+
+  // --- Podcast Episodes Cache ---
+
+  Future<void> replacePodcastEpisodes(
+    String feedUrl,
+    List<AudioTrack> episodes, {
+    int maxEpisodes = 200,
+  }) async {
+    final now = _nowMs();
+    final trimmed =
+        episodes.length > maxEpisodes ? episodes.sublist(0, maxEpisodes) : episodes;
+    await _db.transaction(() async {
+      await (_db.delete(_db.podcastEpisodes)
+            ..where((t) => t.feedUrl.equals(feedUrl)))
+          .go();
+      if (trimmed.isEmpty) return;
+      await _db.batch((batch) {
+        batch.insertAllOnConflictUpdate(
+          _db.podcastEpisodes,
+          [
+            for (final ep in trimmed)
+              PodcastEpisodesCompanion.insert(
+                id: ep.id,
+                feedUrl: feedUrl,
+                title: ep.title,
+                artist: ep.artist,
+                album: Value(ep.album),
+                artworkUrl: Value(ep.artworkUrl),
+                externalUrl: Value(ep.externalUrl),
+                durationMs: Value(ep.duration.inMilliseconds),
+                description: Value(ep.description),
+                publishedAtMs: Value(ep.publishedAt?.toUtc().millisecondsSinceEpoch),
+                updatedAt: Value(now),
+              ),
+          ],
+        );
+      });
+    });
+  }
+
+  Future<List<AudioTrack>> getCachedEpisodes(
+    String feedUrl, {
+    int limit = 200,
+  }) async {
+    final rows = await (_db.select(_db.podcastEpisodes)
+          ..where((t) => t.feedUrl.equals(feedUrl))
+          ..orderBy([(t) => OrderingTerm.desc(t.publishedAtMs)])
+          ..limit(limit))
+        .get();
+    return rows.map(_episodeFromRow).toList();
+  }
+
+  Stream<List<AudioTrack>> watchCachedInboxEpisodes(
+    List<String> feedUrls, {
+    int perShowLimit = 5,
+  }) {
+    if (feedUrls.isEmpty) return Stream.value(const []);
+    return (_db.select(_db.podcastEpisodes)
+          ..where((t) => t.feedUrl.isIn(feedUrls))
+          ..orderBy([(t) => OrderingTerm.desc(t.publishedAtMs)]))
+        .watch()
+        .map((rows) {
+      final counts = <String, int>{};
+      final result = <AudioTrack>[];
+      for (final r in rows) {
+        final seen = counts[r.feedUrl] ?? 0;
+        if (seen >= perShowLimit) continue;
+        counts[r.feedUrl] = seen + 1;
+        result.add(_episodeFromRow(r));
+      }
+      return result;
+    });
+  }
+
+  // --- Episode States ---
+
+  EpisodeStateRecord _episodeStateFromRow(EpisodeState r) => EpisodeStateRecord(
+        episodeId: r.episodeId,
+        played: r.played,
+        inboxState: r.inboxState,
+        updatedAt: r.updatedAt,
+      );
+
+  Future<Map<String, EpisodeStateRecord>> getEpisodeStates() async {
+    final rows = await _db.select(_db.episodeStates).get();
+    return {
+      for (final r in rows) r.episodeId: _episodeStateFromRow(r),
+    };
+  }
+
+  Stream<Map<String, EpisodeStateRecord>> watchEpisodeStates() {
+    return _db.select(_db.episodeStates).watch().map(
+          (rows) => {
+            for (final r in rows) r.episodeId: _episodeStateFromRow(r),
+          },
+        );
+  }
+
+  Future<void> setEpisodePlayed(String episodeId, bool played) async {
+    final existing = await (_db.select(_db.episodeStates)
+          ..where((t) => t.episodeId.equals(episodeId))
+          ..limit(1))
+        .getSingleOrNull();
+    await _db.into(_db.episodeStates).insertOnConflictUpdate(
+          EpisodeStatesCompanion.insert(
+            episodeId: episodeId,
+            played: Value(played),
+            inboxState: Value(existing?.inboxState ?? 0),
+            updatedAt: _nowMs(),
+          ),
+        );
+  }
+
+  Future<void> setEpisodeInInbox(String episodeId, bool inInbox) async {
+    final existing = await (_db.select(_db.episodeStates)
+          ..where((t) => t.episodeId.equals(episodeId))
+          ..limit(1))
+        .getSingleOrNull();
+    await _db.into(_db.episodeStates).insertOnConflictUpdate(
+          EpisodeStatesCompanion.insert(
+            episodeId: episodeId,
+            played: Value(existing?.played ?? false),
+            inboxState: Value(inInbox ? 1 : -1),
+            updatedAt: _nowMs(),
+          ),
+        );
   }
 
   // --- Resume positions & Bookmarks ---

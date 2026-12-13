@@ -245,7 +245,7 @@ void showTrackOptionsSheet(
                     onTap: () async {
                       Navigator.pop(ctx);
                       await ref
-                          .read(appStorageProvider)
+                          .read(libraryDbProvider)
                           .setEpisodeInInbox(track.id, false);
                       ref.invalidate(podcastInboxProvider);
                     },

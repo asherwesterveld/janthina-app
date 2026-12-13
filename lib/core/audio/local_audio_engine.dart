@@ -1,0 +1,272 @@
+import 'dart:async';
+import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/foundation.dart';
+import 'package:just_audio/just_audio.dart';
+import '../api/stream_resolver.dart';
+import '../models/media_models.dart';
+import 'playback_engine.dart';
+
+/// Local playback engine backed by `just_audio`.
+///
+/// Uses a single unified `setAudioSources` playlist path for both music and
+/// long-form content (audiobooks/podcasts) with per-item start positions.
+class LocalAudioEngine implements PlaybackEngine {
+  LocalAudioEngine({
+    required this.streamResolver,
+    required this.mediaItemMapper,
+    AudioPlayer? player,
+  }) : _player = player ?? AudioPlayer();
+
+  final StreamResolver streamResolver;
+  final MediaItem Function(AudioTrack) mediaItemMapper;
+  final AudioPlayer _player;
+
+  int _loadGeneration = 0;
+  bool _isLoadingSource = false;
+
+  @override
+  bool get isActive => true;
+
+  @override
+  Duration get position => _player.position;
+
+  @override
+  Duration? get duration => _player.duration;
+
+  @override
+  bool get isPlaying => _player.playing;
+
+  @override
+  double get speed => _player.speed;
+
+  bool get isLoadingSource => _isLoadingSource;
+  ProcessingState get processingState => _player.processingState;
+  Duration get bufferedPosition => _player.bufferedPosition;
+  bool get hasNext => _player.hasNext;
+  bool get hasPrevious => _player.hasPrevious;
+
+  String? get currentSourceTagId {
+    final tag = _player.sequenceState.currentSource?.tag;
+    if (tag is MediaItem) return tag.id;
+    return null;
+  }
+
+  Stream<PlaybackEvent> get playbackEventStream => _player.playbackEventStream;
+  Stream<int?> get currentIndexStream =>
+      _player.currentIndexStream.where((_) => !_isLoadingSource);
+  Stream<PlayerState> get playerStateStream => _player.playerStateStream;
+  Stream<Duration> get positionStream => _player.positionStream;
+  Stream<Duration?> get durationStream => _player.durationStream;
+
+  Future<void> seekToNext() => _player.seekToNext();
+  Future<void> seekToPrevious() => _player.seekToPrevious();
+
+  AudioSource _buildAudioSource(AudioTrack t, {String? urlOverride}) {
+    final resolved = streamResolver.resolve(t, target: StreamTarget.local);
+    final targetUrl = urlOverride ?? resolved.url;
+    if (urlOverride == null && resolved.isLocalFile) {
+      return AudioSource.file(targetUrl, tag: mediaItemMapper(t));
+    }
+    return AudioSource.uri(
+      Uri.parse(targetUrl),
+      headers: resolved.headers.isEmpty ? null : resolved.headers,
+      tag: mediaItemMapper(t),
+    );
+  }
+
+  @override
+  Future<void> play() async {
+    unawaited(_player.play());
+  }
+
+  @override
+  Future<void> pause() => _player.pause();
+
+  @override
+  Future<void> stop() => _player.stop();
+
+  @override
+  Future<void> seek(Duration position) => _player.seek(position);
+
+  @override
+  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+
+  @override
+  Future<void> setLoopMode(LoopMode mode) => _player.setLoopMode(mode);
+
+  @override
+  Future<void> setVolume(double volume) => _player.setVolume(volume);
+
+  @override
+  Future<void> loadQueue(
+    List<AudioTrack> tracks, {
+    required int initialIndex,
+    required Duration initialPosition,
+    double speed = 1.0,
+    LoopMode loopMode = LoopMode.off,
+  }) async {
+    if (tracks.isEmpty) return;
+    final generation = ++_loadGeneration;
+    _isLoadingSource = true;
+    final safeIndex = initialIndex.clamp(0, tracks.length - 1);
+    final targetTrack = tracks[safeIndex];
+    final safePos = initialPosition > const Duration(seconds: 2)
+        ? initialPosition
+        : Duration.zero;
+
+    try {
+      final sources = tracks.map(_buildAudioSource).toList();
+      await _player.setShuffleModeEnabled(false);
+      await _player.setAudioSources(
+        sources,
+        initialIndex: safeIndex,
+        initialPosition: safePos,
+      );
+      if (generation != _loadGeneration) return;
+      await _player.setLoopMode(loopMode);
+      await _player.setSpeed(speed);
+      if (generation == _loadGeneration) {
+        _isLoadingSource = false;
+      }
+      unawaited(_player.play());
+    } on PlayerInterruptedException {
+      if (generation == _loadGeneration) {
+        _isLoadingSource = false;
+      }
+      return;
+    } catch (primaryErr) {
+      if (generation != _loadGeneration) return;
+      final resolved =
+          streamResolver.resolve(targetTrack, target: StreamTarget.local);
+      final fallbackUrl = resolved.fallbackUrl;
+      if (fallbackUrl != null && fallbackUrl != resolved.url) {
+        debugPrint(
+          'Janthina local primary load failed, trying fallback: $primaryErr',
+        );
+        try {
+          await _player.setAudioSources(
+            [_buildAudioSource(targetTrack, urlOverride: fallbackUrl)],
+            initialIndex: 0,
+            initialPosition: safePos,
+          );
+          if (generation != _loadGeneration) return;
+          await _player.setLoopMode(loopMode);
+          await _player.setSpeed(speed);
+          if (generation == _loadGeneration) {
+            _isLoadingSource = false;
+          }
+          unawaited(_player.play());
+          return;
+        } on PlayerInterruptedException {
+          if (generation == _loadGeneration) {
+            _isLoadingSource = false;
+          }
+          return;
+        }
+      }
+      if (generation == _loadGeneration) {
+        _isLoadingSource = false;
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> jumpToIndex(
+    int index, {
+    Duration position = Duration.zero,
+    AudioTrack? track,
+    List<AudioTrack>? fullQueue,
+    bool forceReload = false,
+  }) async {
+    if (forceReload && fullQueue != null && fullQueue.isNotEmpty) {
+      await loadQueue(
+        fullQueue,
+        initialIndex: index,
+        initialPosition: position,
+      );
+      return;
+    }
+    await _player.seek(position, index: index);
+    unawaited(_player.play());
+  }
+
+  @override
+  Future<void> insertTrack(int index, AudioTrack track) async {
+    try {
+      await _player.insertAudioSource(index, _buildAudioSource(track));
+    } catch (e) {
+      debugPrint('Janthina insertTrack player sync error: $e');
+    }
+  }
+
+  @override
+  Future<void> appendTrack(AudioTrack track) async {
+    try {
+      await _player.addAudioSource(_buildAudioSource(track));
+    } catch (e) {
+      debugPrint('Janthina appendTrack player sync error: $e');
+    }
+  }
+
+  @override
+  Future<void> moveTrack(int oldIndex, int newIndex) async {
+    try {
+      await _player.moveAudioSource(oldIndex, newIndex);
+    } catch (e) {
+      debugPrint('Janthina moveTrack player sync error: $e');
+    }
+  }
+
+  @override
+  Future<void> removeTrackAt(int index) async {
+    try {
+      await _player.removeAudioSourceAt(index);
+    } catch (e) {
+      debugPrint('Janthina removeTrackAt player sync error: $e');
+    }
+  }
+
+  @override
+  Future<void> syncQueueOrder(
+    List<AudioTrack> tracks, {
+    required int oldCurrentIndex,
+    required int newCurrentIndex,
+  }) async {
+    if (tracks.isEmpty) return;
+    _isLoadingSource = true;
+    try {
+      await _player.setShuffleModeEnabled(false);
+      // Remove items after oldCurrentIndex, then before oldCurrentIndex,
+      // leaving the currently playing source untouched in place.
+      if (oldCurrentIndex >= 0 &&
+          oldCurrentIndex + 1 < _player.audioSources.length) {
+        await _player.removeAudioSourceRange(
+          oldCurrentIndex + 1,
+          _player.audioSources.length,
+        );
+      }
+      if (oldCurrentIndex > 0) {
+        await _player.removeAudioSourceRange(0, oldCurrentIndex);
+      }
+      final before = tracks.sublist(0, newCurrentIndex);
+      final after = tracks.sublist(newCurrentIndex + 1);
+      if (after.isNotEmpty) {
+        await _player.addAudioSources(after.map(_buildAudioSource).toList());
+      }
+      if (before.isNotEmpty) {
+        await _player.insertAudioSources(
+          0,
+          before.map(_buildAudioSource).toList(),
+        );
+      }
+    } catch (e) {
+      debugPrint('Janthina queue order sync error: $e');
+    } finally {
+      _isLoadingSource = false;
+    }
+  }
+
+  @override
+  Future<void> dispose() => _player.dispose();
+}

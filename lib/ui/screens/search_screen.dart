@@ -340,17 +340,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         final feed = await ref
                             .read(podcastsProvider.notifier)
                             .subscribeByUrl(query);
-                        if (context.mounted) {
+                        final show = feed.show;
+                        if (context.mounted && show != null) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('Subscribed to ${feed.show.title}'),
+                              content: Text('Subscribed to ${show.title}'),
                             ),
                           );
                           Navigator.push(
                             context,
                             MaterialPageRoute<void>(
                               builder: (_) =>
-                                  PodcastDetailScreen(show: feed.show),
+                                  PodcastDetailScreen(show: show),
                             ),
                           );
                         }

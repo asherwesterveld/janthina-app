@@ -53,6 +53,7 @@ dependencies:
   drift: ^2.36.0
   drift_flutter: ^0.3.1
   background_downloader: ^9.8.0
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:

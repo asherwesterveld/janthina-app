@@ -14,6 +14,7 @@ import 'core/api/stream_resolver.dart';
 import 'core/audio/app_audio_handler.dart';
 import 'core/cast/cast_manager.dart';
 import 'core/downloads/download_manager.dart';
+import 'core/logging/app_logger.dart';
 import 'core/providers/app_providers.dart';
 import 'core/storage/app_storage.dart';
 import 'core/storage/library_db.dart';
@@ -22,6 +23,8 @@ import 'ui/theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppLogger.instance.init();
+  AppLogger.instance.log('Janthina starting');
 
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   SystemChrome.setSystemUIOverlayStyle(
@@ -62,6 +65,7 @@ Future<void> main() async {
     deviceName: deviceName,
     appVersion: appVersion,
   );
+  AppLogger.instance.log('Device: $deviceName, version: $appVersion');
   final existingSession = await storage.loadSessionAsync();
   if (existingSession != null) {
     jellyfin.setSession(existingSession);

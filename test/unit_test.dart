@@ -9,6 +9,7 @@ import 'package:janthina/core/api/stream_resolver.dart';
 import 'package:janthina/core/audio/queue_controller.dart';
 import 'package:janthina/core/cast/cast_manager.dart';
 import 'package:janthina/core/downloads/download_manager.dart';
+import 'package:janthina/core/logging/app_logger.dart';
 import 'package:janthina/core/lyrics/lyrics_service.dart';
 import 'package:janthina/core/models/app_settings.dart';
 import 'package:janthina/core/models/media_models.dart';
@@ -735,6 +736,128 @@ Invalid line without timestamp
       expect(await db.getResumePosition('pod:abc123'), const Duration(minutes: 5));
       expect(await db.getBookmarks('jf_book_1'), isEmpty);
       expect((await db.getBookmarks('pod:abc123')).length, 1);
+    });
+  });
+
+  group('Drift Podcast state, settings & episode cache', () {
+    test('upsertPodcast preserves show settings and HTTP cache', () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      const show = PodcastShow(
+        feedUrl: 'https://example.com/feed.xml',
+        title: 'Example Show',
+        author: 'Host',
+      );
+      await db.upsertPodcast(show);
+      await db.saveShowSettings(
+        show.feedUrl,
+        autoDownload: true,
+        autoAddToInbox: false,
+        defaultSpeed: 1.75,
+      );
+      await db.updatePodcastHttpCache(
+        show.feedUrl,
+        etag: '"abc-123"',
+        lastModified: 'Sun, 13 Dec 2026 00:00:00 GMT',
+      );
+
+      // Re-upsert metadata (e.g. from feed refresh)
+      await db.upsertPodcast(
+        const PodcastShow(
+          feedUrl: 'https://example.com/feed.xml',
+          title: 'Example Show Updated',
+          author: 'Host',
+        ),
+      );
+
+      final cfg = await db.getShowSettings(show.feedUrl);
+      expect(cfg.autoDownload, isTrue);
+      expect(cfg.autoAddToInbox, isFalse);
+      expect(cfg.defaultSpeed, 1.75);
+
+      final cache = await db.getPodcastHttpCache(show.feedUrl);
+      expect(cache.etag, '"abc-123"');
+      expect(cache.lastModified, 'Sun, 13 Dec 2026 00:00:00 GMT');
+    });
+
+    test('EpisodeStates preserves orthogonal played and inboxState fields', () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      await db.setEpisodePlayed('pod:ep1', true);
+      var states = await db.getEpisodeStates();
+      expect(states['pod:ep1']!.played, isTrue);
+      expect(states['pod:ep1']!.inboxState, 0);
+      expect(states['pod:ep1']!.updatedAt, greaterThan(0));
+
+      await db.setEpisodeInInbox('pod:ep1', false);
+      states = await db.getEpisodeStates();
+      expect(states['pod:ep1']!.played, isTrue);
+      expect(states['pod:ep1']!.inboxState, -1);
+
+      await db.setEpisodeInInbox('pod:ep1', true);
+      states = await db.getEpisodeStates();
+      expect(states['pod:ep1']!.played, isTrue);
+      expect(states['pod:ep1']!.inboxState, 1);
+    });
+
+    test('PodcastEpisodes caches, limits inbox per show, and cascades on unsubscribe', () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      const url = 'https://example.com/pod.xml';
+      await db.upsertPodcast(
+        const PodcastShow(feedUrl: url, title: 'Pod', author: 'A'),
+      );
+      final eps = [
+        for (var i = 0; i < 7; i++)
+          AudioTrack(
+            id: 'pod:e$i',
+            title: 'Ep $i',
+            artist: 'Pod',
+            source: MediaSource.podcast,
+            kind: MediaKind.podcast,
+            externalUrl: 'https://example.com/e$i.mp3',
+            publishedAt: DateTime.utc(2026, 12, 1 + i),
+          ),
+      ];
+      await db.replacePodcastEpisodes(url, eps);
+
+      final all = await db.getCachedEpisodes(url);
+      expect(all.length, 7);
+      expect(all.first.id, 'pod:e6');
+
+      final inbox = await db.watchCachedInboxEpisodes([url]).first;
+      expect(inbox.length, 5);
+      expect(inbox.first.id, 'pod:e6');
+
+      await db.deletePodcast(url);
+      expect(await db.getCachedEpisodes(url), isEmpty);
+    });
+  });
+
+  group('AppLogger', () {
+    test('ring buffer caps entries and filters by category and query', () {
+      final logger = AppLogger.instance;
+      logger.resetForTesting();
+      logger.log('Cast connected to Kitchen Speaker');
+      logger.log('Playback failed: timeout', level: 'E');
+      logger.log('Normal info message');
+
+      expect(logger.filter(category: 'cast').length, 1);
+      expect(logger.filter(category: 'errors').length, 1);
+      expect(logger.filter(category: 'playback').length, 1);
+      expect(logger.filter(query: 'kitchen').length, 1);
+
+      final formatted = logger.formatAll(category: 'errors');
+      expect(formatted, contains('[E] Playback failed: timeout'));
+
+      for (var i = 0; i < AppLogger.maxEntries + 50; i++) {
+        logger.log('Line $i', level: 'I');
+      }
+      expect(logger.entries.length, AppLogger.maxEntries);
+      logger.resetForTesting();
     });
   });
 }

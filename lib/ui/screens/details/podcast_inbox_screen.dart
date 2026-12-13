@@ -9,8 +9,7 @@ class PodcastInboxScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final inboxAsync = ref.watch(podcastInboxProvider);
-    final storage = ref.watch(appStorageProvider);
-    final playedIds = storage.loadPlayedIds();
+    final episodeStates = ref.watch(episodeStatesProvider).value ?? const {};
 
     return Scaffold(
       appBar: AppBar(
@@ -36,7 +35,7 @@ class PodcastInboxScreen extends ConsumerWidget {
             itemCount: episodes.length,
             itemBuilder: (context, i) {
               final ep = episodes[i];
-              final isPlayed = playedIds.contains(ep.id);
+              final isPlayed = episodeStates[ep.id]?.played ?? false;
               return MediaTrackTile(
                 track: ep,
                 maxTitleLines: 2,

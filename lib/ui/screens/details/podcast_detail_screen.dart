@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/media_models.dart';
-import '../../../core/podcasts/podcast_service.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/artwork_image.dart';
@@ -18,22 +17,59 @@ class PodcastDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
-  late Future<PodcastFeedResult> _feedFuture;
+  PodcastShow? _showMeta;
+  List<AudioTrack> _episodes = const [];
+  bool _loading = true;
+  Object? _error;
 
   @override
   void initState() {
     super.initState();
-    _feedFuture =
-        ref.read(podcastServiceProvider).fetchFeed(widget.show.feedUrl);
+    _showMeta = widget.show;
+    unawaited(_loadEpisodes());
   }
 
-  void _showPodcastSettings() {
-    final storage = ref.read(appStorageProvider);
-    final cfg = storage.loadShowSettings(widget.show.feedUrl);
-    final autoInbox = (cfg['autoAddToInbox'] as bool?) ?? true;
-    final autoDl = (cfg['autoDownload'] as bool?) ?? false;
-    final speed =
-        ((cfg['defaultSpeed'] as num?)?.toDouble() ?? 1.0).clamp(0.5, 3.0);
+  Future<void> _loadEpisodes() async {
+    final db = ref.read(libraryDbProvider);
+    final svc = ref.read(podcastServiceProvider);
+
+    try {
+      final cached = await db.getCachedEpisodes(widget.show.feedUrl);
+      if (mounted && cached.isNotEmpty) {
+        setState(() {
+          _episodes = cached;
+          _loading = false;
+        });
+      }
+    } catch (_) {}
+
+    try {
+      final result = await svc.refreshFeedIntoDb(widget.show.feedUrl, db);
+      if (!mounted) return;
+      if (result != null && !result.notModified) {
+        setState(() {
+          if (result.show != null) _showMeta = result.show;
+          _episodes = result.episodes;
+          _loading = false;
+          _error = null;
+        });
+      } else {
+        setState(() => _loading = false);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (_episodes.isEmpty) _error = e;
+      });
+    }
+  }
+
+  Future<void> _showPodcastSettings() async {
+    final db = ref.read(libraryDbProvider);
+    final cfg = await db.getShowSettings(widget.show.feedUrl);
+    if (!mounted) return;
+    final speed = cfg.defaultSpeed.clamp(0.5, 3.0);
 
     unawaited(
       showModalBottomSheet<void>(
@@ -45,15 +81,15 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
         ),
         builder: (_) => _PodcastSettingsSheet(
           title: widget.show.title,
-          initialAutoInbox: autoInbox,
-          initialAutoDownload: autoDl,
+          initialAutoInbox: cfg.autoAddToInbox,
+          initialAutoDownload: cfg.autoDownload,
           initialSpeed: speed,
           onSave: ({
             required bool autoAddToInbox,
             required bool autoDownload,
             required double defaultSpeed,
           }) async {
-            await storage.saveShowSettings(
+            await db.saveShowSettings(
               widget.show.feedUrl,
               autoAddToInbox: autoAddToInbox,
               autoDownload: autoDownload,
@@ -70,9 +106,11 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
   Widget build(BuildContext context) {
     final subs = ref.watch(podcastsProvider);
     final isSubscribed = subs.any((s) => s.feedUrl == widget.show.feedUrl);
-    final storage = ref.watch(appStorageProvider);
+    final db = ref.watch(libraryDbProvider);
     final dlState = ref.watch(downloadsProvider);
-    final hiddenInbox = storage.loadInboxHidden();
+    final episodeStates = ref.watch(episodeStatesProvider).value ?? const {};
+    final displayShow = _showMeta ?? widget.show;
+    final episodes = _episodes;
 
     return Scaffold(
       appBar: AppBar(
@@ -99,9 +137,17 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                       child: const Text('Subscribed'),
                     )
                   : FilledButton(
-                      onPressed: () => ref
-                          .read(podcastsProvider.notifier)
-                          .subscribe(widget.show),
+                      onPressed: () async {
+                        await ref
+                            .read(podcastsProvider.notifier)
+                            .subscribe(displayShow);
+                        if (_episodes.isNotEmpty) {
+                          await db.replacePodcastEpisodes(
+                            displayShow.feedUrl,
+                            _episodes,
+                          );
+                        }
+                      },
                       style: FilledButton.styleFrom(
                         padding: EdgeInsets.zero,
                       ),
@@ -111,22 +157,19 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
           ),
         ],
       ),
-      body: FutureBuilder<PodcastFeedResult>(
-        future: _feedFuture,
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
+      body: Builder(
+        builder: (context) {
+          if (_loading && episodes.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (snap.hasError) {
+          if (_error != null && episodes.isEmpty) {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text('Could not load RSS feed:\n${snap.error}'),
+                child: Text('Could not load RSS feed:\n$_error'),
               ),
             );
           }
-          final feed = snap.data!;
-          final episodes = feed.episodes;
 
           return ListView.separated(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 150),
@@ -138,7 +181,7 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ArtworkImage(
-                      url: feed.show.artworkUrl ?? widget.show.artworkUrl,
+                      url: displayShow.artworkUrl ?? widget.show.artworkUrl,
                       size: 96,
                       radius: 14,
                       kind: MediaKind.podcast,
@@ -149,22 +192,22 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            feed.show.title,
+                            displayShow.title,
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          if (feed.show.author.isNotEmpty)
+                          if (displayShow.author.isNotEmpty)
                             Text(
-                              feed.show.author,
+                              displayShow.author,
                               style: const TextStyle(color: Colors.white70),
                             ),
-                          if (feed.show.description != null &&
-                              feed.show.description!.isNotEmpty) ...[
+                          if (displayShow.description != null &&
+                              displayShow.description!.isNotEmpty) ...[
                             const SizedBox(height: 6),
                             Text(
-                              feed.show.description!,
+                              displayShow.description!,
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -181,6 +224,7 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
               }
 
               final ep = episodes[index - 1];
+              final isHidden = episodeStates[ep.id]?.inboxState == -1;
               final savedPos =
                   ref.read(audioHandlerProvider).getSavedResumePosition(ep.id);
               return InkWell(
@@ -265,26 +309,24 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                           IconButton(
                             visualDensity: VisualDensity.compact,
                             icon: Icon(
-                              hiddenInbox.contains(ep.id)
+                              isHidden
                                   ? Icons.inbox_outlined
                                   : Icons.inbox_rounded,
                               size: 20,
-                              color: hiddenInbox.contains(ep.id)
+                              color: isHidden
                                   ? Theme.of(context)
                                       .colorScheme
                                       .onSurfaceVariant
                                   : Theme.of(context).colorScheme.primary,
                             ),
-                            tooltip: hiddenInbox.contains(ep.id)
+                            tooltip: isHidden
                                 ? 'Add to Inbox'
                                 : 'Remove from Inbox',
                             onPressed: () async {
-                              await storage.setEpisodeInInbox(
+                              await db.setEpisodeInInbox(
                                 ep.id,
-                                hiddenInbox.contains(ep.id),
+                                isHidden,
                               );
-                              ref.invalidate(podcastInboxProvider);
-                              if (mounted) setState(() {});
                             },
                           ),
                         ],

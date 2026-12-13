@@ -53,13 +53,13 @@ class SmartDownloadService {
       // Phase 1: Podcasts with autoDownload enabled (up to 3 latest each)
       for (final show in podcasts) {
         if (added >= maxNewPerRun || !hasRoom()) break;
-        final cfg = storage.loadShowSettings(show.feedUrl);
-        final autoDl = (cfg['autoDownload'] as bool?) ?? false;
-        if (!autoDl) continue;
+        final cfg = await db.getShowSettings(show.feedUrl);
+        if (!cfg.autoDownload) continue;
 
         try {
-          final feed = await podcastService.fetchFeed(show.feedUrl);
-          for (final ep in feed.episodes.take(3)) {
+          await podcastService.refreshFeedIntoDb(show.feedUrl, db);
+          final episodes = await db.getCachedEpisodes(show.feedUrl, limit: 3);
+          for (final ep in episodes) {
             if (added >= maxNewPerRun || !hasRoom()) break;
             if (downloadManager.state.isDownloaded(ep.id) ||
                 downloadManager.state.isDownloading(ep.id)) {
