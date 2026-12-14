@@ -1182,6 +1182,60 @@ Invalid line without timestamp
       expect(cards[1].category, 'artist');
       expect(cards[1].artworkUrl, contains('/Items/art_123/Images/Primary'));
     });
+
+    test('updateMediaRequest and syncMediaRequestsWithSheet parse updated items', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final storage = AppStorage(prefs);
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      final updatePlugin = JanthinaPluginClient(
+        jellyfin: makeAuthedClient(
+          _JsonAdapter({
+            'Id': 'req_1',
+            'Title': 'Shut Up (Deluxe)',
+            'Artist': 'Alan Walker',
+            'Notes': 'FLAC',
+            'Status': 'fulfilled',
+            'CreatedAt': 42,
+            'UpdatedAt': 99,
+          }),
+        ),
+        db: db,
+        storage: storage,
+      );
+
+      final updated = await updatePlugin.updateMediaRequest(
+        'req_1',
+        title: 'Shut Up (Deluxe)',
+        notes: 'FLAC',
+        status: 'fulfilled',
+      );
+      expect(updated, isNotNull);
+      expect(updated!.isFulfilled, isTrue);
+      expect(updated.notes, 'FLAC');
+      expect(updated.updatedAt, 99);
+
+      final syncPlugin = JanthinaPluginClient(
+        jellyfin: makeAuthedClient(
+          _JsonAdapter([
+            {
+              'Id': 'req_1',
+              'Title': 'Shut Up (Deluxe)',
+              'Artist': 'Alan Walker',
+              'Status': 'fulfilled',
+              'CreatedAt': 42,
+            },
+          ]),
+        ),
+        db: db,
+        storage: storage,
+      );
+
+      final synced = await syncPlugin.syncMediaRequestsWithSheet();
+      expect(synced.length, 1);
+      expect(synced.first.isFulfilled, isTrue);
+    });
   });
 }
 

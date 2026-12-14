@@ -11,6 +11,7 @@ import '../widgets/external_links.dart';
 import 'detail_screens.dart';
 import 'details/smart_mix_screen.dart';
 import 'logs_screen.dart';
+import 'media_requests_screen.dart';
 import 'settings_screen.dart';
 
 enum _HomeFilter { all, music, audiobooks, podcasts }
@@ -125,6 +126,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         builder: (_) => const LogsScreen(),
                       ),
                     );
+                  } else if (value == 'requests') {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const MediaRequestsScreen(),
+                      ),
+                    );
                   } else if (value == 'logout') {
                     ref.read(authProvider.notifier).logout();
                   } else if (value == 'login') {
@@ -146,6 +154,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     value: 'settings',
                     child: Text('Settings'),
                   ),
+                  if (ref.read(pluginCapabilitiesProvider).value?.features.mediaRequests ==
+                      true)
+                    const PopupMenuItem<String>(
+                      value: 'requests',
+                      child: Text('My requests'),
+                    ),
                   const PopupMenuItem<String>(
                     value: 'logs',
                     child: Text('App logs'),

@@ -25,6 +25,44 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   _SearchFilter? _filter;
   SearchResults _results = const SearchResults();
   DiscoveryBundle _discovery = const DiscoveryBundle();
+  final Set<String> _requestedIds = {};
+
+  Widget _buildRequestIconButton({
+    required String itemKey,
+    required String title,
+    String artist = '',
+    String? album,
+    String kind = 'music',
+    String? externalId,
+    String? sourceUrl,
+  }) {
+    final requested = _requestedIds.contains(itemKey);
+    return IconButton(
+      tooltip: requested ? 'Requested' : 'Request',
+      icon: Icon(
+        requested
+            ? Icons.check_circle_rounded
+            : Icons.add_circle_outline_rounded,
+        size: 20,
+        color: requested ? Theme.of(context).colorScheme.primary : null,
+      ),
+      onPressed: () {
+        setState(() => _requestedIds.add(itemKey));
+        unawaited(
+          submitOrStubMediaRequest(
+            context,
+            ref,
+            title: title,
+            artist: artist,
+            album: album,
+            kind: kind,
+            externalId: externalId,
+            sourceUrl: sourceUrl,
+          ),
+        );
+      },
+    );
+  }
 
   @override
   void dispose() {
@@ -501,16 +539,32 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
-                                      trailing: IconButton(
-                                        icon: const Icon(
-                                          Icons.more_vert_rounded,
-                                          size: 20,
-                                        ),
-                                        onPressed: () => showTrackOptionsSheet(
-                                          context,
-                                          ref,
-                                          unownedAudioTracks[i],
-                                        ),
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          _buildRequestIconButton(
+                                            itemKey: unownedAudioTracks[i].id,
+                                            title: unownedTracks[i].title,
+                                            artist: unownedTracks[i].artist,
+                                            album: unownedAudioTracks[i].album,
+                                            externalId:
+                                                unownedAudioTracks[i].id,
+                                            sourceUrl: unownedAudioTracks[i]
+                                                .externalUrl,
+                                          ),
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.more_vert_rounded,
+                                              size: 20,
+                                            ),
+                                            onPressed: () =>
+                                                showTrackOptionsSheet(
+                                              context,
+                                              ref,
+                                              unownedAudioTracks[i],
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                       onTap: () => ref
                                           .read(audioHandlerProvider)
@@ -568,6 +622,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
+                                      trailing: _buildRequestIconButton(
+                                        itemKey: album.id,
+                                        title: album.title,
+                                        artist: album.artist,
+                                        album: album.title,
+                                        kind: 'album',
+                                        externalId: album.id,
+                                      ),
                                       onTap: () => Navigator.push(
                                         context,
                                         buildZoomFadeRoute(
@@ -611,6 +673,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         circular: true,
                                       ),
                                       title: Text(artist.name),
+                                      trailing: _buildRequestIconButton(
+                                        itemKey: artist.id,
+                                        title: artist.name,
+                                        artist: artist.name,
+                                        kind: 'artist',
+                                        externalId: artist.id,
+                                      ),
                                       onTap: () => Navigator.push(
                                         context,
                                         MaterialPageRoute(

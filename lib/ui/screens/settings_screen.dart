@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/app_settings.dart';
-import '../../core/plugin/janthina_plugin_client.dart';
 import '../../core/providers/app_providers.dart';
+import 'media_requests_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -58,15 +58,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  void _showMediaRequestsSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => const _MediaRequestsSheet(),
+  void _openMediaRequests(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const MediaRequestsScreen()),
     );
   }
 
@@ -341,8 +336,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ListTile(
                     leading: const Icon(Icons.queue_music_rounded),
                     title: const Text('Media requests'),
-                    subtitle: const Text('View or remove requested items'),
-                    onTap: () => _showMediaRequestsSheet(context),
+                    subtitle: const Text('View, edit, or sync requested items'),
+                    onTap: () => _openMediaRequests(context),
                   ),
               ],
             ];
@@ -490,91 +485,6 @@ class _SettingsSection extends StatelessWidget {
           letterSpacing: 1.1,
           fontWeight: FontWeight.w700,
           color: Theme.of(context).colorScheme.primary,
-        ),
-      ),
-    );
-  }
-}
-
-class _MediaRequestsSheet extends ConsumerStatefulWidget {
-  const _MediaRequestsSheet();
-
-  @override
-  ConsumerState<_MediaRequestsSheet> createState() =>
-      _MediaRequestsSheetState();
-}
-
-class _MediaRequestsSheetState extends ConsumerState<_MediaRequestsSheet> {
-  late Future<List<MediaRequestItem>> _future;
-
-  @override
-  void initState() {
-    super.initState();
-    _future = ref.read(janthinaPluginClientProvider).getMediaRequests();
-  }
-
-  void _reload() {
-    setState(() {
-      _future = ref.read(janthinaPluginClientProvider).getMediaRequests();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SizedBox(
-        height: 420,
-        child: Column(
-          children: [
-            const ListTile(
-              title: Text(
-                'Media Requests',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: FutureBuilder<List<MediaRequestItem>>(
-                future: _future,
-                builder: (context, snap) {
-                  if (snap.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snap.hasError) {
-                    return Center(child: Text('Error: ${snap.error}'));
-                  }
-                  final items = snap.data ?? const [];
-                  if (items.isEmpty) {
-                    return const Center(child: Text('No requests yet.'));
-                  }
-                  return ListView.builder(
-                    itemCount: items.length,
-                    itemBuilder: (context, i) {
-                      final item = items[i];
-                      return ListTile(
-                        title: Text(item.title),
-                        subtitle: Text(
-                          [
-                            if (item.artist.isNotEmpty) item.artist,
-                            item.status,
-                          ].join(' • '),
-                        ),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.delete_outline_rounded),
-                          onPressed: () async {
-                            await ref
-                                .read(janthinaPluginClientProvider)
-                                .deleteMediaRequest(item.id);
-                            if (mounted) _reload();
-                          },
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
         ),
       ),
     );

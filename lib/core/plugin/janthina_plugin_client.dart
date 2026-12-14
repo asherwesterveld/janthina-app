@@ -82,8 +82,11 @@ class MediaRequestItem {
     required this.kind,
     this.externalId,
     this.sourceUrl,
+    this.notes,
+    this.username,
     required this.status,
     required this.createdAt,
+    this.updatedAt = 0,
   });
 
   final String id;
@@ -93,10 +96,16 @@ class MediaRequestItem {
   final String kind;
   final String? externalId;
   final String? sourceUrl;
+  final String? notes;
+  final String? username;
   final String status;
   final int createdAt;
+  final int updatedAt;
+
+  bool get isFulfilled => status.toLowerCase() == 'fulfilled';
 
   factory MediaRequestItem.fromJson(Map<String, dynamic> json) {
+    final created = _jsonVal<num>(json, 'createdAt', 'CreatedAt')?.toInt() ?? 0;
     return MediaRequestItem(
       id: _jsonVal<String>(json, 'id', 'Id') ?? '',
       title: _jsonVal<String>(json, 'title', 'Title') ?? '',
@@ -105,8 +114,12 @@ class MediaRequestItem {
       kind: _jsonVal<String>(json, 'kind', 'Kind') ?? 'music',
       externalId: _jsonVal<String>(json, 'externalId', 'ExternalId'),
       sourceUrl: _jsonVal<String>(json, 'sourceUrl', 'SourceUrl'),
+      notes: _jsonVal<String>(json, 'notes', 'Notes'),
+      username: _jsonVal<String>(json, 'username', 'Username'),
       status: _jsonVal<String>(json, 'status', 'Status') ?? 'pending',
-      createdAt: _jsonVal<num>(json, 'createdAt', 'CreatedAt')?.toInt() ?? 0,
+      createdAt: created,
+      updatedAt:
+          _jsonVal<num>(json, 'updatedAt', 'UpdatedAt')?.toInt() ?? created,
     );
   }
 }
@@ -418,6 +431,7 @@ class JanthinaPluginClient {
     String kind = 'music',
     String? externalId,
     String? sourceUrl,
+    String? notes,
   }) async {
     final url = _baseUrl;
     if (!jellyfin.isAuthenticated || url == null) return null;
@@ -430,12 +444,55 @@ class JanthinaPluginClient {
         'kind': kind,
         'externalId': externalId,
         'sourceUrl': sourceUrl,
+        'notes': ?notes,
       },
       options: _options(),
     );
     final data = res.data;
     if (data == null) return null;
     return MediaRequestItem.fromJson(data);
+  }
+
+  Future<MediaRequestItem?> updateMediaRequest(
+    String id, {
+    String? title,
+    String? artist,
+    String? album,
+    String? kind,
+    String? notes,
+    String? status,
+  }) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return null;
+    final res = await jellyfin.dio.put<Map<String, dynamic>>(
+      '$url/Janthina/requests/$id',
+      data: {
+        'title': ?title,
+        'artist': ?artist,
+        'album': ?album,
+        'kind': ?kind,
+        'notes': ?notes,
+        'status': ?status,
+      },
+      options: _options(),
+    );
+    final data = res.data;
+    if (data == null) return null;
+    return MediaRequestItem.fromJson(data);
+  }
+
+  Future<List<MediaRequestItem>> syncMediaRequestsWithSheet() async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return const [];
+    final res = await jellyfin.dio.post<List<dynamic>>(
+      '$url/Janthina/requests/sync-sheet',
+      options: _options(),
+    );
+    final list = res.data ?? const [];
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(MediaRequestItem.fromJson)
+        .toList();
   }
 
   Future<List<MediaRequestItem>> getMediaRequests() async {
