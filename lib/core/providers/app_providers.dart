@@ -115,6 +115,57 @@ final smartMixProvider =
   },
 );
 
+final mixCatalogProvider = FutureProvider<List<MixCardItem>>((ref) async {
+  final caps = ref.watch(pluginCapabilitiesProvider).value;
+  if (caps?.features.smartMixes != true) return const [];
+  try {
+    final list = await ref.read(janthinaPluginClientProvider).getMixCatalog();
+    if (list.isNotEmpty) return list;
+  } catch (_) {}
+  return const [
+    MixCardItem(
+      id: 'supermix',
+      endpoint: 'supermix',
+      title: 'My Supermix',
+      subtitle: 'Favorites, top plays & discovery',
+      category: 'core',
+      accentHex: '#5B4B8A',
+    ),
+    MixCardItem(
+      id: 'on-repeat',
+      endpoint: 'on-repeat',
+      title: 'On Repeat',
+      subtitle: 'Songs you\'ve been playing lately',
+      category: 'core',
+      accentHex: '#8A3B5E',
+    ),
+    MixCardItem(
+      id: 'explore',
+      endpoint: 'explore',
+      title: 'Explore Mix',
+      subtitle: 'Unheard tracks matching your taste',
+      category: 'core',
+      accentHex: '#2E6F65',
+    ),
+    MixCardItem(
+      id: 'forgotten-favorites',
+      endpoint: 'forgotten-favorites',
+      title: 'Forgotten Favorites',
+      subtitle: 'Loved & past heavy-rotation tracks',
+      category: 'core',
+      accentHex: '#3A6B7C',
+    ),
+    MixCardItem(
+      id: 'recently-discovered',
+      endpoint: 'recently-discovered',
+      title: 'Recently Discovered',
+      subtitle: 'Fresh additions with few plays',
+      category: 'core',
+      accentHex: '#7B4F3B',
+    ),
+  ];
+});
+
 final podcastServiceProvider = Provider<PodcastService>((ref) {
   return PodcastService();
 });

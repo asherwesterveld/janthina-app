@@ -360,103 +360,137 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 if ((_filter == _HomeFilter.all ||
                         _filter == _HomeFilter.music) &&
                     ref.watch(pluginCapabilitiesProvider).value?.features.smartMixes ==
-                        true) ...[
-                  const _SectionTitle('Mixed for you'),
-                  SizedBox(
-                    height: 124,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      children: [
-                        for (final mix in const [
-                          (
-                            'supermix',
-                            'My Supermix',
-                            'Favorites, top plays & discovery',
-                            Color(0xFF5B4B8A),
-                            Icons.auto_awesome_rounded,
-                          ),
-                          (
-                            'forgotten-favorites',
-                            'Forgotten Favorites',
-                            'Loved tracks you haven\'t heard lately',
-                            Color(0xFF3A6B7C),
-                            Icons.history_rounded,
-                          ),
-                          (
-                            'recently-discovered',
-                            'Recently Discovered',
-                            'Fresh additions with few plays',
-                            Color(0xFF7B4F3B),
-                            Icons.explore_rounded,
-                          ),
-                        ]) ...[
-                          InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => SmartMixScreen(
-                                  mixType: mix.$1,
-                                  title: mix.$2,
-                                  subtitle: mix.$3,
-                                  accentColor: mix.$4,
-                                ),
-                              ),
-                            ),
-                            child: Container(
-                              width: 190,
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    mix.$4.withValues(alpha: 0.72),
-                                    scheme.surfaceContainerHigh,
-                                  ],
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Icon(mix.$5, color: Colors.white, size: 24),
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        mix.$2,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        mix.$3,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: Colors.white70,
-                                        ),
-                                      ),
-                                    ],
+                        true)
+                  ref.watch(mixCatalogProvider).when(
+                        loading: () => const SizedBox.shrink(),
+                        error: (_, _) => const SizedBox.shrink(),
+                        data: (cards) {
+                          if (cards.isEmpty) return const SizedBox.shrink();
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _SectionTitle('Mixed for you'),
+                              SizedBox(
+                                height: 128,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
                                   ),
-                                ],
+                                  itemCount: cards.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(width: 12),
+                                  itemBuilder: (context, i) {
+                                    final card = cards[i];
+                                    final accent = _parseHexColor(
+                                      card.accentHex,
+                                      const Color(0xFF5B4B8A),
+                                    );
+                                    final icon = switch (card.id) {
+                                      'supermix' => Icons.auto_awesome_rounded,
+                                      'on-repeat' => Icons.repeat_rounded,
+                                      'explore' => Icons.travel_explore_rounded,
+                                      'forgotten-favorites' =>
+                                        Icons.history_rounded,
+                                      'recently-discovered' =>
+                                        Icons.explore_rounded,
+                                      _ => card.category == 'artist'
+                                          ? Icons.person_rounded
+                                          : card.category == 'genre'
+                                              ? Icons.music_note_rounded
+                                              : Icons.calendar_month_rounded,
+                                    };
+                                    return InkWell(
+                                      borderRadius: BorderRadius.circular(16),
+                                      onTap: () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => SmartMixScreen(
+                                            mixType: card.endpoint,
+                                            title: card.title,
+                                            subtitle: card.subtitle,
+                                            accentColor: accent,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Container(
+                                        width: 192,
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            colors: [
+                                              accent.withValues(alpha: 0.72),
+                                              scheme.surfaceContainerHigh,
+                                            ],
+                                          ),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
+                                              children: [
+                                                if (card.artworkUrl != null)
+                                                  ArtworkImage(
+                                                    url: card.artworkUrl,
+                                                    size: 36,
+                                                    radius: 18,
+                                                  )
+                                                else
+                                                  Icon(
+                                                    icon,
+                                                    color: Colors.white,
+                                                    size: 24,
+                                                  ),
+                                              ],
+                                            ),
+                                            Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  card.title,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 14,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  card.subtitle,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                    color: Colors.white70,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
                               ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+                            ],
+                          );
+                        },
+                      ),
 
                 // Latest Albums
                 if ((_filter == _HomeFilter.all ||
@@ -970,4 +1004,16 @@ class _AlbumCarousel extends StatelessWidget {
       ),
     );
   }
+}
+
+Color _parseHexColor(String hex, Color fallback) {
+  final cleaned = hex.replaceFirst('#', '').trim();
+  if (cleaned.length == 6) {
+    final val = int.tryParse('FF$cleaned', radix: 16);
+    if (val != null) return Color(val);
+  } else if (cleaned.length == 8) {
+    final val = int.tryParse(cleaned, radix: 16);
+    if (val != null) return Color(val);
+  }
+  return fallback;
 }

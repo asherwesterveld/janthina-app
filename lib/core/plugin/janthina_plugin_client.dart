@@ -125,6 +125,26 @@ class SmartMixResult {
   final List<AudioTrack> tracks;
 }
 
+class MixCardItem {
+  const MixCardItem({
+    required this.id,
+    required this.endpoint,
+    required this.title,
+    required this.subtitle,
+    required this.category,
+    required this.accentHex,
+    this.artworkUrl,
+  });
+
+  final String id;
+  final String endpoint;
+  final String title;
+  final String subtitle;
+  final String category;
+  final String accentHex;
+  final String? artworkUrl;
+}
+
 /// Client for the optional `Jellyfin.Plugin.Janthina` companion plugin.
 class JanthinaPluginClient {
   JanthinaPluginClient({
@@ -443,12 +463,35 @@ class JanthinaPluginClient {
     return code >= 200 && code < 300;
   }
 
-  Future<SmartMixResult?> getSmartMix(String mixType, {int limit = 50}) async {
+  Future<List<MixCardItem>> getMixCatalog() async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return const [];
+    final res = await jellyfin.dio.get<List<dynamic>>(
+      '$url/Janthina/mixes/catalog',
+      options: _options(),
+    );
+    final list = res.data ?? const [];
+    return list.whereType<Map<String, dynamic>>().map((raw) {
+      final artId = _jsonVal<String>(raw, 'artworkItemId', 'ArtworkItemId');
+      return MixCardItem(
+        id: _jsonVal<String>(raw, 'id', 'Id') ?? '',
+        endpoint: _jsonVal<String>(raw, 'endpoint', 'Endpoint') ?? 'supermix',
+        title: _jsonVal<String>(raw, 'title', 'Title') ?? 'Mix',
+        subtitle: _jsonVal<String>(raw, 'subtitle', 'Subtitle') ?? '',
+        category: _jsonVal<String>(raw, 'category', 'Category') ?? 'core',
+        accentHex: _jsonVal<String>(raw, 'accentHex', 'AccentHex') ?? '#5B4B8A',
+        artworkUrl: artId != null ? jellyfin.artworkUrl(artId) : null,
+      );
+    }).toList();
+  }
+
+  Future<SmartMixResult?> getSmartMix(String endpoint, {int limit = 50}) async {
     final url = _baseUrl;
     if (!jellyfin.isAuthenticated || url == null) return null;
+    final clean = endpoint.startsWith('/') ? endpoint.substring(1) : endpoint;
+    final sep = clean.contains('?') ? '&' : '?';
     final res = await jellyfin.dio.get<Map<String, dynamic>>(
-      '$url/Janthina/mixes/$mixType',
-      queryParameters: {'limit': limit},
+      '$url/Janthina/mixes/$clean${sep}limit=$limit',
       options: _options(),
     );
     final data = res.data;

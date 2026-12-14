@@ -121,6 +121,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   bool get _isCasting => _castEngine?.isActive ?? false;
   PlaybackEngine get _engine => _isCasting ? _castEngine! : _localEngine;
 
+  /// Optional callback invoked when a music queue reaches its final track
+  /// (with repeat off & no sleep timer) to append radio autoplay tracks.
+  Future<List<AudioTrack>> Function(AudioTrack seed)? onFetchAutoplayRadio;
+  String? _autoplayFetchedForTrackId;
+
   /// Suppresses local player events while handing off to Cast (replaces fixed
   /// timer). Cleared when Cast connects, fails connecting, or user plays locally.
   bool _localSuppressedForCast = false;
@@ -224,6 +229,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           currentTrack: track,
           duration: track.duration,
         ));
+        _maybePrefetchAutoplayRadio();
       }),
     );
 
@@ -374,6 +380,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         position: nextPos,
         duration: nextDur,
       ));
+      if (trackChanged) {
+        _maybePrefetchAutoplayRadio();
+      }
     }
   }
 
@@ -507,6 +516,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         loopMode: _snapshot.repeatMode,
       );
       await _applyReplayGain(firstTrack);
+      _autoplayFetchedForTrackId = null;
+      _maybePrefetchAutoplayRadio();
     } catch (err) {
       await _localEngine.stop();
       _emit(_snapshot.copyWith(
@@ -633,6 +644,42 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       fullQueue: _snapshot.queue,
     );
     await _applyReplayGain(track);
+    _maybePrefetchAutoplayRadio();
+  }
+
+  void _maybePrefetchAutoplayRadio() {
+    final fetcher = onFetchAutoplayRadio;
+    final current = _snapshot.currentTrack;
+    if (fetcher == null ||
+        current == null ||
+        _settings.offlineMode ||
+        _snapshot.repeatMode != LoopMode.off ||
+        _snapshot.sleepAtEndOfTrack ||
+        _snapshot.queue.isEmpty ||
+        _snapshot.currentIndex != _snapshot.queue.length - 1 ||
+        current.kind != MediaKind.music ||
+        current.isUnowned ||
+        _autoplayFetchedForTrackId == current.id) {
+      return;
+    }
+
+    _autoplayFetchedForTrackId = current.id;
+    unawaited(() async {
+      try {
+        final fetched = await fetcher(current);
+        final existingIds = _snapshot.queue.map((t) => t.id).toSet();
+        final fresh = [
+          for (final t in fetched)
+            if (!existingIds.contains(t.id)) t,
+        ];
+        if (fresh.isEmpty) return;
+        if (_snapshot.currentTrack?.id == current.id) {
+          await enqueueAllLast(fresh);
+        }
+      } catch (e) {
+        debugPrint('Autoplay radio prefetch failed: $e');
+      }
+    }());
   }
 
   Future<void> _handleTrackCompleted() async {
@@ -663,6 +710,24 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     } else if (_snapshot.repeatMode == LoopMode.all &&
         _snapshot.queue.isNotEmpty) {
       await jumpToQueueIndex(0);
+    } else if (current != null &&
+        current.kind == MediaKind.music &&
+        !current.isUnowned &&
+        !_settings.offlineMode &&
+        onFetchAutoplayRadio != null) {
+      try {
+        final fetched = await onFetchAutoplayRadio!(current);
+        final existingIds = _snapshot.queue.map((t) => t.id).toSet();
+        final fresh = [
+          for (final t in fetched)
+            if (!existingIds.contains(t.id)) t,
+        ];
+        if (fresh.isNotEmpty) {
+          final nextIdx = _snapshot.queue.length;
+          await enqueueAllLast(fresh);
+          await jumpToQueueIndex(nextIdx);
+        }
+      } catch (_) {}
     }
   }
 

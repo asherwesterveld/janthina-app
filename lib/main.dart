@@ -15,6 +15,7 @@ import 'core/audio/app_audio_handler.dart';
 import 'core/cast/cast_manager.dart';
 import 'core/downloads/download_manager.dart';
 import 'core/logging/app_logger.dart';
+import 'core/plugin/janthina_plugin_client.dart';
 import 'core/providers/app_providers.dart';
 import 'core/storage/app_storage.dart';
 import 'core/storage/library_db.dart';
@@ -99,6 +100,25 @@ Future<void> main() async {
   downloads.setActiveTrackIdProvider(
     () => audioHandler.snapshot.currentTrack?.id,
   );
+  final pluginClient = JanthinaPluginClient(
+    jellyfin: jellyfin,
+    db: libraryDb,
+    storage: storage,
+  );
+  audioHandler.onFetchAutoplayRadio = (seed) async {
+    if (!jellyfin.isAuthenticated || storage.loadSettings().offlineMode) {
+      return const [];
+    }
+    try {
+      final res = await pluginClient.getInstantMix(seed.id);
+      if (res != null && res.tracks.isNotEmpty) return res.tracks;
+    } catch (_) {}
+    try {
+      return await jellyfin.getInstantMix(seed.id);
+    } catch (_) {
+      return const [];
+    }
+  };
 
   // Listen for Android Home Screen Widget button taps & sync state updates
   const widgetChannel = MethodChannel('app.janthina.player/widget');
@@ -161,6 +181,7 @@ Future<void> main() async {
         castManagerProvider.overrideWithValue(castManager),
         libraryDbProvider.overrideWithValue(libraryDb),
         jellyfinClientProvider.overrideWithValue(jellyfin),
+        janthinaPluginClientProvider.overrideWithValue(pluginClient),
         streamResolverProvider.overrideWithValue(streamResolver),
         audioHandlerProvider.overrideWithValue(audioHandler),
       ],

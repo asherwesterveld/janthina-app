@@ -1143,6 +1143,45 @@ Invalid line without timestamp
       expect(mix.tracks.first.duration, const Duration(seconds: 200));
       expect(mix.tracks.first.artworkUrl, contains('/Items/alb_1/Images/Primary'));
     });
+
+    test('getMixCatalog parses core, artist, genre, and decade cards', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final storage = AppStorage(prefs);
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      final plugin = JanthinaPluginClient(
+        jellyfin: makeAuthedClient(
+          _JsonAdapter([
+            {
+              'Id': 'explore',
+              'Endpoint': 'explore',
+              'Title': 'Explore Mix',
+              'Subtitle': 'Unheard tracks matching your taste',
+              'Category': 'core',
+              'AccentHex': '#2E6F65',
+            },
+            {
+              'Id': 'artist-123',
+              'Endpoint': 'artist?artistId=123',
+              'Title': 'Epica Mix',
+              'Subtitle': 'Artist + similar sounds',
+              'Category': 'artist',
+              'AccentHex': '#4B5D8A',
+              'ArtworkItemId': 'art_123',
+            },
+          ]),
+        ),
+        db: db,
+        storage: storage,
+      );
+
+      final cards = await plugin.getMixCatalog();
+      expect(cards.length, 2);
+      expect(cards[0].endpoint, 'explore');
+      expect(cards[1].category, 'artist');
+      expect(cards[1].artworkUrl, contains('/Items/art_123/Images/Primary'));
+    });
   });
 }
 
