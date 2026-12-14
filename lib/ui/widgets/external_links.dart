@@ -137,15 +137,26 @@ Future<void> submitOrStubMediaRequest(
     );
 }
 
-Future<void> _startTrackRadio(
-  BuildContext context,
+Future<void> playTrackWithRadio(
   WidgetRef ref,
-  AudioTrack seed,
-) async {
-  final messenger = ScaffoldMessenger.of(context);
+  AudioTrack seed, {
+  BuildContext? context,
+  bool showSnackbar = false,
+}) async {
+  final messenger =
+      (showSnackbar && context != null) ? ScaffoldMessenger.of(context) : null;
   final handler = ref.read(audioHandlerProvider);
-  final caps = ref.read(pluginCapabilitiesProvider).value;
 
+  // Start the tapped song immediately with 0ms delay.
+  await handler.playSingle(seed);
+
+  if (seed.kind != MediaKind.music ||
+      seed.isUnowned ||
+      ref.read(settingsProvider).offlineMode) {
+    return;
+  }
+
+  final caps = ref.read(pluginCapabilitiesProvider).value;
   List<AudioTrack> mixTracks = const [];
   String source = 'jellyfin';
 
@@ -167,19 +178,25 @@ Future<void> _startTrackRadio(
     } catch (_) {}
   }
 
-  final queue = [
-    seed,
+  final radioQueue = [
     for (final t in mixTracks)
       if (t.id != seed.id) t,
   ];
-  await handler.playQueue(queue);
+  if (radioQueue.isEmpty) return;
 
-  final label = (source == 'audiomuse' || source == 'hybrid')
-      ? 'Started radio • AudioMuse-AI'
-      : 'Started radio';
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(label)));
+  // Only append if the user hasn't switched away from this standalone seed.
+  final snap = handler.snapshot;
+  if (snap.currentTrack?.id == seed.id && snap.queue.length == 1) {
+    await handler.enqueueAllLast(radioQueue);
+    if (messenger != null && context != null && context.mounted) {
+      final label = (source == 'audiomuse' || source == 'hybrid')
+          ? 'Started radio • AudioMuse-AI'
+          : 'Started radio';
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(label)));
+    }
+  }
 }
 
 void showTrackOptionsSheet(
@@ -262,7 +279,14 @@ void showTrackOptionsSheet(
                     title: const Text('Start radio'),
                     onTap: () {
                       Navigator.pop(ctx);
-                      unawaited(_startTrackRadio(context, ref, track));
+                      unawaited(
+                        playTrackWithRadio(
+                          ref,
+                          track,
+                          context: context,
+                          showSnackbar: true,
+                        ),
+                      );
                     },
                   ),
                 ListTile(

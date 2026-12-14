@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
@@ -740,9 +741,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     icon: const Icon(Icons.more_vert_rounded, size: 20),
                     onPressed: () => showTrackOptionsSheet(context, ref, song),
                   ),
-                  onTap: () => ref
-                      .read(audioHandlerProvider)
-                      .playQueue(songs, initialIndex: i),
+                  onTap: () {
+                    if (ref.read(settingsProvider).offlineMode) {
+                      ref
+                          .read(audioHandlerProvider)
+                          .playQueue(songs, initialIndex: i);
+                    } else {
+                      unawaited(playTrackWithRadio(ref, song));
+                    }
+                  },
                 );
               },
             );

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/media_models.dart';
@@ -183,9 +184,9 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                         onPressed: () =>
                             showTrackOptionsSheet(context, ref, tracks[i]),
                       ),
-                      onTap: () => ref
-                          .read(audioHandlerProvider)
-                          .playQueue(tracks, initialIndex: i),
+                      onTap: () => unawaited(
+                        playTrackWithRadio(ref, tracks[i]),
+                      ),
                     ),
                   ),
               ],

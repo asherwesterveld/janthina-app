@@ -475,12 +475,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         displayedResults.songs[i],
                                       ),
                                     ),
-                                    onTap: () => ref
-                                        .read(audioHandlerProvider)
-                                        .playQueue(
-                                          displayedResults.songs,
-                                          initialIndex: i,
-                                        ),
+                                    onTap: () => unawaited(
+                                      playTrackWithRadio(
+                                        ref,
+                                        displayedResults.songs[i],
+                                      ),
+                                    ),
                                   ),
                                 // Unowned discovery tracks rendered in clean black & white (grayscale)
                                 for (var i = 0; i < unownedTracks.length; i++)

@@ -543,6 +543,21 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     await _engine.appendTrack(track);
   }
 
+  Future<void> enqueueAllLast(List<AudioTrack> tracks) async {
+    if (tracks.isEmpty) return;
+    if (_queueCtrl.isEmpty) {
+      await playQueue(tracks);
+      return;
+    }
+    for (final t in tracks) {
+      _queueCtrl.enqueueLast(t);
+      await _engine.appendTrack(t);
+    }
+    final nextQueue = _queueCtrl.queue;
+    queue.add(nextQueue.map(_toMediaItem).toList());
+    _emit(_snapshot.copyWith(queue: nextQueue));
+  }
+
   Future<void> reorderQueue(int oldIndex, int newIndex) async {
     if (!_queueCtrl.reorder(oldIndex, newIndex)) return;
     final nextQueue = _queueCtrl.queue;

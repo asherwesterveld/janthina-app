@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
@@ -881,9 +882,18 @@ class _TrackPagerGrid extends ConsumerWidget {
                         isPodcastInbox: isPodcastInbox,
                       ),
                     ),
-                    onTap: () => ref
-                        .read(audioHandlerProvider)
-                        .playQueue(tracks, initialIndex: start + i),
+                    onTap: () {
+                      final tapped = slice[i];
+                      if (!isPodcastInbox &&
+                          tapped.kind == MediaKind.music &&
+                          !tapped.isUnowned) {
+                        unawaited(playTrackWithRadio(ref, tapped));
+                      } else {
+                        ref
+                            .read(audioHandlerProvider)
+                            .playQueue(tracks, initialIndex: start + i);
+                      }
+                    },
                   ),
               ],
             ),
