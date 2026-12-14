@@ -147,6 +147,7 @@ class MixCardItem {
     required this.category,
     required this.accentHex,
     this.artworkUrl,
+    this.previewArtworkUrls = const [],
   });
 
   final String id;
@@ -156,6 +157,7 @@ class MixCardItem {
   final String category;
   final String accentHex;
   final String? artworkUrl;
+  final List<String> previewArtworkUrls;
 }
 
 /// Client for the optional `Jellyfin.Plugin.Janthina` companion plugin.
@@ -530,6 +532,16 @@ class JanthinaPluginClient {
     final list = res.data ?? const [];
     return list.whereType<Map<String, dynamic>>().map((raw) {
       final artId = _jsonVal<String>(raw, 'artworkItemId', 'ArtworkItemId');
+      final rawPreviews = _jsonVal<List<dynamic>>(
+            raw,
+            'previewArtworkIds',
+            'PreviewArtworkIds',
+          ) ??
+          const [];
+      final previewUrls = [
+        for (final p in rawPreviews)
+          if (p is String && p.isNotEmpty) ?jellyfin.artworkUrl(p),
+      ];
       return MixCardItem(
         id: _jsonVal<String>(raw, 'id', 'Id') ?? '',
         endpoint: _jsonVal<String>(raw, 'endpoint', 'Endpoint') ?? 'supermix',
@@ -538,8 +550,46 @@ class JanthinaPluginClient {
         category: _jsonVal<String>(raw, 'category', 'Category') ?? 'core',
         accentHex: _jsonVal<String>(raw, 'accentHex', 'AccentHex') ?? '#5B4B8A',
         artworkUrl: artId != null ? jellyfin.artworkUrl(artId) : null,
+        previewArtworkUrls: previewUrls,
       );
     }).toList();
+  }
+
+  Future<List<String>?> syncFollowedArtists(List<String> localArtists) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return null;
+    final localTs = storage.getFollowedArtistsUpdatedAt();
+    try {
+      final getRes = await jellyfin.dio.get<Map<String, dynamic>>(
+        '$url/Janthina/artists/followed',
+        options: _options(),
+      );
+      final data = getRes.data;
+      final serverTs = data == null
+          ? 0
+          : (_jsonVal<num>(data, 'updatedAt', 'UpdatedAt')?.toInt() ?? 0);
+      final serverList = data == null
+          ? const <String>[]
+          : (_jsonVal<List<dynamic>>(data, 'artists', 'Artists') ?? const [])
+              .whereType<String>()
+              .toList();
+
+      if (serverTs > localTs && serverList.isNotEmpty) {
+        await storage.saveFollowedArtists(serverList, updatedAtMs: serverTs);
+        return serverList;
+      }
+
+      final pushTs =
+          localTs > 0 ? localTs : DateTime.now().millisecondsSinceEpoch;
+      await jellyfin.dio.put<Map<String, dynamic>>(
+        '$url/Janthina/artists/followed',
+        data: {'artists': localArtists, 'updatedAt': pushTs},
+        options: _options(),
+      );
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<SmartMixResult?> getSmartMix(String endpoint, {int limit = 50}) async {

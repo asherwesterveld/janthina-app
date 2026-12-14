@@ -36,6 +36,25 @@ class AppStorage {
   static const _settingsUpdatedAtKey = 'app_settings_updated_at_v1';
   static const _lastPodcastSyncKey = 'plugin_last_podcast_sync_v1';
   static const _deletedPodcastsKey = 'plugin_deleted_podcasts_v1';
+  static const _followedArtistsKey = 'followed_artists_v1';
+  static const _followedArtistsUpdatedAtKey = 'followed_artists_updated_at_v1';
+
+  List<String> loadFollowedArtists() =>
+      _prefs.getStringList(_followedArtistsKey) ?? const [];
+
+  int getFollowedArtistsUpdatedAt() =>
+      _prefs.getInt(_followedArtistsUpdatedAtKey) ?? 0;
+
+  Future<void> saveFollowedArtists(
+    List<String> artists, {
+    int? updatedAtMs,
+  }) async {
+    await _prefs.setStringList(_followedArtistsKey, artists);
+    await _prefs.setInt(
+      _followedArtistsUpdatedAtKey,
+      updatedAtMs ?? DateTime.now().millisecondsSinceEpoch,
+    );
+  }
 
   AppSettings loadSettings() {
     final raw = _prefs.getString(_settingsKey);

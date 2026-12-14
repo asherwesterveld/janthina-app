@@ -385,7 +385,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             children: [
                               const _SectionTitle('Mixed for you'),
                               SizedBox(
-                                height: 128,
+                                height: 146,
                                 child: ListView.separated(
                                   scrollDirection: Axis.horizontal,
                                   padding: const EdgeInsets.symmetric(
@@ -429,7 +429,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       ),
                                       child: Container(
                                         width: 192,
-                                        padding: const EdgeInsets.all(14),
+                                        padding: const EdgeInsets.all(12),
                                         decoration: BoxDecoration(
                                           borderRadius:
                                               BorderRadius.circular(16),
@@ -448,24 +448,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                           mainAxisAlignment:
                                               MainAxisAlignment.spaceBetween,
                                           children: [
-                                            Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment
-                                                      .spaceBetween,
-                                              children: [
-                                                if (card.artworkUrl != null)
-                                                  ArtworkImage(
-                                                    url: card.artworkUrl,
-                                                    size: 36,
-                                                    radius: 18,
-                                                  )
-                                                else
-                                                  Icon(
-                                                    icon,
-                                                    color: Colors.white,
-                                                    size: 24,
-                                                  ),
-                                              ],
+                                            _MixQuadPreview(
+                                              previewUrls:
+                                                  card.previewArtworkUrls,
+                                              fallbackArtUrl: card.artworkUrl,
+                                              fallbackIcon: icon,
                                             ),
                                             Column(
                                               crossAxisAlignment:
@@ -513,6 +500,146 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   const _SectionTitle('Recently added albums'),
                   _AlbumCarousel(albums: data.latestAlbums),
                 ],
+
+                // New releases (from followed & related artists — owned + unowned)
+                if ((_filter == _HomeFilter.all ||
+                        _filter == _HomeFilter.music) &&
+                    !offlineMode)
+                  ref.watch(newReleasesProvider).when(
+                        loading: () => const SizedBox.shrink(),
+                        error: (_, _) => const SizedBox.shrink(),
+                        data: (releases) {
+                          if (releases.isEmpty) return const SizedBox.shrink();
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _SectionTitle('New releases'),
+                              SizedBox(
+                                height: 214,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  itemCount: releases.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(width: 12),
+                                  itemBuilder: (context, i) {
+                                    final item = releases[i];
+                                    final album = item.album;
+                                    final isUnowned = album.isUnowned;
+                                    return GrayscaleIf(
+                                      enabled: isUnowned,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(12),
+                                        onTap: () => Navigator.push(
+                                          context,
+                                          buildZoomFadeRoute(
+                                            AlbumDetailScreen(
+                                              album: album,
+                                              heroTag:
+                                                  'new_rel_${album.id}_$i',
+                                            ),
+                                          ),
+                                        ),
+                                        child: SizedBox(
+                                          width: 146,
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Stack(
+                                                children: [
+                                                  Hero(
+                                                    tag:
+                                                        'new_rel_${album.id}_$i',
+                                                    child: ArtworkImage(
+                                                      url: album.artworkUrl,
+                                                      size: 146,
+                                                      radius: 12,
+                                                    ),
+                                                  ),
+                                                  if (isUnowned)
+                                                    Positioned(
+                                                      right: 6,
+                                                      bottom: 6,
+                                                      child: Material(
+                                                        color: Colors.black
+                                                            .withValues(
+                                                          alpha: 0.7,
+                                                        ),
+                                                        shape:
+                                                            const CircleBorder(),
+                                                        child: InkWell(
+                                                          customBorder:
+                                                              const CircleBorder(),
+                                                          onTap: () =>
+                                                              submitOrStubMediaRequest(
+                                                            context,
+                                                            ref,
+                                                            title: album.title,
+                                                            artist:
+                                                                album.artist,
+                                                            album: album.title,
+                                                            kind: 'album',
+                                                            externalId:
+                                                                album.id,
+                                                          ),
+                                                          child: const Padding(
+                                                            padding:
+                                                                EdgeInsets.all(
+                                                              6,
+                                                            ),
+                                                            child: Icon(
+                                                              Icons
+                                                                  .add_circle_outline_rounded,
+                                                              size: 18,
+                                                              color:
+                                                                  Colors.white,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 8),
+                                              Text(
+                                                album.title,
+                                                maxLines: 1,
+                                                overflow:
+                                                    TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                              Text(
+                                                item.isRelatedArtist &&
+                                                        item.relatedToArtist !=
+                                                            null
+                                                    ? '${album.artist} • Similar'
+                                                    : '${album.artist} • ${item.releaseDate}',
+                                                maxLines: 1,
+                                                overflow:
+                                                    TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: Colors.white60,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
 
                 // Audiobooks
                 if ((_filter == _HomeFilter.all ||
@@ -1030,4 +1157,69 @@ Color _parseHexColor(String hex, Color fallback) {
     if (val != null) return Color(val);
   }
   return fallback;
+}
+
+class _MixQuadPreview extends StatelessWidget {
+  const _MixQuadPreview({
+    required this.previewUrls,
+    required this.fallbackArtUrl,
+    required this.fallbackIcon,
+  });
+
+  final List<String> previewUrls;
+  final String? fallbackArtUrl;
+  final IconData fallbackIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    if (previewUrls.length >= 2) {
+      final tiles = [
+        previewUrls[0],
+        previewUrls[1],
+        previewUrls[previewUrls.length > 2 ? 2 : 0],
+        previewUrls[previewUrls.length > 3 ? 3 : 1],
+      ];
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: 56,
+          height: 56,
+          child: Column(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ArtworkImage(url: tiles[0], size: 28, radius: 0),
+                    ),
+                    Expanded(
+                      child: ArtworkImage(url: tiles[1], size: 28, radius: 0),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ArtworkImage(url: tiles[2], size: 28, radius: 0),
+                    ),
+                    Expanded(
+                      child: ArtworkImage(url: tiles[3], size: 28, radius: 0),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (fallbackArtUrl != null) {
+      return ArtworkImage(url: fallbackArtUrl, size: 46, radius: 23);
+    }
+
+    return Icon(fallbackIcon, color: Colors.white, size: 28);
+  }
 }

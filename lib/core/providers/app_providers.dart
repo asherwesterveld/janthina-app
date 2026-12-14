@@ -55,6 +55,73 @@ final discoveryServiceProvider = Provider<DiscoveryService>((ref) {
   return DiscoveryService();
 });
 
+class FollowedArtistsNotifier extends Notifier<List<String>> {
+  @override
+  List<String> build() {
+    return ref.watch(appStorageProvider).loadFollowedArtists();
+  }
+
+  bool isFollowing(String artistName) {
+    final lower = artistName.trim().toLowerCase();
+    return state.any((a) => a.trim().toLowerCase() == lower);
+  }
+
+  Future<void> toggle(String artistName) async {
+    final trimmed = artistName.trim();
+    if (trimmed.isEmpty) return;
+    final lower = trimmed.toLowerCase();
+    final next = isFollowing(trimmed)
+        ? state.where((a) => a.trim().toLowerCase() != lower).toList()
+        : [trimmed, ...state];
+    state = next;
+    await ref.read(appStorageProvider).saveFollowedArtists(next);
+    if (!ref.read(settingsProvider).offlineMode &&
+        ref.read(pluginCapabilitiesProvider).value != null) {
+      unawaited(
+        ref
+            .read(janthinaPluginClientProvider)
+            .syncFollowedArtists(next)
+            .catchError((_) => null),
+      );
+    }
+  }
+
+  Future<void> syncWithPlugin() async {
+    if (ref.read(settingsProvider).offlineMode ||
+        ref.read(pluginCapabilitiesProvider).value == null) {
+      return;
+    }
+    final synced = await ref
+        .read(janthinaPluginClientProvider)
+        .syncFollowedArtists(state);
+    if (synced != null) {
+      state = synced;
+    }
+  }
+}
+
+final followedArtistsProvider =
+    NotifierProvider<FollowedArtistsNotifier, List<String>>(
+  FollowedArtistsNotifier.new,
+);
+
+final newReleasesProvider = FutureProvider<List<NewReleaseItem>>((ref) async {
+  if (ref.watch(settingsProvider.select((s) => s.offlineMode))) {
+    return const [];
+  }
+  final followed = ref.watch(followedArtistsProvider);
+  final artists = ref.watch(artistsProvider).value ?? const <ArtistItem>[];
+  final ownedAlbums = ref.watch(albumsProvider).value ?? const <AlbumItem>[];
+  final seedNames = followed.isNotEmpty
+      ? followed
+      : artists.take(5).map((a) => a.name).toList();
+  if (seedNames.isEmpty) return const [];
+  return ref.read(discoveryServiceProvider).fetchNewReleases(
+        artistNames: seedNames,
+        ownedAlbums: ownedAlbums,
+      );
+});
+
 class DownloadsNotifier extends Notifier<DownloadsState> {
   @override
   DownloadsState build() {

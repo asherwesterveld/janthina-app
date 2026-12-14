@@ -87,6 +87,9 @@ class _AppShellState extends ConsumerState<AppShell>
           ref.read(settingsProvider.notifier).applySynced(merged);
         }
       }
+      if (mounted) {
+        await ref.read(followedArtistsProvider.notifier).syncWithPlugin();
+      }
     } catch (_) {}
   }
 

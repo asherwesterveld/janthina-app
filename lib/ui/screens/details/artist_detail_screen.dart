@@ -115,6 +115,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                               spacing: 8,
                               runSpacing: 8,
                               children: [
+                                _FollowArtistButton(artistName: widget.artist.name),
                                 FilledButton.icon(
                                   onPressed: () => submitOrStubMediaRequest(
                                     context,
@@ -144,14 +145,21 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                               ],
                             )
                           else
-                            FilledButton.icon(
-                              onPressed: tracks.isEmpty
-                                  ? null
-                                  : () => ref
-                                      .read(audioHandlerProvider)
-                                      .playQueue(tracks),
-                              icon: const Icon(Icons.play_arrow_rounded),
-                              label: const Text('Play Top Songs'),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: tracks.isEmpty
+                                      ? null
+                                      : () => ref
+                                          .read(audioHandlerProvider)
+                                          .playQueue(tracks),
+                                  icon: const Icon(Icons.play_arrow_rounded),
+                                  label: const Text('Play Top Songs'),
+                                ),
+                                _FollowArtistButton(artistName: widget.artist.name),
+                              ],
                             ),
                         ],
                       ),
@@ -332,6 +340,32 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+class _FollowArtistButton extends ConsumerWidget {
+  const _FollowArtistButton({required this.artistName});
+  final String artistName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final followed = ref.watch(followedArtistsProvider);
+    final lower = artistName.trim().toLowerCase();
+    final isFollowing = followed.any((a) => a.trim().toLowerCase() == lower);
+    if (isFollowing) {
+      return FilledButton.tonalIcon(
+        onPressed: () =>
+            ref.read(followedArtistsProvider.notifier).toggle(artistName),
+        icon: const Icon(Icons.notifications_active_rounded, size: 18),
+        label: const Text('Following'),
+      );
+    }
+    return OutlinedButton.icon(
+      onPressed: () =>
+          ref.read(followedArtistsProvider.notifier).toggle(artistName),
+      icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+      label: const Text('Follow'),
     );
   }
 }

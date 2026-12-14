@@ -54,6 +54,20 @@ class DiscoveryBundle {
   final List<AlbumItem> audiobooks;
 }
 
+class NewReleaseItem {
+  const NewReleaseItem({
+    required this.album,
+    required this.releaseDate,
+    this.isRelatedArtist = false,
+    this.relatedToArtist,
+  });
+
+  final AlbumItem album;
+  final String releaseDate;
+  final bool isRelatedArtist;
+  final String? relatedToArtist;
+}
+
 class DiscoveryService {
   DiscoveryService({Dio? dio})
       : _dio = dio ??
@@ -435,5 +449,115 @@ class DiscoveryService {
     } catch (_) {
       return [];
     }
+  }
+
+  /// Fetches recent releases (within 180 days) for [artistNames] and their
+  /// related artists on Deezer, cross-referencing [ownedAlbums].
+  Future<List<NewReleaseItem>> fetchNewReleases({
+    required List<String> artistNames,
+    required List<AlbumItem> ownedAlbums,
+    int maxArtists = 6,
+  }) async {
+    if (artistNames.isEmpty) return const [];
+    final cutoff = DateTime.now().subtract(const Duration(days: 180));
+
+    String norm(String s) =>
+        s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+    final ownedByKey = <String, AlbumItem>{
+      for (final a in ownedAlbums) '${norm(a.artist)}|${norm(a.title)}': a,
+    };
+
+    final seenKeys = <String>{};
+    final out = <NewReleaseItem>[];
+
+    Future<void> collectArtistAlbums(
+      int dzArtistId,
+      String artistName, {
+      required bool isRelated,
+      String? relatedTo,
+      int limit = 4,
+    }) async {
+      try {
+        final res = await _dio.get<Map<String, dynamic>>(
+          'https://api.deezer.com/artist/$dzArtistId/albums',
+          queryParameters: {'limit': limit},
+        );
+        final list = (res.data?['data'] as List<dynamic>?) ?? const [];
+        for (final raw in list.whereType<Map<String, dynamic>>()) {
+          final title = (raw['title'] as String?) ?? '';
+          final dateStr = (raw['release_date'] as String?) ?? '';
+          if (title.isEmpty || dateStr.isEmpty) continue;
+          final parsed = DateTime.tryParse(dateStr);
+          if (parsed == null || parsed.isBefore(cutoff)) continue;
+
+          final key = '${norm(artistName)}|${norm(title)}';
+          if (!seenKeys.add(key)) continue;
+
+          final owned = ownedByKey[key];
+          final album = owned ??
+              AlbumItem(
+                id: 'unowned_album:${raw['id']}',
+                title: title,
+                artist: artistName,
+                artistId: 'unowned_artist:$dzArtistId',
+                source: MediaSource.discovery,
+                artworkUrl: (raw['cover_xl'] as String?) ??
+                    (raw['cover_big'] as String?) ??
+                    (raw['cover_medium'] as String?),
+                year: parsed.year,
+              );
+          out.add(
+            NewReleaseItem(
+              album: album,
+              releaseDate: dateStr,
+              isRelatedArtist: isRelated,
+              relatedToArtist: relatedTo,
+            ),
+          );
+        }
+      } catch (_) {}
+    }
+
+    final seeds = artistNames.take(maxArtists).toList();
+    await Future.wait(
+      seeds.map((name) async {
+        try {
+          final searchRes = await _dio.get<Map<String, dynamic>>(
+            'https://api.deezer.com/search/artist',
+            queryParameters: {'q': name, 'limit': 1},
+          );
+          final first = (searchRes.data?['data'] as List<dynamic>?)?.firstOrNull
+              as Map<String, dynamic>?;
+          final dzId = (first?['id'] as num?)?.toInt();
+          if (dzId == null) return;
+          final resolvedName = (first?['name'] as String?) ?? name;
+
+          await collectArtistAlbums(dzId, resolvedName, isRelated: false);
+
+          final relRes = await _dio.get<Map<String, dynamic>>(
+            'https://api.deezer.com/artist/$dzId/related',
+            queryParameters: {'limit': 2},
+          );
+          final related =
+              (relRes.data?['data'] as List<dynamic>?) ?? const [];
+          for (final r in related.whereType<Map<String, dynamic>>().take(2)) {
+            final relId = (r['id'] as num?)?.toInt();
+            final relName = (r['name'] as String?) ?? '';
+            if (relId == null || relName.isEmpty) continue;
+            await collectArtistAlbums(
+              relId,
+              relName,
+              isRelated: true,
+              relatedTo: resolvedName,
+              limit: 3,
+            );
+          }
+        } catch (_) {}
+      }),
+    );
+
+    out.sort((a, b) => b.releaseDate.compareTo(a.releaseDate));
+    return out.take(20).toList();
   }
 }

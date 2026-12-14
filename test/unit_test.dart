@@ -1236,6 +1236,39 @@ Invalid line without timestamp
       expect(synced.length, 1);
       expect(synced.first.isFulfilled, isTrue);
     });
+
+    test('getMixCatalog parses PreviewArtworkIds and AppStorage persists followed artists', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final storage = AppStorage(prefs);
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      await storage.saveFollowedArtists(['Epica', 'Within Temptation'], updatedAtMs: 5000);
+      expect(storage.loadFollowedArtists(), ['Epica', 'Within Temptation']);
+      expect(storage.getFollowedArtistsUpdatedAt(), 5000);
+
+      final plugin = JanthinaPluginClient(
+        jellyfin: makeAuthedClient(
+          _JsonAdapter([
+            {
+              'Id': 'supermix',
+              'Endpoint': 'supermix',
+              'Title': 'My Supermix',
+              'Subtitle': 'Favorites',
+              'Category': 'core',
+              'AccentHex': '#5B4B8A',
+              'PreviewArtworkIds': ['a1', 'a2', 'a3', 'a4'],
+            },
+          ]),
+        ),
+        db: db,
+        storage: storage,
+      );
+
+      final cards = await plugin.getMixCatalog();
+      expect(cards.first.previewArtworkUrls.length, 4);
+      expect(cards.first.previewArtworkUrls.first, contains('/Items/a1/Images/Primary'));
+    });
   });
 }
 
