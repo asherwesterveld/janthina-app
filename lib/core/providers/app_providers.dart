@@ -106,6 +106,15 @@ final pluginCapabilitiesProvider = FutureProvider<PluginCapabilities?>((ref) asy
   return ref.read(janthinaPluginClientProvider).detectCapabilities();
 });
 
+final smartMixProvider =
+    FutureProvider.autoDispose.family<SmartMixResult?, String>(
+  (ref, mixType) async {
+    final caps = ref.watch(pluginCapabilitiesProvider).value;
+    if (caps?.features.smartMixes != true) return null;
+    return ref.read(janthinaPluginClientProvider).getSmartMix(mixType);
+  },
+);
+
 final podcastServiceProvider = Provider<PodcastService>((ref) {
   return PodcastService();
 });

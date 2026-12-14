@@ -111,6 +111,20 @@ class MediaRequestItem {
   }
 }
 
+class SmartMixResult {
+  const SmartMixResult({
+    required this.name,
+    required this.mixType,
+    required this.source,
+    required this.tracks,
+  });
+
+  final String name;
+  final String mixType;
+  final String source;
+  final List<AudioTrack> tracks;
+}
+
 /// Client for the optional `Jellyfin.Plugin.Janthina` companion plugin.
 class JanthinaPluginClient {
   JanthinaPluginClient({
@@ -427,5 +441,67 @@ class JanthinaPluginClient {
     );
     final code = res.statusCode ?? 0;
     return code >= 200 && code < 300;
+  }
+
+  Future<SmartMixResult?> getSmartMix(String mixType, {int limit = 50}) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return null;
+    final res = await jellyfin.dio.get<Map<String, dynamic>>(
+      '$url/Janthina/mixes/$mixType',
+      queryParameters: {'limit': limit},
+      options: _options(),
+    );
+    final data = res.data;
+    if (data == null) return null;
+    return _parseSmartMix(data);
+  }
+
+  Future<SmartMixResult?> getInstantMix(
+    String seedItemId, {
+    int limit = 40,
+  }) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return null;
+    final res = await jellyfin.dio.get<Map<String, dynamic>>(
+      '$url/Janthina/mixes/instant',
+      queryParameters: {'seedItemId': seedItemId, 'limit': limit},
+      options: _options(),
+    );
+    final data = res.data;
+    if (data == null) return null;
+    return _parseSmartMix(data);
+  }
+
+  SmartMixResult _parseSmartMix(Map<String, dynamic> data) {
+    final rawItems =
+        _jsonVal<List<dynamic>>(data, 'items', 'Items') ?? const [];
+    final tracks = <AudioTrack>[];
+    for (final raw in rawItems.whereType<Map<String, dynamic>>()) {
+      final id = _jsonVal<String>(raw, 'id', 'Id') ?? '';
+      if (id.isEmpty) continue;
+      final albumId = _jsonVal<String>(raw, 'albumId', 'AlbumId');
+      final artistId = _jsonVal<String>(raw, 'artistId', 'ArtistId');
+      final ticks =
+          _jsonVal<num>(raw, 'runTimeTicks', 'RunTimeTicks')?.toInt() ?? 0;
+      tracks.add(
+        AudioTrack(
+          id: id,
+          title: _jsonVal<String>(raw, 'title', 'Title') ?? 'Track',
+          artist: _jsonVal<String>(raw, 'artist', 'Artist') ?? '',
+          album: _jsonVal<String>(raw, 'album', 'Album'),
+          albumId: albumId,
+          artistId: artistId,
+          artworkUrl: jellyfin.artworkUrl(albumId ?? id),
+          duration: Duration(microseconds: ticks ~/ 10),
+          kind: MediaKind.music,
+        ),
+      );
+    }
+    return SmartMixResult(
+      name: _jsonVal<String>(data, 'name', 'Name') ?? 'Mix',
+      mixType: _jsonVal<String>(data, 'mixType', 'MixType') ?? '',
+      source: _jsonVal<String>(data, 'source', 'Source') ?? 'jellyfin',
+      tracks: tracks,
+    );
   }
 }

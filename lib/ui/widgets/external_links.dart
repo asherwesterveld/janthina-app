@@ -137,6 +137,51 @@ Future<void> submitOrStubMediaRequest(
     );
 }
 
+Future<void> _startTrackRadio(
+  BuildContext context,
+  WidgetRef ref,
+  AudioTrack seed,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final handler = ref.read(audioHandlerProvider);
+  final caps = ref.read(pluginCapabilitiesProvider).value;
+
+  List<AudioTrack> mixTracks = const [];
+  String source = 'jellyfin';
+
+  if (caps?.features.smartMixes == true) {
+    try {
+      final res = await ref
+          .read(janthinaPluginClientProvider)
+          .getInstantMix(seed.id);
+      if (res != null && res.tracks.isNotEmpty) {
+        mixTracks = res.tracks;
+        source = res.source;
+      }
+    } catch (_) {}
+  }
+
+  if (mixTracks.isEmpty) {
+    try {
+      mixTracks = await ref.read(jellyfinClientProvider).getInstantMix(seed.id);
+    } catch (_) {}
+  }
+
+  final queue = [
+    seed,
+    for (final t in mixTracks)
+      if (t.id != seed.id) t,
+  ];
+  await handler.playQueue(queue);
+
+  final label = (source == 'audiomuse' || source == 'hybrid')
+      ? 'Started radio • AudioMuse-AI'
+      : 'Started radio';
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(label)));
+}
+
 void showTrackOptionsSheet(
   BuildContext context,
   WidgetRef ref,
@@ -211,6 +256,15 @@ void showTrackOptionsSheet(
                   },
                 ),
               ] else ...[
+                if (track.kind == MediaKind.music)
+                  ListTile(
+                    leading: const Icon(Icons.radio_rounded),
+                    title: const Text('Start radio'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      unawaited(_startTrackRadio(context, ref, track));
+                    },
+                  ),
                 ListTile(
                   leading: const Icon(Icons.playlist_play_rounded),
                   title: const Text('Play next'),

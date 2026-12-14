@@ -8,6 +8,7 @@ import '../widgets/artwork_image.dart';
 import '../widgets/cast_sheet.dart';
 import '../widgets/external_links.dart';
 import 'detail_screens.dart';
+import 'details/smart_mix_screen.dart';
 import 'logs_screen.dart';
 import 'settings_screen.dart';
 
@@ -352,6 +353,108 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     data.quickPicks.isNotEmpty) ...[
                   const _SectionTitle('Quick picks'),
                   _TrackPagerGrid(tracks: data.quickPicks),
+                ],
+
+                // Mixed for you (when Janthina Companion Plugin is connected)
+                if ((_filter == _HomeFilter.all ||
+                        _filter == _HomeFilter.music) &&
+                    ref.watch(pluginCapabilitiesProvider).value?.features.smartMixes ==
+                        true) ...[
+                  const _SectionTitle('Mixed for you'),
+                  SizedBox(
+                    height: 124,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      children: [
+                        for (final mix in const [
+                          (
+                            'supermix',
+                            'My Supermix',
+                            'Favorites, top plays & discovery',
+                            Color(0xFF5B4B8A),
+                            Icons.auto_awesome_rounded,
+                          ),
+                          (
+                            'forgotten-favorites',
+                            'Forgotten Favorites',
+                            'Loved tracks you haven\'t heard lately',
+                            Color(0xFF3A6B7C),
+                            Icons.history_rounded,
+                          ),
+                          (
+                            'recently-discovered',
+                            'Recently Discovered',
+                            'Fresh additions with few plays',
+                            Color(0xFF7B4F3B),
+                            Icons.explore_rounded,
+                          ),
+                        ]) ...[
+                          InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => SmartMixScreen(
+                                  mixType: mix.$1,
+                                  title: mix.$2,
+                                  subtitle: mix.$3,
+                                  accentColor: mix.$4,
+                                ),
+                              ),
+                            ),
+                            child: Container(
+                              width: 190,
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16),
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    mix.$4.withValues(alpha: 0.72),
+                                    scheme.surfaceContainerHigh,
+                                  ],
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Icon(mix.$5, color: Colors.white, size: 24),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        mix.$2,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        mix.$3,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.white70,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
 
                 // Latest Albums

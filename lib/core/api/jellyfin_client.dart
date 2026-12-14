@@ -1304,6 +1304,25 @@ class JellyfinClient {
     return items.map((e) => _parseTrack(e as Map<String, dynamic>)).toList();
   }
 
+  Future<List<AudioTrack>> getInstantMix(
+    String itemId, {
+    int limit = 40,
+  }) async {
+    final s = _session;
+    if (s == null) return const [];
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${s.serverUrl}/Items/$itemId/InstantMix',
+      queryParameters: {
+        'UserId': s.userId,
+        'Limit': limit,
+        'Fields': 'PrimaryImageAspectRatio,MediaSources',
+      },
+      options: _authedOptions(),
+    );
+    final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+    return items.map((e) => _parseTrack(e as Map<String, dynamic>)).toList();
+  }
+
   Future<SearchResults> search(String query) async {
     final s = _session;
     if (s == null || query.trim().isEmpty) return const SearchResults();

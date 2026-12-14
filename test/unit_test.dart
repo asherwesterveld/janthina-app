@@ -1104,6 +1104,45 @@ Invalid line without timestamp
         const Duration(milliseconds: 15000),
       );
     });
+
+    test('getSmartMix and getInstantMix parse PascalCase AudioMuse response', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final storage = AppStorage(prefs);
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      final plugin = JanthinaPluginClient(
+        jellyfin: makeAuthedClient(
+          _JsonAdapter({
+            'Name': 'Mix based on Seed',
+            'MixType': 'instant',
+            'Source': 'audiomuse',
+            'GeneratedAtMs': 1000,
+            'Items': [
+              {
+                'Id': 'track_1',
+                'Title': 'Sonic Match',
+                'Artist': 'Artist A',
+                'Album': 'Album A',
+                'AlbumId': 'alb_1',
+                'RunTimeTicks': 2000000000,
+              },
+            ],
+          }),
+        ),
+        db: db,
+        storage: storage,
+      );
+
+      final mix = await plugin.getInstantMix('seed_1');
+      expect(mix, isNotNull);
+      expect(mix!.source, 'audiomuse');
+      expect(mix.tracks.length, 1);
+      expect(mix.tracks.first.id, 'track_1');
+      expect(mix.tracks.first.title, 'Sonic Match');
+      expect(mix.tracks.first.duration, const Duration(seconds: 200));
+      expect(mix.tracks.first.artworkUrl, contains('/Items/alb_1/Images/Primary'));
+    });
   });
 }
 
