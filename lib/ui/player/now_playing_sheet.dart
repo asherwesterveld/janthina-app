@@ -159,6 +159,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
         artistId: track.artistId,
         artworkUrl: track.artworkUrl,
         kind: track.kind,
+        source: track.source,
       ),
     );
   }
@@ -166,11 +167,20 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   void _navigateToArtist(AudioTrack track) {
     if (track.artistId == null || track.artistId!.isEmpty) return;
     _collapse();
+    final artistName = track.artist.split(',').first.trim();
+    final ownedArtists =
+        ref.read(artistsProvider).value ?? const <ArtistItem>[];
+    final ownedMatch = ownedArtists.cast<ArtistItem?>().firstWhere(
+          (a) => a!.name.toLowerCase() == artistName.toLowerCase(),
+          orElse: () => null,
+        );
     widget.onOpenArtist(
-      ArtistItem(
-        id: track.artistId!,
-        name: track.artist.split(',').first.trim(),
-      ),
+      ownedMatch ??
+          ArtistItem(
+            id: track.artistId!,
+            name: artistName,
+            source: track.source,
+          ),
     );
   }
 

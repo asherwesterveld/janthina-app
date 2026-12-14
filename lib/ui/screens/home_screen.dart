@@ -385,7 +385,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             children: [
                               const _SectionTitle('Mixed for you'),
                               SizedBox(
-                                height: 146,
+                                height: 162,
                                 child: ListView.separated(
                                   scrollDirection: Axis.horizontal,
                                   padding: const EdgeInsets.symmetric(
@@ -414,6 +414,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                               ? Icons.music_note_rounded
                                               : Icons.calendar_month_rounded,
                                     };
+                                    final hasArtwork =
+                                        card.previewArtworkUrls.isNotEmpty ||
+                                            card.artworkUrl != null;
                                     return InkWell(
                                       borderRadius: BorderRadius.circular(16),
                                       onTap: () => Navigator.push(
@@ -427,61 +430,134 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                           ),
                                         ),
                                       ),
-                                      child: Container(
-                                        width: 192,
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(16),
-                                          gradient: LinearGradient(
-                                            begin: Alignment.topLeft,
-                                            end: Alignment.bottomRight,
-                                            colors: [
-                                              accent.withValues(alpha: 0.72),
-                                              scheme.surfaceContainerHigh,
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(16),
+                                        child: SizedBox(
+                                          width: 156,
+                                          height: 162,
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              _MixQuadPreview(
+                                                previewUrls:
+                                                    card.previewArtworkUrls,
+                                                fallbackArtUrl: card.artworkUrl,
+                                                accent: accent,
+                                                surfaceFallback:
+                                                    scheme.surfaceContainerHigh,
+                                              ),
+                                              DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  gradient: LinearGradient(
+                                                    begin: Alignment.topCenter,
+                                                    end: Alignment.bottomCenter,
+                                                    stops: const [
+                                                      0.0,
+                                                      0.45,
+                                                      1.0,
+                                                    ],
+                                                    colors: hasArtwork
+                                                        ? [
+                                                            Colors.black
+                                                                .withValues(
+                                                              alpha: 0.12,
+                                                            ),
+                                                            Colors.black
+                                                                .withValues(
+                                                              alpha: 0.35,
+                                                            ),
+                                                            Colors.black
+                                                                .withValues(
+                                                              alpha: 0.86,
+                                                            ),
+                                                          ]
+                                                        : [
+                                                            Colors.transparent,
+                                                            Colors.black
+                                                                .withValues(
+                                                              alpha: 0.15,
+                                                            ),
+                                                            Colors.black
+                                                                .withValues(
+                                                              alpha: 0.55,
+                                                            ),
+                                                          ],
+                                                  ),
+                                                ),
+                                              ),
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.all(12),
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment
+                                                          .spaceBetween,
+                                                  children: [
+                                                    Container(
+                                                      width: 32,
+                                                      height: 32,
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.black
+                                                            .withValues(
+                                                          alpha: 0.45,
+                                                        ),
+                                                        shape: BoxShape.circle,
+                                                        border: Border.all(
+                                                          color: accent
+                                                              .withValues(
+                                                            alpha: 0.8,
+                                                          ),
+                                                          width: 1.5,
+                                                        ),
+                                                      ),
+                                                      child: Icon(
+                                                        icon,
+                                                        color: Colors.white,
+                                                        size: 17,
+                                                      ),
+                                                    ),
+                                                    Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          card.title,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                            color: Colors.white,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            fontSize: 14,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 2,
+                                                        ),
+                                                        Text(
+                                                          card.subtitle,
+                                                          maxLines: 2,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                            fontSize: 11,
+                                                            color:
+                                                                Colors.white70,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
                                             ],
                                           ),
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            _MixQuadPreview(
-                                              previewUrls:
-                                                  card.previewArtworkUrls,
-                                              fallbackArtUrl: card.artworkUrl,
-                                              fallbackIcon: icon,
-                                            ),
-                                            Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  card.title,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w700,
-                                                    fontSize: 14,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  card.subtitle,
-                                                  maxLines: 2,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontSize: 11,
-                                                    color: Colors.white70,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
                                         ),
                                       ),
                                     );
@@ -1163,12 +1239,14 @@ class _MixQuadPreview extends StatelessWidget {
   const _MixQuadPreview({
     required this.previewUrls,
     required this.fallbackArtUrl,
-    required this.fallbackIcon,
+    required this.accent,
+    required this.surfaceFallback,
   });
 
   final List<String> previewUrls;
   final String? fallbackArtUrl;
-  final IconData fallbackIcon;
+  final Color accent;
+  final Color surfaceFallback;
 
   @override
   Widget build(BuildContext context) {
@@ -1179,47 +1257,53 @@ class _MixQuadPreview extends StatelessWidget {
         previewUrls[previewUrls.length > 2 ? 2 : 0],
         previewUrls[previewUrls.length > 3 ? 3 : 1],
       ];
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: SizedBox(
-          width: 56,
-          height: 56,
-          child: Column(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: ArtworkImage(url: tiles[0], size: 28, radius: 0),
-                    ),
-                    Expanded(
-                      child: ArtworkImage(url: tiles[1], size: 28, radius: 0),
-                    ),
-                  ],
+      return Column(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(
+                  child: ArtworkImage(url: tiles[0], size: 81, radius: 0),
                 ),
-              ),
-              Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: ArtworkImage(url: tiles[2], size: 28, radius: 0),
-                    ),
-                    Expanded(
-                      child: ArtworkImage(url: tiles[3], size: 28, radius: 0),
-                    ),
-                  ],
+                Expanded(
+                  child: ArtworkImage(url: tiles[1], size: 81, radius: 0),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(
+                  child: ArtworkImage(url: tiles[2], size: 81, radius: 0),
+                ),
+                Expanded(
+                  child: ArtworkImage(url: tiles[3], size: 81, radius: 0),
+                ),
+              ],
+            ),
+          ),
+        ],
       );
     }
 
-    if (fallbackArtUrl != null) {
-      return ArtworkImage(url: fallbackArtUrl, size: 46, radius: 23);
+    final singleUrl =
+        previewUrls.isNotEmpty ? previewUrls.first : fallbackArtUrl;
+    if (singleUrl != null) {
+      return ArtworkImage(url: singleUrl, size: 162, radius: 0);
     }
 
-    return Icon(fallbackIcon, color: Colors.white, size: 28);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            accent.withValues(alpha: 0.78),
+            surfaceFallback,
+          ],
+        ),
+      ),
+    );
   }
 }

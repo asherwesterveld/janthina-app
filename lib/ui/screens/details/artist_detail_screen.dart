@@ -20,7 +20,8 @@ class ArtistDetailScreen extends ConsumerStatefulWidget {
 class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
   late Future<List<Object>> _dataFuture;
 
-  bool get _isUnowned => widget.artist.isUnowned;
+  bool get _isUnowned =>
+      widget.artist.isUnowned || widget.artist.id.startsWith('unowned_');
 
   @override
   void initState() {

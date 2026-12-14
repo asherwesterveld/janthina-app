@@ -24,7 +24,8 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
   List<AudioTrack>? _tracks;
   bool _loading = true;
 
-  bool get _isUnowned => widget.album.isUnowned;
+  bool get _isUnowned =>
+      widget.album.isUnowned || widget.album.id.startsWith('unowned_');
 
   @override
   void initState() {
@@ -169,17 +170,33 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                         InkWell(
                           borderRadius: BorderRadius.circular(6),
                           onTap: widget.album.artistId != null
-                              ? () => Navigator.push(
+                              ? () {
+                                  final artistName = widget.album.artist.trim();
+                                  final ownedArtists =
+                                      ref.read(artistsProvider).value ??
+                                          const <ArtistItem>[];
+                                  final ownedMatch = ownedArtists
+                                      .cast<ArtistItem?>()
+                                      .firstWhere(
+                                        (a) =>
+                                            a!.name.toLowerCase() ==
+                                            artistName.toLowerCase(),
+                                        orElse: () => null,
+                                      );
+                                  Navigator.push(
                                     context,
                                     MaterialPageRoute<void>(
                                       builder: (_) => ArtistDetailScreen(
-                                        artist: ArtistItem(
-                                          id: widget.album.artistId!,
-                                          name: widget.album.artist,
-                                        ),
+                                        artist: ownedMatch ??
+                                            ArtistItem(
+                                              id: widget.album.artistId!,
+                                              name: widget.album.artist,
+                                              source: widget.album.source,
+                                            ),
                                       ),
                                     ),
-                                  )
+                                  );
+                                }
                               : null,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
