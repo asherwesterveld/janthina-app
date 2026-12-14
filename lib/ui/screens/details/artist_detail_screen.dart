@@ -76,12 +76,27 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
             }
           }
 
+          final discoveredByTitle = <String, AlbumItem>{
+            for (final a in discoveredAlbums) a.title.toLowerCase(): a,
+          };
+          final taggedOwned = ownedAlbums.map((a) {
+            final discMatch = discoveredByTitle[a.title.toLowerCase()];
+            final inferredType = discMatch?.recordType ??
+                (a.trackCount == 1 ? 'single' : null);
+            return inferredType != null
+                ? a.copyWith(recordType: inferredType)
+                : a;
+          }).toList();
           final ownedTitles =
-              ownedAlbums.map((a) => a.title.toLowerCase()).toSet();
+              taggedOwned.map((a) => a.title.toLowerCase()).toSet();
           final unownedAlbums = discoveredAlbums
               .where((a) => !ownedTitles.contains(a.title.toLowerCase()))
               .toList();
-          final allAlbums = [...ownedAlbums, ...unownedAlbums];
+          final allReleases = [...taggedOwned, ...unownedAlbums];
+          final albums =
+              allReleases.where((a) => !a.isSingleOrEp).toList();
+          final singlesAndEps =
+              allReleases.where((a) => a.isSingleOrEp).toList();
 
           return ListView(
             padding: const EdgeInsets.only(bottom: 150),
@@ -199,78 +214,13 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                     ),
                   ),
               ],
-              if (allAlbums.isNotEmpty) ...[
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 16, 16, 10),
-                  child: Text(
-                    'Albums',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                  ),
+              if (albums.isNotEmpty)
+                _ArtistReleaseCarousel(title: 'Albums', releases: albums),
+              if (singlesAndEps.isNotEmpty)
+                _ArtistReleaseCarousel(
+                  title: 'Singles & EPs',
+                  releases: singlesAndEps,
                 ),
-                SizedBox(
-                  height: 205,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: allAlbums.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 12),
-                    itemBuilder: (context, i) {
-                      final album = allAlbums[i];
-                      final isUnowned = album.isUnownedAlbum;
-                      final tag = 'artist_album_${album.id}';
-                      return GrayscaleIf(
-                        enabled: isUnowned,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => Navigator.push(
-                            context,
-                            buildZoomFadeRoute(
-                              AlbumDetailScreen(album: album, heroTag: tag),
-                            ),
-                          ),
-                          child: SizedBox(
-                            width: 144,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Hero(
-                                  tag: tag,
-                                  child: ArtworkImage(
-                                    url: album.artworkUrl,
-                                    size: 144,
-                                    radius: 12,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  album.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                if (album.year != null)
-                                  Text(
-                                    '${album.year}${isUnowned ? ' • Not in library' : ''}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
               if (similarArtists.isNotEmpty) ...[
                 const Padding(
                   padding: EdgeInsets.fromLTRB(16, 20, 16, 10),
@@ -341,6 +291,101 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+class _ArtistReleaseCarousel extends StatelessWidget {
+  const _ArtistReleaseCarousel({
+    required this.title,
+    required this.releases,
+  });
+
+  final String title;
+  final List<AlbumItem> releases;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+          child: Text(
+            title,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+        ),
+        SizedBox(
+          height: 205,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: releases.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (context, i) {
+              final album = releases[i];
+              final isUnowned = album.isUnownedAlbum;
+              final tag = 'artist_album_${album.id}';
+              final metaParts = <String>[
+                if (album.year != null) '${album.year}',
+                if (album.isSingleOrEp && album.releaseTypeLabel != null)
+                  album.releaseTypeLabel!,
+                if (isUnowned) 'Not in library',
+              ];
+              return GrayscaleIf(
+                enabled: isUnowned,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => Navigator.push(
+                    context,
+                    buildZoomFadeRoute(
+                      AlbumDetailScreen(album: album, heroTag: tag),
+                    ),
+                  ),
+                  child: SizedBox(
+                    width: 144,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Hero(
+                          tag: tag,
+                          child: ArtworkImage(
+                            url: album.artworkUrl,
+                            size: 144,
+                            radius: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          album.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (metaParts.isNotEmpty)
+                          Text(
+                            metaParts.join(' • '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

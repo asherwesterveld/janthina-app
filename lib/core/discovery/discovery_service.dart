@@ -60,12 +60,21 @@ class NewReleaseItem {
     required this.releaseDate,
     this.isRelatedArtist = false,
     this.relatedToArtist,
+    this.recordType,
   });
 
   final AlbumItem album;
   final String releaseDate;
   final bool isRelatedArtist;
   final String? relatedToArtist;
+  final String? recordType;
+
+  String? get releaseTypeLabel => switch (recordType) {
+        'single' => 'Single',
+        'ep' => 'EP',
+        'album' => 'Album',
+        _ => null,
+      };
 }
 
 class DiscoveryService {
@@ -297,13 +306,15 @@ class DiscoveryService {
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         'https://api.deezer.com/artist/$dzId/albums',
-        queryParameters: {'limit': 35},
+        queryParameters: {'limit': 50},
       );
       final list = (res.data?['data'] as List<dynamic>?) ?? [];
       final seen = <String>{};
       final out = <AlbumItem>[];
       for (final raw in list) {
         final m = raw as Map<String, dynamic>;
+        final recordType = (m['record_type'] as String?)?.toLowerCase();
+        if (recordType == 'compile') continue;
         final title = (m['title'] as String?) ?? 'Album';
         if (!seen.add(title.toLowerCase())) continue;
         final releaseDate = m['release_date'] as String?;
@@ -318,12 +329,14 @@ class DiscoveryService {
             source: MediaSource.discovery,
             artistId: 'unowned_artist:$dzId',
             year: year,
+            recordType: recordType,
             artworkUrl: (m['cover_xl'] as String?) ??
                 (m['cover_big'] as String?) ??
                 (m['cover_medium'] as String?),
           ),
         );
       }
+      out.sort((a, b) => (b.year ?? 0).compareTo(a.year ?? 0));
       return out;
     } catch (_) {
       return [];
@@ -476,7 +489,7 @@ class DiscoveryService {
       String artistName, {
       required bool isRelated,
       String? relatedTo,
-      int limit = 4,
+      int limit = 25,
     }) async {
       try {
         final res = await _dio.get<Map<String, dynamic>>(
@@ -485,6 +498,8 @@ class DiscoveryService {
         );
         final list = (res.data?['data'] as List<dynamic>?) ?? const [];
         for (final raw in list.whereType<Map<String, dynamic>>()) {
+          final recordType = (raw['record_type'] as String?)?.toLowerCase();
+          if (recordType == 'compile') continue;
           final title = (raw['title'] as String?) ?? '';
           final dateStr = (raw['release_date'] as String?) ?? '';
           if (title.isEmpty || dateStr.isEmpty) continue;
@@ -494,7 +509,7 @@ class DiscoveryService {
           final key = '${norm(artistName)}|${norm(title)}';
           if (!seenKeys.add(key)) continue;
 
-          final owned = ownedByKey[key];
+          final owned = ownedByKey[key]?.copyWith(recordType: recordType);
           final album = owned ??
               AlbumItem(
                 id: 'unowned_album:${raw['id']}',
@@ -506,6 +521,7 @@ class DiscoveryService {
                     (raw['cover_big'] as String?) ??
                     (raw['cover_medium'] as String?),
                 year: parsed.year,
+                recordType: recordType,
               );
           out.add(
             NewReleaseItem(
@@ -513,6 +529,7 @@ class DiscoveryService {
               releaseDate: dateStr,
               isRelatedArtist: isRelated,
               relatedToArtist: relatedTo,
+              recordType: recordType,
             ),
           );
         }
@@ -550,7 +567,7 @@ class DiscoveryService {
               relName,
               isRelated: true,
               relatedTo: resolvedName,
-              limit: 3,
+              limit: 12,
             );
           }
         } catch (_) {}

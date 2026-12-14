@@ -691,11 +691,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                 ),
                                               ),
                                               Text(
-                                                item.isRelatedArtist &&
-                                                        item.relatedToArtist !=
-                                                            null
-                                                    ? '${album.artist} • Similar'
-                                                    : '${album.artist} • ${item.releaseDate}',
+                                                [
+                                                  if (item.releaseTypeLabel ==
+                                                          'Single' ||
+                                                      item.releaseTypeLabel ==
+                                                          'EP')
+                                                    item.releaseTypeLabel!,
+                                                  album.artist,
+                                                  if (item.isRelatedArtist &&
+                                                      item.relatedToArtist !=
+                                                          null)
+                                                    'Similar'
+                                                  else
+                                                    item.releaseDate,
+                                                ].join(' • '),
                                                 maxLines: 1,
                                                 overflow:
                                                     TextOverflow.ellipsis,

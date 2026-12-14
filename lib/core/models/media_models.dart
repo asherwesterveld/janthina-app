@@ -208,6 +208,7 @@ class AlbumItem {
     this.trackCount,
     this.duration = Duration.zero,
     this.resumePosition = Duration.zero,
+    this.recordType,
   });
 
   final String id;
@@ -221,11 +222,38 @@ class AlbumItem {
   final int? trackCount;
   final Duration duration;
   final Duration resumePosition;
+  final String? recordType;
 
   bool get isUnowned => source == MediaSource.discovery;
   bool get isUnownedAlbum => isUnowned && kind == MediaKind.music;
   bool get isUnownedBook => isUnowned && kind == MediaKind.audiobook;
   bool get isOwned => !isUnowned;
+  bool get isSingleOrEp => recordType == 'single' || recordType == 'ep';
+  String? get releaseTypeLabel => switch (recordType) {
+        'single' => 'Single',
+        'ep' => 'EP',
+        'album' => 'Album',
+        _ => null,
+      };
+
+  AlbumItem copyWith({
+    String? recordType,
+  }) {
+    return AlbumItem(
+      id: id,
+      title: title,
+      artist: artist,
+      source: source,
+      artistId: artistId,
+      artworkUrl: artworkUrl,
+      year: year,
+      kind: kind,
+      trackCount: trackCount,
+      duration: duration,
+      resumePosition: resumePosition,
+      recordType: recordType ?? this.recordType,
+    );
+  }
 
   @override
   bool operator ==(Object other) =>
