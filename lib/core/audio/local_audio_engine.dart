@@ -40,6 +40,8 @@ class LocalAudioEngine implements PlaybackEngine {
   double get speed => _player.speed;
 
   bool get isLoadingSource => _isLoadingSource;
+  int? get currentIndex => _player.currentIndex;
+  PlaybackEvent get playbackEvent => _player.playbackEvent;
   ProcessingState get processingState => _player.processingState;
   Duration get bufferedPosition => _player.bufferedPosition;
   bool get hasNext => _player.hasNext;
@@ -54,6 +56,8 @@ class LocalAudioEngine implements PlaybackEngine {
   Stream<PlaybackEvent> get playbackEventStream => _player.playbackEventStream;
   Stream<int?> get currentIndexStream =>
       _player.currentIndexStream.where((_) => !_isLoadingSource);
+  Stream<SequenceState?> get sequenceStateStream =>
+      _player.sequenceStateStream.where((_) => !_isLoadingSource);
   Stream<PlayerState> get playerStateStream => _player.playerStateStream;
   Stream<Duration> get positionStream => _player.positionStream;
   Stream<Duration?> get durationStream => _player.durationStream;

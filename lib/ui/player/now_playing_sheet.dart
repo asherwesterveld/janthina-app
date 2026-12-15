@@ -55,19 +55,29 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   _PlayerPanel _panel = _PlayerPanel.artwork;
   PageController? _coverPageCtrl;
   PageController? _miniPageCtrl;
-  int _syncedPageIndex = -1;
-  int _syncedMiniPageIndex = -1;
   String _syncedQueueKey = '';
   bool _isProgrammaticJump = false;
   bool _isMiniProgrammaticJump = false;
   int? _pendingCoverJumpIndex;
   int? _pendingMiniJumpIndex;
+  Timer? _pendingJumpClearTimer;
 
   @override
   void dispose() {
+    _pendingJumpClearTimer?.cancel();
     _coverPageCtrl?.dispose();
     _miniPageCtrl?.dispose();
     super.dispose();
+  }
+
+  void _markPendingJump({int? cover, int? mini}) {
+    if (cover != null) _pendingCoverJumpIndex = cover;
+    if (mini != null) _pendingMiniJumpIndex = mini;
+    _pendingJumpClearTimer?.cancel();
+    _pendingJumpClearTimer = Timer(const Duration(milliseconds: 1500), () {
+      _pendingCoverJumpIndex = null;
+      _pendingMiniJumpIndex = null;
+    });
   }
 
   void _syncCoverPageController(PlaybackSnapshot playback) {
@@ -87,61 +97,69 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
       _miniPageCtrl?.dispose();
       _miniPageCtrl = PageController(initialPage: currentIndex);
       _syncedQueueKey = qKey;
-      _syncedPageIndex = currentIndex;
-      _syncedMiniPageIndex = currentIndex;
       _pendingCoverJumpIndex = null;
       _pendingMiniJumpIndex = null;
       return;
     }
 
-    if (_pendingCoverJumpIndex != null) {
-      if (currentIndex == _pendingCoverJumpIndex) {
-        _pendingCoverJumpIndex = null;
-      } else {
-        return;
-      }
+    if (_pendingCoverJumpIndex != null &&
+        currentIndex == _pendingCoverJumpIndex) {
+      _pendingCoverJumpIndex = null;
     }
-
-    if (_syncedPageIndex != currentIndex) {
-      _syncedPageIndex = currentIndex;
+    if (_pendingCoverJumpIndex == null && !_isProgrammaticJump) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !(_coverPageCtrl?.hasClients ?? false)) return;
+        if (!mounted ||
+            !(_coverPageCtrl?.hasClients ?? false) ||
+            _pendingCoverJumpIndex != null) {
+          return;
+        }
         final currentPage = _coverPageCtrl!.page?.round() ?? -1;
         if (currentPage != currentIndex) {
-          _isProgrammaticJump = true;
-          _coverPageCtrl!
-              .animateToPage(
-                currentIndex,
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
-              )
-              .whenComplete(() => _isProgrammaticJump = false);
+          if ((currentPage - currentIndex).abs() > 1) {
+            _isProgrammaticJump = true;
+            _coverPageCtrl!.jumpToPage(currentIndex);
+            _isProgrammaticJump = false;
+          } else {
+            _isProgrammaticJump = true;
+            _coverPageCtrl!
+                .animateToPage(
+                  currentIndex,
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                )
+                .whenComplete(() => _isProgrammaticJump = false);
+          }
         }
       });
     }
 
-    if (_pendingMiniJumpIndex != null) {
-      if (currentIndex == _pendingMiniJumpIndex) {
-        _pendingMiniJumpIndex = null;
-      } else {
-        return;
-      }
+    if (_pendingMiniJumpIndex != null &&
+        currentIndex == _pendingMiniJumpIndex) {
+      _pendingMiniJumpIndex = null;
     }
-
-    if (_syncedMiniPageIndex != currentIndex) {
-      _syncedMiniPageIndex = currentIndex;
+    if (_pendingMiniJumpIndex == null && !_isMiniProgrammaticJump) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !(_miniPageCtrl?.hasClients ?? false)) return;
+        if (!mounted ||
+            !(_miniPageCtrl?.hasClients ?? false) ||
+            _pendingMiniJumpIndex != null) {
+          return;
+        }
         final currentPage = _miniPageCtrl!.page?.round() ?? -1;
         if (currentPage != currentIndex) {
-          _isMiniProgrammaticJump = true;
-          _miniPageCtrl!
-              .animateToPage(
-                currentIndex,
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
-              )
-              .whenComplete(() => _isMiniProgrammaticJump = false);
+          if ((currentPage - currentIndex).abs() > 1) {
+            _isMiniProgrammaticJump = true;
+            _miniPageCtrl!.jumpToPage(currentIndex);
+            _isMiniProgrammaticJump = false;
+          } else {
+            _isMiniProgrammaticJump = true;
+            _miniPageCtrl!
+                .animateToPage(
+                  currentIndex,
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                )
+                .whenComplete(() => _isMiniProgrammaticJump = false);
+          }
         }
       });
     }
@@ -441,7 +459,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                   _coverPageCtrl = PageController(
                                     initialPage: playback.currentIndex,
                                   );
-                                  _syncedPageIndex = playback.currentIndex;
                                 }
                                 return PageView.builder(
                                   key: ValueKey('pv_$_syncedQueueKey'),
@@ -450,8 +467,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                   onPageChanged: (idx) {
                                     if (_isProgrammaticJump) return;
                                     if (idx != playback.currentIndex) {
-                                      _syncedPageIndex = idx;
-                                      _pendingCoverJumpIndex = idx;
+                                      _markPendingJump(cover: idx);
                                       handler.jumpToQueueIndex(idx);
                                     }
                                   },
@@ -621,7 +637,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                 _miniPageCtrl = PageController(
                                   initialPage: playback.currentIndex,
                                 );
-                                _syncedMiniPageIndex = playback.currentIndex;
                               }
                               return NotificationListener<ScrollEndNotification>(
                                 onNotification: (n) {
@@ -634,8 +649,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                   if (settled >= 0 &&
                                       settled < playback.queue.length &&
                                       settled != playback.currentIndex) {
-                                    _syncedMiniPageIndex = settled;
-                                    _pendingMiniJumpIndex = settled;
+                                    _markPendingJump(mini: settled);
                                     handler.jumpToQueueIndex(settled);
                                   }
                                   return false;

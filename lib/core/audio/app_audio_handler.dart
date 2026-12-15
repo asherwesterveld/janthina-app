@@ -179,58 +179,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
     _subs.add(_localEngine.playbackEventStream.listen(_broadcastPlaybackState));
 
+    _subs.add(_localEngine.currentIndexStream.listen(_syncLocalTrackIndex));
     _subs.add(
-      _localEngine.currentIndexStream.listen((idx) {
-        if (_isCasting || _localSuppressedForCast || idx == null) return;
-
-        final tagId = _localEngine.currentSourceTagId;
-        int resolvedIdx;
-        if (tagId != null) {
-          if (idx >= 0 &&
-              idx < _snapshot.queue.length &&
-              _snapshot.queue[idx].id == tagId) {
-            resolvedIdx = idx;
-          } else {
-            resolvedIdx = _snapshot.queue.indexWhere((t) => t.id == tagId);
-            if (resolvedIdx < 0) return;
-          }
-        } else {
-          if (idx < 0 || idx >= _snapshot.queue.length) return;
-          resolvedIdx = idx;
-        }
-
-        final prevTrack = _snapshot.currentTrack;
-        final track = _snapshot.queue[resolvedIdx];
-        if (resolvedIdx == _snapshot.currentIndex && prevTrack?.id == track.id) {
-          return;
-        }
-
-        // Mark completed long-form episode if advancing away from it.
-        if (prevTrack != null && prevTrack.kind.isLongForm) {
-          unawaited(_saveResumePos(prevTrack.id, Duration.zero));
-          if (prevTrack.kind == MediaKind.podcast) {
-            unawaited(_libraryDb?.setEpisodePlayed(prevTrack.id, true));
-            if (_settings.autoDeletePlayedPodcasts) {
-              unawaited(_downloads?.deleteDownload(prevTrack.id));
-            }
-          }
-        }
-
-        if (_snapshot.sleepAtEndOfTrack) {
-          unawaited(_localEngine.pause());
-          _emit(_snapshot.copyWith(clearSleepTimer: true));
-        }
-
-        _queueCtrl.jumpTo(resolvedIdx);
-        mediaItem.add(_toMediaItem(track));
-        unawaited(_applyReplayGain(track));
-        _emit(_snapshot.copyWith(
-          currentIndex: resolvedIdx,
-          currentTrack: track,
-          duration: track.duration,
-        ));
-        _maybePrefetchAutoplayRadio();
-      }),
+      _localEngine.sequenceStateStream.listen(
+        (seq) => _syncLocalTrackIndex(seq?.currentIndex),
+      ),
     );
 
     _subs.add(
@@ -369,8 +322,13 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         cs.isBuffering != _snapshot.isBuffering ||
         nextDur != _snapshot.duration;
     if (stateChanged) {
-      if (trackChanged && cs.currentTrackId != null) {
-        _queueCtrl.syncIndexByTrackId(cs.currentTrackId!);
+      if (trackChanged && syncedTrack != null) {
+        if (cs.currentTrackId != null) {
+          _queueCtrl.syncIndexByTrackId(cs.currentTrackId!);
+        }
+        if (mediaItem.value != null) {
+          mediaItem.add(_toMediaItem(syncedTrack));
+        }
       }
       _emit(_snapshot.copyWith(
         currentIndex: syncedIdx,
@@ -419,8 +377,77 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     await _localEngine.setVolume(linear);
   }
 
+  bool _syncingLocalIndex = false;
+
+  void _syncLocalTrackIndex(int? idx) {
+    if (_syncingLocalIndex ||
+        _isCasting ||
+        _localSuppressedForCast ||
+        idx == null ||
+        _localEngine.isLoadingSource) {
+      return;
+    }
+
+    final tagId = _localEngine.currentSourceTagId;
+    int resolvedIdx;
+    if (tagId != null) {
+      if (idx >= 0 &&
+          idx < _snapshot.queue.length &&
+          _snapshot.queue[idx].id == tagId) {
+        resolvedIdx = idx;
+      } else {
+        resolvedIdx = _snapshot.queue.indexWhere((t) => t.id == tagId);
+        if (resolvedIdx < 0) return;
+      }
+    } else {
+      if (idx < 0 || idx >= _snapshot.queue.length) return;
+      resolvedIdx = idx;
+    }
+
+    final prevTrack = _snapshot.currentTrack;
+    final track = _snapshot.queue[resolvedIdx];
+    if (resolvedIdx == _snapshot.currentIndex && prevTrack?.id == track.id) {
+      return;
+    }
+
+    _syncingLocalIndex = true;
+    try {
+      // Mark completed long-form episode if advancing away from it.
+      if (prevTrack != null && prevTrack.kind.isLongForm) {
+        unawaited(_saveResumePos(prevTrack.id, Duration.zero));
+        if (prevTrack.kind == MediaKind.podcast) {
+          unawaited(_libraryDb?.setEpisodePlayed(prevTrack.id, true));
+          if (_settings.autoDeletePlayedPodcasts) {
+            unawaited(_downloads?.deleteDownload(prevTrack.id));
+          }
+        }
+      }
+
+      if (_snapshot.sleepAtEndOfTrack) {
+        unawaited(_localEngine.pause());
+        _emit(_snapshot.copyWith(clearSleepTimer: true));
+      }
+
+      _queueCtrl.jumpTo(resolvedIdx);
+      mediaItem.add(_toMediaItem(track));
+      unawaited(_applyReplayGain(track));
+      _emit(_snapshot.copyWith(
+        currentIndex: resolvedIdx,
+        currentTrack: track,
+        duration: track.duration,
+      ));
+      _broadcastPlaybackState(_localEngine.playbackEvent);
+      _maybePrefetchAutoplayRadio();
+    } finally {
+      _syncingLocalIndex = false;
+    }
+  }
+
   void _broadcastPlaybackState(PlaybackEvent event) {
     if (_isCasting || _localSuppressedForCast) return;
+    if (!_syncingLocalIndex) {
+      _syncLocalTrackIndex(_localEngine.currentIndex);
+    }
     final playing = _localEngine.isPlaying;
     final isLongForm = _snapshot.currentTrack?.kind.isLongForm ?? false;
 
