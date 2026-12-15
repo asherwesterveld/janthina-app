@@ -16,7 +16,6 @@ import 'long_form_info_panel.dart';
 import 'lyrics_panel.dart';
 import 'player_seek_bar.dart';
 import 'track_details_panel.dart';
-import 'unowned_art_overlay.dart';
 import 'up_next_panel.dart';
 
 enum _PlayerPanel {
@@ -442,10 +441,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                                 ),
                                               ),
                                             ),
-                                            if (isUnowned)
-                                              UnownedArtOverlay(
-                                                track: qTrack,
-                                              ),
                                           ],
                                         ),
                                       ),
@@ -496,8 +491,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                       ),
                                     ),
                                   ),
-                                  if (t > 0.7 && track.isUnowned)
-                                    UnownedArtOverlay(track: track),
                                 ],
                               ),
                             ),
@@ -668,7 +661,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(
           children: [
-            // Top bar: Minimize | (Inbox for Podcast) | Download/Request | Open in app | Cast (NO 3 dots)
+            // Top bar: Minimize | (Request + Open pills if unowned, else Download + Open) | Cast
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onVerticalDragUpdate: (d) => _onDragUpdate(d, maxTravel),
@@ -685,37 +678,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                     onPressed: _collapse,
                   ),
                   const Spacer(),
-                  if (track.kind == MediaKind.podcast)
-                    Builder(
-                      builder: (context) {
-                        final inInbox = ref
-                                .watch(episodeStatesProvider)
-                                .value?[track.id]
-                                ?.inboxState ==
-                            1;
-                        return IconButton(
-                          icon: Icon(
-                            inInbox
-                                ? Icons.inbox_rounded
-                                : Icons.inbox_outlined,
-                            color: inInbox ? accent : fg,
-                          ),
-                          tooltip: inInbox
-                              ? 'Remove from Inbox'
-                              : 'Add to Inbox',
-                          onPressed: () async {
-                            await ref
-                                .read(libraryDbProvider)
-                                .setEpisodeInInbox(track.id, !inInbox);
-                            ref.invalidate(podcastInboxProvider);
-                          },
-                        );
-                      },
-                    ),
-                  if (track.isUnowned)
-                    IconButton(
-                      icon: Icon(Icons.add_circle_outline_rounded, color: fg),
-                      tooltip: 'Request',
+                  if (track.isUnowned) ...[
+                    FilledButton.icon(
                       onPressed: () => unawaited(
                         submitOrStubMediaRequest(
                           context,
@@ -727,8 +691,26 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                           externalId: track.id,
                         ),
                       ),
-                    )
-                  else
+                      icon: const Icon(Icons.add_circle_outline_rounded, size: 15),
+                      label: const Text('Request', style: TextStyle(fontSize: 12)),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    FilledButton.tonalIcon(
+                      onPressed: () => showOpenInAnotherAppSheet(context, query),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                      label: const Text('Open', style: TextStyle(fontSize: 12)),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                  ] else ...[
                     IconButton(
                       icon: dlProgress != null
                           ? SizedBox(
@@ -757,11 +739,14 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                         }
                       },
                     ),
-                  IconButton(
-                    icon: Icon(Icons.open_in_new_rounded, color: fg),
-                    tooltip: 'Open in another app',
-                    onPressed: () => showOpenInAnotherAppSheet(context, query),
-                  ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      icon: Icon(Icons.open_in_new_rounded, color: fg),
+                      tooltip: 'Open in another app',
+                      onPressed: () => showOpenInAnotherAppSheet(context, query),
+                    ),
+                  ],
+                  const SizedBox(width: 4),
                   IconButton(
                     icon: Icon(
                       ref.watch(castStateProvider).isConnected
@@ -828,7 +813,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
               ),
             ),
 
-            // Metadata + actions
+            // Metadata + inline actions (single row)
             if (track.kind == MediaKind.music) ...[
               Row(
                 children: [
@@ -841,7 +826,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 21,
+                            fontSize: 20,
                             fontWeight: FontWeight.w700,
                             color: fg,
                           ),
@@ -897,12 +882,15 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                       ],
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
+                  const SizedBox(width: 4),
                   IconButton(
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    padding: EdgeInsets.zero,
+                    iconSize: 21,
                     icon: Icon(
                       track.isFavorite
                           ? Icons.favorite_rounded
@@ -936,6 +924,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                     },
                   ),
                   IconButton(
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    padding: EdgeInsets.zero,
+                    iconSize: 21,
                     icon: Icon(
                       disliked
                           ? Icons.thumb_down_rounded
@@ -965,6 +960,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                   ),
                   if (!track.isUnowned)
                     IconButton(
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                        minWidth: 34,
+                        minHeight: 34,
+                      ),
+                      padding: EdgeInsets.zero,
+                      iconSize: 21,
                       icon: Icon(Icons.playlist_add_rounded, color: fgMuted),
                       tooltip: 'Add to playlist',
                       onPressed: () =>
@@ -973,46 +975,76 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                 ],
               ),
             ] else ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      track.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: fg,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(6),
-                      onTap: track.kind == MediaKind.podcast
-                          ? () => _navigateToPodcast(context, track)
-                          : (track.albumId != null
-                              ? () => _navigateToAlbum(track)
-                              : null),
-                      child: Text(
-                        track.kind == MediaKind.audiobook &&
-                                track.album != null &&
-                                track.album != track.title
-                            ? '${track.album} • ${track.artist}'
-                            : track.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: fgMuted,
-                          fontWeight: FontWeight.w500,
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          track.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: fg,
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 4),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: track.kind == MediaKind.podcast
+                              ? () => _navigateToPodcast(context, track)
+                              : (track.albumId != null
+                                  ? () => _navigateToAlbum(track)
+                                  : null),
+                          child: Text(
+                            track.kind == MediaKind.audiobook &&
+                                    track.album != null &&
+                                    track.album != track.title
+                                ? '${track.album} • ${track.artist}'
+                                : track.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              color: fgMuted,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  if (track.kind == MediaKind.podcast)
+                    Builder(
+                      builder: (context) {
+                        final inInbox = ref
+                                .watch(episodeStatesProvider)
+                                .value?[track.id]
+                                ?.inboxState ==
+                            1;
+                        return IconButton(
+                          icon: Icon(
+                            inInbox
+                                ? Icons.inbox_rounded
+                                : Icons.inbox_outlined,
+                            color: inInbox ? accent : fgMuted,
+                          ),
+                          tooltip: inInbox
+                              ? 'Remove from Inbox'
+                              : 'Add to Inbox',
+                          onPressed: () async {
+                            await ref
+                                .read(libraryDbProvider)
+                                .setEpisodeInInbox(track.id, !inInbox);
+                            ref.invalidate(podcastInboxProvider);
+                          },
+                        );
+                      },
+                    ),
+                ],
               ),
             ],
 
@@ -1031,92 +1063,105 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
             if (track.kind == MediaKind.music)
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  TextButton.icon(
-                    onPressed: () => setState(() {
-                      _panel = activePanel == _PlayerPanel.details
-                          ? _PlayerPanel.artwork
-                          : _PlayerPanel.details;
-                    }),
-                    icon: const Icon(Icons.info_outline_rounded, size: 19),
-                    label: const Text('DETAILS'),
-                    style: TextButton.styleFrom(
-                      foregroundColor:
-                          activePanel == _PlayerPanel.details ? accent : fgMuted,
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () => setState(() {
+                        _panel = activePanel == _PlayerPanel.details
+                            ? _PlayerPanel.artwork
+                            : _PlayerPanel.details;
+                      }),
+                      icon: const Icon(Icons.info_outline_rounded, size: 18),
+                      label: const Text('DETAILS', maxLines: 1),
+                      style: TextButton.styleFrom(
+                        foregroundColor: activePanel == _PlayerPanel.details
+                            ? accent
+                            : fgMuted,
+                      ),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () => setState(() {
-                      _panel = activePanel == _PlayerPanel.queue
-                          ? _PlayerPanel.artwork
-                          : _PlayerPanel.queue;
-                    }),
-                    icon: const Icon(Icons.queue_music_rounded, size: 19),
-                    label: const Text('QUEUE'),
-                    style: TextButton.styleFrom(
-                      foregroundColor:
-                          activePanel == _PlayerPanel.queue ? accent : fgMuted,
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () => setState(() {
+                        _panel = activePanel == _PlayerPanel.queue
+                            ? _PlayerPanel.artwork
+                            : _PlayerPanel.queue;
+                      }),
+                      icon: const Icon(Icons.queue_music_rounded, size: 18),
+                      label: const Text('QUEUE', maxLines: 1),
+                      style: TextButton.styleFrom(
+                        foregroundColor: activePanel == _PlayerPanel.queue
+                            ? accent
+                            : fgMuted,
+                      ),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () => setState(() {
-                      _panel = activePanel == _PlayerPanel.lyrics
-                          ? _PlayerPanel.artwork
-                          : _PlayerPanel.lyrics;
-                    }),
-                    icon: const Icon(Icons.lyrics_outlined, size: 19),
-                    label: const Text('LYRICS'),
-                    style: TextButton.styleFrom(
-                      foregroundColor:
-                          activePanel == _PlayerPanel.lyrics ? accent : fgMuted,
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () => setState(() {
+                        _panel = activePanel == _PlayerPanel.lyrics
+                            ? _PlayerPanel.artwork
+                            : _PlayerPanel.lyrics;
+                      }),
+                      icon: const Icon(Icons.lyrics_outlined, size: 18),
+                      label: const Text('LYRICS', maxLines: 1),
+                      style: TextButton.styleFrom(
+                        foregroundColor: activePanel == _PlayerPanel.lyrics
+                            ? accent
+                            : fgMuted,
+                      ),
                     ),
                   ),
                 ],
               )
             else
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  TextButton.icon(
-                    onPressed: () => setState(() {
-                      _panel = activePanel == _PlayerPanel.info
-                          ? _PlayerPanel.artwork
-                          : _PlayerPanel.info;
-                    }),
-                    icon: const Icon(Icons.info_outline_rounded, size: 19),
-                    label: const Text('INFO'),
-                    style: TextButton.styleFrom(
-                      foregroundColor:
-                          activePanel == _PlayerPanel.info ? accent : fgMuted,
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () => setState(() {
+                        _panel = activePanel == _PlayerPanel.info
+                            ? _PlayerPanel.artwork
+                            : _PlayerPanel.info;
+                      }),
+                      icon: const Icon(Icons.info_outline_rounded, size: 18),
+                      label: const Text('INFO', maxLines: 1),
+                      style: TextButton.styleFrom(
+                        foregroundColor:
+                            activePanel == _PlayerPanel.info ? accent : fgMuted,
+                      ),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () => setState(() {
-                      _panel = activePanel == _PlayerPanel.chapters
-                          ? _PlayerPanel.artwork
-                          : _PlayerPanel.chapters;
-                    }),
-                    icon: const Icon(Icons.list_alt_rounded, size: 19),
-                    label: const Text('CHAPTERS'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: activePanel == _PlayerPanel.chapters
-                          ? accent
-                          : fgMuted,
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () => setState(() {
+                        _panel = activePanel == _PlayerPanel.chapters
+                            ? _PlayerPanel.artwork
+                            : _PlayerPanel.chapters;
+                      }),
+                      icon: const Icon(Icons.list_alt_rounded, size: 18),
+                      label: const Text('CHAPTERS', maxLines: 1),
+                      style: TextButton.styleFrom(
+                        foregroundColor: activePanel == _PlayerPanel.chapters
+                            ? accent
+                            : fgMuted,
+                      ),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () => setState(() {
-                      _panel = activePanel == _PlayerPanel.bookmarks
-                          ? _PlayerPanel.artwork
-                          : _PlayerPanel.bookmarks;
-                    }),
-                    icon: const Icon(Icons.bookmark_border_rounded, size: 19),
-                    label: const Text('BOOKMARKS'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: activePanel == _PlayerPanel.bookmarks
-                          ? accent
-                          : fgMuted,
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () => setState(() {
+                        _panel = activePanel == _PlayerPanel.bookmarks
+                            ? _PlayerPanel.artwork
+                            : _PlayerPanel.bookmarks;
+                      }),
+                      icon: const Icon(Icons.bookmark_border_rounded, size: 18),
+                      label: const Text('MARKS', maxLines: 1),
+                      style: TextButton.styleFrom(
+                        foregroundColor: activePanel == _PlayerPanel.bookmarks
+                            ? accent
+                            : fgMuted,
+                      ),
                     ),
                   ),
                 ],

@@ -18,6 +18,22 @@ class PodcastSocialInteract {
   final String? accountId;
 }
 
+class PodcastComment {
+  const PodcastComment({
+    required this.authorName,
+    required this.authorHandle,
+    required this.content,
+    this.createdAt,
+    this.url,
+  });
+
+  final String authorName;
+  final String authorHandle;
+  final String content;
+  final DateTime? createdAt;
+  final String? url;
+}
+
 class Podcast20Extras {
   const Podcast20Extras({
     this.commentsUrl,
@@ -25,6 +41,7 @@ class Podcast20Extras {
     this.chaptersUrl,
     this.transcriptUrl,
     this.transcriptType,
+    this.formattedDescription,
   });
 
   final String? commentsUrl;
@@ -32,6 +49,7 @@ class Podcast20Extras {
   final String? chaptersUrl;
   final String? transcriptUrl;
   final String? transcriptType;
+  final String? formattedDescription;
 }
 
 class PodcastChapter {
@@ -264,6 +282,23 @@ class PodcastService {
       description: description,
     );
 
+    final channelCommentsUrl = _textOf(channel, 'comments');
+    final channelSocial = <PodcastSocialInteract>[];
+    for (final el in channel.childElements) {
+      if (el.name.local == 'socialInteract') {
+        final uri = el.getAttribute('uri');
+        if (uri != null && uri.isNotEmpty) {
+          channelSocial.add(
+            PodcastSocialInteract(
+              protocol: el.getAttribute('protocol') ?? 'web',
+              uri: uri,
+              accountId: el.getAttribute('accountId'),
+            ),
+          );
+        }
+      }
+    }
+
     final episodes = <AudioTrack>[];
     final extras = <String, Podcast20Extras>{};
     for (final item in channel.findElements('item')) {
@@ -276,14 +311,17 @@ class PodcastService {
       final idSeed =
           (rawGuid != null && rawGuid.isNotEmpty) ? rawGuid : audioUrl;
       final epId = stableEpisodeId(idSeed);
-      final epDesc = _stripHtml(
-        _textOf(item, 'summary', namespace: '*') ??
-            _textOf(item, 'description') ??
-            '',
-      );
+      final encodedHtml = _textOf(item, 'encoded', namespace: '*');
+      final descHtml = _textOf(item, 'description');
+      final summaryHtml = _textOf(item, 'summary', namespace: '*');
+      final rawRichDesc = [encodedHtml, descHtml, summaryHtml]
+          .whereType<String>()
+          .where((s) => s.trim().isNotEmpty)
+          .fold<String>('', (best, s) => s.length > best.length ? s : best);
+      final epDesc = _formatShowNotesHtml(rawRichDesc);
       final durationStr = _textOf(item, 'duration', namespace: '*');
       final pubDateStr = _textOf(item, 'pubDate');
-      final commentsUrl = _textOf(item, 'comments');
+      final commentsUrl = _textOf(item, 'comments') ?? channelCommentsUrl;
 
       String? epArt = showArt;
       String? chaptersUrl;
@@ -330,19 +368,18 @@ class PodcastService {
           }
         }
       }
-
-      if (commentsUrl != null ||
-          chaptersUrl != null ||
-          transcriptUrl != null ||
-          social.isNotEmpty) {
-        extras[epId] = Podcast20Extras(
-          commentsUrl: commentsUrl,
-          socialInteract: social,
-          chaptersUrl: chaptersUrl,
-          transcriptUrl: transcriptUrl,
-          transcriptType: transcriptType,
-        );
+      if (social.isEmpty && channelSocial.isNotEmpty) {
+        social.addAll(channelSocial);
       }
+
+      extras[epId] = Podcast20Extras(
+        commentsUrl: commentsUrl,
+        socialInteract: social,
+        chaptersUrl: chaptersUrl,
+        transcriptUrl: transcriptUrl,
+        transcriptType: transcriptType,
+        formattedDescription: epDesc.isNotEmpty ? epDesc : null,
+      );
 
       episodes.add(
         AudioTrack(
@@ -620,6 +657,102 @@ class PodcastService {
     } catch (_) {
       return const [];
     }
+  }
+
+  Future<List<PodcastComment>> fetchSocialComments(
+    Podcast20Extras? extras,
+  ) async {
+    if (extras == null || extras.socialInteract.isEmpty) return const [];
+    final out = <PodcastComment>[];
+    for (final item in extras.socialInteract.take(2)) {
+      final parsed = Uri.tryParse(item.uri);
+      if (parsed == null || !parsed.hasAuthority) continue;
+      // Support Mastodon/ActivityPub URLs:
+      // https://host/@user/123456 or https://host/users/user/statuses/123456
+      final segs = parsed.pathSegments;
+      String? statusId;
+      if (segs.length >= 2 && segs[0].startsWith('@')) {
+        statusId = segs[1];
+      } else if (segs.length >= 4 && segs[2] == 'statuses') {
+        statusId = segs[3];
+      }
+      if (statusId == null || !RegExp(r'^\d+$').hasMatch(statusId)) continue;
+      try {
+        final ctxUrl =
+            '${parsed.scheme}://${parsed.authority}/api/v1/statuses/$statusId/context';
+        final res = await _dio.get<Map<String, dynamic>>(ctxUrl);
+        final descendants =
+            (res.data?['descendants'] as List<dynamic>?) ?? const [];
+        for (final raw in descendants.whereType<Map<String, dynamic>>()) {
+          final acct = raw['account'] as Map<String, dynamic>?;
+          final content = _formatShowNotesHtml(
+            (raw['content'] as String?) ?? '',
+          );
+          if (content.isEmpty) continue;
+          out.add(
+            PodcastComment(
+              authorName: (acct?['display_name'] as String?)?.trim().isNotEmpty ==
+                      true
+                  ? acct!['display_name'] as String
+                  : (acct?['username'] as String? ?? 'Listener'),
+              authorHandle: (acct?['acct'] as String?) ?? '',
+              content: content,
+              createdAt: DateTime.tryParse(
+                (raw['created_at'] as String?) ?? '',
+              ),
+              url: raw['url'] as String?,
+            ),
+          );
+        }
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  static String _decodeHtmlEntities(String input) {
+    return input
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&apos;', "'")
+        .replaceAll('&rsquo;', '’')
+        .replaceAll('&lsquo;', '‘')
+        .replaceAll('&rdquo;', '”')
+        .replaceAll('&ldquo;', '“')
+        .replaceAll('&mdash;', '—')
+        .replaceAll('&ndash;', '–')
+        .replaceAll('&hellip;', '…')
+        .replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+          final code = int.tryParse(m.group(1)!);
+          return code != null ? String.fromCharCode(code) : m.group(0)!;
+        })
+        .replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
+          final code = int.tryParse(m.group(1)!, radix: 16);
+          return code != null ? String.fromCharCode(code) : m.group(0)!;
+        });
+  }
+
+  static String _formatShowNotesHtml(String input) {
+    if (input.trim().isEmpty) return '';
+    var text = input
+        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(
+          RegExp(r'</(p|div|h[1-6]|blockquote)>', caseSensitive: false),
+          '\n\n',
+        )
+        .replaceAll(RegExp(r'<li[^>]*>', caseSensitive: false), '\n• ')
+        .replaceAll(RegExp(r'</li>', caseSensitive: false), '')
+        .replaceAll(RegExp(r'<[^>]*>'), '');
+    text = _decodeHtmlEntities(text);
+    text = text
+        .replaceAll(RegExp(r'[ \t]+\n'), '\n')
+        .replaceAll(RegExp(r'\n[ \t]+'), '\n')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+        .trim();
+    return text;
   }
 
   static String _stripHtml(String input) {

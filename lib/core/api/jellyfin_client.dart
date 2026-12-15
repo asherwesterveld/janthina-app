@@ -1458,6 +1458,28 @@ class JellyfinClient {
     );
   }
 
+  Future<List<AudioTrack>> getTracksByIds(List<String> ids) async {
+    final s = _session;
+    if (s == null || ids.isEmpty) return const [];
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '${s.serverUrl}/Users/${s.userId}/Items',
+        queryParameters: {
+          'Ids': ids.join(','),
+          'Fields': 'PrimaryImageAspectRatio,UserData',
+        },
+        options: _authedOptions(),
+      );
+      final items = (res.data?['Items'] as List<dynamic>?) ?? const [];
+      return items
+          .whereType<Map<String, dynamic>>()
+          .map(_parseTrack)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<TrackFileDetails?> getTrackFileDetails(String itemId) async {
     final s = _session;
     if (s == null || itemId.isEmpty) return null;

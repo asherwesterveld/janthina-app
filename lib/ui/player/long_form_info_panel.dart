@@ -26,7 +26,7 @@ class LongFormInfoPanel extends ConsumerStatefulWidget {
 }
 
 class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
-  Future<Podcast20Extras?>? _podExtrasFuture;
+  Future<(Podcast20Extras?, List<PodcastComment>)>? _podFuture;
   Future<AudiobookDetails?>? _bookDetailsFuture;
 
   @override
@@ -45,20 +45,7 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
 
   void _load() {
     if (widget.track.kind == MediaKind.podcast) {
-      final svc = ref.read(podcastServiceProvider);
-      final cached = svc.extrasForEpisode(widget.track.id);
-      if (cached != null) {
-        _podExtrasFuture = Future.value(cached);
-      } else {
-        final show = ref.read(podcastsProvider).cast<PodcastShow?>().firstWhere(
-              (s) =>
-                  s!.title.toLowerCase() == widget.track.artist.toLowerCase(),
-              orElse: () => null,
-            );
-        _podExtrasFuture = show != null
-            ? svc.fetchEpisodeExtras(show, widget.track.id)
-            : Future.value();
-      }
+      _podFuture = _loadPodcastInfo();
     } else if (widget.track.kind == MediaKind.audiobook) {
       final bookId = widget.track.albumId ?? widget.track.id;
       final jf = ref.read(jellyfinClientProvider);
@@ -71,6 +58,22 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
         ),
       );
     }
+  }
+
+  Future<(Podcast20Extras?, List<PodcastComment>)> _loadPodcastInfo() async {
+    final svc = ref.read(podcastServiceProvider);
+    var extras = svc.extrasForEpisode(widget.track.id);
+    if (extras == null) {
+      final show = ref.read(podcastsProvider).cast<PodcastShow?>().firstWhere(
+            (s) => s!.title.toLowerCase() == widget.track.artist.toLowerCase(),
+            orElse: () => null,
+          );
+      if (show != null) {
+        extras = await svc.fetchEpisodeExtras(show, widget.track.id);
+      }
+    }
+    final comments = await svc.fetchSocialComments(extras);
+    return (extras, comments);
   }
 
   @override
@@ -86,15 +89,18 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
     final dateText = ep.publishedAt != null
         ? DateFormat.yMMMd().format(ep.publishedAt!.toLocal())
         : null;
-    final notes = (ep.description != null && ep.description!.isNotEmpty)
-        ? ep.description!
-        : 'No show notes available for this episode.';
 
-    return FutureBuilder<Podcast20Extras?>(
-      future: _podExtrasFuture,
+    return FutureBuilder<(Podcast20Extras?, List<PodcastComment>)>(
+      future: _podFuture,
       builder: (context, snap) {
-        final extras = snap.data;
-        final hasComments = extras != null &&
+        final extras = snap.data?.$1;
+        final comments = snap.data?.$2 ?? const <PodcastComment>[];
+        final notes = (extras?.formattedDescription?.isNotEmpty == true)
+            ? extras!.formattedDescription!
+            : (ep.description != null && ep.description!.isNotEmpty)
+                ? ep.description!
+                : 'No show notes available for this episode.';
+        final hasCommentLinks = extras != null &&
             (extras.commentsUrl != null || extras.socialInteract.isNotEmpty);
 
         return ListView(
@@ -146,49 +152,100 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
                 padding: EdgeInsets.all(12),
                 child: Center(child: CircularProgressIndicator()),
               )
-            else if (!hasComments)
-              Text(
-                'This episode feed does not include Podcast 2.0 comments or socialInteract links.',
-                style: TextStyle(color: widget.fgMuted, fontSize: 13),
-              )
             else ...[
-              if (extras.commentsUrl != null)
+              for (final c in comments)
                 Card(
                   margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: Icon(Icons.forum_outlined, color: widget.accent),
-                    title: const Text('Episode Comments'),
-                    subtitle: Text(
-                      extras.commentsUrl!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-                    onTap: () => launchUrl(
-                      Uri.parse(extras.commentsUrl!),
-                      mode: LaunchMode.externalApplication,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                c.authorHandle.isNotEmpty
+                                    ? '${c.authorName} (@${c.authorHandle})'
+                                    : c.authorName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                  color: widget.accent,
+                                ),
+                              ),
+                            ),
+                            if (c.createdAt != null)
+                              Text(
+                                DateFormat.MMMd().format(c.createdAt!.toLocal()),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: widget.fgMuted,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          c.content,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: widget.fg,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              for (final s in extras.socialInteract)
-                Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: Icon(Icons.alternate_email_rounded,
-                        color: widget.accent),
-                    title: Text('${s.protocol} discussion'),
-                    subtitle: Text(
-                      s.accountId != null ? '${s.accountId} • ${s.uri}' : s.uri,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-                    onTap: () => launchUrl(
-                      Uri.parse(s.uri),
-                      mode: LaunchMode.externalApplication,
+              if (!hasCommentLinks && comments.isEmpty)
+                Text(
+                  'This RSS feed does not publish Podcast 2.0 comments or ActivityPub socialInteract links.',
+                  style: TextStyle(color: widget.fgMuted, fontSize: 13),
+                )
+              else if (extras != null) ...[
+                if (extras.commentsUrl != null)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      leading: Icon(Icons.forum_outlined, color: widget.accent),
+                      title: const Text('Episode Comments'),
+                      subtitle: Text(
+                        extras.commentsUrl!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                      onTap: () => launchUrl(
+                        Uri.parse(extras.commentsUrl!),
+                        mode: LaunchMode.externalApplication,
+                      ),
                     ),
                   ),
-                ),
+                for (final s in extras.socialInteract)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.alternate_email_rounded,
+                        color: widget.accent,
+                      ),
+                      title: Text('${s.protocol} discussion'),
+                      subtitle: Text(
+                        s.accountId != null ? '${s.accountId} • ${s.uri}' : s.uri,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                      onTap: () => launchUrl(
+                        Uri.parse(s.uri),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                  ),
+              ],
             ],
           ],
         );

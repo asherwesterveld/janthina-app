@@ -10,6 +10,7 @@ import '../widgets/cast_sheet.dart';
 import '../widgets/external_links.dart';
 import 'detail_screens.dart';
 import 'details/smart_mix_screen.dart';
+import 'dislikes_screen.dart';
 import 'logs_screen.dart';
 import 'media_requests_screen.dart';
 import 'settings_screen.dart';
@@ -136,6 +137,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         builder: (_) => const MediaRequestsScreen(),
                       ),
                     );
+                  } else if (value == 'dislikes') {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const DislikesScreen(),
+                      ),
+                    );
                   } else if (value == 'logout') {
                     ref.read(authProvider.notifier).logout();
                   } else if (value == 'login') {
@@ -163,6 +171,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       value: 'requests',
                       child: Text('My requests'),
                     ),
+                  const PopupMenuItem<String>(
+                    value: 'dislikes',
+                    child: Text('My dislikes'),
+                  ),
                   const PopupMenuItem<String>(
                     value: 'logs',
                     child: Text('App logs'),
@@ -1262,12 +1274,18 @@ class _MixQuadPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (previewUrls.length >= 2) {
+    final unique = <String>[];
+    for (final u in previewUrls) {
+      if (u.isNotEmpty && !unique.contains(u)) {
+        unique.add(u);
+      }
+    }
+    if (unique.length >= 2) {
       final tiles = [
-        previewUrls[0],
-        previewUrls[1],
-        previewUrls[previewUrls.length > 2 ? 2 : 0],
-        previewUrls[previewUrls.length > 3 ? 3 : 1],
+        unique[0],
+        unique[1],
+        unique[unique.length > 2 ? 2 : 0],
+        unique[unique.length > 3 ? 3 : 1],
       ];
       return Column(
         children: [

@@ -26,7 +26,6 @@ class ChaptersTranscriptPanel extends ConsumerStatefulWidget {
 
 class _ChaptersTranscriptPanelState
     extends ConsumerState<ChaptersTranscriptPanel> {
-  int _tabIndex = 0; // 0 = Chapters, 1 = Transcript
   Future<(List<PodcastChapter>, List<TranscriptCue>)>? _podcastFuture;
   Future<AudiobookDetails?>? _bookFuture;
 
@@ -79,6 +78,60 @@ class _ChaptersTranscriptPanelState
     return (
       results[0] as List<PodcastChapter>,
       results[1] as List<TranscriptCue>,
+    );
+  }
+
+  List<TranscriptCue> _cuesForChapter(
+    List<PodcastChapter> chapters,
+    int index,
+    List<TranscriptCue> allCues,
+  ) {
+    if (allCues.isEmpty) return const [];
+    final start = chapters[index].startTime;
+    final end =
+        index + 1 < chapters.length ? chapters[index + 1].startTime : null;
+    return allCues.where((c) {
+      if (c.startTime < start) return false;
+      if (end != null && c.startTime >= end) return false;
+      return true;
+    }).toList();
+  }
+
+  Widget _buildCueTile(TranscriptCue cue) {
+    final handler = ref.read(audioHandlerProvider);
+    return InkWell(
+      onTap:
+          cue.startTime > Duration.zero ? () => handler.seek(cue.startTime) : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (cue.startTime > Duration.zero)
+              SizedBox(
+                width: 56,
+                child: Text(
+                  formatDuration(cue.startTime),
+                  style: TextStyle(
+                    color: widget.accent,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            Expanded(
+              child: Text(
+                cue.speaker != null ? '${cue.speaker}: ${cue.text}' : cue.text,
+                style: TextStyle(
+                  color: widget.fg,
+                  fontSize: 13.5,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -140,114 +193,99 @@ class _ChaptersTranscriptPanelState
         final chapters = snap.data?.$1 ?? const <PodcastChapter>[];
         final cues = snap.data?.$2 ?? const <TranscriptCue>[];
 
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: SegmentedButton<int>(
-                segments: [
-                  ButtonSegment(
-                    value: 0,
-                    label: Text('Chapters (${chapters.length})'),
+        if (chapters.isEmpty && cues.isEmpty) {
+          return Center(
+            child: Text(
+              'No chapters or transcript available for this episode.',
+              style: TextStyle(color: widget.fgMuted),
+            ),
+          );
+        }
+
+        if (chapters.isEmpty) {
+          return ListView.builder(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            itemCount: cues.length,
+            itemBuilder: (_, i) => _buildCueTile(cues[i]),
+          );
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          itemCount: chapters.length,
+          itemBuilder: (_, i) {
+            final ch = chapters[i];
+            final chCues = _cuesForChapter(chapters, i, cues);
+            if (chCues.isEmpty) {
+              return ListTile(
+                dense: true,
+                leading: Text(
+                  formatDuration(ch.startTime),
+                  style: TextStyle(
+                    color: widget.accent,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
                   ),
-                  ButtonSegment(
-                    value: 1,
-                    label: Text('Transcript (${cues.length})'),
+                ),
+                title: Text(
+                  ch.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: widget.fg, fontSize: 14),
+                ),
+                onTap: () => handler.seek(ch.startTime),
+              );
+            }
+            return ExpansionTile(
+              tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+              leading: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => handler.seek(ch.startTime),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
                   ),
-                ],
-                selected: {_tabIndex},
-                onSelectionChanged: (s) => setState(() => _tabIndex = s.first),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.play_arrow_rounded,
+                        size: 16,
+                        color: widget.accent,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        formatDuration(ch.startTime),
+                        style: TextStyle(
+                          color: widget.accent,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            Expanded(
-              child: _tabIndex == 0
-                  ? (chapters.isEmpty
-                      ? Center(
-                          child: Text(
-                            'No chapters available for this episode.',
-                            style: TextStyle(color: widget.fgMuted),
-                          ),
-                        )
-                      : ListView.builder(
-                          itemCount: chapters.length,
-                          itemBuilder: (_, i) {
-                            final ch = chapters[i];
-                            return ListTile(
-                              dense: true,
-                              leading: Text(
-                                formatDuration(ch.startTime),
-                                style: TextStyle(
-                                  color: widget.accent,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              title: Text(
-                                ch.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style:
-                                    TextStyle(color: widget.fg, fontSize: 14),
-                              ),
-                              onTap: () => handler.seek(ch.startTime),
-                            );
-                          },
-                        ))
-                  : (cues.isEmpty
-                      ? Center(
-                          child: Text(
-                            'No Podcast 2.0 transcript provided for this episode.',
-                            style: TextStyle(color: widget.fgMuted),
-                          ),
-                        )
-                      : ListView.builder(
-                          itemCount: cues.length,
-                          itemBuilder: (_, i) {
-                            final cue = cues[i];
-                            return InkWell(
-                              onTap: cue.startTime > Duration.zero
-                                  ? () => handler.seek(cue.startTime)
-                                  : null,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 6,
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if (cue.startTime > Duration.zero)
-                                      SizedBox(
-                                        width: 56,
-                                        child: Text(
-                                          formatDuration(cue.startTime),
-                                          style: TextStyle(
-                                            color: widget.accent,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                    Expanded(
-                                      child: Text(
-                                        cue.speaker != null
-                                            ? '${cue.speaker}: ${cue.text}'
-                                            : cue.text,
-                                        style: TextStyle(
-                                          color: widget.fg,
-                                          fontSize: 13.5,
-                                          height: 1.4,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        )),
-            ),
-          ],
+              title: Text(
+                ch.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: widget.fg,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                '${chCues.length} transcript lines',
+                style: TextStyle(color: widget.fgMuted, fontSize: 11.5),
+              ),
+              children: [
+                for (final cue in chCues) _buildCueTile(cue),
+              ],
+            );
+          },
         );
       },
     );
