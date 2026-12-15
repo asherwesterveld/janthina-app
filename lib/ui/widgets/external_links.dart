@@ -31,6 +31,113 @@ class ExternalLinks {
   }
 }
 
+Future<void> showAddToPlaylistSheet(
+  BuildContext context,
+  WidgetRef ref,
+  AudioTrack track,
+) async {
+  if (track.isUnowned) return;
+  final jf = ref.read(jellyfinClientProvider);
+  final playlists = await ref.read(playlistsProvider.future);
+  if (!context.mounted) return;
+
+  await showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const ListTile(
+            title: Text(
+              'Add to playlist',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.playlist_add_rounded),
+            title: const Text('New playlist'),
+            onTap: () async {
+              Navigator.pop(ctx);
+              final ctrl = TextEditingController(text: track.title);
+              final name = await showDialog<String>(
+                context: context,
+                builder: (dCtx) => AlertDialog(
+                  title: const Text('New playlist'),
+                  content: TextField(
+                    controller: ctrl,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Playlist name',
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dCtx),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dCtx, ctrl.text.trim()),
+                      child: const Text('Create'),
+                    ),
+                  ],
+                ),
+              );
+              if (name == null || name.isEmpty) return;
+              await jf.createPlaylist(name: name, itemIds: [track.id]);
+              ref.invalidate(playlistsProvider);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(content: Text('Added to "$name"')),
+                  );
+              }
+            },
+          ),
+          if (playlists.isNotEmpty) const Divider(height: 8),
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: playlists.length,
+              itemBuilder: (_, i) {
+                final pl = playlists[i];
+                return ListTile(
+                  leading: ArtworkImage(url: pl.artworkUrl, size: 40),
+                  title: Text(
+                    pl.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: pl.trackCount != null
+                      ? Text('${pl.trackCount} tracks')
+                      : null,
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await jf.addItemsToPlaylist(pl.id, [track.id]);
+                    ref.invalidate(playlistsProvider);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(content: Text('Added to "${pl.name}"')),
+                        );
+                    }
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 void showOpenInAnotherAppSheet(BuildContext context, String query) {
   showModalBottomSheet<void>(
     context: context,
@@ -178,9 +285,10 @@ Future<void> playTrackWithRadio(
     } catch (_) {}
   }
 
+  final disliked = ref.read(dislikedTracksProvider);
   final radioQueue = [
     for (final t in mixTracks)
-      if (t.id != seed.id) t,
+      if (t.id != seed.id && !disliked.contains(t.id)) t,
   ];
   if (radioQueue.isEmpty) return;
 

@@ -52,7 +52,10 @@ class SmartMixScreen extends ConsumerWidget {
           ),
         ),
         data: (mix) {
-          final tracks = mix?.tracks ?? const [];
+          final disliked = ref.watch(dislikedTracksProvider);
+          final tracks = (mix?.tracks ?? const [])
+              .where((t) => !disliked.contains(t.id))
+              .toList();
           if (tracks.isEmpty) {
             return const Center(
               child: Text('No tracks available for this mix yet.'),

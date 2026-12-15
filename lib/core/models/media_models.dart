@@ -423,6 +423,38 @@ class SearchResults {
       podcasts.isEmpty;
 }
 
+class TrackFileDetails {
+  const TrackFileDetails({
+    this.container,
+    this.codec,
+    this.bitrateKbps,
+    this.sampleRateHz,
+    this.bitDepth,
+    this.channels,
+    this.fileSizeBytes,
+    this.filePath,
+    this.year,
+    this.genres = const [],
+    this.trackNumber,
+    this.discNumber,
+    this.playCount = 0,
+  });
+
+  final String? container;
+  final String? codec;
+  final int? bitrateKbps;
+  final int? sampleRateHz;
+  final int? bitDepth;
+  final int? channels;
+  final int? fileSizeBytes;
+  final String? filePath;
+  final int? year;
+  final List<String> genres;
+  final int? trackNumber;
+  final int? discNumber;
+  final int playCount;
+}
+
 class AudiobookChapter {
   const AudiobookChapter({
     required this.title,

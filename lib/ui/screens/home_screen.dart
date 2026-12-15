@@ -51,6 +51,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(homeFeedProvider);
+        ref.invalidate(pluginCapabilitiesProvider);
+        ref.invalidate(mixCatalogProvider);
+        ref.invalidate(newReleasesProvider);
       },
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),

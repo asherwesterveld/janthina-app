@@ -38,6 +38,14 @@ class AppStorage {
   static const _deletedPodcastsKey = 'plugin_deleted_podcasts_v1';
   static const _followedArtistsKey = 'followed_artists_v1';
   static const _followedArtistsUpdatedAtKey = 'followed_artists_updated_at_v1';
+  static const _dislikedTrackIdsKey = 'disliked_track_ids_v1';
+
+  Set<String> loadDislikedTrackIds() =>
+      (_prefs.getStringList(_dislikedTrackIdsKey) ?? const []).toSet();
+
+  Future<void> saveDislikedTrackIds(Set<String> ids) async {
+    await _prefs.setStringList(_dislikedTrackIdsKey, ids.toList());
+  }
 
   List<String> loadFollowedArtists() =>
       _prefs.getStringList(_followedArtistsKey) ?? const [];

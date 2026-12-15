@@ -592,6 +592,41 @@ class JanthinaPluginClient {
     }
   }
 
+  Future<Set<String>> getDislikedTrackIds() async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return const {};
+    try {
+      final res = await jellyfin.dio.get<Map<String, dynamic>>(
+        '$url/Janthina/dislikes',
+        options: _options(),
+      );
+      final data = res.data;
+      if (data == null) return const {};
+      final raw = _jsonVal<List<dynamic>>(data, 'itemIds', 'ItemIds') ?? const [];
+      return raw.whereType<String>().toSet();
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<void> setTrackDisliked(String itemId, bool disliked) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return;
+    try {
+      if (disliked) {
+        await jellyfin.dio.post<void>(
+          '$url/Janthina/dislikes/$itemId',
+          options: _options(),
+        );
+      } else {
+        await jellyfin.dio.delete<void>(
+          '$url/Janthina/dislikes/$itemId',
+          options: _options(),
+        );
+      }
+    } catch (_) {}
+  }
+
   Future<SmartMixResult?> getSmartMix(String endpoint, {int limit = 50}) async {
     final url = _baseUrl;
     if (!jellyfin.isAuthenticated || url == null) return null;

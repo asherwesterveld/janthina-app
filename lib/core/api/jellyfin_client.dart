@@ -1442,6 +1442,70 @@ class JellyfinClient {
     );
   }
 
+  Future<void> addItemsToPlaylist(
+    String playlistId,
+    List<String> itemIds,
+  ) async {
+    final s = _session;
+    if (s == null || itemIds.isEmpty) return;
+    await _dio.post<void>(
+      '${s.serverUrl}/Playlists/$playlistId/Items',
+      queryParameters: {
+        'ids': itemIds.join(','),
+        'userId': s.userId,
+      },
+      options: _authedOptions(),
+    );
+  }
+
+  Future<TrackFileDetails?> getTrackFileDetails(String itemId) async {
+    final s = _session;
+    if (s == null || itemId.isEmpty) return null;
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '${s.serverUrl}/Users/${s.userId}/Items/$itemId',
+        options: _authedOptions(),
+      );
+      final data = res.data;
+      if (data == null) return null;
+      final sources = (data['MediaSources'] as List<dynamic>?) ?? const [];
+      final firstSource =
+          sources.whereType<Map<String, dynamic>>().firstOrNull;
+      final streams =
+          (firstSource?['MediaStreams'] as List<dynamic>?) ?? const [];
+      final audioStream = streams
+          .whereType<Map<String, dynamic>>()
+          .firstWhere(
+            (st) => st['Type'] == 'Audio',
+            orElse: () => const <String, dynamic>{},
+          );
+      final userData = data['UserData'] as Map<String, dynamic>?;
+      final genres = (data['Genres'] as List<dynamic>?)
+              ?.whereType<String>()
+              .toList() ??
+          const [];
+      final rawBitrate =
+          (audioStream['BitRate'] ?? firstSource?['Bitrate']) as num?;
+      return TrackFileDetails(
+        container: firstSource?['Container'] as String?,
+        codec: audioStream['Codec'] as String?,
+        bitrateKbps: rawBitrate != null ? (rawBitrate / 1000).round() : null,
+        sampleRateHz: (audioStream['SampleRate'] as num?)?.toInt(),
+        bitDepth: (audioStream['BitDepth'] as num?)?.toInt(),
+        channels: (audioStream['Channels'] as num?)?.toInt(),
+        fileSizeBytes: (firstSource?['Size'] as num?)?.toInt(),
+        filePath: (firstSource?['Path'] ?? data['Path']) as String?,
+        year: (data['ProductionYear'] as num?)?.toInt(),
+        genres: genres,
+        trackNumber: (data['IndexNumber'] as num?)?.toInt(),
+        discNumber: (data['ParentIndexNumber'] as num?)?.toInt(),
+        playCount: (userData?['PlayCount'] as num?)?.toInt() ?? 0,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> reportProgress({
     required String itemId,
     required Duration position,

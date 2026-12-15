@@ -1,0 +1,283 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../core/models/media_models.dart';
+import '../../core/podcasts/podcast_service.dart';
+import '../../core/providers/app_providers.dart';
+import '../theme/app_theme.dart';
+
+class LongFormInfoPanel extends ConsumerStatefulWidget {
+  const LongFormInfoPanel({
+    super.key,
+    required this.track,
+    required this.fg,
+    required this.fgMuted,
+    required this.accent,
+  });
+
+  final AudioTrack track;
+  final Color fg;
+  final Color fgMuted;
+  final Color accent;
+
+  @override
+  ConsumerState<LongFormInfoPanel> createState() => _LongFormInfoPanelState();
+}
+
+class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
+  Future<Podcast20Extras?>? _podExtrasFuture;
+  Future<AudiobookDetails?>? _bookDetailsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant LongFormInfoPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.track.id != widget.track.id) {
+      _load();
+    }
+  }
+
+  void _load() {
+    if (widget.track.kind == MediaKind.podcast) {
+      final svc = ref.read(podcastServiceProvider);
+      final cached = svc.extrasForEpisode(widget.track.id);
+      if (cached != null) {
+        _podExtrasFuture = Future.value(cached);
+      } else {
+        final show = ref.read(podcastsProvider).cast<PodcastShow?>().firstWhere(
+              (s) =>
+                  s!.title.toLowerCase() == widget.track.artist.toLowerCase(),
+              orElse: () => null,
+            );
+        _podExtrasFuture = show != null
+            ? svc.fetchEpisodeExtras(show, widget.track.id)
+            : Future.value();
+      }
+    } else if (widget.track.kind == MediaKind.audiobook) {
+      final bookId = widget.track.albumId ?? widget.track.id;
+      final jf = ref.read(jellyfinClientProvider);
+      _bookDetailsFuture = jf.getAudiobookDetails(
+        AlbumItem(
+          id: bookId,
+          title: widget.track.album ?? widget.track.title,
+          artist: widget.track.artist,
+          kind: MediaKind.audiobook,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.track.kind == MediaKind.audiobook) {
+      return _buildAudiobookInfo();
+    }
+    return _buildPodcastInfo();
+  }
+
+  Widget _buildPodcastInfo() {
+    final ep = widget.track;
+    final dateText = ep.publishedAt != null
+        ? DateFormat.yMMMd().format(ep.publishedAt!.toLocal())
+        : null;
+    final notes = (ep.description != null && ep.description!.isNotEmpty)
+        ? ep.description!
+        : 'No show notes available for this episode.';
+
+    return FutureBuilder<Podcast20Extras?>(
+      future: _podExtrasFuture,
+      builder: (context, snap) {
+        final extras = snap.data;
+        final hasComments = extras != null &&
+            (extras.commentsUrl != null || extras.socialInteract.isNotEmpty);
+
+        return ListView(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          children: [
+            Text(
+              ep.title,
+              style: TextStyle(
+                color: widget.fg,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              [
+                ep.artist,
+                ?dateText,
+                if (ep.duration > Duration.zero) formatDuration(ep.duration),
+              ].join(' • '),
+              style: TextStyle(color: widget.fgMuted, fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Show Notes',
+              style: TextStyle(
+                color: widget.fg,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            SelectableText(
+              notes,
+              style: TextStyle(color: widget.fg, fontSize: 13.5, height: 1.5),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Comments & Discussion (Podcast 2.0)',
+              style: TextStyle(
+                color: widget.fg,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (snap.connectionState == ConnectionState.waiting)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (!hasComments)
+              Text(
+                'This episode feed does not include Podcast 2.0 comments or socialInteract links.',
+                style: TextStyle(color: widget.fgMuted, fontSize: 13),
+              )
+            else ...[
+              if (extras.commentsUrl != null)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: Icon(Icons.forum_outlined, color: widget.accent),
+                    title: const Text('Episode Comments'),
+                    subtitle: Text(
+                      extras.commentsUrl!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                    onTap: () => launchUrl(
+                      Uri.parse(extras.commentsUrl!),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                  ),
+                ),
+              for (final s in extras.socialInteract)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: Icon(Icons.alternate_email_rounded,
+                        color: widget.accent),
+                    title: Text('${s.protocol} discussion'),
+                    subtitle: Text(
+                      s.accountId != null ? '${s.accountId} • ${s.uri}' : s.uri,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                    onTap: () => launchUrl(
+                      Uri.parse(s.uri),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildAudiobookInfo() {
+    return FutureBuilder<AudiobookDetails?>(
+      future: _bookDetailsFuture,
+      builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final details = snap.data;
+        final meta = <(String, String)>[
+          ('Book', widget.track.album ?? widget.track.title),
+          ('Author', widget.track.artist),
+          if (details != null && details.narrators.isNotEmpty)
+            ('Narrators', details.narrators.join(', ')),
+          if (details?.publisher != null) ('Publisher', details!.publisher!),
+          if (details?.book.year != null) ('Year', '${details!.book.year}'),
+          if (details?.language != null) ('Language', details!.language!),
+          if (widget.track.duration > Duration.zero)
+            ('Duration', formatDuration(widget.track.duration)),
+          if (details != null && details.sizeBytes > 0)
+            (
+              'Size',
+              '${(details.sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB',
+            ),
+        ];
+
+        return ListView(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          children: [
+            for (final (k, v) in meta)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 96,
+                      child: Text(
+                        k,
+                        style: TextStyle(
+                          color: widget.fgMuted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        v,
+                        style: TextStyle(
+                          color: widget.fg,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (details?.overview != null &&
+                details!.overview!.trim().isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Description',
+                style: TextStyle(
+                  color: widget.fg,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              SelectableText(
+                details.overview!,
+                style: TextStyle(
+                  color: widget.fg,
+                  fontSize: 13.5,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}

@@ -10,6 +10,7 @@ import '../discovery/discovery_service.dart';
 import '../downloads/download_manager.dart';
 import '../downloads/smart_download_service.dart';
 import '../lyrics/lyrics_service.dart';
+import '../logging/app_logger.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../plugin/janthina_plugin_client.dart';
@@ -105,6 +106,49 @@ final followedArtistsProvider =
   FollowedArtistsNotifier.new,
 );
 
+class DislikedTracksNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    final storage = ref.watch(appStorageProvider);
+    final local = storage.loadDislikedTrackIds();
+    Future.microtask(() async {
+      final caps = ref.read(pluginCapabilitiesProvider).value;
+      if (caps != null) {
+        final remote =
+            await ref.read(janthinaPluginClientProvider).getDislikedTrackIds();
+        if (remote.isNotEmpty) {
+          final merged = {...local, ...remote};
+          state = merged;
+          await storage.saveDislikedTrackIds(merged);
+        }
+      }
+    });
+    return local;
+  }
+
+  Future<void> toggle(String itemId) async {
+    final storage = ref.read(appStorageProvider);
+    final next = Set<String>.from(state);
+    final disliked = !next.contains(itemId);
+    if (disliked) {
+      next.add(itemId);
+    } else {
+      next.remove(itemId);
+    }
+    state = next;
+    await storage.saveDislikedTrackIds(next);
+    await ref.read(janthinaPluginClientProvider).setTrackDisliked(
+          itemId,
+          disliked,
+        );
+  }
+}
+
+final dislikedTracksProvider =
+    NotifierProvider<DislikedTracksNotifier, Set<String>>(
+  DislikedTracksNotifier.new,
+);
+
 final newReleasesProvider = FutureProvider<List<NewReleaseItem>>((ref) async {
   if (ref.watch(settingsProvider.select((s) => s.offlineMode))) {
     return const [];
@@ -187,8 +231,21 @@ final mixCatalogProvider = FutureProvider<List<MixCardItem>>((ref) async {
   if (caps?.features.smartMixes != true) return const [];
   try {
     final list = await ref.read(janthinaPluginClientProvider).getMixCatalog();
-    if (list.isNotEmpty) return list;
-  } catch (_) {}
+    if (list.isNotEmpty) {
+      final previewCounts = list
+          .take(3)
+          .map((c) => '${c.id}:${c.previewArtworkUrls.length}')
+          .join(', ');
+      AppLogger.instance.log(
+        '[plugin] Loaded ${list.length} mix cards ($previewCounts)',
+      );
+      return list;
+    }
+  } catch (e) {
+    AppLogger.instance.log(
+      '[plugin] mixCatalogProvider failed: $e',
+    );
+  }
   return const [
     MixCardItem(
       id: 'supermix',

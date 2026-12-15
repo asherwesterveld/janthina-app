@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,16 +6,28 @@ import 'package:just_audio/just_audio.dart';
 import '../../core/audio/app_audio_handler.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../screens/detail_screens.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/cast_sheet.dart';
 import '../widgets/external_links.dart';
 import 'bookmarks_panel.dart';
+import 'chapters_transcript_panel.dart';
+import 'long_form_info_panel.dart';
 import 'lyrics_panel.dart';
 import 'player_seek_bar.dart';
+import 'track_details_panel.dart';
 import 'unowned_art_overlay.dart';
 import 'up_next_panel.dart';
 
-enum _PlayerPanel { artwork, queue, lyrics, bookmarks }
+enum _PlayerPanel {
+  artwork,
+  details,
+  queue,
+  lyrics,
+  info,
+  chapters,
+  bookmarks,
+}
 
 class NowPlayingSheet extends ConsumerStatefulWidget {
   const NowPlayingSheet({
@@ -181,6 +194,21 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
             name: artistName,
             source: track.source,
           ),
+    );
+  }
+
+  void _navigateToPodcast(BuildContext context, AudioTrack track) {
+    final shows = ref.read(podcastsProvider);
+    final match = shows.cast<PodcastShow?>().firstWhere(
+          (s) => s!.title.toLowerCase() == track.artist.toLowerCase(),
+          orElse: () => null,
+        );
+    if (match == null) return;
+    _collapse();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PodcastDetailScreen(show: match),
+      ),
     );
   }
 
@@ -621,13 +649,26 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     double maxTravel,
   ) {
     final handler = ref.read(audioHandlerProvider);
+    final dlState = ref.watch(downloadsProvider);
+    final isDownloaded = dlState.isDownloaded(track.id);
+    final dlProgress = dlState.progress[track.id];
+    final disliked = ref.watch(dislikedTracksProvider).contains(track.id);
+    final query = '${track.title.replaceAll(' (Preview)', '')} ${track.artist}';
+    final isLongForm = track.kind.isLongForm;
+    final activePanel = switch ((isLongForm, _panel)) {
+      (true, _PlayerPanel.details || _PlayerPanel.queue || _PlayerPanel.lyrics) =>
+        _PlayerPanel.artwork,
+      (false, _PlayerPanel.info || _PlayerPanel.chapters || _PlayerPanel.bookmarks) =>
+        _PlayerPanel.artwork,
+      _ => _panel,
+    };
 
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(
           children: [
-            // Top bar always supports vertical drag to collapse even when Queue/Lyrics are open
+            // Top bar: Minimize | (Inbox for Podcast) | Download/Request | Open in app | Cast (NO 3 dots)
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onVerticalDragUpdate: (d) => _onDragUpdate(d, maxTravel),
@@ -640,42 +681,86 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                       size: 30,
                       color: fg,
                     ),
+                    tooltip: 'Minimize',
                     onPressed: _collapse,
                   ),
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: track.albumId != null
-                          ? () => _navigateToAlbum(track)
-                          : null,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Column(
-                          children: [
-                            Text(
-                              track.kind.label.toUpperCase(),
-                              style: TextStyle(
-                                fontSize: 11,
-                                letterSpacing: 1.2,
-                                fontWeight: FontWeight.w700,
-                                color: fgMuted,
-                              ),
-                            ),
-                            if (track.album != null)
-                              Text(
-                                track.album!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: fg,
-                                ),
-                              ),
-                          ],
+                  const Spacer(),
+                  if (track.kind == MediaKind.podcast)
+                    Builder(
+                      builder: (context) {
+                        final inInbox = ref
+                                .watch(episodeStatesProvider)
+                                .value?[track.id]
+                                ?.inboxState ==
+                            1;
+                        return IconButton(
+                          icon: Icon(
+                            inInbox
+                                ? Icons.inbox_rounded
+                                : Icons.inbox_outlined,
+                            color: inInbox ? accent : fg,
+                          ),
+                          tooltip: inInbox
+                              ? 'Remove from Inbox'
+                              : 'Add to Inbox',
+                          onPressed: () async {
+                            await ref
+                                .read(libraryDbProvider)
+                                .setEpisodeInInbox(track.id, !inInbox);
+                            ref.invalidate(podcastInboxProvider);
+                          },
+                        );
+                      },
+                    ),
+                  if (track.isUnowned)
+                    IconButton(
+                      icon: Icon(Icons.add_circle_outline_rounded, color: fg),
+                      tooltip: 'Request',
+                      onPressed: () => unawaited(
+                        submitOrStubMediaRequest(
+                          context,
+                          ref,
+                          title: track.title,
+                          artist: track.artist,
+                          album: track.album,
+                          kind: track.kind.name,
+                          externalId: track.id,
                         ),
                       ),
+                    )
+                  else
+                    IconButton(
+                      icon: dlProgress != null
+                          ? SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                value: dlProgress,
+                                strokeWidth: 2,
+                                color: accent,
+                              ),
+                            )
+                          : Icon(
+                              isDownloaded
+                                  ? Icons.download_done_rounded
+                                  : Icons.download_for_offline_outlined,
+                              color: isDownloaded ? accent : fg,
+                            ),
+                      tooltip:
+                          isDownloaded ? 'Remove download' : 'Download',
+                      onPressed: () async {
+                        final mgr = ref.read(downloadManagerProvider);
+                        if (isDownloaded) {
+                          await mgr.deleteDownload(track.id);
+                        } else {
+                          await mgr.downloadTrack(track);
+                        }
+                      },
                     ),
+                  IconButton(
+                    icon: Icon(Icons.open_in_new_rounded, color: fg),
+                    tooltip: 'Open in another app',
+                    onPressed: () => showOpenInAnotherAppSheet(context, query),
                   ),
                   IconButton(
                     icon: Icon(
@@ -686,29 +771,26 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                           ? accent
                           : fg,
                     ),
+                    tooltip: 'Cast',
                     onPressed: () => showCastPickerSheet(context, ref),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.more_vert_rounded, color: fg),
-                    onPressed: () => showTrackOptionsSheet(
-                      context,
-                      ref,
-                      track,
-                      onOpenAlbum: () => _navigateToAlbum(track),
-                      onOpenArtist: () => _navigateToArtist(track),
-                    ),
                   ),
                 ],
               ),
             ),
 
-            // Main area: Artwork spacer or Queue / Lyrics
+            // Main area: Artwork spacer or active panel
             Expanded(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
-                child: switch (_panel) {
+                child: switch (activePanel) {
                   _PlayerPanel.artwork => const SizedBox.expand(
                       key: ValueKey('art_spacer'),
+                    ),
+                  _PlayerPanel.details => TrackDetailsPanel(
+                      key: ValueKey('details_${track.id}'),
+                      track: track,
+                      fg: fg,
+                      fgMuted: fgMuted,
                     ),
                   _PlayerPanel.queue => UpNextPanel(
                       key: const ValueKey('queue_panel'),
@@ -722,6 +804,20 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                       fg: fg,
                       fgMuted: fgMuted,
                     ),
+                  _PlayerPanel.info => LongFormInfoPanel(
+                      key: ValueKey('info_${track.id}'),
+                      track: track,
+                      fg: fg,
+                      fgMuted: fgMuted,
+                      accent: accent,
+                    ),
+                  _PlayerPanel.chapters => ChaptersTranscriptPanel(
+                      key: ValueKey('chapters_${track.id}'),
+                      track: track,
+                      fg: fg,
+                      fgMuted: fgMuted,
+                      accent: accent,
+                    ),
                   _PlayerPanel.bookmarks => BookmarksPanel(
                       track: track,
                       accent: accent,
@@ -732,43 +828,80 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
               ),
             ),
 
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: fg,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(6),
-                        onTap: track.artistId != null
-                            ? () => _navigateToArtist(track)
-                            : null,
-                        child: Text(
-                          track.artist,
+            // Metadata + actions
+            if (track.kind == MediaKind.music) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          track.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 15,
-                            color: fgMuted,
-                            fontWeight: FontWeight.w500,
+                            fontSize: 21,
+                            fontWeight: FontWeight.w700,
+                            color: fg,
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 3),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            InkWell(
+                              borderRadius: BorderRadius.circular(4),
+                              onTap: track.artistId != null
+                                  ? () => _navigateToArtist(track)
+                                  : null,
+                              child: Text(
+                                track.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: fgMuted,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            if (track.album != null &&
+                                track.album!.isNotEmpty) ...[
+                              Text(
+                                ' • ',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: fgMuted,
+                                ),
+                              ),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(4),
+                                onTap: track.albumId != null
+                                    ? () => _navigateToAlbum(track)
+                                    : null,
+                                child: Text(
+                                  track.album!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: fgMuted,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                if (track.kind != MediaKind.podcast)
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
                   IconButton(
                     icon: Icon(
                       track.isFavorite
@@ -776,6 +909,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                           : Icons.favorite_border_rounded,
                       color: track.isFavorite ? accent : fgMuted,
                     ),
+                    tooltip: 'Favorite',
                     onPressed: () async {
                       final wasFav = track.isFavorite;
                       await handler.toggleCurrentTrackFavorite();
@@ -801,8 +935,86 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                       }
                     },
                   ),
-              ],
-            ),
+                  IconButton(
+                    icon: Icon(
+                      disliked
+                          ? Icons.thumb_down_rounded
+                          : Icons.thumb_down_outlined,
+                      color: disliked ? accent : fgMuted,
+                    ),
+                    tooltip: 'Dislike (exclude from auto-mixes)',
+                    onPressed: () async {
+                      await ref
+                          .read(dislikedTracksProvider.notifier)
+                          .toggle(track.id);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                !disliked
+                                    ? 'Excluded from auto-generated mixes'
+                                    : 'Removed dislike',
+                              ),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                      }
+                    },
+                  ),
+                  if (!track.isUnowned)
+                    IconButton(
+                      icon: Icon(Icons.playlist_add_rounded, color: fgMuted),
+                      tooltip: 'Add to playlist',
+                      onPressed: () =>
+                          showAddToPlaylistSheet(context, ref, track),
+                    ),
+                ],
+              ),
+            ] else ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: fg,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: track.kind == MediaKind.podcast
+                          ? () => _navigateToPodcast(context, track)
+                          : (track.albumId != null
+                              ? () => _navigateToAlbum(track)
+                              : null),
+                      child: Text(
+                        track.kind == MediaKind.audiobook &&
+                                track.album != null &&
+                                track.album != track.title
+                            ? '${track.album} • ${track.artist}'
+                            : track.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: fgMuted,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
 
             const SizedBox(height: 10),
 
@@ -810,33 +1022,46 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
             const SizedBox(height: 12),
 
-            if (track.kind.isLongForm)
+            if (isLongForm)
               _buildLongFormControls(context, playback, handler, accent, fg)
             else
               _buildMusicControls(playback, handler, accent, fg, fgMuted),
 
             const SizedBox(height: 12),
 
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                TextButton.icon(
-                  onPressed: () => setState(() {
-                    _panel = _panel == _PlayerPanel.queue
-                        ? _PlayerPanel.artwork
-                        : _PlayerPanel.queue;
-                  }),
-                  icon: const Icon(Icons.queue_music_rounded, size: 19),
-                  label: const Text('UP NEXT'),
-                  style: TextButton.styleFrom(
-                    foregroundColor:
-                        _panel == _PlayerPanel.queue ? accent : fgMuted,
-                  ),
-                ),
-                if (track.kind == MediaKind.music)
+            if (track.kind == MediaKind.music)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
                   TextButton.icon(
                     onPressed: () => setState(() {
-                      _panel = _panel == _PlayerPanel.lyrics
+                      _panel = activePanel == _PlayerPanel.details
+                          ? _PlayerPanel.artwork
+                          : _PlayerPanel.details;
+                    }),
+                    icon: const Icon(Icons.info_outline_rounded, size: 19),
+                    label: const Text('DETAILS'),
+                    style: TextButton.styleFrom(
+                      foregroundColor:
+                          activePanel == _PlayerPanel.details ? accent : fgMuted,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => setState(() {
+                      _panel = activePanel == _PlayerPanel.queue
+                          ? _PlayerPanel.artwork
+                          : _PlayerPanel.queue;
+                    }),
+                    icon: const Icon(Icons.queue_music_rounded, size: 19),
+                    label: const Text('QUEUE'),
+                    style: TextButton.styleFrom(
+                      foregroundColor:
+                          activePanel == _PlayerPanel.queue ? accent : fgMuted,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => setState(() {
+                      _panel = activePanel == _PlayerPanel.lyrics
                           ? _PlayerPanel.artwork
                           : _PlayerPanel.lyrics;
                     }),
@@ -844,39 +1069,58 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                     label: const Text('LYRICS'),
                     style: TextButton.styleFrom(
                       foregroundColor:
-                          _panel == _PlayerPanel.lyrics ? accent : fgMuted,
+                          activePanel == _PlayerPanel.lyrics ? accent : fgMuted,
                     ),
-                  )
-                else
+                  ),
+                ],
+              )
+            else
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
                   TextButton.icon(
                     onPressed: () => setState(() {
-                      _panel = _panel == _PlayerPanel.bookmarks
+                      _panel = activePanel == _PlayerPanel.info
+                          ? _PlayerPanel.artwork
+                          : _PlayerPanel.info;
+                    }),
+                    icon: const Icon(Icons.info_outline_rounded, size: 19),
+                    label: const Text('INFO'),
+                    style: TextButton.styleFrom(
+                      foregroundColor:
+                          activePanel == _PlayerPanel.info ? accent : fgMuted,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => setState(() {
+                      _panel = activePanel == _PlayerPanel.chapters
+                          ? _PlayerPanel.artwork
+                          : _PlayerPanel.chapters;
+                    }),
+                    icon: const Icon(Icons.list_alt_rounded, size: 19),
+                    label: const Text('CHAPTERS'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: activePanel == _PlayerPanel.chapters
+                          ? accent
+                          : fgMuted,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => setState(() {
+                      _panel = activePanel == _PlayerPanel.bookmarks
                           ? _PlayerPanel.artwork
                           : _PlayerPanel.bookmarks;
                     }),
                     icon: const Icon(Icons.bookmark_border_rounded, size: 19),
-                    label: const Text('MARKS'),
+                    label: const Text('BOOKMARKS'),
                     style: TextButton.styleFrom(
-                      foregroundColor:
-                          _panel == _PlayerPanel.bookmarks ? accent : fgMuted,
+                      foregroundColor: activePanel == _PlayerPanel.bookmarks
+                          ? accent
+                          : fgMuted,
                     ),
                   ),
-                TextButton.icon(
-                  onPressed: () =>
-                      _showSleepTimerSheet(context, handler, playback),
-                  icon: Icon(
-                    Icons.bedtime_outlined,
-                    size: 19,
-                    color: playback.hasSleepTimer ? accent : fgMuted,
-                  ),
-                  label: Text(playback.hasSleepTimer ? 'TIMER ON' : 'SLEEP'),
-                  style: TextButton.styleFrom(
-                    foregroundColor:
-                        playback.hasSleepTimer ? accent : fgMuted,
-                  ),
-                ),
-              ],
-            ),
+                ],
+              ),
             const SizedBox(height: 6),
           ],
         ),
@@ -970,8 +1214,15 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
           onPressed: handler.fastForward,
         ),
         IconButton(
-          icon: Icon(Icons.skip_next_rounded, size: 28, color: fg),
-          onPressed: handler.skipToNext,
+          icon: Icon(
+            playback.hasSleepTimer
+                ? Icons.bedtime_rounded
+                : Icons.bedtime_outlined,
+            size: 26,
+            color: playback.hasSleepTimer ? accent : fg,
+          ),
+          tooltip: 'Sleep Timer',
+          onPressed: () => _showSleepTimerSheet(context, handler, playback),
         ),
       ],
     );

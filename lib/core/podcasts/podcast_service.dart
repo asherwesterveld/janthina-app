@@ -6,10 +6,65 @@ import 'package:xml/xml.dart';
 import '../models/media_models.dart';
 import '../storage/library_db.dart';
 
+class PodcastSocialInteract {
+  const PodcastSocialInteract({
+    required this.protocol,
+    required this.uri,
+    this.accountId,
+  });
+
+  final String protocol;
+  final String uri;
+  final String? accountId;
+}
+
+class Podcast20Extras {
+  const Podcast20Extras({
+    this.commentsUrl,
+    this.socialInteract = const [],
+    this.chaptersUrl,
+    this.transcriptUrl,
+    this.transcriptType,
+  });
+
+  final String? commentsUrl;
+  final List<PodcastSocialInteract> socialInteract;
+  final String? chaptersUrl;
+  final String? transcriptUrl;
+  final String? transcriptType;
+}
+
+class PodcastChapter {
+  const PodcastChapter({
+    required this.title,
+    required this.startTime,
+    this.imgUrl,
+    this.url,
+  });
+
+  final String title;
+  final Duration startTime;
+  final String? imgUrl;
+  final String? url;
+}
+
+class TranscriptCue {
+  const TranscriptCue({
+    required this.startTime,
+    required this.text,
+    this.speaker,
+  });
+
+  final Duration startTime;
+  final String text;
+  final String? speaker;
+}
+
 class PodcastFeedResult {
   const PodcastFeedResult({
     this.show,
     this.episodes = const [],
+    this.extras = const {},
     this.notModified = false,
     this.etag,
     this.lastModified,
@@ -17,6 +72,7 @@ class PodcastFeedResult {
 
   final PodcastShow? show;
   final List<AudioTrack> episodes;
+  final Map<String, Podcast20Extras> extras;
   final bool notModified;
   final String? etag;
   final String? lastModified;
@@ -34,6 +90,24 @@ class PodcastService {
             );
 
   final Dio _dio;
+  final Map<String, Podcast20Extras> _extrasByEpisodeId = {};
+
+  Podcast20Extras? extrasForEpisode(String episodeId) =>
+      _extrasByEpisodeId[episodeId];
+
+  Future<Podcast20Extras?> fetchEpisodeExtras(
+    PodcastShow show,
+    String episodeId,
+  ) async {
+    final cached = _extrasByEpisodeId[episodeId];
+    if (cached != null) return cached;
+    try {
+      await fetchFeed(show.feedUrl);
+      return _extrasByEpisodeId[episodeId];
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Deterministic 64-bit FNV-1a episode ID so IDs stay stable across restarts
   /// and short enough for filesystem download paths.
@@ -117,9 +191,13 @@ class PodcastService {
     }
     final rawXml = res.data ?? '';
     final parsed = await Isolate.run(() => _parseFeedXml(rawXml, trimmedUrl));
+    if (parsed.extras.isNotEmpty) {
+      _extrasByEpisodeId.addAll(parsed.extras);
+    }
     return PodcastFeedResult(
       show: parsed.show,
       episodes: parsed.episodes,
+      extras: parsed.extras,
       etag: resEtag,
       lastModified: resLastMod,
     );
@@ -187,6 +265,7 @@ class PodcastService {
     );
 
     final episodes = <AudioTrack>[];
+    final extras = <String, Podcast20Extras>{};
     for (final item in channel.findElements('item')) {
       final enclosure = item.findElements('enclosure').firstOrNull;
       final audioUrl = enclosure?.getAttribute('url');
@@ -196,6 +275,7 @@ class PodcastService {
       final rawGuid = _textOf(item, 'guid')?.trim();
       final idSeed =
           (rawGuid != null && rawGuid.isNotEmpty) ? rawGuid : audioUrl;
+      final epId = stableEpisodeId(idSeed);
       final epDesc = _stripHtml(
         _textOf(item, 'summary', namespace: '*') ??
             _textOf(item, 'description') ??
@@ -203,21 +283,70 @@ class PodcastService {
       );
       final durationStr = _textOf(item, 'duration', namespace: '*');
       final pubDateStr = _textOf(item, 'pubDate');
+      final commentsUrl = _textOf(item, 'comments');
 
       String? epArt = showArt;
+      String? chaptersUrl;
+      String? transcriptUrl;
+      String? transcriptType;
+      final social = <PodcastSocialInteract>[];
+
       for (final el in item.childElements) {
-        if (el.name.local == 'image') {
+        final local = el.name.local;
+        if (local == 'image' && epArt == showArt) {
           final href = el.getAttribute('href');
           if (href != null && href.isNotEmpty) {
             epArt = href;
-            break;
+          }
+        } else if (local == 'chapters') {
+          final url = el.getAttribute('url');
+          if (url != null && url.isNotEmpty) {
+            chaptersUrl ??= url;
+          }
+        } else if (local == 'transcript') {
+          final url = el.getAttribute('url');
+          final type = el.getAttribute('type');
+          if (url != null && url.isNotEmpty) {
+            // Prefer VTT / SRT / JSON over plain HTML if multiple are listed.
+            if (transcriptUrl == null ||
+                (type != null &&
+                    (type.contains('vtt') ||
+                        type.contains('srt') ||
+                        type.contains('json')))) {
+              transcriptUrl = url;
+              transcriptType = type;
+            }
+          }
+        } else if (local == 'socialInteract') {
+          final uri = el.getAttribute('uri');
+          if (uri != null && uri.isNotEmpty) {
+            social.add(
+              PodcastSocialInteract(
+                protocol: el.getAttribute('protocol') ?? 'web',
+                uri: uri,
+                accountId: el.getAttribute('accountId'),
+              ),
+            );
           }
         }
       }
 
+      if (commentsUrl != null ||
+          chaptersUrl != null ||
+          transcriptUrl != null ||
+          social.isNotEmpty) {
+        extras[epId] = Podcast20Extras(
+          commentsUrl: commentsUrl,
+          socialInteract: social,
+          chaptersUrl: chaptersUrl,
+          transcriptUrl: transcriptUrl,
+          transcriptType: transcriptType,
+        );
+      }
+
       episodes.add(
         AudioTrack(
-          id: stableEpisodeId(idSeed),
+          id: epId,
           title: epTitle,
           artist: title,
           album: title,
@@ -232,7 +361,7 @@ class PodcastService {
       );
     }
 
-    return PodcastFeedResult(show: show, episodes: episodes);
+    return PodcastFeedResult(show: show, episodes: episodes, extras: extras);
   }
 
   static String? _textOf(XmlElement parent, String localName, {String? namespace}) {
@@ -366,6 +495,132 @@ class PodcastService {
       .replaceAll('"', '&quot;')
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;');
+
+  Future<List<PodcastChapter>> fetchChapters(
+    AudioTrack episode,
+    Podcast20Extras? extras,
+  ) async {
+    final url = extras?.chaptersUrl;
+    if (url != null && url.isNotEmpty) {
+      try {
+        final res = await _dio.get<dynamic>(url);
+        final data = res.data is String ? jsonDecode(res.data as String) : res.data;
+        if (data is Map<String, dynamic>) {
+          final rawChapters = (data['chapters'] as List<dynamic>?) ?? const [];
+          final out = <PodcastChapter>[];
+          for (final raw in rawChapters.whereType<Map<String, dynamic>>()) {
+            final sec = (raw['startTime'] as num?)?.toDouble() ?? 0;
+            final title = (raw['title'] as String?)?.trim();
+            if (title == null || title.isEmpty) continue;
+            out.add(
+              PodcastChapter(
+                title: title,
+                startTime: Duration(milliseconds: (sec * 1000).round()),
+                imgUrl: raw['img'] as String?,
+                url: raw['url'] as String?,
+              ),
+            );
+          }
+          if (out.isNotEmpty) return out;
+        }
+      } catch (_) {}
+    }
+
+    // Fallback: parse timestamps in episode description like `00:12:34 Topic` or `12:34 - Topic`
+    final desc = episode.description ?? '';
+    if (desc.isEmpty) return const [];
+    final regex = RegExp(
+      r'(?:^|\s)(\d{1,2}:)?(\d{1,2}):(\d{2})(?:\s*[-–—]?\s*)([^\n\r]{3,80})',
+    );
+    final chapters = <PodcastChapter>[];
+    for (final m in regex.allMatches(desc)) {
+      final hrs = m.group(1) != null
+          ? int.tryParse(m.group(1)!.replaceAll(':', '')) ?? 0
+          : 0;
+      final mins = int.tryParse(m.group(2) ?? '0') ?? 0;
+      final secs = int.tryParse(m.group(3) ?? '0') ?? 0;
+      final label = (m.group(4) ?? '').trim();
+      if (label.isEmpty) continue;
+      chapters.add(
+        PodcastChapter(
+          title: label,
+          startTime: Duration(hours: hrs, minutes: mins, seconds: secs),
+        ),
+      );
+    }
+    return chapters;
+  }
+
+  Future<List<TranscriptCue>> fetchTranscript(Podcast20Extras? extras) async {
+    final url = extras?.transcriptUrl;
+    if (url == null || url.isEmpty) return const [];
+    try {
+      final res = await _dio.get<String>(
+        url,
+        options: Options(responseType: ResponseType.plain),
+      );
+      final body = res.data ?? '';
+      if (body.trim().isEmpty) return const [];
+      final type = (extras?.transcriptType ?? '').toLowerCase();
+
+      if (type.contains('json') || body.trimLeft().startsWith('{')) {
+        final decoded = jsonDecode(body);
+        if (decoded is Map<String, dynamic>) {
+          final segments = (decoded['segments'] as List<dynamic>?) ?? const [];
+          return segments.whereType<Map<String, dynamic>>().map((s) {
+            final sec = (s['startTime'] as num?)?.toDouble() ?? 0;
+            return TranscriptCue(
+              startTime: Duration(milliseconds: (sec * 1000).round()),
+              text: ((s['body'] ?? s['text']) as String?)?.trim() ?? '',
+              speaker: s['speaker'] as String?,
+            );
+          }).where((c) => c.text.isNotEmpty).toList();
+        }
+      }
+
+      if (body.contains('-->')) {
+        final cues = <TranscriptCue>[];
+        final blocks = body.split(RegExp(r'\r?\n\r?\n'));
+        final tsRegex = RegExp(
+          r'(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})\s*-->',
+        );
+        for (final block in blocks) {
+          final lines = block.trim().split(RegExp(r'\r?\n'));
+          final tsLineIdx = lines.indexWhere((l) => l.contains('-->'));
+          if (tsLineIdx < 0) continue;
+          final m = tsRegex.firstMatch(lines[tsLineIdx]);
+          if (m == null) continue;
+          final hrs = int.tryParse(m.group(1) ?? '0') ?? 0;
+          final mins = int.tryParse(m.group(2) ?? '0') ?? 0;
+          final secs = int.tryParse(m.group(3) ?? '0') ?? 0;
+          final ms = int.tryParse(m.group(4) ?? '0') ?? 0;
+          final text = _stripHtml(lines.sublist(tsLineIdx + 1).join(' '));
+          if (text.isEmpty) continue;
+          cues.add(
+            TranscriptCue(
+              startTime: Duration(
+                hours: hrs,
+                minutes: mins,
+                seconds: secs,
+                milliseconds: ms,
+              ),
+              text: text,
+            ),
+          );
+        }
+        if (cues.isNotEmpty) return cues;
+      }
+
+      return body
+          .split(RegExp(r'\r?\n'))
+          .map((l) => _stripHtml(l))
+          .where((l) => l.isNotEmpty)
+          .map((l) => TranscriptCue(startTime: Duration.zero, text: l))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
 
   static String _stripHtml(String input) {
     return input

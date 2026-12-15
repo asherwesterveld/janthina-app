@@ -109,12 +109,16 @@ Future<void> main() async {
     if (!jellyfin.isAuthenticated || storage.loadSettings().offlineMode) {
       return const [];
     }
+    final disliked = storage.loadDislikedTrackIds();
     try {
       final res = await pluginClient.getInstantMix(seed.id);
-      if (res != null && res.tracks.isNotEmpty) return res.tracks;
+      if (res != null && res.tracks.isNotEmpty) {
+        return res.tracks.where((t) => !disliked.contains(t.id)).toList();
+      }
     } catch (_) {}
     try {
-      return await jellyfin.getInstantMix(seed.id);
+      final tracks = await jellyfin.getInstantMix(seed.id);
+      return tracks.where((t) => !disliked.contains(t.id)).toList();
     } catch (_) {
       return const [];
     }
