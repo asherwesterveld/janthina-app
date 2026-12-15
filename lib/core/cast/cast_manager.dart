@@ -97,6 +97,9 @@ class CastManager {
 
   final ValueNotifier<CastState> stateNotifier =
       ValueNotifier<CastState>(const CastState());
+  final ValueNotifier<({double volume, String deviceName, int seq})?>
+      volumeHudNotifier = ValueNotifier(null);
+  int _volumeHudSeq = 0;
 
   VoidCallback? onTrackFinished;
   void Function(
@@ -138,6 +141,24 @@ class CastManager {
         _handleSpeakerIdle();
       case 'onTrackFinished':
         onTrackFinished?.call();
+      case 'onCastVolumeHud':
+        final map = call.arguments as Map<dynamic, dynamic>?;
+        if (map != null) {
+          final vol =
+              ((map['volume'] as num?)?.toDouble() ?? state.volume).clamp(
+            0.0,
+            1.0,
+          );
+          final name = (map['deviceName'] as String?) ??
+              state.connectedDevice?.name ??
+              'Cast device';
+          stateNotifier.value = state.copyWith(volume: vol);
+          volumeHudNotifier.value = (
+            volume: vol,
+            deviceName: name,
+            seq: ++_volumeHudSeq,
+          );
+        }
     }
   }
 
@@ -374,6 +395,14 @@ class CastManager {
     if (!_isAndroid) return;
     final clamped = level.clamp(0.0, 1.0);
     stateNotifier.value = state.copyWith(volume: clamped);
+    final dev = state.connectedDevice;
+    if (dev != null) {
+      volumeHudNotifier.value = (
+        volume: clamped,
+        deviceName: dev.name,
+        seq: ++_volumeHudSeq,
+      );
+    }
     unawaited(
       _channel
           .invokeMethod<void>('setVolume', {'level': clamped})

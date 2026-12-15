@@ -157,8 +157,16 @@ object CastBridge {
         if (event.action == KeyEvent.ACTION_DOWN) {
             try {
                 val delta = if (code == KeyEvent.KEYCODE_VOLUME_UP) 0.05 else -0.05
-                session.volume = (session.volume + delta).coerceIn(0.0, 1.0)
+                val nextVol = (session.volume + delta).coerceIn(0.0, 1.0)
+                session.volume = nextVol
                 emitSessionState()
+                invokeDart(
+                    "onCastVolumeHud",
+                    mapOf(
+                        "volume" to nextVol,
+                        "deviceName" to (session.castDevice?.friendlyName ?: "Cast device")
+                    )
+                )
             } catch (_: Throwable) {
             }
         }

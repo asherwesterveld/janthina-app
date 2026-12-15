@@ -393,7 +393,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ref.watch(mixCatalogProvider).when(
                         loading: () => const SizedBox.shrink(),
                         error: (_, _) => const SizedBox.shrink(),
-                        data: (cards) {
+                        data: (rawCards) {
+                          final isDec = DateTime.now().month == 12;
+                          final cards = rawCards
+                              .where((c) => c.id != 'christmas' || isDec)
+                              .toList();
                           if (cards.isEmpty) return const SizedBox.shrink();
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -416,6 +420,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       const Color(0xFF5B4B8A),
                                     );
                                     final icon = switch (card.id) {
+                                      'christmas' => Icons.ac_unit_rounded,
                                       'supermix' => Icons.auto_awesome_rounded,
                                       'on-repeat' => Icons.repeat_rounded,
                                       'explore' => Icons.travel_explore_rounded,
