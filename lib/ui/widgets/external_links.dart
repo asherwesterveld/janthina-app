@@ -283,7 +283,7 @@ void showOpenInAnotherAppSheet(BuildContext context, String query) {
   );
 }
 
-Future<void> submitOrStubMediaRequest(
+Future<void> toggleMediaRequest(
   BuildContext context,
   WidgetRef ref, {
   required String title,
@@ -293,43 +293,53 @@ Future<void> submitOrStubMediaRequest(
   String? externalId,
   String? sourceUrl,
 }) async {
-  final caps = ref.read(pluginCapabilitiesProvider).value;
   final messenger = ScaffoldMessenger.of(context);
-  if (caps?.features.mediaRequests == true) {
-    try {
-      await ref.read(janthinaPluginClientProvider).submitMediaRequest(
-            title: title,
-            artist: artist,
-            album: album,
-            kind: kind,
-            externalId: externalId,
-            sourceUrl: sourceUrl,
-          );
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('Requested "$title" on your Jellyfin server')),
+  try {
+    final added = await ref.read(mediaRequestsProvider.notifier).toggleRequest(
+          title: title,
+          artist: artist,
+          album: album,
+          kind: kind,
+          externalId: externalId,
+          sourceUrl: sourceUrl,
         );
-    } catch (e) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('Request failed: $e')),
-        );
-    }
-    return;
-  }
-
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          'Requested "$title" (install Janthina server plugin to save requests)',
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            added ? 'Requested "$title"' : 'Removed request for "$title"',
+          ),
+          duration: const Duration(seconds: 2),
         ),
-      ),
-    );
+      );
+  } catch (e) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Request failed: $e')));
+  }
 }
+
+Future<void> submitOrStubMediaRequest(
+  BuildContext context,
+  WidgetRef ref, {
+  required String title,
+  String artist = '',
+  String? album,
+  String kind = 'music',
+  String? externalId,
+  String? sourceUrl,
+}) =>
+    toggleMediaRequest(
+      context,
+      ref,
+      title: title,
+      artist: artist,
+      album: album,
+      kind: kind,
+      externalId: externalId,
+      sourceUrl: sourceUrl,
+    );
 
 Future<void> playTrackWithRadio(
   WidgetRef ref,
@@ -440,22 +450,43 @@ void showTrackOptionsSheet(
               ),
               const Divider(height: 16),
               if (isUnowned) ...[
-                ListTile(
-                  leading: const Icon(Icons.add_circle_outline_rounded),
-                  title: const Text('Request'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    unawaited(
-                      submitOrStubMediaRequest(
-                        context,
-                        ref,
-                        title: track.title,
-                        artist: track.artist,
-                        album: track.album,
-                        kind: track.kind.name,
-                        externalId: track.id,
-                        sourceUrl: track.externalUrl,
+                Builder(
+                  builder: (_) {
+                    final isRequested = ref
+                            .read(mediaRequestsProvider.notifier)
+                            .findMatch(
+                              externalId: track.id,
+                              title: track.title,
+                              artist: track.artist,
+                            ) !=
+                        null;
+                    return ListTile(
+                      leading: Icon(
+                        isRequested
+                            ? Icons.check_circle_rounded
+                            : Icons.add_circle_outline_rounded,
+                        color: isRequested
+                            ? Theme.of(context).colorScheme.primary
+                            : null,
                       ),
+                      title: Text(
+                        isRequested ? 'Requested (tap to remove)' : 'Request',
+                      ),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        unawaited(
+                          toggleMediaRequest(
+                            context,
+                            ref,
+                            title: track.title,
+                            artist: track.artist,
+                            album: track.album,
+                            kind: track.kind.name,
+                            externalId: track.id,
+                            sourceUrl: track.externalUrl,
+                          ),
+                        );
+                      },
                     );
                   },
                 ),

@@ -132,20 +132,46 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                               runSpacing: 8,
                               children: [
                                 _FollowArtistButton(artistName: widget.artist.name),
-                                FilledButton.icon(
-                                  onPressed: () => submitOrStubMediaRequest(
-                                    context,
-                                    ref,
-                                    title: widget.artist.name,
-                                    artist: widget.artist.name,
-                                    kind: 'artist',
-                                    externalId: widget.artist.id,
-                                  ),
-                                  icon: const Icon(
-                                    Icons.add_circle_outline_rounded,
-                                    size: 18,
-                                  ),
-                                  label: const Text('Request'),
+                                Builder(
+                                  builder: (context) {
+                                    ref.watch(mediaRequestsProvider);
+                                    final isRequested = ref
+                                            .read(
+                                              mediaRequestsProvider.notifier,
+                                            )
+                                            .findMatch(
+                                              externalId: widget.artist.id,
+                                              title: widget.artist.name,
+                                              artist: widget.artist.name,
+                                            ) !=
+                                        null;
+                                    void onTap() => toggleMediaRequest(
+                                          context,
+                                          ref,
+                                          title: widget.artist.name,
+                                          artist: widget.artist.name,
+                                          kind: 'artist',
+                                          externalId: widget.artist.id,
+                                        );
+                                    if (isRequested) {
+                                      return FilledButton.tonalIcon(
+                                        onPressed: onTap,
+                                        icon: const Icon(
+                                          Icons.check_circle_rounded,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Requested'),
+                                      );
+                                    }
+                                    return FilledButton.icon(
+                                      onPressed: onTap,
+                                      icon: const Icon(
+                                        Icons.add_circle_outline_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Request'),
+                                    );
+                                  },
                                 ),
                                 FilledButton.tonalIcon(
                                   onPressed: () => showOpenInAnotherAppSheet(

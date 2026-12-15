@@ -25,7 +25,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   _SearchFilter? _filter;
   SearchResults _results = const SearchResults();
   DiscoveryBundle _discovery = const DiscoveryBundle();
-  final Set<String> _requestedIds = {};
 
   Widget _buildRequestIconButton({
     required String itemKey,
@@ -36,9 +35,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     String? externalId,
     String? sourceUrl,
   }) {
-    final requested = _requestedIds.contains(itemKey);
+    ref.watch(mediaRequestsProvider);
+    final requested = ref.read(mediaRequestsProvider.notifier).findMatch(
+              externalId: externalId ?? itemKey,
+              title: title,
+              artist: artist,
+            ) !=
+        null;
     return IconButton(
-      tooltip: requested ? 'Requested' : 'Request',
+      tooltip: requested ? 'Requested (tap to remove)' : 'Request',
       icon: Icon(
         requested
             ? Icons.check_circle_rounded
@@ -47,16 +52,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         color: requested ? Theme.of(context).colorScheme.primary : null,
       ),
       onPressed: () {
-        setState(() => _requestedIds.add(itemKey));
         unawaited(
-          submitOrStubMediaRequest(
+          toggleMediaRequest(
             context,
             ref,
             title: title,
             artist: artist,
             album: album,
             kind: kind,
-            externalId: externalId,
+            externalId: externalId ?? itemKey,
             sourceUrl: sourceUrl,
           ),
         );

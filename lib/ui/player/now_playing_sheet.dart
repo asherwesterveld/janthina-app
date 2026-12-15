@@ -770,34 +770,69 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                   ),
                   const Spacer(),
                   if (track.isUnowned) ...[
-                    FilledButton.icon(
-                      onPressed: () => unawaited(
-                        submitOrStubMediaRequest(
-                          context,
-                          ref,
-                          title: track.title,
-                          artist: track.artist,
-                          album: track.album,
-                          kind: track.kind.name,
-                          externalId: track.id,
-                        ),
-                      ),
-                      icon: const Icon(
-                        Icons.add_circle_outline_rounded,
-                        size: 17,
-                      ),
-                      label: const Text(
-                        'Request',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 38),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        visualDensity: VisualDensity.compact,
-                      ),
+                    Builder(
+                      builder: (context) {
+                        ref.watch(mediaRequestsProvider);
+                        final isRequested = ref
+                                .read(mediaRequestsProvider.notifier)
+                                .findMatch(
+                                  externalId: track.id,
+                                  title: track.title,
+                                  artist: track.artist,
+                                ) !=
+                            null;
+                        final style = FilledButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        );
+                        void onTap() => unawaited(
+                              toggleMediaRequest(
+                                context,
+                                ref,
+                                title: track.title,
+                                artist: track.artist,
+                                album: track.album,
+                                kind: track.kind.name,
+                                externalId: track.id,
+                              ),
+                            );
+                        if (isRequested) {
+                          return FilledButton.tonalIcon(
+                            onPressed: onTap,
+                            icon: const Icon(
+                              Icons.check_circle_rounded,
+                              size: 17,
+                            ),
+                            label: const Text(
+                              'Requested',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            style: style,
+                          );
+                        }
+                        return FilledButton.icon(
+                          onPressed: onTap,
+                          icon: const Icon(
+                            Icons.add_circle_outline_rounded,
+                            size: 17,
+                          ),
+                          label: const Text(
+                            'Request',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          style: style,
+                        );
+                      },
                     ),
                     const SizedBox(width: 8),
                     FilledButton.tonalIcon(

@@ -654,42 +654,74 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                     Positioned(
                                                       right: 6,
                                                       bottom: 6,
-                                                      child: Material(
-                                                        color: Colors.black
-                                                            .withValues(
-                                                          alpha: 0.7,
-                                                        ),
-                                                        shape:
-                                                            const CircleBorder(),
-                                                        child: InkWell(
-                                                          customBorder:
-                                                              const CircleBorder(),
-                                                          onTap: () =>
-                                                              submitOrStubMediaRequest(
-                                                            context,
-                                                            ref,
-                                                            title: album.title,
-                                                            artist:
-                                                                album.artist,
-                                                            album: album.title,
-                                                            kind: 'album',
-                                                            externalId:
-                                                                album.id,
-                                                          ),
-                                                          child: const Padding(
-                                                            padding:
-                                                                EdgeInsets.all(
-                                                              6,
+                                                      child: Builder(
+                                                        builder: (context) {
+                                                          ref.watch(
+                                                            mediaRequestsProvider,
+                                                          );
+                                                          final isRequested = ref
+                                                                  .read(
+                                                                    mediaRequestsProvider
+                                                                        .notifier,
+                                                                  )
+                                                                  .findMatch(
+                                                                    externalId:
+                                                                        album.id,
+                                                                    title: album
+                                                                        .title,
+                                                                    artist: album
+                                                                        .artist,
+                                                                  ) !=
+                                                              null;
+                                                          return Material(
+                                                            color: Colors.black
+                                                                .withValues(
+                                                              alpha: 0.7,
                                                             ),
-                                                            child: Icon(
-                                                              Icons
-                                                                  .add_circle_outline_rounded,
-                                                              size: 18,
-                                                              color:
-                                                                  Colors.white,
+                                                            shape:
+                                                                const CircleBorder(),
+                                                            child: InkWell(
+                                                              customBorder:
+                                                                  const CircleBorder(),
+                                                              onTap: () =>
+                                                                  toggleMediaRequest(
+                                                                context,
+                                                                ref,
+                                                                title:
+                                                                    album.title,
+                                                                artist: album
+                                                                    .artist,
+                                                                album:
+                                                                    album.title,
+                                                                kind: 'album',
+                                                                externalId:
+                                                                    album.id,
+                                                              ),
+                                                              child: Padding(
+                                                                padding:
+                                                                    const EdgeInsets.all(
+                                                                  6,
+                                                                ),
+                                                                child: Icon(
+                                                                  isRequested
+                                                                      ? Icons
+                                                                          .check_circle_rounded
+                                                                      : Icons
+                                                                          .add_circle_outline_rounded,
+                                                                  size: 18,
+                                                                  color: isRequested
+                                                                      ? Theme.of(
+                                                                          context,
+                                                                        )
+                                                                          .colorScheme
+                                                                          .primary
+                                                                      : Colors
+                                                                          .white,
+                                                                ),
+                                                              ),
                                                             ),
-                                                          ),
-                                                        ),
+                                                          );
+                                                        },
                                                       ),
                                                     ),
                                                 ],

@@ -149,6 +149,110 @@ final dislikedTracksProvider =
   DislikedTracksNotifier.new,
 );
 
+class MediaRequestsNotifier extends Notifier<List<MediaRequestItem>> {
+  @override
+  List<MediaRequestItem> build() {
+    final caps = ref.watch(pluginCapabilitiesProvider).value;
+    if (caps?.features.mediaRequests == true) {
+      Future.microtask(refresh);
+    }
+    return const [];
+  }
+
+  Future<void> refresh() async {
+    final caps = ref.read(pluginCapabilitiesProvider).value;
+    if (caps?.features.mediaRequests != true) return;
+    try {
+      final list =
+          await ref.read(janthinaPluginClientProvider).getMediaRequests();
+      state = list;
+    } catch (_) {}
+  }
+
+  MediaRequestItem? findMatch({
+    String? externalId,
+    required String title,
+    String artist = '',
+  }) {
+    final ext = externalId?.trim() ?? '';
+    final tLower = title.trim().toLowerCase();
+    final aLower = artist.trim().toLowerCase();
+    for (final r in state) {
+      if (ext.isNotEmpty && (r.externalId?.trim() ?? '') == ext) {
+        return r;
+      }
+      if (r.title.trim().toLowerCase() == tLower &&
+          (aLower.isEmpty || r.artist.trim().toLowerCase() == aLower)) {
+        return r;
+      }
+    }
+    return null;
+  }
+
+  Future<bool> toggleRequest({
+    required String title,
+    String artist = '',
+    String? album,
+    String kind = 'music',
+    String? externalId,
+    String? sourceUrl,
+  }) async {
+    final existing = findMatch(
+      externalId: externalId,
+      title: title,
+      artist: artist,
+    );
+    final caps = ref.read(pluginCapabilitiesProvider).value;
+    final client = ref.read(janthinaPluginClientProvider);
+
+    if (existing != null) {
+      state = state.where((r) => r.id != existing.id).toList();
+      if (caps?.features.mediaRequests == true &&
+          !existing.id.startsWith('local_')) {
+        await client.deleteMediaRequest(existing.id);
+      }
+      return false;
+    }
+
+    if (caps?.features.mediaRequests == true) {
+      final created = await client.submitMediaRequest(
+        title: title,
+        artist: artist,
+        album: album,
+        kind: kind,
+        externalId: externalId,
+        sourceUrl: sourceUrl,
+      );
+      if (created != null) {
+        state = [created, ...state];
+        return true;
+      }
+    }
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    state = [
+      MediaRequestItem(
+        id: 'local_$now',
+        title: title,
+        artist: artist,
+        album: album,
+        kind: kind,
+        externalId: externalId,
+        sourceUrl: sourceUrl,
+        status: 'pending',
+        createdAt: now,
+      ),
+      ...state,
+    ];
+    return true;
+  }
+}
+
+final mediaRequestsProvider =
+    NotifierProvider<MediaRequestsNotifier, List<MediaRequestItem>>(
+  MediaRequestsNotifier.new,
+);
+
 final newReleasesProvider = FutureProvider<List<NewReleaseItem>>((ref) async {
   if (ref.watch(settingsProvider.select((s) => s.offlineMode))) {
     return const [];

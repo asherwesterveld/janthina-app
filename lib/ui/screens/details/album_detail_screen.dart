@@ -230,18 +230,41 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                   ? Row(
                       children: [
                         Expanded(
-                          child: FilledButton.icon(
-                            onPressed: () => submitOrStubMediaRequest(
-                              context,
-                              ref,
-                              title: widget.album.title,
-                              artist: widget.album.artist,
-                              album: widget.album.title,
-                              kind: 'album',
-                              externalId: widget.album.id,
-                            ),
-                            icon: const Icon(Icons.add_circle_outline_rounded),
-                            label: const Text('Request'),
+                          child: Builder(
+                            builder: (context) {
+                              ref.watch(mediaRequestsProvider);
+                              final isRequested = ref
+                                      .read(mediaRequestsProvider.notifier)
+                                      .findMatch(
+                                        externalId: widget.album.id,
+                                        title: widget.album.title,
+                                        artist: widget.album.artist,
+                                      ) !=
+                                  null;
+                              void onTap() => toggleMediaRequest(
+                                    context,
+                                    ref,
+                                    title: widget.album.title,
+                                    artist: widget.album.artist,
+                                    album: widget.album.title,
+                                    kind: 'album',
+                                    externalId: widget.album.id,
+                                  );
+                              if (isRequested) {
+                                return FilledButton.tonalIcon(
+                                  onPressed: onTap,
+                                  icon: const Icon(Icons.check_circle_rounded),
+                                  label: const Text('Requested'),
+                                );
+                              }
+                              return FilledButton.icon(
+                                onPressed: onTap,
+                                icon: const Icon(
+                                  Icons.add_circle_outline_rounded,
+                                ),
+                                label: const Text('Request'),
+                              );
+                            },
                           ),
                         ),
                         const SizedBox(width: 12),
