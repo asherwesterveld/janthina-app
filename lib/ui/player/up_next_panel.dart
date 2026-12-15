@@ -128,24 +128,37 @@ class UpNextPanel extends ConsumerWidget {
               ),
             ),
             if (canRadio)
-              IconButton(
-                icon: const Icon(Icons.radio_rounded, size: 20),
-                tooltip: 'Recreate radio from this song',
-                color: fg,
+              TextButton.icon(
                 onPressed: () => _recreateRadioFromCurrent(context, ref),
+                icon: const Icon(Icons.radio_rounded, size: 17),
+                label: const Text('Recreate'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 32),
+                  visualDensity: VisualDensity.compact,
+                ),
               ),
             if (playback.queue.length > 1)
-              IconButton(
-                icon: const Icon(Icons.clear_all_rounded, size: 20),
-                tooltip: 'Clear queue',
-                color: fg,
+              TextButton.icon(
                 onPressed: handler.clearQueueKeepCurrent,
+                icon: const Icon(Icons.clear_all_rounded, size: 17),
+                label: const Text('Clear'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 32),
+                  visualDensity: VisualDensity.compact,
+                ),
               ),
             if (ref.read(jellyfinClientProvider).isAuthenticated)
               TextButton.icon(
                 onPressed: () => _saveQueueAsPlaylist(context, ref),
-                icon: const Icon(Icons.playlist_add_rounded, size: 18),
+                icon: const Icon(Icons.playlist_add_rounded, size: 17),
                 label: const Text('Save'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 32),
+                  visualDensity: VisualDensity.compact,
+                ),
               ),
           ],
         ),

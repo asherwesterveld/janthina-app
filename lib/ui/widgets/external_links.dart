@@ -9,27 +9,102 @@ import '../theme/app_theme.dart';
 import 'artwork_image.dart';
 
 class ExternalLinks {
-  static Future<void> openYouTubeMusic(String query) => _launch(
-        'https://music.youtube.com/search?q=${Uri.encodeQueryComponent(query)}',
-      );
-
-  static Future<void> openYouTube(String query) => _launch(
-        'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(query)}',
-      );
-
-  static Future<void> openSpotify(String query) => _launch(
-        'https://open.spotify.com/search/${Uri.encodeComponent(query)}',
-      );
-
-  static Future<void> openGoogle(String query) => _launch(
-        'https://www.google.com/search?q=${Uri.encodeQueryComponent(query)}',
-      );
-
-  static Future<void> _launch(String url) async {
+  static Future<void> launch(String url) async {
     final uri = Uri.parse(url);
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 }
+
+class _ExternalService {
+  const _ExternalService({
+    required this.name,
+    required this.color,
+    required this.icon,
+    this.badgeText,
+    required this.buildUrl,
+  });
+
+  final String name;
+  final Color color;
+  final IconData icon;
+  final String? badgeText;
+  final String Function(String encodedQuery, String rawQuery) buildUrl;
+}
+
+final List<_ExternalService> _externalServices = [
+  _ExternalService(
+    name: 'Amazon Music',
+    color: const Color(0xFF00A8E1),
+    icon: Icons.music_note_rounded,
+    badgeText: 'a',
+    buildUrl: (q, _) => 'https://music.amazon.com/search/$q',
+  ),
+  _ExternalService(
+    name: 'Apple Music',
+    color: const Color(0xFFFA243C),
+    icon: Icons.music_note_rounded,
+    buildUrl: (q, _) => 'https://music.apple.com/us/search?term=$q',
+  ),
+  _ExternalService(
+    name: 'Bandcamp',
+    color: const Color(0xFF1DA0C3),
+    icon: Icons.change_history_rounded,
+    badgeText: 'bc',
+    buildUrl: (q, _) => 'https://bandcamp.com/search?q=$q',
+  ),
+  _ExternalService(
+    name: 'Deezer',
+    color: const Color(0xFFA238FF),
+    icon: Icons.favorite_rounded,
+    buildUrl: (q, _) => 'https://www.deezer.com/search/$q',
+  ),
+  _ExternalService(
+    name: 'Google Search',
+    color: const Color(0xFF4285F4),
+    icon: Icons.travel_explore_rounded,
+    badgeText: 'G',
+    buildUrl: (q, _) => 'https://www.google.com/search?q=$q',
+  ),
+  _ExternalService(
+    name: 'Qobuz',
+    color: const Color(0xFF1F242D),
+    icon: Icons.album_rounded,
+    badgeText: 'Q',
+    buildUrl: (q, _) => 'https://www.qobuz.com/us-en/search?q=$q',
+  ),
+  _ExternalService(
+    name: 'SoundCloud',
+    color: const Color(0xFFFF5500),
+    icon: Icons.cloud_rounded,
+    buildUrl: (q, _) => 'https://soundcloud.com/search?q=$q',
+  ),
+  _ExternalService(
+    name: 'Spotify',
+    color: const Color(0xFF1DB954),
+    icon: Icons.graphic_eq_rounded,
+    buildUrl: (_, raw) =>
+        'https://open.spotify.com/search/${Uri.encodeComponent(raw)}',
+  ),
+  _ExternalService(
+    name: 'Tidal',
+    color: const Color(0xFF111111),
+    icon: Icons.diamond_rounded,
+    badgeText: 'T',
+    buildUrl: (q, _) => 'https://listen.tidal.com/search?q=$q',
+  ),
+  _ExternalService(
+    name: 'YouTube',
+    color: const Color(0xFFFF0000),
+    icon: Icons.smart_display_rounded,
+    buildUrl: (q, _) => 'https://www.youtube.com/results?search_query=$q',
+  ),
+  _ExternalService(
+    name: 'YouTube Music',
+    color: const Color(0xFFFF0000),
+    icon: Icons.play_circle_filled_rounded,
+    buildUrl: (q, _) => 'https://music.youtube.com/search?q=$q',
+  ),
+];
 
 Future<void> showAddToPlaylistSheet(
   BuildContext context,
@@ -139,55 +214,67 @@ Future<void> showAddToPlaylistSheet(
 }
 
 void showOpenInAnotherAppSheet(BuildContext context, String query) {
+  final encodedQuery = Uri.encodeQueryComponent(query);
   showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
+    isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ListTile(
-              title: Text(
-                'Open in another app',
-                style: TextStyle(fontWeight: FontWeight.w700),
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: ListTile(
+                title: Text(
+                  'Open in another app',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ),
-            ListTile(
-              leading: const Icon(Icons.play_circle_outline_rounded),
-              title: const Text('YouTube Music'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ExternalLinks.openYouTubeMusic(query);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.smart_display_outlined),
-              title: const Text('YouTube'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ExternalLinks.openYouTube(query);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.graphic_eq_rounded),
-              title: const Text('Spotify'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ExternalLinks.openSpotify(query);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.travel_explore_rounded),
-              title: const Text('Google Search'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ExternalLinks.openGoogle(query);
-              },
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.only(bottom: 12),
+                itemCount: _externalServices.length,
+                itemBuilder: (_, i) {
+                  final svc = _externalServices[i];
+                  return ListTile(
+                    leading: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: svc.color,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      alignment: Alignment.center,
+                      child: svc.badgeText != null
+                          ? Text(
+                              svc.badgeText!,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                              ),
+                            )
+                          : Icon(svc.icon, color: Colors.white, size: 18),
+                    ),
+                    title: Text(svc.name),
+                    trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      ExternalLinks.launch(svc.buildUrl(encodedQuery, query));
+                    },
+                  );
+                },
+              ),
             ),
           ],
         ),

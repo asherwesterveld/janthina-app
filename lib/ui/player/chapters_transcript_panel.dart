@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
@@ -26,8 +27,13 @@ class ChaptersTranscriptPanel extends ConsumerStatefulWidget {
 
 class _ChaptersTranscriptPanelState
     extends ConsumerState<ChaptersTranscriptPanel> {
+  final ScrollController _scrollCtrl = ScrollController();
   Future<(List<PodcastChapter>, List<TranscriptCue>)>? _podcastFuture;
   Future<AudiobookDetails?>? _bookFuture;
+  bool _syncToAudio = true;
+  int? _manualExpandedChapter;
+  int _lastSyncedChapter = -1;
+  int _lastSyncedCue = -1;
 
   @override
   void initState() {
@@ -39,8 +45,18 @@ class _ChaptersTranscriptPanelState
   void didUpdateWidget(covariant ChaptersTranscriptPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.track.id != widget.track.id) {
+      _syncToAudio = true;
+      _manualExpandedChapter = null;
+      _lastSyncedChapter = -1;
+      _lastSyncedCue = -1;
       _load();
     }
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
   }
 
   void _load() {
@@ -97,12 +113,15 @@ class _ChaptersTranscriptPanelState
     }).toList();
   }
 
-  Widget _buildCueTile(TranscriptCue cue) {
+  Widget _buildCueTile(TranscriptCue cue, {bool isActive = false}) {
     final handler = ref.read(audioHandlerProvider);
     return InkWell(
       onTap:
           cue.startTime > Duration.zero ? () => handler.seek(cue.startTime) : null,
-      child: Padding(
+      child: Container(
+        color: isActive
+            ? widget.accent.withValues(alpha: 0.14)
+            : Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,7 +135,7 @@ class _ChaptersTranscriptPanelState
                   style: TextStyle(
                     color: widget.accent,
                     fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
                   ),
                 ),
               ),
@@ -124,8 +143,9 @@ class _ChaptersTranscriptPanelState
               child: Text(
                 cue.speaker != null ? '${cue.speaker}: ${cue.text}' : cue.text,
                 style: TextStyle(
-                  color: widget.fg,
+                  color: isActive ? widget.accent : widget.fg,
                   fontSize: 13.5,
+                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
                   height: 1.4,
                 ),
               ),
@@ -134,6 +154,20 @@ class _ChaptersTranscriptPanelState
         ),
       ),
     );
+  }
+
+  void _scrollToOffset(double offset) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollCtrl.hasClients) return;
+      final clamped = offset.clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+      unawaited(
+        _scrollCtrl.animateTo(
+          clamped,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    });
   }
 
   @override
@@ -156,11 +190,17 @@ class _ChaptersTranscriptPanelState
               ),
             );
           }
+          final pos = ref.watch(playbackPositionProvider);
+          var activeCh = -1;
+          for (var i = 0; i < chapters.length; i++) {
+            if (pos >= chapters[i].start) activeCh = i;
+          }
           return ListView.builder(
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: chapters.length,
             itemBuilder: (_, i) {
               final ch = chapters[i];
+              final isActive = i == activeCh;
               return ListTile(
                 dense: true,
                 leading: Text(
@@ -175,7 +215,11 @@ class _ChaptersTranscriptPanelState
                   ch.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: widget.fg, fontSize: 14),
+                  style: TextStyle(
+                    color: isActive ? widget.accent : widget.fg,
+                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                    fontSize: 14,
+                  ),
                 ),
                 onTap: () => handler.seek(ch.start),
               );
@@ -203,92 +247,272 @@ class _ChaptersTranscriptPanelState
           );
         }
 
+        final pos = ref.watch(playbackPositionProvider);
+        var activeChapter = -1;
+        for (var i = 0; i < chapters.length; i++) {
+          if (pos >= chapters[i].startTime) activeChapter = i;
+        }
+        var activeCue = -1;
+        for (var i = 0; i < cues.length; i++) {
+          if (cues[i].startTime > Duration.zero && pos >= cues[i].startTime) {
+            activeCue = i;
+          }
+        }
+
         if (chapters.isEmpty) {
-          return ListView.builder(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            itemCount: cues.length,
-            itemBuilder: (_, i) => _buildCueTile(cues[i]),
+          if (_syncToAudio && activeCue >= 0 && activeCue != _lastSyncedCue) {
+            _lastSyncedCue = activeCue;
+            _scrollToOffset(activeCue * 44.0 - 90.0);
+          }
+          return Stack(
+            children: [
+              NotificationListener<UserScrollNotification>(
+                onNotification: (n) {
+                  if (n.direction.name != 'idle' && _syncToAudio) {
+                    setState(() => _syncToAudio = false);
+                  }
+                  return false;
+                },
+                child: ListView.builder(
+                  controller: _scrollCtrl,
+                  padding: const EdgeInsets.only(top: 8, bottom: 56),
+                  itemCount: cues.length,
+                  itemBuilder: (_, i) =>
+                      _buildCueTile(cues[i], isActive: i == activeCue),
+                ),
+              ),
+              if (!_syncToAudio)
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () {
+                      setState(() {
+                        _syncToAudio = true;
+                        _lastSyncedCue = -1;
+                      });
+                    },
+                    icon: const Icon(Icons.my_location_rounded, size: 16),
+                    label: const Text('Sync'),
+                  ),
+                ),
+            ],
           );
         }
 
-        return ListView.builder(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          itemCount: chapters.length,
-          itemBuilder: (_, i) {
-            final ch = chapters[i];
-            final chCues = _cuesForChapter(chapters, i, cues);
-            if (chCues.isEmpty) {
-              return ListTile(
-                dense: true,
-                leading: Text(
-                  formatDuration(ch.startTime),
-                  style: TextStyle(
-                    color: widget.accent,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                  ),
-                ),
-                title: Text(
-                  ch.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: widget.fg, fontSize: 14),
-                ),
-                onTap: () => handler.seek(ch.startTime),
-              );
-            }
-            return ExpansionTile(
-              tilePadding: const EdgeInsets.symmetric(horizontal: 8),
-              leading: InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: () => handler.seek(ch.startTime),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 4,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.play_arrow_rounded,
-                        size: 16,
-                        color: widget.accent,
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        formatDuration(ch.startTime),
-                        style: TextStyle(
-                          color: widget.accent,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
+        final expandedChapter = _syncToAudio
+            ? (activeChapter >= 0 ? activeChapter : 0)
+            : _manualExpandedChapter;
+
+        if (_syncToAudio) {
+          if (activeCue >= 0 &&
+              (activeCue != _lastSyncedCue ||
+                  activeChapter != _lastSyncedChapter)) {
+            _lastSyncedCue = activeCue;
+            _lastSyncedChapter = activeChapter;
+            final chIdx = expandedChapter ?? 0;
+            final chCues = _cuesForChapter(chapters, chIdx, cues);
+            final cueInChapter =
+                chCues.indexWhere((c) => identical(c, cues[activeCue]));
+            final approxOffset = (chIdx * 54.0) +
+                (cueInChapter > 0 ? cueInChapter * 44.0 : 0.0) -
+                72.0;
+            _scrollToOffset(approxOffset);
+          } else if (activeChapter >= 0 && activeChapter != _lastSyncedChapter) {
+            _lastSyncedChapter = activeChapter;
+            _scrollToOffset(activeChapter * 54.0);
+          }
+        }
+
+        final headerBg = Theme.of(context).colorScheme.surface;
+
+        return Stack(
+          children: [
+            NotificationListener<UserScrollNotification>(
+              onNotification: (n) {
+                if (n.direction.name != 'idle' && _syncToAudio) {
+                  setState(() {
+                    _syncToAudio = false;
+                    _manualExpandedChapter ??=
+                        activeChapter >= 0 ? activeChapter : 0;
+                  });
+                }
+                return false;
+              },
+              child: CustomScrollView(
+                controller: _scrollCtrl,
+                slivers: [
+                  for (var i = 0; i < chapters.length; i++)
+                    Builder(
+                      builder: (context) {
+                        final ch = chapters[i];
+                        final chCues = _cuesForChapter(chapters, i, cues);
+                        final isExpanded = expandedChapter == i && chCues.isNotEmpty;
+                        final isCurrentChapter = i == activeChapter;
+                        final headerWidget = Material(
+                          color: isExpanded
+                              ? headerBg.withValues(alpha: 0.96)
+                              : Colors.transparent,
+                          child: InkWell(
+                            onTap: () {
+                              if (chCues.isEmpty) {
+                                handler.seek(ch.startTime);
+                                return;
+                              }
+                              setState(() {
+                                _syncToAudio = false;
+                                _manualExpandedChapter = isExpanded ? null : i;
+                              });
+                            },
+                            child: Container(
+                              height: 54,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              decoration: isExpanded
+                                  ? BoxDecoration(
+                                      border: Border(
+                                        bottom: BorderSide(
+                                          color: widget.fgMuted
+                                              .withValues(alpha: 0.2),
+                                        ),
+                                      ),
+                                    )
+                                  : null,
+                              child: Row(
+                                children: [
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(6),
+                                    onTap: () => handler.seek(ch.startTime),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 4,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.play_arrow_rounded,
+                                            size: 16,
+                                            color: widget.accent,
+                                          ),
+                                          const SizedBox(width: 2),
+                                          Text(
+                                            formatDuration(ch.startTime),
+                                            style: TextStyle(
+                                              color: widget.accent,
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      ch.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: isCurrentChapter
+                                            ? widget.accent
+                                            : widget.fg,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  if (chCues.isNotEmpty)
+                                    Icon(
+                                      isExpanded
+                                          ? Icons.expand_less_rounded
+                                          : Icons.expand_more_rounded,
+                                      color: widget.fgMuted,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+
+                        return SliverMainAxisGroup(
+                          slivers: [
+                            SliverPersistentHeader(
+                              pinned: isExpanded,
+                              delegate: _StickyChapterHeaderDelegate(
+                                child: headerWidget,
+                                height: 54,
+                              ),
+                            ),
+                            if (isExpanded)
+                              SliverList.builder(
+                                itemCount: chCues.length,
+                                itemBuilder: (_, ci) {
+                                  final cue = chCues[ci];
+                                  final isActive = activeCue >= 0 &&
+                                      identical(cue, cues[activeCue]);
+                                  return _buildCueTile(cue, isActive: isActive);
+                                },
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 56)),
+                ],
+              ),
+            ),
+            if (!_syncToAudio)
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: FilledButton.tonalIcon(
+                  onPressed: () {
+                    setState(() {
+                      _syncToAudio = true;
+                      _manualExpandedChapter = null;
+                      _lastSyncedChapter = -1;
+                      _lastSyncedCue = -1;
+                    });
+                  },
+                  icon: const Icon(Icons.my_location_rounded, size: 16),
+                  label: const Text('Sync'),
                 ),
               ),
-              title: Text(
-                ch.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: widget.fg,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              subtitle: Text(
-                '${chCues.length} transcript lines',
-                style: TextStyle(color: widget.fgMuted, fontSize: 11.5),
-              ),
-              children: [
-                for (final cue in chCues) _buildCueTile(cue),
-              ],
-            );
-          },
+          ],
         );
       },
     );
+  }
+}
+
+class _StickyChapterHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const _StickyChapterHeaderDelegate({
+    required this.child,
+    required this.height,
+  });
+
+  final Widget child;
+  final double height;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return SizedBox(height: height, child: child);
+  }
+
+  @override
+  bool shouldRebuild(covariant _StickyChapterHeaderDelegate oldDelegate) {
+    return oldDelegate.child != child || oldDelegate.height != height;
   }
 }

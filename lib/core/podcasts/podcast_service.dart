@@ -737,7 +737,22 @@ class PodcastService {
 
   static String _formatShowNotesHtml(String input) {
     if (input.trim().isEmpty) return '';
-    var text = input
+    var text = input.replaceAllMapped(
+      RegExp(
+        r'''<a\s+[^>]*href=["'](https?://[^"']+)["'][^>]*>(.*?)</a>''',
+        caseSensitive: false,
+        dotAll: true,
+      ),
+      (m) {
+        final href = m.group(1)!.trim();
+        final label = _decodeHtmlEntities(
+          m.group(2)!.replaceAll(RegExp(r'<[^>]*>'), '').trim(),
+        );
+        if (label.isEmpty || label.contains(href)) return ' $href ';
+        return ' $label ($href) ';
+      },
+    );
+    text = text
         .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
         .replaceAll(
           RegExp(r'</(p|div|h[1-6]|blockquote)>', caseSensitive: false),

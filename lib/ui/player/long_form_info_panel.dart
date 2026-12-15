@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -133,9 +134,10 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
               ),
             ),
             const SizedBox(height: 6),
-            SelectableText(
-              notes,
+            _LinkifiedText(
+              text: notes,
               style: TextStyle(color: widget.fg, fontSize: 13.5, height: 1.5),
+              linkColor: widget.accent,
             ),
             const SizedBox(height: 20),
             Text(
@@ -188,13 +190,14 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
                           ],
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          c.content,
+                        _LinkifiedText(
+                          text: c.content,
                           style: TextStyle(
                             fontSize: 13,
                             color: widget.fg,
                             height: 1.4,
                           ),
+                          linkColor: widget.accent,
                         ),
                       ],
                     ),
@@ -335,6 +338,92 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
           ],
         );
       },
+    );
+  }
+}
+
+class _LinkifiedText extends StatefulWidget {
+  const _LinkifiedText({
+    required this.text,
+    required this.style,
+    required this.linkColor,
+  });
+
+  final String text;
+  final TextStyle style;
+  final Color linkColor;
+
+  @override
+  State<_LinkifiedText> createState() => _LinkifiedTextState();
+}
+
+class _LinkifiedTextState extends State<_LinkifiedText> {
+  final List<TapGestureRecognizer> _recognizers = [];
+
+  @override
+  void dispose() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+
+    final regex = RegExp(r'https?://[^\s<>()\[\]]+');
+    final spans = <InlineSpan>[];
+    var last = 0;
+
+    for (final m in regex.allMatches(widget.text)) {
+      if (m.start > last) {
+        spans.add(TextSpan(text: widget.text.substring(last, m.start)));
+      }
+      var url = m.group(0)!;
+      var suffix = '';
+      while (url.isNotEmpty &&
+          (url.endsWith('.') ||
+              url.endsWith(',') ||
+              url.endsWith(';') ||
+              url.endsWith(':'))) {
+        suffix = url[url.length - 1] + suffix;
+        url = url.substring(0, url.length - 1);
+      }
+      final rec = TapGestureRecognizer()
+        ..onTap = () {
+          final uri = Uri.tryParse(url);
+          if (uri != null) {
+            launchUrl(uri, mode: LaunchMode.externalApplication);
+          }
+        };
+      _recognizers.add(rec);
+      spans.add(
+        TextSpan(
+          text: url,
+          style: widget.style.copyWith(
+            color: widget.linkColor,
+            decoration: TextDecoration.underline,
+            decorationColor: widget.linkColor,
+          ),
+          recognizer: rec,
+        ),
+      );
+      if (suffix.isNotEmpty) {
+        spans.add(TextSpan(text: suffix));
+      }
+      last = m.end;
+    }
+
+    if (last < widget.text.length) {
+      spans.add(TextSpan(text: widget.text.substring(last)));
+    }
+
+    return SelectableText.rich(
+      TextSpan(style: widget.style, children: spans),
     );
   }
 }

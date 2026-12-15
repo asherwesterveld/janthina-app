@@ -60,6 +60,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   String _syncedQueueKey = '';
   bool _isProgrammaticJump = false;
   bool _isMiniProgrammaticJump = false;
+  int? _pendingCoverJumpIndex;
+  int? _pendingMiniJumpIndex;
 
   @override
   void dispose() {
@@ -87,7 +89,17 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
       _syncedQueueKey = qKey;
       _syncedPageIndex = currentIndex;
       _syncedMiniPageIndex = currentIndex;
+      _pendingCoverJumpIndex = null;
+      _pendingMiniJumpIndex = null;
       return;
+    }
+
+    if (_pendingCoverJumpIndex != null) {
+      if (currentIndex == _pendingCoverJumpIndex) {
+        _pendingCoverJumpIndex = null;
+      } else {
+        return;
+      }
     }
 
     if (_syncedPageIndex != currentIndex) {
@@ -106,6 +118,14 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
               .whenComplete(() => _isProgrammaticJump = false);
         }
       });
+    }
+
+    if (_pendingMiniJumpIndex != null) {
+      if (currentIndex == _pendingMiniJumpIndex) {
+        _pendingMiniJumpIndex = null;
+      } else {
+        return;
+      }
     }
 
     if (_syncedMiniPageIndex != currentIndex) {
@@ -172,25 +192,39 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   }
 
   void _navigateToAlbum(AudioTrack track) {
-    if (track.albumId == null || track.albumId!.isEmpty) return;
+    final albumTitle = (track.album ?? '').trim();
+    if (albumTitle.isEmpty && (track.albumId == null || track.albumId!.isEmpty)) {
+      return;
+    }
     _collapse();
+    final ownedAlbums = ref.read(albumsProvider).value ?? const <AlbumItem>[];
+    final ownedMatch = ownedAlbums.cast<AlbumItem?>().firstWhere(
+          (a) =>
+              (track.albumId != null && a!.id == track.albumId) ||
+              (albumTitle.isNotEmpty &&
+                  a!.title.toLowerCase() == albumTitle.toLowerCase()),
+          orElse: () => null,
+        );
     widget.onOpenAlbum(
-      AlbumItem(
-        id: track.albumId!,
-        title: track.album ?? track.title,
-        artist: track.artist,
-        artistId: track.artistId,
-        artworkUrl: track.artworkUrl,
-        kind: track.kind,
-        source: track.source,
-      ),
+      ownedMatch ??
+          AlbumItem(
+            id: (track.albumId != null && track.albumId!.isNotEmpty)
+                ? track.albumId!
+                : 'unowned_album:${track.id}',
+            title: albumTitle.isNotEmpty ? albumTitle : track.title,
+            artist: track.artist,
+            artistId: track.artistId,
+            artworkUrl: track.artworkUrl,
+            kind: track.kind,
+            source: track.source,
+          ),
     );
   }
 
   void _navigateToArtist(AudioTrack track) {
-    if (track.artistId == null || track.artistId!.isEmpty) return;
-    _collapse();
     final artistName = track.artist.split(',').first.trim();
+    if (artistName.isEmpty) return;
+    _collapse();
     final ownedArtists =
         ref.read(artistsProvider).value ?? const <ArtistItem>[];
     final ownedMatch = ownedArtists.cast<ArtistItem?>().firstWhere(
@@ -200,9 +234,15 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     widget.onOpenArtist(
       ownedMatch ??
           ArtistItem(
-            id: track.artistId!,
+            id: (track.artistId != null && track.artistId!.isNotEmpty)
+                ? track.artistId!
+                : 'unowned_artist_name:$artistName',
             name: artistName,
-            source: track.source,
+            source: (track.artistId != null &&
+                    track.artistId!.isNotEmpty &&
+                    !track.isUnowned)
+                ? track.source
+                : MediaSource.discovery,
           ),
     );
   }
@@ -411,6 +451,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                     if (_isProgrammaticJump) return;
                                     if (idx != playback.currentIndex) {
                                       _syncedPageIndex = idx;
+                                      _pendingCoverJumpIndex = idx;
                                       handler.jumpToQueueIndex(idx);
                                     }
                                   },
@@ -582,18 +623,28 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                 );
                                 _syncedMiniPageIndex = playback.currentIndex;
                               }
-                              return PageView.builder(
-                                key: ValueKey('mini_pv_$_syncedQueueKey'),
-                                controller: _miniPageCtrl,
-                                itemCount: playback.queue.length,
-                                onPageChanged: (idx) {
-                                  if (_isMiniProgrammaticJump) return;
-                                  if (idx != playback.currentIndex) {
-                                    _syncedMiniPageIndex = idx;
-                                    handler.jumpToQueueIndex(idx);
+                              return NotificationListener<ScrollEndNotification>(
+                                onNotification: (n) {
+                                  if (_isMiniProgrammaticJump ||
+                                      !(_miniPageCtrl?.hasClients ?? false)) {
+                                    return false;
                                   }
+                                  final settled =
+                                      _miniPageCtrl!.page?.round() ?? -1;
+                                  if (settled >= 0 &&
+                                      settled < playback.queue.length &&
+                                      settled != playback.currentIndex) {
+                                    _syncedMiniPageIndex = settled;
+                                    _pendingMiniJumpIndex = settled;
+                                    handler.jumpToQueueIndex(settled);
+                                  }
+                                  return false;
                                 },
-                                itemBuilder: (context, idx) {
+                                child: PageView.builder(
+                                  key: ValueKey('mini_pv_$_syncedQueueKey'),
+                                  controller: _miniPageCtrl,
+                                  itemCount: playback.queue.length,
+                                  itemBuilder: (context, idx) {
                                   final qTrack = playback.queue[idx];
                                   return Padding(
                                     padding: const EdgeInsets.only(left: 12),
@@ -614,6 +665,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                     ),
                                   );
                                 },
+                              ),
                               );
                             },
                           )
@@ -867,15 +919,15 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
               ),
             ),
 
-            // Metadata + inline actions (single row)
+            // Metadata + inline actions on title row, full-width Artist • Album below
             if (track.kind == MediaKind.music) ...[
-              Row(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        MarqueeText(
+                  Row(
+                    children: [
+                      Expanded(
+                        child: MarqueeText(
                           track.title,
                           style: TextStyle(
                             fontSize: 20,
@@ -883,148 +935,149 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                             color: fg,
                           ),
                         ),
-                        const SizedBox(height: 3),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(4),
-                                onTap: track.artistId != null
-                                    ? () => _navigateToArtist(track)
-                                    : null,
-                                child: Text(
-                                  track.artist,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: fgMuted,
-                                    fontWeight: FontWeight.w500,
+                      ),
+                      const SizedBox(width: 6),
+                      if (!track.isUnowned)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(
+                            minWidth: 40,
+                            minHeight: 40,
+                          ),
+                          padding: EdgeInsets.zero,
+                          iconSize: 24,
+                          icon:
+                              Icon(Icons.playlist_add_rounded, color: fgMuted),
+                          tooltip: 'Add to playlist',
+                          onPressed: () =>
+                              showAddToPlaylistSheet(context, ref, track),
+                        ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(
+                          minWidth: 40,
+                          minHeight: 40,
+                        ),
+                        padding: EdgeInsets.zero,
+                        iconSize: 24,
+                        icon: Icon(
+                          disliked
+                              ? Icons.thumb_down_rounded
+                              : Icons.thumb_down_outlined,
+                          color: disliked ? accent : fgMuted,
+                        ),
+                        tooltip: 'Dislike (exclude from auto-mixes)',
+                        onPressed: () async {
+                          await ref
+                              .read(dislikedTracksProvider.notifier)
+                              .toggle(track.id);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    !disliked
+                                        ? 'Excluded from auto-generated mixes'
+                                        : 'Removed dislike',
+                                  ),
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                          }
+                        },
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(
+                          minWidth: 40,
+                          minHeight: 40,
+                        ),
+                        padding: EdgeInsets.zero,
+                        iconSize: 24,
+                        icon: Icon(
+                          track.isFavorite
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          color: track.isFavorite ? accent : fgMuted,
+                        ),
+                        tooltip: 'Favorite',
+                        onPressed: () async {
+                          final wasFav = track.isFavorite;
+                          await handler.toggleCurrentTrackFavorite();
+                          ref
+                              .read(favoritesProvider.notifier)
+                              .toggleOptimistic(
+                                track.copyWith(isFavorite: !wasFav),
+                              );
+                          if (!wasFav && context.mounted) {
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                SnackBar(
+                                  content: const Text('Added to Favorites'),
+                                  duration: const Duration(seconds: 3),
+                                  action: SnackBarAction(
+                                    label: 'View',
+                                    onPressed: () {
+                                      _collapse();
+                                      widget.onOpenFavorites();
+                                    },
                                   ),
                                 ),
+                              );
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(4),
+                          onTap: track.artist.trim().isNotEmpty
+                              ? () => _navigateToArtist(track)
+                              : null,
+                          child: Text(
+                            track.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: fgMuted,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (track.album != null &&
+                          track.album!.isNotEmpty) ...[
+                        Text(
+                          ' • ',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: fgMuted,
+                          ),
+                        ),
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(4),
+                            onTap: () => _navigateToAlbum(track),
+                            child: MarqueeText(
+                              track.album!,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: fgMuted,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
-                            if (track.album != null &&
-                                track.album!.isNotEmpty) ...[
-                              Text(
-                                ' • ',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: fgMuted,
-                                ),
-                              ),
-                              Expanded(
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(4),
-                                  onTap: track.albumId != null
-                                      ? () => _navigateToAlbum(track)
-                                      : null,
-                                  child: MarqueeText(
-                                    track.album!,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: fgMuted,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
+                          ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 6),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(
-                      minWidth: 40,
-                      minHeight: 40,
-                    ),
-                    padding: EdgeInsets.zero,
-                    iconSize: 24,
-                    icon: Icon(
-                      track.isFavorite
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      color: track.isFavorite ? accent : fgMuted,
-                    ),
-                    tooltip: 'Favorite',
-                    onPressed: () async {
-                      final wasFav = track.isFavorite;
-                      await handler.toggleCurrentTrackFavorite();
-                      ref.read(favoritesProvider.notifier).toggleOptimistic(
-                            track.copyWith(isFavorite: !wasFav),
-                          );
-                      if (!wasFav && context.mounted) {
-                        ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(
-                            SnackBar(
-                              content: const Text('Added to Favorites'),
-                              duration: const Duration(seconds: 3),
-                              action: SnackBarAction(
-                                label: 'View',
-                                onPressed: () {
-                                  _collapse();
-                                  widget.onOpenFavorites();
-                                },
-                              ),
-                            ),
-                          );
-                      }
-                    },
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(
-                      minWidth: 40,
-                      minHeight: 40,
-                    ),
-                    padding: EdgeInsets.zero,
-                    iconSize: 24,
-                    icon: Icon(
-                      disliked
-                          ? Icons.thumb_down_rounded
-                          : Icons.thumb_down_outlined,
-                      color: disliked ? accent : fgMuted,
-                    ),
-                    tooltip: 'Dislike (exclude from auto-mixes)',
-                    onPressed: () async {
-                      await ref
-                          .read(dislikedTracksProvider.notifier)
-                          .toggle(track.id);
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                !disliked
-                                    ? 'Excluded from auto-generated mixes'
-                                    : 'Removed dislike',
-                              ),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                      }
-                    },
-                  ),
-                  if (!track.isUnowned)
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(
-                        minWidth: 40,
-                        minHeight: 40,
-                      ),
-                      padding: EdgeInsets.zero,
-                      iconSize: 24,
-                      icon: Icon(Icons.playlist_add_rounded, color: fgMuted),
-                      tooltip: 'Add to playlist',
-                      onPressed: () =>
-                          showAddToPlaylistSheet(context, ref, track),
-                    ),
                 ],
               ),
             ] else ...[

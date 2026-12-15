@@ -24,6 +24,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
   final ScrollController _scrollCtrl = ScrollController();
   int _lastScrolledIdx = -1;
   String? _lastTrackId;
+  bool _autoScroll = true;
 
   @override
   void dispose() {
@@ -61,6 +62,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
         if (_lastTrackId != widget.track.id) {
           _lastTrackId = widget.track.id;
           _lastScrolledIdx = -1;
+          _autoScroll = true;
         }
 
         return Consumer(
@@ -77,7 +79,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
                   activeIdx = i;
                 }
               }
-              if (activeIdx >= 0 && activeIdx != _lastScrolledIdx) {
+              if (_autoScroll && activeIdx >= 0 && activeIdx != _lastScrolledIdx) {
                 _lastScrolledIdx = activeIdx;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (!_scrollCtrl.hasClients) return;
@@ -107,39 +109,72 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
                   ),
                 ),
                 Expanded(
-                  child: ListView.builder(
-                    controller: _scrollCtrl,
-                    padding: const EdgeInsets.symmetric(vertical: 20),
-                    itemCount: result.lines.length,
-                    itemBuilder: (context, i) {
-                      final line = result.lines[i];
-                      final isActive = i == activeIdx;
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: line.start != null
-                            ? () => handler.seek(line.start!)
-                            : null,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 10,
-                            horizontal: 4,
-                          ),
-                          child: AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 180),
-                            style: TextStyle(
-                              fontSize: isActive ? 21 : 17,
-                              fontWeight:
-                                  isActive ? FontWeight.w700 : FontWeight.w500,
-                              color: isActive
-                                  ? widget.fg
-                                  : widget.fg.withValues(alpha: 0.42),
-                              height: 1.35,
+                  child: Stack(
+                    children: [
+                      NotificationListener<UserScrollNotification>(
+                        onNotification: (n) {
+                          if (result.isSynced &&
+                              n.direction.name != 'idle' &&
+                              _autoScroll) {
+                            setState(() => _autoScroll = false);
+                          }
+                          return false;
+                        },
+                        child: ListView.builder(
+                          controller: _scrollCtrl,
+                          padding: const EdgeInsets.only(top: 20, bottom: 64),
+                          itemCount: result.lines.length,
+                          itemBuilder: (context, i) {
+                            final line = result.lines[i];
+                            final isActive = i == activeIdx;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: line.start != null
+                                  ? () => handler.seek(line.start!)
+                                  : null,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                  horizontal: 4,
+                                ),
+                                child: AnimatedDefaultTextStyle(
+                                  duration: const Duration(milliseconds: 180),
+                                  style: TextStyle(
+                                    fontSize: isActive ? 21 : 17,
+                                    fontWeight: isActive
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: isActive
+                                        ? widget.fg
+                                        : widget.fg.withValues(alpha: 0.42),
+                                    height: 1.35,
+                                  ),
+                                  child: Text(line.text),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      if (result.isSynced && !_autoScroll)
+                        Positioned(
+                          right: 4,
+                          bottom: 8,
+                          child: FilledButton.tonalIcon(
+                            onPressed: () {
+                              setState(() {
+                                _autoScroll = true;
+                                _lastScrolledIdx = -1;
+                              });
+                            },
+                            icon: const Icon(
+                              Icons.my_location_rounded,
+                              size: 16,
                             ),
-                            child: Text(line.text),
+                            label: const Text('Sync'),
                           ),
                         ),
-                      );
-                    },
+                    ],
                   ),
                 ),
               ],
