@@ -108,8 +108,9 @@ class _ChaptersTranscriptPanelState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (cue.startTime > Duration.zero)
-              SizedBox(
-                width: 56,
+              Container(
+                width: 68,
+                padding: const EdgeInsets.only(right: 8),
                 child: Text(
                   formatDuration(cue.startTime),
                   style: TextStyle(

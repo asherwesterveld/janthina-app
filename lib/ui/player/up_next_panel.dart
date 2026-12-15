@@ -55,30 +55,97 @@ class UpNextPanel extends ConsumerWidget {
     }
   }
 
+  Future<void> _recreateRadioFromCurrent(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final current = playback.currentTrack;
+    if (current == null || current.isUnowned || current.kind != MediaKind.music) {
+      return;
+    }
+    final handler = ref.read(audioHandlerProvider);
+    final caps = ref.read(pluginCapabilitiesProvider).value;
+    List<AudioTrack> mixTracks = const [];
+
+    if (caps?.features.smartMixes == true) {
+      try {
+        final res = await ref
+            .read(janthinaPluginClientProvider)
+            .getInstantMix(current.id);
+        if (res != null && res.tracks.isNotEmpty) {
+          mixTracks = res.tracks;
+        }
+      } catch (_) {}
+    }
+    if (mixTracks.isEmpty) {
+      try {
+        mixTracks =
+            await ref.read(jellyfinClientProvider).getInstantMix(current.id);
+      } catch (_) {}
+    }
+
+    final disliked = ref.read(dislikedTracksProvider);
+    final radioQueue = [
+      for (final t in mixTracks)
+        if (t.id != current.id && !disliked.contains(t.id)) t,
+    ];
+    if (radioQueue.isEmpty) return;
+
+    await handler.replaceUpcomingQueue(radioQueue);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Recreated queue from radio')),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final handler = ref.read(audioHandlerProvider);
     if (playback.queue.isEmpty) {
       return Center(child: Text('Queue is empty', style: TextStyle(color: fgMuted)));
     }
+    final current = playback.currentTrack;
+    final canRadio = current != null &&
+        current.kind == MediaKind.music &&
+        !current.isUnowned &&
+        ref.read(jellyfinClientProvider).isAuthenticated;
+
     return Column(
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Up Next (${playback.queue.length})',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-                color: fg,
+            Expanded(
+              child: Text(
+                'Up Next (${playback.queue.length})',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  color: fg,
+                ),
               ),
             ),
+            if (canRadio)
+              IconButton(
+                icon: const Icon(Icons.radio_rounded, size: 20),
+                tooltip: 'Recreate radio from this song',
+                color: fg,
+                onPressed: () => _recreateRadioFromCurrent(context, ref),
+              ),
+            if (playback.queue.length > 1)
+              IconButton(
+                icon: const Icon(Icons.clear_all_rounded, size: 20),
+                tooltip: 'Clear queue',
+                color: fg,
+                onPressed: handler.clearQueueKeepCurrent,
+              ),
             if (ref.read(jellyfinClientProvider).isAuthenticated)
               TextButton.icon(
                 onPressed: () => _saveQueueAsPlaylist(context, ref),
                 icon: const Icon(Icons.playlist_add_rounded, size: 18),
-                label: const Text('Save as playlist'),
+                label: const Text('Save'),
               ),
           ],
         ),

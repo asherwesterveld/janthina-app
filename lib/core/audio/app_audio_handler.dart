@@ -608,6 +608,23 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     await _engine.removeTrackAt(index);
   }
 
+  Future<void> clearQueueKeepCurrent() async {
+    final cur = _queueCtrl.currentIndex;
+    if (cur < 0 || _queueCtrl.queue.length <= 1) return;
+    for (var i = _queueCtrl.queue.length - 1; i >= 0; i--) {
+      if (i != _queueCtrl.currentIndex) {
+        await removeFromQueue(i);
+      }
+    }
+  }
+
+  Future<void> replaceUpcomingQueue(List<AudioTrack> upcoming) async {
+    await clearQueueKeepCurrent();
+    if (upcoming.isNotEmpty) {
+      await enqueueAllLast(upcoming);
+    }
+  }
+
   Future<void> jumpToQueueIndex(int index) async {
     if (index < 0 || index >= _snapshot.queue.length) return;
     await _saveCurrentProgress();
