@@ -400,19 +400,19 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         const miniArtLeft = 12.0;
         final miniArtTop = (widget.minHeight - 2.5 - miniArtSize) / 2;
 
+        final midProgress = (d / kDrawerMidStop).clamp(0.0, 1.0);
         final drawerArtOpacity = (1.0 - ((d - 0.5) / 0.35)).clamp(0.0, 1.0);
-        final drawerArtShiftY = lerpDouble(
-          0.0,
-          -(fullArtTop - topInset + 32.0),
-          (d / 0.5).clamp(0.0, 1.0),
-        )!;
         final effectiveArtOpacity = lerpDouble(1.0, drawerArtOpacity, t)!;
 
-        final artSize = lerpDouble(miniArtSize, fullArtSize, t)!;
-        final artLeft = lerpDouble(miniArtLeft, fullArtLeft, t)!;
-        final artTop =
-            lerpDouble(miniArtTop, fullArtTop, t)! + drawerArtShiftY * t;
-        final artRadius = lerpDouble(4, 14, t)!;
+        final drawerArtSize = lerpDouble(fullArtSize, screenWidth, midProgress)!;
+        final drawerArtLeft = lerpDouble(fullArtLeft, 0.0, midProgress)!;
+        final drawerArtTop = lerpDouble(fullArtTop, 0.0, midProgress)!;
+        final drawerArtRadius = lerpDouble(14.0, 0.0, midProgress)!;
+
+        final artSize = lerpDouble(miniArtSize, drawerArtSize, t)!;
+        final artLeft = lerpDouble(miniArtLeft, drawerArtLeft, t)!;
+        final artTop = lerpDouble(miniArtTop, drawerArtTop, t)!;
+        final artRadius = lerpDouble(4.0, drawerArtRadius, t)!;
         final miniUsesPager = t <= 0.001 && playback.queue.length > 1;
         final showMorphArt =
             !miniUsesPager && (t < 0.5 || effectiveArtOpacity > 0.01);
@@ -463,26 +463,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               color: fg.withValues(alpha: 0.09),
                             ),
                           ),
-                        // Full-screen player UI (dims quickly when minimizing)
-                        if (fullUiOpacity > 0.01)
-                          Opacity(
-                            opacity: fullUiOpacity,
-                            child: _buildFullPlayer(
-                              context,
-                              playback,
-                              track,
-                              accent,
-                              fg,
-                              fgMuted,
-                              solidBase,
-                              artScheme?.surfaceContainerHigh ??
-                                  themeScheme.surfaceContainerHigh,
-                              isLight,
-                              fullArtSize,
-                              maxTravel,
-                            ),
-                          ),
-
                         // Mini-player UI (appears cleanly near the bottom)
                         if (miniUiOpacity > 0.01)
                           Opacity(
@@ -499,7 +479,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                           ),
 
                         // Native PageView 1:1 horizontal swipe when fully expanded;
-                        // Single smooth morphing ArtworkImage during expand/collapse!
+                        // Single smooth morphing ArtworkImage during expand/collapse and Mid phase!
                         if (showMorphArt &&
                             t >= 0.999 &&
                             d < 0.005 &&
@@ -636,6 +616,26 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               ),
                             ),
                           ),
+
+                        // Full-screen player UI (renders above Mid-phase edge-to-edge cover art)
+                        if (fullUiOpacity > 0.01)
+                          Opacity(
+                            opacity: fullUiOpacity,
+                            child: _buildFullPlayer(
+                              context,
+                              playback,
+                              track,
+                              accent,
+                              fg,
+                              fgMuted,
+                              solidBase,
+                              artScheme?.surfaceContainerHigh ??
+                                  themeScheme.surfaceContainerHigh,
+                              isLight,
+                              fullArtSize,
+                              maxTravel,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -648,16 +648,21 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     );
   }
 
-  Widget _buildMiniPlayer(
-    BuildContext context,
-    PlaybackSnapshot playback,
-    AudioTrack track,
-    Color accent,
-    Color fg,
-    Color fgMuted,
-    bool usePager,
-  ) {
+  Widget _buildCompactPlayerBar({
+    required BuildContext context,
+    required PlaybackSnapshot playback,
+    required AudioTrack track,
+    required Color accent,
+    required Color fg,
+    required Color fgMuted,
+    required bool usePager,
+    required bool showLeadingArtWhenNotPager,
+    required double artSize,
+    required VoidCallback onTap,
+    required String pagerKeyPrefix,
+  }) {
     final handler = ref.read(audioHandlerProvider);
+    final castConnected = ref.watch(castStateProvider).isConnected;
 
     Widget buildMeta(AudioTrack t) => Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -687,125 +692,196 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         );
 
     return InkWell(
-      onTap: _expand,
-      child: Column(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: usePager
-                        ? Builder(
-                            builder: (context) {
-                              if (_miniPageCtrl == null ||
-                                  (!_miniPageCtrl!.hasClients &&
-                                      _miniPageCtrl!.initialPage !=
-                                          playback.currentIndex)) {
-                                _miniPageCtrl?.dispose();
-                                _miniPageCtrl = PageController(
-                                  initialPage: playback.currentIndex,
-                                );
-                              }
-                              return NotificationListener<ScrollEndNotification>(
-                                onNotification: (n) {
-                                  if (_isMiniProgrammaticJump ||
-                                      !(_miniPageCtrl?.hasClients ?? false)) {
-                                    return false;
-                                  }
-                                  final settled =
-                                      _miniPageCtrl!.page?.round() ?? -1;
-                                  if (settled >= 0 &&
-                                      settled < playback.queue.length &&
-                                      settled != playback.currentIndex) {
-                                    _markPendingJump(mini: settled);
-                                    handler.jumpToQueueIndex(settled);
-                                  }
-                                  return false;
-                                },
-                                child: PageView.builder(
-                                  key: ValueKey('mini_pv_$_syncedQueueKey'),
-                                  controller: _miniPageCtrl,
-                                  itemCount: playback.queue.length,
-                                  itemBuilder: (context, idx) {
-                                  final qTrack = playback.queue[idx];
-                                  return Padding(
-                                    padding: const EdgeInsets.only(left: 12),
-                                    child: Row(
-                                      children: [
-                                        GrayscaleIf(
-                                          enabled: qTrack.isUnowned,
-                                          child: ArtworkImage(
-                                            url: highResArtworkUrl(
-                                              qTrack.artworkUrl,
-                                            ),
-                                            size: 50,
-                                            radius: 4,
-                                            kind: qTrack.kind,
-                                            fadeInDuration: Duration.zero,
-                                          ),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: usePager
+                  ? Builder(
+                      builder: (context) {
+                        if (_miniPageCtrl == null ||
+                            (!_miniPageCtrl!.hasClients &&
+                                _miniPageCtrl!.initialPage !=
+                                    playback.currentIndex)) {
+                          _miniPageCtrl?.dispose();
+                          _miniPageCtrl = PageController(
+                            initialPage: playback.currentIndex,
+                          );
+                        }
+                        return NotificationListener<ScrollEndNotification>(
+                          onNotification: (n) {
+                            if (_isMiniProgrammaticJump ||
+                                !(_miniPageCtrl?.hasClients ?? false)) {
+                              return false;
+                            }
+                            final settled = _miniPageCtrl!.page?.round() ?? -1;
+                            if (settled >= 0 &&
+                                settled < playback.queue.length &&
+                                settled != playback.currentIndex) {
+                              _markPendingJump(mini: settled);
+                              handler.jumpToQueueIndex(settled);
+                            }
+                            return false;
+                          },
+                          child: PageView.builder(
+                            key: ValueKey('${pagerKeyPrefix}_$_syncedQueueKey'),
+                            controller: _miniPageCtrl,
+                            itemCount: playback.queue.length,
+                            itemBuilder: (context, idx) {
+                              final qTrack = playback.queue[idx];
+                              return Padding(
+                                padding: const EdgeInsets.only(left: 12),
+                                child: Row(
+                                  children: [
+                                    GrayscaleIf(
+                                      enabled: qTrack.isUnowned,
+                                      child: ArtworkImage(
+                                        url: highResArtworkUrl(
+                                          qTrack.artworkUrl,
                                         ),
-                                        const SizedBox(width: 12),
-                                        Expanded(child: buildMeta(qTrack)),
-                                      ],
+                                        size: artSize,
+                                        radius: 4,
+                                        kind: qTrack.kind,
+                                        fadeInDuration: Duration.zero,
+                                      ),
                                     ),
-                                  );
-                                },
-                              ),
+                                    const SizedBox(width: 10),
+                                    Expanded(child: buildMeta(qTrack)),
+                                  ],
+                                ),
                               );
                             },
-                          )
-                        : Padding(
-                            padding: const EdgeInsets.only(left: 12),
-                            child: Row(
-                              children: [
-                                const SizedBox(width: 50 + 12),
-                                Expanded(child: buildMeta(track)),
-                              ],
-                            ),
                           ),
-                  ),
-                  if (playback.isBuffering)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
+                        );
+                      },
                     )
-                  else
-                    IconButton(
-                      icon: Icon(
-                        playback.isPlaying
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        size: 28,
-                        color: fg,
+                  : Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: Row(
+                        children: [
+                          if (showLeadingArtWhenNotPager)
+                            GrayscaleIf(
+                              enabled: track.isUnowned,
+                              child: ArtworkImage(
+                                url: highResArtworkUrl(track.artworkUrl),
+                                size: artSize,
+                                radius: 4,
+                                kind: track.kind,
+                                fadeInDuration: Duration.zero,
+                              ),
+                            )
+                          else
+                            SizedBox(width: artSize),
+                          const SizedBox(width: 10),
+                          Expanded(child: buildMeta(track)),
+                        ],
                       ),
-                      onPressed:
-                          playback.isPlaying ? handler.pause : handler.play,
                     ),
-                  IconButton(
-                    icon: Icon(
-                      track.kind.isLongForm
-                          ? Icons.forward_30_rounded
-                          : Icons.skip_next_rounded,
-                      size: 24,
-                      color: fg,
-                    ),
-                    onPressed: track.kind.isLongForm
-                        ? handler.fastForward
-                        : handler.skipToNext,
-                  ),
-                ],
-              ),
             ),
-          ),
-          MiniPlayerProgressBar(fg: fg, accent: accent),
-        ],
+            IconButton(
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                track.isFavorite
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                size: 20,
+                color: track.isFavorite ? accent : fg,
+              ),
+              tooltip: 'Favorite',
+              onPressed: () async {
+                final wasFav = track.isFavorite;
+                await handler.toggleCurrentTrackFavorite();
+                ref.read(favoritesProvider.notifier).toggleOptimistic(
+                      track.copyWith(isFavorite: !wasFav),
+                    );
+              },
+            ),
+            IconButton(
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                castConnected
+                    ? Icons.cast_connected_rounded
+                    : Icons.cast_rounded,
+                size: 20,
+                color: castConnected ? accent : fg,
+              ),
+              tooltip: 'Cast',
+              onPressed: () => showCastPickerSheet(context, ref),
+            ),
+            if (playback.isBuffering)
+              const Padding(
+                padding: EdgeInsets.all(9),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            else
+              IconButton(
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  playback.isPlaying
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  size: 26,
+                  color: fg,
+                ),
+                onPressed: playback.isPlaying ? handler.pause : handler.play,
+              ),
+            IconButton(
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                track.kind.isLongForm
+                    ? Icons.forward_30_rounded
+                    : Icons.skip_next_rounded,
+                size: 22,
+                color: fg,
+              ),
+              onPressed: track.kind.isLongForm
+                  ? handler.fastForward
+                  : handler.skipToNext,
+            ),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _buildMiniPlayer(
+    BuildContext context,
+    PlaybackSnapshot playback,
+    AudioTrack track,
+    Color accent,
+    Color fg,
+    Color fgMuted,
+    bool usePager,
+  ) {
+    return Column(
+      children: [
+        Expanded(
+          child: _buildCompactPlayerBar(
+            context: context,
+            playback: playback,
+            track: track,
+            accent: accent,
+            fg: fg,
+            fgMuted: fgMuted,
+            usePager: usePager,
+            showLeadingArtWhenNotPager: false,
+            artSize: 50,
+            onTap: _expand,
+            pagerKeyPrefix: 'mini_pv',
+          ),
+        ),
+        MiniPlayerProgressBar(fg: fg, accent: accent),
+      ],
     );
   }
 
@@ -882,7 +958,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     final d = _drawerCtrl.value;
-    final collapsedDrawerH = bottomInset + 68.0;
+    final collapsedDrawerH = bottomInset + 72.0;
     final fullDrawerH = (screenHeight - topInset - 64.0)
         .clamp(collapsedDrawerH + 140.0, screenHeight);
     final midDrawerH = lerpDouble(collapsedDrawerH, fullDrawerH, kDrawerMidStop)!;
@@ -922,15 +998,29 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
       children: [
         // 1. Full-player Top Bar (Minimize | Download/Request, Open | Cast)
         Positioned(
-          top: topInset,
-          left: 20,
-          right: 20,
-          height: 56,
+          top: 0,
+          left: 0,
+          right: 0,
+          height: topInset + 56,
           child: IgnorePointer(
             ignoring: controlsOpacity < 0.1,
             child: Opacity(
               opacity: controlsOpacity,
-              child: GestureDetector(
+              child: Container(
+                padding: EdgeInsets.fromLTRB(20, topInset, 20, 0),
+                decoration: midProgress > 0.02
+                    ? BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            solidBase.withValues(alpha: 0.72 * midProgress),
+                            solidBase.withValues(alpha: 0.0),
+                          ],
+                        ),
+                      )
+                    : null,
+                child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onVerticalDragUpdate: (det) => _onDragUpdate(det, maxTravel),
                 onVerticalDragEnd: _onDragEnd,
@@ -1085,11 +1175,12 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   ],
                 ),
               ),
+              ),
             ),
           ),
         ),
 
-        // 2. Phase-2 Compact Top Mini-Bar (fades in between Mid and Full)
+        // 2. Phase-2 Compact Top Mini-Bar (identical to bottom mini-player)
         Positioned(
           top: topInset,
           left: 0,
@@ -1101,99 +1192,22 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
               opacity: topMiniOpacity,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => _animateDrawerTo(0.0),
                 onVerticalDragUpdate: (det) =>
                     _onDrawerDragUpdate(det, drawerTravel),
                 onVerticalDragEnd: _onDrawerDragEnd,
                 onVerticalDragCancel: _onDrawerDragCancel,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-                  child: Row(
-                    children: [
-                      GrayscaleIf(
-                        enabled: track.isUnowned,
-                        child: ArtworkImage(
-                          url: highResArtworkUrl(track.artworkUrl),
-                          size: 42,
-                          radius: 6,
-                          kind: track.kind,
-                          fadeInDuration: Duration.zero,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              track.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                                color: fg,
-                              ),
-                            ),
-                            const SizedBox(height: 1),
-                            Text(
-                              track.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12, color: fgMuted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          ref.watch(castStateProvider).isConnected
-                              ? Icons.cast_connected_rounded
-                              : Icons.cast_rounded,
-                          size: 22,
-                          color: ref.watch(castStateProvider).isConnected
-                              ? accent
-                              : fg,
-                        ),
-                        tooltip: 'Cast',
-                        onPressed: () => showCastPickerSheet(context, ref),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          isLongForm
-                              ? Icons.replay_10_rounded
-                              : Icons.skip_previous_rounded,
-                          size: 24,
-                          color: fg,
-                        ),
-                        onPressed:
-                            isLongForm ? handler.rewind : handler.skipToPrevious,
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          playback.isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          size: 28,
-                          color: fg,
-                        ),
-                        onPressed:
-                            playback.isPlaying ? handler.pause : handler.play,
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          isLongForm
-                              ? Icons.forward_30_rounded
-                              : Icons.skip_next_rounded,
-                          size: 24,
-                          color: fg,
-                        ),
-                        onPressed:
-                            isLongForm ? handler.fastForward : handler.skipToNext,
-                      ),
-                    ],
-                  ),
+                child: _buildCompactPlayerBar(
+                  context: context,
+                  playback: playback,
+                  track: track,
+                  accent: accent,
+                  fg: fg,
+                  fgMuted: fgMuted,
+                  usePager: d >= 0.95 && playback.queue.length > 1,
+                  showLeadingArtWhenNotPager: true,
+                  artSize: 46,
+                  onTap: () => _animateDrawerTo(0.0),
+                  pagerKeyPrefix: 'top_mini_pv',
                 ),
               ),
             ),
@@ -1563,6 +1577,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                   icon: Icon(tab.$2, size: 18),
                                   label: Text(tab.$3, maxLines: 1),
                                   style: TextButton.styleFrom(
+                                    minimumSize: const Size(0, 44),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
                                     foregroundColor:
                                         (d >= 0.1 && activeTab == tab.$1)
                                             ? accent
@@ -1629,7 +1646,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     ),
                   ),
                 ] else
-                  SizedBox(height: bottomInset + 6),
+                  SizedBox(height: bottomInset + 4),
               ],
             ),
           ),
