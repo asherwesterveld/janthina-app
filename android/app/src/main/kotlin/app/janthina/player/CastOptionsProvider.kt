@@ -10,21 +10,8 @@ import com.google.android.gms.cast.framework.media.NotificationOptions
 
 class CastOptionsProvider : OptionsProvider {
     override fun getCastOptions(context: Context): CastOptions {
-        val actions = listOf(
-            MediaIntentReceiver.ACTION_SKIP_PREV,
-            MediaIntentReceiver.ACTION_TOGGLE_PLAYBACK,
-            MediaIntentReceiver.ACTION_SKIP_NEXT,
-            MediaIntentReceiver.ACTION_STOP_CASTING
-        )
-        val compactIndices = intArrayOf(1, 2)
-
-        val notificationOptions = NotificationOptions.Builder()
-            .setActions(actions, compactIndices)
-            .setTargetActivityClassName(MainActivity::class.java.name)
-            .build()
-
         val mediaOptions = CastMediaOptions.Builder()
-            .setNotificationOptions(notificationOptions)
+            .setNotificationOptions(null)
             .setMediaSessionEnabled(false)
             .build()
 

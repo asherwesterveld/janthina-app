@@ -94,6 +94,7 @@ Future<void> main() async {
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'app.janthina.player.audio',
       androidNotificationChannelName: 'Janthina Playback',
+      androidNotificationIcon: 'mipmap/ic_launcher_monochrome',
       androidNotificationOngoing: true,
     ),
   );

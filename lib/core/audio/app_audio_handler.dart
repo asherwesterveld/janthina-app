@@ -258,7 +258,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _queueCtrl.setQueue(nextQueue, initialIndex: nextIdx);
     positionNotifier.value = position;
     queue.add(nextQueue.map(_toMediaItem).toList());
-    mediaItem.add(_toMediaItem(resolvedTrack));
+    if (!_isCasting) {
+      mediaItem.add(_toMediaItem(resolvedTrack));
+    }
     _emit(_snapshot.copyWith(
       queue: _queueCtrl.queue,
       currentIndex: _queueCtrl.currentIndex,
@@ -326,7 +328,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         if (cs.currentTrackId != null) {
           _queueCtrl.syncIndexByTrackId(cs.currentTrackId!);
         }
-        if (mediaItem.value != null) {
+        if (!_isCasting && mediaItem.value != null) {
           mediaItem.add(_toMediaItem(syncedTrack));
         }
       }
@@ -350,6 +352,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       playbackState.value.copyWith(
         processingState: AudioProcessingState.idle,
         playing: false,
+        controls: const [],
+        systemActions: const {},
       ),
     );
   }

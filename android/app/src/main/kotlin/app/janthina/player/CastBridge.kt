@@ -1,14 +1,25 @@
 package app.janthina.player
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import android.view.KeyEvent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.media.VolumeProviderCompat
+import androidx.media.app.NotificationCompat as MediaNotificationCompat
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.Cast
@@ -28,12 +39,16 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
+import java.net.URL
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 object CastBridge {
     private const val CHANNEL_NAME = "app.janthina.player/cast"
+    private const val CAST_CHANNEL_ID = "app.janthina.player.cast"
+    private const val CAST_NOTIFICATION_ID = 4201
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val artExecutor = Executors.newSingleThreadExecutor()
     private val channels = mutableMapOf<Int, MethodChannel>()
 
     private var appContext: Context? = null
@@ -49,6 +64,11 @@ object CastBridge {
     private var lastPlayerState: Int = MediaStatus.PLAYER_STATE_UNKNOWN
     private var castVolumeSession: MediaSessionCompat? = null
     private var castVolumeProvider: VolumeProviderCompat? = null
+    private var cachedArtUrl: String? = null
+    private var cachedArtBitmap: Bitmap? = null
+    private var loadingArtUrl: String? = null
+    private var lastNotifKey: String? = null
+    private var castChannelCreated = false
 
     private val routeCallback = object : MediaRouter.Callback() {
         override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) = emitDevices()
@@ -280,18 +300,77 @@ object CastBridge {
                         }
                     }
                 }
+                val launchIntent = Intent(ctx, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val launchPendingIntent = PendingIntent.getActivity(
+                    ctx,
+                    0,
+                    launchIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
                 val ms = MediaSessionCompat(ctx, "JanthinaCastVolume").apply {
+                    setSessionActivity(launchPendingIntent)
+                    setCallback(object : MediaSessionCompat.Callback() {
+                        override fun onPlay() {
+                            (attachedClient ?: activeSession?.remoteMediaClient)?.play()
+                        }
+
+                        override fun onPause() {
+                            (attachedClient ?: activeSession?.remoteMediaClient)?.pause()
+                        }
+
+                        override fun onSkipToNext() {
+                            val client = attachedClient ?: activeSession?.remoteMediaClient ?: return
+                            val hasQueue = (client.mediaStatus?.queueItems?.size ?: 0) > 1
+                            if (hasQueue) {
+                                client.queueNext(null)
+                            } else {
+                                invokeDart("onTrackFinished", null)
+                            }
+                        }
+
+                        override fun onSkipToPrevious() {
+                            val client = attachedClient ?: activeSession?.remoteMediaClient ?: return
+                            val hasQueue = (client.mediaStatus?.queueItems?.size ?: 0) > 1
+                            if (hasQueue) {
+                                client.queuePrev(null)
+                            }
+                        }
+
+                        override fun onSeekTo(pos: Long) {
+                            (attachedClient ?: activeSession?.remoteMediaClient)?.seek(
+                                MediaSeekOptions.Builder().setPosition(pos.coerceAtLeast(0L)).build()
+                            )
+                        }
+
+                        override fun onStop() {
+                            try {
+                                castContext?.sessionManager?.endCurrentSession(true)
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }, mainHandler)
                     setPlaybackToRemote(provider)
                     setPlaybackState(
                         PlaybackStateCompat.Builder()
-                            .setActions(PlaybackStateCompat.ACTION_PLAY_PAUSE)
-                            .setState(PlaybackStateCompat.STATE_PLAYING, 0L, 1f)
+                            .setActions(
+                                PlaybackStateCompat.ACTION_PLAY or
+                                    PlaybackStateCompat.ACTION_PAUSE or
+                                    PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                                    PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+                                    PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+                                    PlaybackStateCompat.ACTION_SEEK_TO or
+                                    PlaybackStateCompat.ACTION_STOP
+                            )
+                            .setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f)
                             .build()
                     )
                     isActive = true
                 }
                 castVolumeProvider = provider
                 castVolumeSession = ms
+                mediaRouter?.setMediaSessionCompat(ms)
             } catch (_: Throwable) {
             }
         }
@@ -339,12 +418,26 @@ object CastBridge {
         awaitingInitialStatus = false
         lastPlayerState = MediaStatus.PLAYER_STATE_UNKNOWN
         try {
+            mediaRouter?.setMediaSessionCompat(null)
+        } catch (_: Throwable) {
+        }
+        try {
             castVolumeSession?.isActive = false
             castVolumeSession?.release()
         } catch (_: Throwable) {
         }
         castVolumeSession = null
         castVolumeProvider = null
+        cachedArtUrl = null
+        cachedArtBitmap = null
+        loadingArtUrl = null
+        lastNotifKey = null
+        appContext?.let { ctx ->
+            try {
+                NotificationManagerCompat.from(ctx).cancel(CAST_NOTIFICATION_ID)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun serializeMediaInfo(info: MediaInfo): HashMap<String, Any?> {
@@ -497,12 +590,156 @@ object CastBridge {
         )
     }
 
+    private fun ensureCastNotificationChannel(ctx: Context) {
+        if (castChannelCreated) return
+        castChannelCreated = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            if (nm != null && nm.getNotificationChannel(CAST_CHANNEL_ID) == null) {
+                val ch = NotificationChannel(
+                    CAST_CHANNEL_ID,
+                    "Cast Playback",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    setShowBadge(false)
+                }
+                nm.createNotificationChannel(ch)
+            }
+        }
+    }
+
+    private fun updateCastMediaSessionAndNotification(
+        overridePosMs: Long? = null,
+        overrideDurMs: Long? = null
+    ) {
+        val session = activeSession
+        val ms = castVolumeSession
+        val ctx = appContext
+        if (session == null || !session.isConnected || ms == null || ctx == null) return
+
+        val client = attachedClient ?: session.remoteMediaClient
+        val status = client?.mediaStatus
+        val info = status?.mediaInfo
+        val meta = info?.metadata
+        val title = meta?.getString(MediaMetadata.KEY_TITLE)
+            ?: session.castDevice?.friendlyName
+            ?: "Casting"
+        val artist = meta?.getString(MediaMetadata.KEY_ARTIST)
+            ?: meta?.getString(MediaMetadata.KEY_SUBTITLE)
+            ?: ""
+        val album = meta?.getString(MediaMetadata.KEY_ALBUM_TITLE) ?: ""
+        val artUrl = meta?.images?.firstOrNull()?.url?.toString()
+        val deviceName = session.castDevice?.friendlyName ?: "Cast Device"
+
+        val pState = status?.playerState ?: MediaStatus.PLAYER_STATE_UNKNOWN
+        val isPlaying = pState == MediaStatus.PLAYER_STATE_PLAYING
+        val compatState = when (pState) {
+            MediaStatus.PLAYER_STATE_PLAYING -> PlaybackStateCompat.STATE_PLAYING
+            MediaStatus.PLAYER_STATE_PAUSED -> PlaybackStateCompat.STATE_PAUSED
+            MediaStatus.PLAYER_STATE_BUFFERING -> PlaybackStateCompat.STATE_BUFFERING
+            else -> PlaybackStateCompat.STATE_NONE
+        }
+        val posMs = (overridePosMs ?: client?.approximateStreamPosition ?: 0L).coerceAtLeast(0L)
+        val durMs = (overrideDurMs ?: info?.streamDuration ?: 0L).coerceAtLeast(0L)
+
+        if (!artUrl.isNullOrEmpty() && artUrl != cachedArtUrl && artUrl != loadingArtUrl) {
+            loadingArtUrl = artUrl
+            artExecutor.execute {
+                val bmp = try {
+                    URL(artUrl).openStream().use { BitmapFactory.decodeStream(it) }
+                } catch (_: Throwable) {
+                    null
+                }
+                mainHandler.post {
+                    if (loadingArtUrl == artUrl) {
+                        loadingArtUrl = null
+                        cachedArtUrl = artUrl
+                        cachedArtBitmap = bmp
+                        updateCastMediaSessionAndNotification()
+                    }
+                }
+            }
+        } else if (artUrl.isNullOrEmpty()) {
+            cachedArtUrl = null
+            cachedArtBitmap = null
+        }
+
+        val activeArt = if (artUrl == cachedArtUrl) cachedArtBitmap else null
+
+        val metaBuilder = MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
+        if (album.isNotEmpty()) {
+            metaBuilder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM, album)
+        }
+        if (durMs > 0L) {
+            metaBuilder.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durMs)
+        }
+        if (activeArt != null) {
+            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, activeArt)
+        }
+        ms.setMetadata(metaBuilder.build())
+
+        ms.setPlaybackState(
+            PlaybackStateCompat.Builder()
+                .setActions(
+                    PlaybackStateCompat.ACTION_PLAY or
+                        PlaybackStateCompat.ACTION_PAUSE or
+                        PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                        PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+                        PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+                        PlaybackStateCompat.ACTION_SEEK_TO or
+                        PlaybackStateCompat.ACTION_STOP
+                )
+                .setState(compatState, posMs, if (isPlaying) 1f else 0f)
+                .build()
+        )
+
+        val notifKey = "$title|$artist|$deviceName|$isPlaying|${activeArt != null}|${artUrl.orEmpty()}"
+        if (notifKey != lastNotifKey) {
+            lastNotifKey = notifKey
+            ensureCastNotificationChannel(ctx)
+            val launchIntent = Intent(ctx, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val launchPendingIntent = PendingIntent.getActivity(
+                ctx,
+                0,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val builder = NotificationCompat.Builder(ctx, CAST_CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher_monochrome)
+                .setContentTitle(title)
+                .setContentText(artist)
+                .setSubText(deviceName)
+                .setContentIntent(launchPendingIntent)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOngoing(isPlaying)
+                .setOnlyAlertOnce(true)
+                .setStyle(
+                    MediaNotificationCompat.MediaStyle()
+                        .setMediaSession(ms.sessionToken)
+                )
+            if (activeArt != null) {
+                builder.setLargeIcon(activeArt)
+            }
+            try {
+                NotificationManagerCompat.from(ctx).notify(CAST_NOTIFICATION_ID, builder.build())
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     private fun emitDevices() = invokeDart("onDevicesChanged", serializeRoutes())
 
     private fun emitSessionState(
         overridePosMs: Long? = null,
         overrideDurMs: Long? = null
-    ) = invokeDart("onSessionStateChanged", buildSessionStateMap(overridePosMs, overrideDurMs))
+    ) {
+        updateCastMediaSessionAndNotification(overridePosMs, overrideDurMs)
+        invokeDart("onSessionStateChanged", buildSessionStateMap(overridePosMs, overrideDurMs))
+    }
 
     private fun invokeDart(method: String, args: Any?) {
         mainHandler.post {

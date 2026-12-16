@@ -357,11 +357,15 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
         final midColor = Color.lerp(miniSolid, fullMid, t)!;
         final botColor = Color.lerp(miniSolid, solidBase, t)!;
 
-        final artSize = lerpDouble(50, fullArtSize, t)!;
-        final artLeft = lerpDouble(12, fullArtLeft, t)!;
-        final artTop = lerpDouble(8, fullArtTop, t)!;
+        const miniArtSize = 50.0;
+        const miniArtLeft = 12.0;
+        final miniArtTop = (widget.minHeight - 2.5 - miniArtSize) / 2;
+
+        final artSize = lerpDouble(miniArtSize, fullArtSize, t)!;
+        final artLeft = lerpDouble(miniArtLeft, fullArtLeft, t)!;
+        final artTop = lerpDouble(miniArtTop, fullArtTop, t)!;
         final artRadius = lerpDouble(4, 14, t)!;
-        final miniUsesPager = t < 0.02 && playback.queue.length > 1;
+        final miniUsesPager = t <= 0.001 && playback.queue.length > 1;
         final showMorphArt =
             (_panel == _PlayerPanel.artwork || t < 0.2) && !miniUsesPager;
 
@@ -391,13 +395,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                   color: solidBase,
                   child: Container(
                     decoration: BoxDecoration(
-                      border: t < 0.05
-                          ? Border(
-                              top: BorderSide(
-                                color: fg.withValues(alpha: 0.09),
-                              ),
-                            )
-                          : null,
                       gradient: t < 0.02
                           ? null
                           : LinearGradient(
@@ -409,6 +406,16 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                     ),
                     child: Stack(
                       children: [
+                        if (t < 0.05)
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            height: 1,
+                            child: ColoredBox(
+                              color: fg.withValues(alpha: 0.09),
+                            ),
+                          ),
                         // Full-screen player UI (dims quickly when minimizing)
                         if (fullUiOpacity > 0.01)
                           Opacity(
@@ -442,7 +449,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
                         // Native PageView 1:1 horizontal swipe when fully expanded;
                         // Single smooth morphing ArtworkImage during expand/collapse!
-                        if (showMorphArt && t >= 0.98 && playback.queue.length > 1)
+                        if (showMorphArt && t >= 0.999 && playback.queue.length > 1)
                           Positioned(
                             left: 0,
                             right: 0,
