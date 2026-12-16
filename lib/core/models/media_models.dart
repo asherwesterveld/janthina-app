@@ -498,3 +498,63 @@ class AudiobookDetails {
   final Duration resumePosition;
   final Duration totalDuration;
 }
+
+enum RecentSelectionKind { song, album, artist, book, podcast }
+
+class RecentSearchSelection {
+  const RecentSearchSelection({
+    required this.id,
+    required this.kind,
+    required this.title,
+    this.subtitle = '',
+    this.artworkUrl,
+    this.isUnowned = false,
+    this.payload = const {},
+  });
+
+  final String id;
+  final RecentSelectionKind kind;
+  final String title;
+  final String subtitle;
+  final String? artworkUrl;
+  final bool isUnowned;
+  final Map<String, dynamic> payload;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'kind': kind.name,
+        'title': title,
+        'subtitle': subtitle,
+        'artworkUrl': artworkUrl,
+        'isUnowned': isUnowned,
+        'payload': payload,
+      };
+
+  factory RecentSearchSelection.fromJson(Map<String, dynamic> json) {
+    final kindStr = (json['kind'] as String?) ?? 'song';
+    final kind = RecentSelectionKind.values.firstWhere(
+      (e) => e.name == kindStr,
+      orElse: () => RecentSelectionKind.song,
+    );
+    final rawPayload = json['payload'];
+    return RecentSearchSelection(
+      id: (json['id'] as String?) ?? '',
+      kind: kind,
+      title: (json['title'] as String?) ?? '',
+      subtitle: (json['subtitle'] as String?) ?? '',
+      artworkUrl: json['artworkUrl'] as String?,
+      isUnowned: json['isUnowned'] == true,
+      payload: rawPayload is Map
+          ? Map<String, dynamic>.from(rawPayload)
+          : const {},
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecentSearchSelection && kind == other.kind && id == other.id;
+
+  @override
+  int get hashCode => Object.hash(kind, id);
+}

@@ -19,6 +19,7 @@ import 'package:janthina/core/podcasts/podcast_service.dart';
 import 'package:janthina/core/storage/app_database.dart';
 import 'package:janthina/core/storage/app_storage.dart';
 import 'package:janthina/core/storage/library_db.dart';
+import 'package:janthina/ui/screens/search_screen.dart';
 import 'package:just_audio/just_audio.dart' show LoopMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1268,6 +1269,87 @@ Invalid line without timestamp
       final cards = await plugin.getMixCatalog();
       expect(cards.first.previewArtworkUrls.length, 4);
       expect(cards.first.previewArtworkUrls.first, contains('/Items/a1/Images/Primary'));
+    });
+  });
+
+  group('Search category ranking & recent searches', () {
+    test('rankSearchCategories prioritizes owned exact matches over unowned and weak partials', () {
+      final ranked = rankSearchCategories('delain', {
+        SearchCategory.songs: const [
+          SearchMatchCandidate(primary: 'April Rain', secondary: 'Delain', owned: true),
+        ],
+        SearchCategory.albums: const [
+          SearchMatchCandidate(primary: 'Delain Acoustic', secondary: 'Delain', owned: false),
+        ],
+        SearchCategory.artists: const [
+          SearchMatchCandidate(primary: 'Delain', owned: true),
+        ],
+      });
+      expect(ranked.first, SearchCategory.artists);
+      expect(ranked, containsAllInOrder([SearchCategory.artists, SearchCategory.albums, SearchCategory.songs]));
+    });
+
+    test('rankSearchCategories puts exact unowned match ahead of weak owned partial', () {
+      final ranked = rankSearchCategories('hybrid theory', {
+        SearchCategory.songs: const [
+          SearchMatchCandidate(primary: 'In the End', secondary: 'Linkin Park', owned: true),
+        ],
+        SearchCategory.albums: const [
+          SearchMatchCandidate(primary: 'Hybrid Theory', secondary: 'Linkin Park', owned: false),
+        ],
+      });
+      expect(ranked.first, SearchCategory.albums);
+    });
+
+    test('rankSearchCategories scores multi-word title+artist song query highest', () {
+      final ranked = rankSearchCategories('shut up alan walker', {
+        SearchCategory.artists: const [
+          SearchMatchCandidate(primary: 'Alan Walker', owned: false),
+        ],
+        SearchCategory.songs: const [
+          SearchMatchCandidate(primary: 'Shut Up', secondary: 'Alan Walker', owned: false),
+        ],
+      });
+      expect(ranked.first, SearchCategory.songs);
+    });
+
+    test('AppStorage persists, deduplicates, and removes recent search queries and selections', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storage = AppStorage(prefs);
+
+      await storage.addRecentSearchQuery('delain');
+      await storage.addRecentSearchQuery('chocolate rain');
+      await storage.addRecentSearchQuery('Delain');
+      await storage.addRecentSearchQuery('https://example.com/feed.xml');
+      expect(storage.loadRecentSearchQueries(), ['Delain', 'chocolate rain']);
+
+      await storage.removeRecentSearchQuery('chocolate rain');
+      expect(storage.loadRecentSearchQueries(), ['Delain']);
+
+      const s1 = RecentSearchSelection(
+        id: 'art_1',
+        kind: RecentSelectionKind.artist,
+        title: 'Delain',
+        payload: {'id': 'art_1', 'name': 'Delain'},
+      );
+      const s2 = RecentSearchSelection(
+        id: 'song_1',
+        kind: RecentSelectionKind.song,
+        title: 'In the End',
+        subtitle: 'Linkin Park',
+        payload: {'id': 'song_1', 'title': 'In the End', 'artist': 'Linkin Park'},
+      );
+      await storage.addRecentSearchSelection(s1);
+      await storage.addRecentSearchSelection(s2);
+      await storage.addRecentSearchSelection(s1);
+
+      final loaded = storage.loadRecentSearchSelections();
+      expect(loaded.length, 2);
+      expect(loaded.first.id, 'art_1');
+
+      await storage.removeRecentSearchSelection(RecentSelectionKind.artist, 'art_1');
+      expect(storage.loadRecentSearchSelections().map((e) => e.id).toList(), ['song_1']);
     });
   });
 }

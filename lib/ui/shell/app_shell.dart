@@ -22,6 +22,8 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _skippedLogin = false;
   bool _warmedUp = false;
   late final AnimationController _playerController;
+  final ValueNotifier<int> _tabIndexNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<int> _searchFocusTickNotifier = ValueNotifier<int>(0);
 
   final List<GlobalKey<NavigatorState>> _tabNavKeys = [
     GlobalKey<NavigatorState>(),
@@ -44,6 +46,8 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   void dispose() {
     _playerController.dispose();
+    _tabIndexNotifier.dispose();
+    _searchFocusTickNotifier.dispose();
     super.dispose();
   }
 
@@ -105,8 +109,15 @@ class _AppShellState extends ConsumerState<AppShell>
   void _onTabSelected(int index) {
     if (index == _tabIndex) {
       _tabNavKeys[index].currentState?.popUntil((r) => r.isFirst);
+      if (index == 1) {
+        _searchFocusTickNotifier.value++;
+      }
     } else {
       setState(() => _tabIndex = index);
+      _tabIndexNotifier.value = index;
+      if (index == 1) {
+        _searchFocusTickNotifier.value++;
+      }
     }
   }
 
@@ -173,6 +184,7 @@ class _AppShellState extends ConsumerState<AppShell>
         }
         if (_tabIndex != 0) {
           setState(() => _tabIndex = 0);
+          _tabIndexNotifier.value = 0;
         }
       },
       child: Scaffold(
@@ -187,7 +199,13 @@ class _AppShellState extends ConsumerState<AppShell>
                     onOpenLogin: () => setState(() => _skippedLogin = false),
                   ),
                 ),
-                _buildTabNavigator(1, const SearchScreen()),
+                _buildTabNavigator(
+                  1,
+                  SearchScreen(
+                    tabIndexListenable: _tabIndexNotifier,
+                    focusTickListenable: _searchFocusTickNotifier,
+                  ),
+                ),
                 _buildTabNavigator(2, const LibraryScreen()),
               ],
             ),

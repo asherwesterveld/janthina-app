@@ -39,6 +39,8 @@ class AppStorage {
   static const _followedArtistsKey = 'followed_artists_v1';
   static const _followedArtistsUpdatedAtKey = 'followed_artists_updated_at_v1';
   static const _dislikedTrackIdsKey = 'disliked_track_ids_v1';
+  static const _recentSearchQueriesKey = 'recent_search_queries_v1';
+  static const _recentSearchSelectionsKey = 'recent_search_selections_v1';
 
   Set<String> loadDislikedTrackIds() =>
       (_prefs.getStringList(_dislikedTrackIdsKey) ?? const []).toSet();
@@ -204,5 +206,80 @@ class AppStorage {
     } else if (kind == MediaKind.podcast) {
       await _prefs.setDouble(_podcastSpeedKey, speed);
     }
+  }
+
+  List<String> loadRecentSearchQueries() =>
+      _prefs.getStringList(_recentSearchQueriesKey) ?? const [];
+
+  Future<void> addRecentSearchQuery(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty ||
+        trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://')) {
+      return;
+    }
+    final lower = trimmed.toLowerCase();
+    final existing = loadRecentSearchQueries()
+        .where((q) => q.toLowerCase() != lower)
+        .toList();
+    final next = [trimmed, ...existing];
+    if (next.length > 15) next.removeRange(15, next.length);
+    await _prefs.setStringList(_recentSearchQueriesKey, next);
+  }
+
+  Future<void> removeRecentSearchQuery(String query) async {
+    final lower = query.trim().toLowerCase();
+    final next = loadRecentSearchQueries()
+        .where((q) => q.toLowerCase() != lower)
+        .toList();
+    await _prefs.setStringList(_recentSearchQueriesKey, next);
+  }
+
+  Future<void> clearRecentSearchQueries() async {
+    await _prefs.remove(_recentSearchQueriesKey);
+  }
+
+  List<RecentSearchSelection> loadRecentSearchSelections() {
+    final rawList = _prefs.getStringList(_recentSearchSelectionsKey);
+    if (rawList == null || rawList.isEmpty) return const [];
+    final out = <RecentSearchSelection>[];
+    for (final raw in rawList) {
+      try {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        final item = RecentSearchSelection.fromJson(decoded);
+        if (item.id.isNotEmpty) out.add(item);
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  Future<void> addRecentSearchSelection(RecentSearchSelection item) async {
+    if (item.id.isEmpty) return;
+    final existing = loadRecentSearchSelections()
+        .where((s) => !(s.kind == item.kind && s.id == item.id))
+        .toList();
+    final next = [item, ...existing];
+    if (next.length > 15) next.removeRange(15, next.length);
+    await _prefs.setStringList(
+      _recentSearchSelectionsKey,
+      next.map((e) => jsonEncode(e.toJson())).toList(),
+    );
+  }
+
+  Future<void> removeRecentSearchSelection(
+    RecentSelectionKind kind,
+    String id,
+  ) async {
+    final next = loadRecentSearchSelections()
+        .where((s) => !(s.kind == kind && s.id == id))
+        .toList();
+    await _prefs.setStringList(
+      _recentSearchSelectionsKey,
+      next.map((e) => jsonEncode(e.toJson())).toList(),
+    );
+  }
+
+  Future<void> clearRecentSearchSelections() async {
+    await _prefs.remove(_recentSearchSelectionsKey);
   }
 }
