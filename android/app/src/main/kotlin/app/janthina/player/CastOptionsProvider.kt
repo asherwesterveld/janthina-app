@@ -25,6 +25,7 @@ class CastOptionsProvider : OptionsProvider {
 
         val mediaOptions = CastMediaOptions.Builder()
             .setNotificationOptions(notificationOptions)
+            .setMediaSessionEnabled(false)
             .build()
 
         return CastOptions.Builder()

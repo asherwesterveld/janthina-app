@@ -1,11 +1,14 @@
 package app.janthina.player
 
-import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
+import android.view.KeyEvent
+import androidx.media.VolumeProviderCompat
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.Cast
@@ -25,8 +28,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
-import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 object CastBridge {
     private const val CHANNEL_NAME = "app.janthina.player/cast"
@@ -44,7 +47,8 @@ object CastBridge {
     private var pendingQueueLoadRunnable: Runnable? = null
     private var awaitingInitialStatus = false
     private var lastPlayerState: Int = MediaStatus.PLAYER_STATE_UNKNOWN
-    private var hostActivity: WeakReference<Activity>? = null
+    private var castVolumeSession: MediaSessionCompat? = null
+    private var castVolumeProvider: VolumeProviderCompat? = null
 
     private val routeCallback = object : MediaRouter.Callback() {
         override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) = emitDevices()
@@ -56,6 +60,11 @@ object CastBridge {
 
     private val castVolumeListener = object : Cast.Listener() {
         override fun onVolumeChanged() {
+            val s = activeSession
+            if (s != null) {
+                castVolumeProvider?.currentVolume =
+                    (s.volume * 20.0).roundToInt().coerceIn(0, 20)
+            }
             emitSessionState()
         }
     }
@@ -150,27 +159,41 @@ object CastBridge {
         }
     }
 
-    private fun syncActivityVolumeStream(casting: Boolean) {
-        mainHandler.post {
-            hostActivity?.get()?.volumeControlStream = if (casting) {
-                AudioManager.USE_DEFAULT_STREAM_TYPE
-            } else {
-                AudioManager.STREAM_MUSIC
+    fun handleVolumeKey(event: KeyEvent): Boolean {
+        val session = activeSession ?: return false
+        if (!session.isConnected) return false
+        val code = event.keyCode
+        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) {
+            return false
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            try {
+                val direction = if (code == KeyEvent.KEYCODE_VOLUME_UP) {
+                    AudioManager.ADJUST_RAISE
+                } else {
+                    AudioManager.ADJUST_LOWER
+                }
+                val volSession = castVolumeSession
+                if (volSession != null) {
+                    volSession.controller.adjustVolume(direction, AudioManager.FLAG_SHOW_UI)
+                } else {
+                    val delta = if (code == KeyEvent.KEYCODE_VOLUME_UP) 0.05 else -0.05
+                    session.volume = (session.volume + delta).coerceIn(0.0, 1.0)
+                    emitSessionState()
+                }
+            } catch (_: Throwable) {
             }
         }
+        return true
     }
 
     fun attach(context: Context, engine: FlutterEngine) {
         appContext = context.applicationContext
-        if (context is Activity) {
-            hostActivity = WeakReference(context)
-        }
         val key = System.identityHashCode(engine)
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL_NAME)
         channel.setMethodCallHandler { call, result -> handleCall(call, result) }
         channels[key] = channel
         ensureInitialized()
-        syncActivityVolumeStream(activeSession?.isConnected == true)
     }
 
     private fun ensureInitialized() {
@@ -222,7 +245,56 @@ object CastBridge {
             session.addCastListener(castVolumeListener)
         } catch (_: Throwable) {
         }
-        syncActivityVolumeStream(true)
+        val ctx = appContext
+        if (ctx != null) {
+            try {
+                val initialStep = (session.volume * 20.0).roundToInt().coerceIn(0, 20)
+                val provider = object : VolumeProviderCompat(
+                    VOLUME_CONTROL_ABSOLUTE,
+                    20,
+                    initialStep
+                ) {
+                    override fun onSetVolumeTo(volume: Int) {
+                        val clamped = volume.coerceIn(0, 20)
+                        try {
+                            activeSession?.volume = clamped / 20.0
+                            currentVolume = clamped
+                            emitSessionState()
+                        } catch (_: Throwable) {
+                        }
+                    }
+
+                    override fun onAdjustVolume(direction: Int) {
+                        val delta = when (direction) {
+                            AudioManager.ADJUST_RAISE -> 1
+                            AudioManager.ADJUST_LOWER -> -1
+                            else -> 0
+                        }
+                        if (delta == 0) return
+                        val nextStep = (currentVolume + delta).coerceIn(0, 20)
+                        try {
+                            activeSession?.volume = nextStep / 20.0
+                            currentVolume = nextStep
+                            emitSessionState()
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+                val ms = MediaSessionCompat(ctx, "JanthinaCastVolume").apply {
+                    setPlaybackToRemote(provider)
+                    setPlaybackState(
+                        PlaybackStateCompat.Builder()
+                            .setActions(PlaybackStateCompat.ACTION_PLAY_PAUSE)
+                            .setState(PlaybackStateCompat.STATE_PLAYING, 0L, 1f)
+                            .build()
+                    )
+                    isActive = true
+                }
+                castVolumeProvider = provider
+                castVolumeSession = ms
+            } catch (_: Throwable) {
+            }
+        }
         val client = session.remoteMediaClient
         attachedClient = client
         if (client != null) {
@@ -266,7 +338,13 @@ object CastBridge {
         pendingQueueLoadRunnable = null
         awaitingInitialStatus = false
         lastPlayerState = MediaStatus.PLAYER_STATE_UNKNOWN
-        syncActivityVolumeStream(false)
+        try {
+            castVolumeSession?.isActive = false
+            castVolumeSession?.release()
+        } catch (_: Throwable) {
+        }
+        castVolumeSession = null
+        castVolumeProvider = null
     }
 
     private fun serializeMediaInfo(info: MediaInfo): HashMap<String, Any?> {
