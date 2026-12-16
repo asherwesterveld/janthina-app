@@ -20,13 +20,25 @@ import 'track_details_panel.dart';
 import 'up_next_panel.dart';
 
 enum _PlayerPanel {
-  artwork,
   details,
   queue,
   lyrics,
   info,
   chapters,
   bookmarks,
+}
+
+const double kDrawerMidStop = 0.5;
+
+double resolveDrawerSnapTarget(double value, double velocity) {
+  if (velocity < -2000) return 1.0;
+  if (velocity < -1400) return value > 0.35 ? 1.0 : kDrawerMidStop;
+  if (velocity < -300) return value < 0.52 ? kDrawerMidStop : 1.0;
+  if (velocity > 1600) return value < 0.65 ? 0.0 : kDrawerMidStop;
+  if (velocity > 300) return value > 0.52 ? kDrawerMidStop : 0.0;
+  if (value < 0.25) return 0.0;
+  if (value < 0.75) return kDrawerMidStop;
+  return 1.0;
 }
 
 class NowPlayingSheet extends ConsumerStatefulWidget {
@@ -51,8 +63,10 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
   ConsumerState<NowPlayingSheet> createState() => _NowPlayingSheetState();
 }
 
-class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
-  _PlayerPanel _panel = _PlayerPanel.artwork;
+class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
+    with SingleTickerProviderStateMixin {
+  _PlayerPanel _activeTab = _PlayerPanel.queue;
+  late final AnimationController _drawerCtrl;
   PageController? _coverPageCtrl;
   PageController? _miniPageCtrl;
   String _syncedQueueKey = '';
@@ -63,7 +77,25 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   Timer? _pendingJumpClearTimer;
 
   @override
+  void initState() {
+    super.initState();
+    _drawerCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+    );
+    widget.controller.addListener(_onSheetAnimTick);
+  }
+
+  void _onSheetAnimTick() {
+    if (widget.controller.value < 0.05 && _drawerCtrl.value > 0) {
+      _drawerCtrl.value = 0.0;
+    }
+  }
+
+  @override
   void dispose() {
+    widget.controller.removeListener(_onSheetAnimTick);
+    _drawerCtrl.dispose();
     _pendingJumpClearTimer?.cancel();
     _coverPageCtrl?.dispose();
     _miniPageCtrl?.dispose();
@@ -174,7 +206,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   }
 
   void _collapse() {
-    setState(() => _panel = _PlayerPanel.artwork);
+    if (_drawerCtrl.value > 0) {
+      _drawerCtrl.animateTo(
+        0.0,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+      );
+    }
     widget.controller.animateTo(
       0.0,
       duration: const Duration(milliseconds: 260),
@@ -346,9 +384,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
         ((availableArtHeight - fullArtSize) * 0.68).clamp(8.0, 140.0);
 
     return AnimatedBuilder(
-      animation: widget.controller,
+      animation: Listenable.merge([widget.controller, _drawerCtrl]),
       builder: (context, _) {
         final t = widget.controller.value;
+        final d = _drawerCtrl.value;
         final currentHeight = lerpDouble(widget.minHeight, screenHeight, t)!;
         final bottomOffset =
             lerpDouble(widget.bottomNavHeight + bottomInset, 0, t)!;
@@ -361,21 +400,29 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
         const miniArtLeft = 12.0;
         final miniArtTop = (widget.minHeight - 2.5 - miniArtSize) / 2;
 
+        final drawerArtOpacity = (1.0 - ((d - 0.5) / 0.35)).clamp(0.0, 1.0);
+        final drawerArtShiftY = lerpDouble(
+          0.0,
+          -(fullArtTop - topInset + 32.0),
+          (d / 0.5).clamp(0.0, 1.0),
+        )!;
+        final effectiveArtOpacity = lerpDouble(1.0, drawerArtOpacity, t)!;
+
         final artSize = lerpDouble(miniArtSize, fullArtSize, t)!;
         final artLeft = lerpDouble(miniArtLeft, fullArtLeft, t)!;
-        final artTop = lerpDouble(miniArtTop, fullArtTop, t)!;
+        final artTop =
+            lerpDouble(miniArtTop, fullArtTop, t)! + drawerArtShiftY * t;
         final artRadius = lerpDouble(4, 14, t)!;
         final miniUsesPager = t <= 0.001 && playback.queue.length > 1;
         final showMorphArt =
-            (_panel == _PlayerPanel.artwork || t < 0.2) && !miniUsesPager;
+            !miniUsesPager && (t < 0.5 || effectiveArtOpacity > 0.01);
 
         // Faster dim for non-cover full-player UI when minimizing
         final fullUiOpacity = ((t - 0.55) / 0.45).clamp(0.0, 1.0);
         final miniUiOpacity = (1.0 - (t / 0.25)).clamp(0.0, 1.0);
 
-        // Allow sheet vertical drag everywhere EXCEPT inside Queue / Lyrics panels
-        final allowSheetVerticalDrag =
-            _panel == _PlayerPanel.artwork || t < 0.5;
+        // Allow sheet vertical drag only when the bottom tab drawer is closed
+        final allowSheetVerticalDrag = t < 0.5 || d < 0.01;
 
         return Align(
           alignment: Alignment.bottomCenter,
@@ -427,6 +474,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                               accent,
                               fg,
                               fgMuted,
+                              solidBase,
+                              artScheme?.surfaceContainerHigh ??
+                                  themeScheme.surfaceContainerHigh,
+                              isLight,
                               fullArtSize,
                               maxTravel,
                             ),
@@ -449,7 +500,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
                         // Native PageView 1:1 horizontal swipe when fully expanded;
                         // Single smooth morphing ArtworkImage during expand/collapse!
-                        if (showMorphArt && t >= 0.999 && playback.queue.length > 1)
+                        if (showMorphArt &&
+                            t >= 0.999 &&
+                            d < 0.005 &&
+                            playback.queue.length > 1)
                           Positioned(
                             left: 0,
                             right: 0,
@@ -535,41 +589,50 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                             top: artTop,
                             width: artSize,
                             height: artSize,
-                            child: GestureDetector(
-                              onTap: t < 0.5 ? _expand : null,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      borderRadius:
-                                          BorderRadius.circular(artRadius),
-                                      boxShadow: t > 0.25
-                                          ? [
-                                              BoxShadow(
-                                                color: Colors.black
-                                                    .withValues(alpha: 0.35 * t),
-                                                blurRadius: 28 * t,
-                                                offset: Offset(0, 14 * t),
-                                              ),
-                                            ]
-                                          : null,
-                                    ),
-                                    child: GrayscaleIf(
-                                      enabled: track.isUnowned,
-                                      child: ArtworkImage(
-                                        key: ValueKey('morph_${track.id}'),
-                                        url: highResArtworkUrl(
-                                          track.artworkUrl,
+                            child: IgnorePointer(
+                              ignoring: t > 0.5 && d > 0.05,
+                              child: Opacity(
+                                opacity: effectiveArtOpacity,
+                                child: GestureDetector(
+                                  onTap: t < 0.5 ? _expand : null,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            artRadius,
+                                          ),
+                                          boxShadow: t > 0.25
+                                              ? [
+                                                  BoxShadow(
+                                                    color: Colors.black
+                                                        .withValues(
+                                                      alpha: 0.35 * t,
+                                                    ),
+                                                    blurRadius: 28 * t,
+                                                    offset: Offset(0, 14 * t),
+                                                  ),
+                                                ]
+                                              : null,
                                         ),
-                                        size: artSize,
-                                        radius: artRadius,
-                                        kind: track.kind,
-                                        fadeInDuration: Duration.zero,
+                                        child: GrayscaleIf(
+                                          enabled: track.isUnowned,
+                                          child: ArtworkImage(
+                                            key: ValueKey('morph_${track.id}'),
+                                            url: highResArtworkUrl(
+                                              track.artworkUrl,
+                                            ),
+                                            size: artSize,
+                                            radius: artRadius,
+                                            kind: track.kind,
+                                            fadeInDuration: Duration.zero,
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
@@ -746,6 +809,44 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     );
   }
 
+  void _animateDrawerTo(double target) {
+    _drawerCtrl.animateTo(
+      target,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _onDrawerDragUpdate(DragUpdateDetails details, double drawerTravel) {
+    if (drawerTravel <= 0) return;
+    final delta = -details.primaryDelta! / drawerTravel;
+    _drawerCtrl.value = (_drawerCtrl.value + delta).clamp(0.0, 1.0);
+  }
+
+  void _onDrawerDragEnd(DragEndDetails details) {
+    final target = resolveDrawerSnapTarget(
+      _drawerCtrl.value,
+      details.primaryVelocity ?? 0,
+    );
+    _animateDrawerTo(target);
+  }
+
+  void _onDrawerDragCancel() {
+    _animateDrawerTo(resolveDrawerSnapTarget(_drawerCtrl.value, 0));
+  }
+
+  void _onTabTapped(_PlayerPanel tab) {
+    final d = _drawerCtrl.value;
+    if (d < 0.1) {
+      setState(() => _activeTab = tab);
+      _animateDrawerTo(kDrawerMidStop);
+    } else if (_activeTab == tab) {
+      _animateDrawerTo(0.0);
+    } else {
+      setState(() => _activeTab = tab);
+    }
+  }
+
   Widget _buildFullPlayer(
     BuildContext context,
     PlaybackSnapshot playback,
@@ -753,6 +854,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     Color accent,
     Color fg,
     Color fgMuted,
+    Color solidBase,
+    Color drawerTintBase,
+    bool isLight,
     double fullArtSize,
     double maxTravel,
   ) {
@@ -763,76 +867,141 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     final disliked = ref.watch(dislikedTracksProvider).contains(track.id);
     final query = '${track.title.replaceAll(' (Preview)', '')} ${track.artist}';
     final isLongForm = track.kind.isLongForm;
-    final activePanel = switch ((isLongForm, _panel)) {
+    final activeTab = switch ((isLongForm, _activeTab)) {
       (true, _PlayerPanel.details || _PlayerPanel.queue || _PlayerPanel.lyrics) =>
-        _PlayerPanel.artwork,
+        _PlayerPanel.chapters,
       (false, _PlayerPanel.info || _PlayerPanel.chapters || _PlayerPanel.bookmarks) =>
-        _PlayerPanel.artwork,
-      _ => _panel,
+        _PlayerPanel.queue,
+      _ => _activeTab,
     };
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Column(
-          children: [
-            // Top bar: Minimize | (Request + Open pills if unowned, else Download + Open) | Cast
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragUpdate: (d) => _onDragUpdate(d, maxTravel),
-              onVerticalDragEnd: _onDragEnd,
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 30,
-                      color: fg,
+    final mediaSize = MediaQuery.sizeOf(context);
+    final screenHeight = mediaSize.height;
+    final screenWidth = mediaSize.width;
+    final topInset = MediaQuery.paddingOf(context).top;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
+    final d = _drawerCtrl.value;
+    final collapsedDrawerH = bottomInset + 68.0;
+    final fullDrawerH = (screenHeight - topInset - 64.0)
+        .clamp(collapsedDrawerH + 140.0, screenHeight);
+    final midDrawerH = lerpDouble(collapsedDrawerH, fullDrawerH, kDrawerMidStop)!;
+    final drawerTravel = (fullDrawerH - collapsedDrawerH).clamp(1.0, double.infinity);
+    final drawerH = lerpDouble(collapsedDrawerH, fullDrawerH, d)!;
+
+    final controlsOpacity = (1.0 - ((d - 0.5) / 0.35)).clamp(0.0, 1.0);
+    final topMiniOpacity = ((d - 0.65) / 0.35).clamp(0.0, 1.0);
+    final midProgress = (d / 0.5).clamp(0.0, 1.0);
+    final controlsBottom =
+        lerpDouble(collapsedDrawerH + 6, midDrawerH + 6, midProgress)!;
+
+    final drawerOpaqueColor = Color.alphaBlend(
+      drawerTintBase.withValues(alpha: isLight ? 0.92 : 0.96),
+      solidBase,
+    );
+    final drawerBgAlpha = (d / 0.12).clamp(0.0, 1.0);
+    final drawerSurfaceColor = Color.lerp(
+      Colors.transparent,
+      drawerOpaqueColor,
+      drawerBgAlpha,
+    )!;
+
+    final tabs = isLongForm
+        ? const [
+            (_PlayerPanel.info, Icons.info_outline_rounded, 'INFO'),
+            (_PlayerPanel.chapters, Icons.list_alt_rounded, 'CHAPTERS'),
+            (_PlayerPanel.bookmarks, Icons.bookmark_border_rounded, 'MARKS'),
+          ]
+        : const [
+            (_PlayerPanel.details, Icons.info_outline_rounded, 'DETAILS'),
+            (_PlayerPanel.queue, Icons.queue_music_rounded, 'QUEUE'),
+            (_PlayerPanel.lyrics, Icons.lyrics_outlined, 'LYRICS'),
+          ];
+
+    return Stack(
+      children: [
+        // 1. Full-player Top Bar (Minimize | Download/Request, Open | Cast)
+        Positioned(
+          top: topInset,
+          left: 20,
+          right: 20,
+          height: 56,
+          child: IgnorePointer(
+            ignoring: controlsOpacity < 0.1,
+            child: Opacity(
+              opacity: controlsOpacity,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragUpdate: (det) => _onDragUpdate(det, maxTravel),
+                onVerticalDragEnd: _onDragEnd,
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 30,
+                        color: fg,
+                      ),
+                      tooltip: 'Minimize',
+                      onPressed: _collapse,
                     ),
-                    tooltip: 'Minimize',
-                    onPressed: _collapse,
-                  ),
-                  const Spacer(),
-                  if (track.isUnowned) ...[
-                    Builder(
-                      builder: (context) {
-                        ref.watch(mediaRequestsProvider);
-                        final isRequested = ref
-                                .read(mediaRequestsProvider.notifier)
-                                .findMatch(
-                                  externalId: track.id,
+                    const Spacer(),
+                    if (track.isUnowned) ...[
+                      Builder(
+                        builder: (context) {
+                          ref.watch(mediaRequestsProvider);
+                          final isRequested = ref
+                                  .read(mediaRequestsProvider.notifier)
+                                  .findMatch(
+                                    externalId: track.id,
+                                    title: track.title,
+                                    artist: track.artist,
+                                  ) !=
+                              null;
+                          final style = FilledButton.styleFrom(
+                            minimumSize: const Size(0, 38),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          );
+                          void onTap() => unawaited(
+                                toggleMediaRequest(
+                                  context,
+                                  ref,
                                   title: track.title,
                                   artist: track.artist,
-                                ) !=
-                            null;
-                        final style = FilledButton.styleFrom(
-                          minimumSize: const Size(0, 38),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 6,
-                          ),
-                          visualDensity: VisualDensity.compact,
-                        );
-                        void onTap() => unawaited(
-                              toggleMediaRequest(
-                                context,
-                                ref,
-                                title: track.title,
-                                artist: track.artist,
-                                album: track.album,
-                                kind: track.kind.name,
-                                externalId: track.id,
+                                  album: track.album,
+                                  kind: track.kind.name,
+                                  externalId: track.id,
+                                ),
+                              );
+                          if (isRequested) {
+                            return FilledButton.tonalIcon(
+                              onPressed: onTap,
+                              icon: const Icon(
+                                Icons.check_circle_rounded,
+                                size: 17,
                               ),
+                              label: const Text(
+                                'Requested',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              style: style,
                             );
-                        if (isRequested) {
-                          return FilledButton.tonalIcon(
+                          }
+                          return FilledButton.icon(
                             onPressed: onTap,
                             icon: const Icon(
-                              Icons.check_circle_rounded,
+                              Icons.add_circle_outline_rounded,
                               size: 17,
                             ),
                             label: const Text(
-                              'Requested',
+                              'Request',
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -840,143 +1009,225 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                             ),
                             style: style,
                           );
-                        }
-                        return FilledButton.icon(
-                          onPressed: onTap,
-                          icon: const Icon(
-                            Icons.add_circle_outline_rounded,
-                            size: 17,
-                          ),
-                          label: const Text(
-                            'Request',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          style: style,
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonalIcon(
-                      onPressed: () => showOpenInAnotherAppSheet(context, query),
-                      icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                      label: const Text(
-                        'Open',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        },
                       ),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 38),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        onPressed: () =>
+                            showOpenInAnotherAppSheet(context, query),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                        label: const Text(
+                          'Open',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                        visualDensity: VisualDensity.compact,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
                       ),
-                    ),
-                  ] else ...[
-                    IconButton(
-                      icon: dlProgress != null
-                          ? SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                value: dlProgress,
-                                strokeWidth: 2,
-                                color: accent,
+                    ] else ...[
+                      IconButton(
+                        icon: dlProgress != null
+                            ? SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  value: dlProgress,
+                                  strokeWidth: 2,
+                                  color: accent,
+                                ),
+                              )
+                            : Icon(
+                                isDownloaded
+                                    ? Icons.download_done_rounded
+                                    : Icons.download_for_offline_outlined,
+                                color: isDownloaded ? accent : fg,
                               ),
-                            )
-                          : Icon(
-                              isDownloaded
-                                  ? Icons.download_done_rounded
-                                  : Icons.download_for_offline_outlined,
-                              color: isDownloaded ? accent : fg,
-                            ),
-                      tooltip:
-                          isDownloaded ? 'Remove download' : 'Download',
-                      onPressed: () async {
-                        final mgr = ref.read(downloadManagerProvider);
-                        if (isDownloaded) {
-                          await mgr.deleteDownload(track.id);
-                        } else {
-                          await mgr.downloadTrack(track);
-                        }
-                      },
-                    ),
+                        tooltip:
+                            isDownloaded ? 'Remove download' : 'Download',
+                        onPressed: () async {
+                          final mgr = ref.read(downloadManagerProvider);
+                          if (isDownloaded) {
+                            await mgr.deleteDownload(track.id);
+                          } else {
+                            await mgr.downloadTrack(track);
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: Icon(Icons.open_in_new_rounded, color: fg),
+                        tooltip: 'Open in another app',
+                        onPressed: () =>
+                            showOpenInAnotherAppSheet(context, query),
+                      ),
+                    ],
                     const SizedBox(width: 4),
                     IconButton(
-                      icon: Icon(Icons.open_in_new_rounded, color: fg),
-                      tooltip: 'Open in another app',
-                      onPressed: () => showOpenInAnotherAppSheet(context, query),
+                      icon: Icon(
+                        ref.watch(castStateProvider).isConnected
+                            ? Icons.cast_connected_rounded
+                            : Icons.cast_rounded,
+                        color: ref.watch(castStateProvider).isConnected
+                            ? accent
+                            : fg,
+                      ),
+                      tooltip: 'Cast',
+                      onPressed: () => showCastPickerSheet(context, ref),
                     ),
                   ],
-                  const SizedBox(width: 4),
-                  IconButton(
-                    icon: Icon(
-                      ref.watch(castStateProvider).isConnected
-                          ? Icons.cast_connected_rounded
-                          : Icons.cast_rounded,
-                      color: ref.watch(castStateProvider).isConnected
-                          ? accent
-                          : fg,
-                    ),
-                    tooltip: 'Cast',
-                    onPressed: () => showCastPickerSheet(context, ref),
-                  ),
-                ],
+                ),
               ),
             ),
+          ),
+        ),
 
-            // Main area: Artwork spacer or active panel
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                child: switch (activePanel) {
-                  _PlayerPanel.artwork => const SizedBox.expand(
-                      key: ValueKey('art_spacer'),
-                    ),
-                  _PlayerPanel.details => TrackDetailsPanel(
-                      key: ValueKey('details_${track.id}'),
-                      track: track,
-                      fg: fg,
-                      fgMuted: fgMuted,
-                    ),
-                  _PlayerPanel.queue => UpNextPanel(
-                      key: const ValueKey('queue_panel'),
-                      playback: playback,
-                      accent: accent,
-                      fg: fg,
-                      fgMuted: fgMuted,
-                    ),
-                  _PlayerPanel.lyrics => LyricsPanel(
-                      track: track,
-                      fg: fg,
-                      fgMuted: fgMuted,
-                    ),
-                  _PlayerPanel.info => LongFormInfoPanel(
-                      key: ValueKey('info_${track.id}'),
-                      track: track,
-                      fg: fg,
-                      fgMuted: fgMuted,
-                      accent: accent,
-                    ),
-                  _PlayerPanel.chapters => ChaptersTranscriptPanel(
-                      key: ValueKey('chapters_${track.id}'),
-                      track: track,
-                      fg: fg,
-                      fgMuted: fgMuted,
-                      accent: accent,
-                    ),
-                  _PlayerPanel.bookmarks => BookmarksPanel(
-                      track: track,
-                      accent: accent,
-                      fg: fg,
-                      fgMuted: fgMuted,
-                    ),
-                },
+        // 2. Phase-2 Compact Top Mini-Bar (fades in between Mid and Full)
+        Positioned(
+          top: topInset,
+          left: 0,
+          right: 0,
+          height: 64,
+          child: IgnorePointer(
+            ignoring: topMiniOpacity < 0.1,
+            child: Opacity(
+              opacity: topMiniOpacity,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _animateDrawerTo(0.0),
+                onVerticalDragUpdate: (det) =>
+                    _onDrawerDragUpdate(det, drawerTravel),
+                onVerticalDragEnd: _onDrawerDragEnd,
+                onVerticalDragCancel: _onDrawerDragCancel,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                  child: Row(
+                    children: [
+                      GrayscaleIf(
+                        enabled: track.isUnowned,
+                        child: ArtworkImage(
+                          url: highResArtworkUrl(track.artworkUrl),
+                          size: 42,
+                          radius: 6,
+                          kind: track.kind,
+                          fadeInDuration: Duration.zero,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              track.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                                color: fg,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              track.artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: fgMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          ref.watch(castStateProvider).isConnected
+                              ? Icons.cast_connected_rounded
+                              : Icons.cast_rounded,
+                          size: 22,
+                          color: ref.watch(castStateProvider).isConnected
+                              ? accent
+                              : fg,
+                        ),
+                        tooltip: 'Cast',
+                        onPressed: () => showCastPickerSheet(context, ref),
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          isLongForm
+                              ? Icons.replay_10_rounded
+                              : Icons.skip_previous_rounded,
+                          size: 24,
+                          color: fg,
+                        ),
+                        onPressed:
+                            isLongForm ? handler.rewind : handler.skipToPrevious,
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          playback.isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          size: 28,
+                          color: fg,
+                        ),
+                        onPressed:
+                            playback.isPlaying ? handler.pause : handler.play,
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          isLongForm
+                              ? Icons.forward_30_rounded
+                              : Icons.skip_next_rounded,
+                          size: 24,
+                          color: fg,
+                        ),
+                        onPressed:
+                            isLongForm ? handler.fastForward : handler.skipToNext,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
+          ),
+        ),
+
+        // 3. Controls Block (slides up into Mid phase over shifted artwork, fades out toward Full)
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: controlsBottom,
+          child: IgnorePointer(
+            ignoring: controlsOpacity < 0.1,
+            child: Opacity(
+              opacity: controlsOpacity,
+              child: Container(
+                decoration: midProgress > 0.02
+                    ? BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            solidBase.withValues(alpha: 0.0),
+                            solidBase.withValues(alpha: 0.72 * midProgress),
+                            solidBase.withValues(alpha: 0.94 * midProgress),
+                          ],
+                          stops: const [0.0, 0.25, 1.0],
+                        ),
+                      )
+                    : null,
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
 
             // Metadata + inline actions on title row, full-width Artist • Album below
             if (track.kind == MediaKind.music) ...[
@@ -1224,122 +1475,166 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
             const SizedBox(height: 12),
 
-            if (isLongForm)
-              _buildLongFormControls(context, playback, handler, accent, fg)
-            else
-              _buildMusicControls(playback, handler, accent, fg, fgMuted),
-
-            const SizedBox(height: 12),
-
-            if (track.kind == MediaKind.music)
-              Row(
-                children: [
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () => setState(() {
-                        _panel = activePanel == _PlayerPanel.details
-                            ? _PlayerPanel.artwork
-                            : _PlayerPanel.details;
-                      }),
-                      icon: const Icon(Icons.info_outline_rounded, size: 18),
-                      label: const Text('DETAILS', maxLines: 1),
-                      style: TextButton.styleFrom(
-                        foregroundColor: activePanel == _PlayerPanel.details
-                            ? accent
-                            : fgMuted,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () => setState(() {
-                        _panel = activePanel == _PlayerPanel.queue
-                            ? _PlayerPanel.artwork
-                            : _PlayerPanel.queue;
-                      }),
-                      icon: const Icon(Icons.queue_music_rounded, size: 18),
-                      label: const Text('QUEUE', maxLines: 1),
-                      style: TextButton.styleFrom(
-                        foregroundColor: activePanel == _PlayerPanel.queue
-                            ? accent
-                            : fgMuted,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () => setState(() {
-                        _panel = activePanel == _PlayerPanel.lyrics
-                            ? _PlayerPanel.artwork
-                            : _PlayerPanel.lyrics;
-                      }),
-                      icon: const Icon(Icons.lyrics_outlined, size: 18),
-                      label: const Text('LYRICS', maxLines: 1),
-                      style: TextButton.styleFrom(
-                        foregroundColor: activePanel == _PlayerPanel.lyrics
-                            ? accent
-                            : fgMuted,
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            else
-              Row(
-                children: [
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () => setState(() {
-                        _panel = activePanel == _PlayerPanel.info
-                            ? _PlayerPanel.artwork
-                            : _PlayerPanel.info;
-                      }),
-                      icon: const Icon(Icons.info_outline_rounded, size: 18),
-                      label: const Text('INFO', maxLines: 1),
-                      style: TextButton.styleFrom(
-                        foregroundColor:
-                            activePanel == _PlayerPanel.info ? accent : fgMuted,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () => setState(() {
-                        _panel = activePanel == _PlayerPanel.chapters
-                            ? _PlayerPanel.artwork
-                            : _PlayerPanel.chapters;
-                      }),
-                      icon: const Icon(Icons.list_alt_rounded, size: 18),
-                      label: const Text('CHAPTERS', maxLines: 1),
-                      style: TextButton.styleFrom(
-                        foregroundColor: activePanel == _PlayerPanel.chapters
-                            ? accent
-                            : fgMuted,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () => setState(() {
-                        _panel = activePanel == _PlayerPanel.bookmarks
-                            ? _PlayerPanel.artwork
-                            : _PlayerPanel.bookmarks;
-                      }),
-                      icon: const Icon(Icons.bookmark_border_rounded, size: 18),
-                      label: const Text('MARKS', maxLines: 1),
-                      style: TextButton.styleFrom(
-                        foregroundColor: activePanel == _PlayerPanel.bookmarks
-                            ? accent
-                            : fgMuted,
-                      ),
-                    ),
-                  ),
+                  if (isLongForm)
+                    _buildLongFormControls(context, playback, handler, accent, fg)
+                  else
+                    _buildMusicControls(playback, handler, accent, fg, fgMuted),
                 ],
               ),
-            const SizedBox(height: 6),
-          ],
+            ),
+          ),
         ),
-      ),
+        ),
+
+        // 4. 3-Phase Swipe-Up Bottom Tab Drawer (Closed -> Mid -> Full)
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: drawerH,
+          child: Container(
+            decoration: BoxDecoration(
+              color: drawerSurfaceColor,
+              borderRadius: d > 0.01
+                  ? const BorderRadius.vertical(top: Radius.circular(20))
+                  : null,
+              boxShadow: d > 0.05
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.28 * drawerBgAlpha),
+                        blurRadius: 20,
+                        offset: const Offset(0, -4),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Column(
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragStart: (details) {
+                    if (_drawerCtrl.value < 0.05) {
+                      final third = screenWidth / 3;
+                      final idx =
+                          (details.localPosition.dx / third).floor().clamp(0, 2);
+                      setState(() => _activeTab = tabs[idx].$1);
+                    }
+                  },
+                  onVerticalDragUpdate: (det) =>
+                      _onDrawerDragUpdate(det, drawerTravel),
+                  onVerticalDragEnd: _onDrawerDragEnd,
+                  onVerticalDragCancel: _onDrawerDragCancel,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            if (d < 0.1) {
+                              _animateDrawerTo(kDrawerMidStop);
+                            } else if (d < 0.75) {
+                              _animateDrawerTo(1.0);
+                            } else {
+                              _animateDrawerTo(kDrawerMidStop);
+                            }
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 10, bottom: 4),
+                            child: Center(
+                              child: Container(
+                                width: 38,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: fg.withValues(alpha: 0.35),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            for (final tab in tabs)
+                              Expanded(
+                                child: TextButton.icon(
+                                  onPressed: () => _onTabTapped(tab.$1),
+                                  icon: Icon(tab.$2, size: 18),
+                                  label: Text(tab.$3, maxLines: 1),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor:
+                                        (d >= 0.1 && activeTab == tab.$1)
+                                            ? accent
+                                            : fgMuted,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (d > 0.02) ...[
+                  Divider(height: 1, color: fg.withValues(alpha: 0.08)),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: switch (activeTab) {
+                          _PlayerPanel.details => TrackDetailsPanel(
+                              key: ValueKey('details_${track.id}'),
+                              track: track,
+                              fg: fg,
+                              fgMuted: fgMuted,
+                            ),
+                          _PlayerPanel.queue => UpNextPanel(
+                              key: const ValueKey('queue_panel'),
+                              playback: playback,
+                              accent: accent,
+                              fg: fg,
+                              fgMuted: fgMuted,
+                            ),
+                          _PlayerPanel.lyrics => LyricsPanel(
+                              key: ValueKey('lyrics_${track.id}'),
+                              track: track,
+                              fg: fg,
+                              fgMuted: fgMuted,
+                            ),
+                          _PlayerPanel.info => LongFormInfoPanel(
+                              key: ValueKey('info_${track.id}'),
+                              track: track,
+                              fg: fg,
+                              fgMuted: fgMuted,
+                              accent: accent,
+                            ),
+                          _PlayerPanel.chapters => ChaptersTranscriptPanel(
+                              key: ValueKey('chapters_${track.id}'),
+                              track: track,
+                              fg: fg,
+                              fgMuted: fgMuted,
+                              accent: accent,
+                            ),
+                          _PlayerPanel.bookmarks => BookmarksPanel(
+                              key: ValueKey('marks_${track.id}'),
+                              track: track,
+                              accent: accent,
+                              fg: fg,
+                              fgMuted: fgMuted,
+                            ),
+                        },
+                      ),
+                    ),
+                  ),
+                ] else
+                  SizedBox(height: bottomInset + 6),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 

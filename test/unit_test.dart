@@ -19,6 +19,7 @@ import 'package:janthina/core/podcasts/podcast_service.dart';
 import 'package:janthina/core/storage/app_database.dart';
 import 'package:janthina/core/storage/app_storage.dart';
 import 'package:janthina/core/storage/library_db.dart';
+import 'package:janthina/ui/player/now_playing_sheet.dart';
 import 'package:janthina/ui/screens/search_screen.dart';
 import 'package:just_audio/just_audio.dart' show LoopMode;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1350,6 +1351,29 @@ Invalid line without timestamp
 
       await storage.removeRecentSearchSelection(RecentSelectionKind.artist, 'art_1');
       expect(storage.loadRecentSearchSelections().map((e) => e.id).toList(), ['song_1']);
+    });
+  });
+
+  group('NowPlayingSheet 3-phase drawer snap resolver', () {
+    test('flicking up from closed stops at Mid, flicking up from Mid goes Full', () {
+      expect(resolveDrawerSnapTarget(0.05, -800), kDrawerMidStop);
+      expect(resolveDrawerSnapTarget(0.15, -1600), kDrawerMidStop);
+      expect(resolveDrawerSnapTarget(0.55, -800), 1.0);
+      expect(resolveDrawerSnapTarget(0.05, -2400), 1.0);
+    });
+
+    test('flicking down from Full stops at Mid, flicking down from Mid closes', () {
+      expect(resolveDrawerSnapTarget(0.95, 800), kDrawerMidStop);
+      expect(resolveDrawerSnapTarget(0.85, 1800), kDrawerMidStop);
+      expect(resolveDrawerSnapTarget(0.45, 800), 0.0);
+      expect(resolveDrawerSnapTarget(0.45, 1800), 0.0);
+    });
+
+    test('slow release snaps to nearest of closed, mid, or full', () {
+      expect(resolveDrawerSnapTarget(0.20, 0), 0.0);
+      expect(resolveDrawerSnapTarget(0.30, 0), kDrawerMidStop);
+      expect(resolveDrawerSnapTarget(0.70, 0), kDrawerMidStop);
+      expect(resolveDrawerSnapTarget(0.80, 0), 1.0);
     });
   });
 }
