@@ -509,6 +509,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                                   size: fullArtSize,
                                                   radius: 14,
                                                   kind: qTrack.kind,
+                                                  fadeInDuration: Duration.zero,
                                                 ),
                                               ),
                                             ),
@@ -551,14 +552,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                       enabled: track.isUnowned,
                                       child: ArtworkImage(
                                         key: ValueKey('morph_${track.id}'),
-                                        url: t > 0.3
-                                            ? highResArtworkUrl(
-                                                track.artworkUrl,
-                                              )
-                                            : track.artworkUrl,
+                                        url: highResArtworkUrl(
+                                          track.artworkUrl,
+                                        ),
                                         size: artSize,
                                         radius: artRadius,
                                         kind: track.kind,
+                                        fadeInDuration: Duration.zero,
                                       ),
                                     ),
                                   ),
@@ -667,10 +667,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                         GrayscaleIf(
                                           enabled: qTrack.isUnowned,
                                           child: ArtworkImage(
-                                            url: qTrack.artworkUrl,
+                                            url: highResArtworkUrl(
+                                              qTrack.artworkUrl,
+                                            ),
                                             size: 50,
                                             radius: 4,
                                             kind: qTrack.kind,
+                                            fadeInDuration: Duration.zero,
                                           ),
                                         ),
                                         const SizedBox(width: 12),

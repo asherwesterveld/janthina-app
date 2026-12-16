@@ -44,6 +44,7 @@ class ArtworkImage extends StatelessWidget {
     this.radius = 8,
     this.kind = MediaKind.music,
     this.circular = false,
+    this.fadeInDuration = const Duration(milliseconds: 180),
   });
 
   final String? url;
@@ -51,6 +52,7 @@ class ArtworkImage extends StatelessWidget {
   final double radius;
   final MediaKind kind;
   final bool circular;
+  final Duration fadeInDuration;
 
   IconData get _placeholderIcon => switch (kind) {
         MediaKind.music => Icons.music_note_rounded,
@@ -83,7 +85,9 @@ class ArtworkImage extends StatelessWidget {
       width: size,
       height: size,
       fit: BoxFit.cover,
-      fadeInDuration: const Duration(milliseconds: 180),
+      fadeInDuration: fadeInDuration,
+      fadeOutDuration: Duration.zero,
+      useOldImageOnUrlChange: true,
       placeholder: (_, _) => placeholder,
       errorWidget: (_, _, _) => placeholder,
     );
