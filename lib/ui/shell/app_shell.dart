@@ -188,6 +188,7 @@ class _AppShellState extends ConsumerState<AppShell>
         }
       },
       child: Scaffold(
+        resizeToAvoidBottomInset: false,
         body: Stack(
           children: [
             IndexedStack(

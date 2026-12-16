@@ -12,6 +12,8 @@ import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
 import 'detail_screens.dart';
 
+const double _kSearchRowHeight = 68.0;
+
 enum SearchCategory { songs, albums, artists, books, podcasts }
 
 class SearchMatchCandidate {
@@ -793,7 +795,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 160),
+      padding: EdgeInsets.only(
+        bottom: 160 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 8, 8),
@@ -937,14 +941,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     required List<AlbumItem> unownedBooks,
     required List<PodcastShow> subs,
   }) {
-    final compact = _filter == null;
+    final tilePadding = _filter == null
+        ? EdgeInsets.zero
+        : const EdgeInsets.symmetric(horizontal: 16);
 
     final songTiles = <Widget>[
       for (final song in displayedResults.songs)
         ListTile(
-          dense: compact,
-          contentPadding:
-              compact ? const EdgeInsets.symmetric(horizontal: 4) : null,
+          contentPadding: tilePadding,
           leading: ArtworkImage(url: song.artworkUrl, size: 48),
           title: Text(
             song.title,
@@ -981,9 +985,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         GrayscaleIf(
           enabled: true,
           child: ListTile(
-            dense: compact,
-            contentPadding:
-                compact ? const EdgeInsets.symmetric(horizontal: 4) : null,
+            contentPadding: tilePadding,
             leading: ArtworkImage(url: unownedTracks[i].artworkUrl, size: 48),
             title: Text(
               unownedTracks[i].title,
@@ -1045,9 +1047,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final albumTiles = <Widget>[
       for (final album in displayedResults.albums)
         ListTile(
-          dense: compact,
-          contentPadding:
-              compact ? const EdgeInsets.symmetric(horizontal: 4) : null,
+          contentPadding: tilePadding,
           leading: Hero(
             tag: 'search_album_${album.id}',
             child: ArtworkImage(url: album.artworkUrl, size: 48),
@@ -1091,9 +1091,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         GrayscaleIf(
           enabled: true,
           child: ListTile(
-            dense: compact,
-            contentPadding:
-                compact ? const EdgeInsets.symmetric(horizontal: 4) : null,
+            contentPadding: tilePadding,
             leading: Hero(
               tag: 'search_album_${album.id}',
               child: ArtworkImage(url: album.artworkUrl, size: 48),
@@ -1148,9 +1146,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final artistTiles = <Widget>[
       for (final artist in displayedResults.artists)
         ListTile(
-          dense: compact,
-          contentPadding:
-              compact ? const EdgeInsets.symmetric(horizontal: 4) : null,
+          contentPadding: tilePadding,
           leading: ArtworkImage(
             url: artist.artworkUrl,
             size: 48,
@@ -1186,9 +1182,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         GrayscaleIf(
           enabled: true,
           child: ListTile(
-            dense: compact,
-            contentPadding:
-                compact ? const EdgeInsets.symmetric(horizontal: 4) : null,
+            contentPadding: tilePadding,
             leading: ArtworkImage(
               url: artist.artworkUrl,
               size: 48,
@@ -1234,9 +1228,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final bookTiles = <Widget>[
       for (final book in displayedResults.audiobooks)
         ListTile(
-          dense: compact,
-          contentPadding:
-              compact ? const EdgeInsets.symmetric(horizontal: 4) : null,
+          contentPadding: tilePadding,
           leading: ArtworkImage(
             url: book.artworkUrl,
             size: 48,
@@ -1278,9 +1270,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         GrayscaleIf(
           enabled: true,
           child: ListTile(
-            dense: compact,
-            contentPadding:
-                compact ? const EdgeInsets.symmetric(horizontal: 4) : null,
+            contentPadding: tilePadding,
             leading: ArtworkImage(
               url: book.artworkUrl,
               size: 48,
@@ -1325,9 +1315,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final podcastTiles = <Widget>[
       for (final show in displayedResults.podcasts)
         ListTile(
-          dense: compact,
-          contentPadding:
-              compact ? const EdgeInsets.symmetric(horizontal: 4) : null,
+          contentPadding: tilePadding,
           leading: ArtworkImage(
             url: show.artworkUrl,
             size: 48,
@@ -1412,10 +1400,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         );
       }
       return ListView(
-        padding: const EdgeInsets.only(bottom: 160),
+        padding: EdgeInsets.only(
+        bottom: 160 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
         children: [
           _Header(titleByCategory[selected]!),
-          ...tiles,
+          for (final tile in tiles)
+            SizedBox(height: _kSearchRowHeight, child: Center(child: tile)),
         ],
       );
     }
@@ -1482,7 +1473,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final orderedCategories = rankSearchCategories(query, candidatesByCategory);
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 160),
+      padding: EdgeInsets.only(
+        bottom: 160 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
       children: [
         for (final cat in orderedCategories) ...[
           _Header(
@@ -1575,7 +1568,7 @@ class _SearchCategoryPagerState extends State<_SearchCategoryPager> {
         widget.items.length < _rowsPerPage ? widget.items.length : _rowsPerPage;
     if (visibleRows == 0) return const SizedBox.shrink();
     return SizedBox(
-      height: visibleRows * 68.0,
+      height: visibleRows * _kSearchRowHeight,
       child: PageView.builder(
         controller: _controller,
         padEnds: false,
@@ -1585,9 +1578,15 @@ class _SearchCategoryPagerState extends State<_SearchCategoryPager> {
           final end = (start + _rowsPerPage).clamp(0, widget.items.length);
           final slice = widget.items.sublist(start, end);
           return Padding(
-            padding: const EdgeInsets.only(left: 12, right: 4),
+            padding: const EdgeInsets.only(left: 16, right: 8),
             child: Column(
-              children: slice,
+              children: [
+                for (final tile in slice)
+                  SizedBox(
+                    height: _kSearchRowHeight,
+                    child: Center(child: tile),
+                  ),
+              ],
             ),
           );
         },
