@@ -4,18 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
-import android.view.KeyEvent
 import com.ryanheise.audioservice.AudioServiceActivity
 import com.ryanheise.audioservice.AudioServicePlugin
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (CastBridge.handleVolumeKey(event)) return true
-        return super.dispatchKeyEvent(event)
-    }
-
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         attachWidgetChannel(this, flutterEngine)

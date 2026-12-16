@@ -124,6 +124,23 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [ ] **CarPlay** & **Android Auto** integration *(low priority)*
 - [ ] **iOS Background Refresh** (`BGTaskScheduler`) for podcast feeds & smart downloads
 - [ ] Multi-server / quick account switching *(low priority)*
+- [ ] **On-Device Podcast Ad Skipping (Pixel / Zero-Server AI)**:
+  - **Flutter Stack**:
+    - Audio Cues & Transcription (`mediapipe_audio`): YAMNet (1s chunk classification: speech/music/jingles/silence) + offline Parakeet TDT transcriber in a background isolate.
+    - Ad Segment Labeling on Tensor NPU (`gemini_nano_android` / `flutter_device_ai` via Android AICore): 0 MB APK overhead; pass chunked timestamped transcripts to Gemini Nano for structured JSON `[startMs, endMs]` ad ranges.
+    - Background Execution (`workmanager`): charging-only jobs to avoid battery drain and thermal throttling.
+    - Non-Destructive Playback (`just_audio` + `audio_service`): listen to position stream, `player.seek(endMs)`, and show brief `"Skipped ad — Undo"` snackbar.
+  - **Local Self-Improving Feedback Loop (Drift / SQLite)**:
+    - *A. Capture User Signals*: explicit `"Undo Skip"` (false positive) or `"Mark as Ad"` (missed ad), plus implicit rapid 2–4× `+30s` scrubs before resuming playback (`feedId` + `episodeId`).
+    - *B. Per-Show Few-Shot Prompting*: rolling per-feed table of confirmed ad snippets & false positives; inject top 2–3 confirmed + 1–2 false-positive examples into Gemini Nano prompts.
+    - *C. Local Audio Fingerprint & Embedding Bank* (`mediapipe_retrieval` / `sqlite-vec`): store embeddings/fingerprints of confirmed ads, intros, and outros so recycled DAI spots across shows are caught in milliseconds before transcription runs.
+    - *D. Learned Per-Show Priors*: track average intro/outro lengths, typical ad-break percentage windows, and YAMNet music/silence transition patterns so only high-probability windows are transcribed.
+  - **End-to-End Episode Pipeline**:
+    1. Download finishes → `workmanager` queues charging-only job.
+    2. Fast Pass (Local DB) → match against fingerprint/embedding bank for known intros, outros, and recycled DAI ads.
+    3. Boundary Pass (`mediapipe_audio`) → YAMNet locates music beds and silence gaps.
+    4. NPU Pass (`mediapipe_audio` + AICore) → transcribe candidate windows and send with per-show few-shot examples to Gemini Nano.
+    5. Playback & Learn → `just_audio` skips flagged ranges; Undo or rapid `+30s` scrubs update local SQLite bank for future episodes.
 - [ ] Public release prep: GitHub repo, CI/CD release builds (APK, F-Droid / IzzyOnDroid, Play Store, TestFlight/App Store), `janthina.app` landing page + Jellyfin plugin repo manifest
 
 ---
