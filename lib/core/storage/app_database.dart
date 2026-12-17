@@ -86,6 +86,7 @@ class Podcasts extends Table {
   RealColumn get defaultSpeed => real().withDefault(const Constant(1.0))();
   TextColumn get etag => text().nullable()();
   TextColumn get lastModified => text().nullable()();
+  IntColumn get lastRefreshedAt => integer().withDefault(const Constant(0))();
   IntColumn get updatedAt => integer().withDefault(const Constant(0))();
 
   @override
@@ -181,7 +182,7 @@ class AppDatabase extends _$AppDatabase {
       : super(executor ?? driftDatabase(name: 'janthina_library'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -191,6 +192,17 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(podcasts, podcasts.etag);
             await m.addColumn(podcasts, podcasts.lastModified);
             await m.createTable(podcastEpisodes);
+          }
+          if (from < 3) {
+            await m.addColumn(podcasts, podcasts.lastRefreshedAt);
+            // Reset legacy guid-only podcast episode caches/states for feedUrl|guid IDs
+            await delete(podcastEpisodes).go();
+            await delete(episodeStates).go();
+            await (delete(downloads)..where((t) => t.kind.equals('podcast')))
+                .go();
+            await (delete(resumePositions)
+                  ..where((t) => t.trackId.like('pod:%')))
+                .go();
           }
         },
       );

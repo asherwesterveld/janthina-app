@@ -1411,6 +1411,38 @@ Invalid line without timestamp
       expect(cached.length, 1);
       expect(cached.first.title, 'Dune');
     });
+
+    test('updatePodcastMetadataFromFeed updates metadata without bumping updatedAt', () async {
+      final rawDb = AppDatabase(NativeDatabase.memory());
+      final db = LibraryDb.forTesting(rawDb);
+      addTearDown(db.close);
+
+      const show = PodcastShow(
+        feedUrl: 'https://example.com/pod.xml',
+        title: 'Original Title',
+        author: 'Host',
+      );
+      await db.upsertPodcast(show);
+      final before = await (rawDb.select(rawDb.podcasts)
+            ..where((t) => t.feedUrl.equals(show.feedUrl)))
+          .getSingle();
+
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await db.updatePodcastMetadataFromFeed(
+        const PodcastShow(
+          feedUrl: 'https://example.com/pod.xml',
+          title: 'Updated Feed Title',
+          author: 'Host 2',
+        ),
+      );
+
+      final after = await (rawDb.select(rawDb.podcasts)
+            ..where((t) => t.feedUrl.equals(show.feedUrl)))
+          .getSingle();
+      expect(after.title, 'Updated Feed Title');
+      expect(after.updatedAt, before.updatedAt);
+      expect(after.lastRefreshedAt, greaterThan(0));
+    });
   });
 }
 

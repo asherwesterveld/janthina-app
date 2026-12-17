@@ -162,6 +162,22 @@ class LibraryDb {
         );
   }
 
+  /// Updates show metadata during background feed refresh without bumping [updatedAt].
+  Future<void> updatePodcastMetadataFromFeed(PodcastShow show) async {
+    final now = _nowMs();
+    await (_db.update(_db.podcasts)
+          ..where((t) => t.feedUrl.equals(show.feedUrl)))
+        .write(
+      PodcastsCompanion(
+        title: Value(show.title),
+        author: Value(show.author),
+        artworkUrl: Value(show.artworkUrl),
+        description: Value(show.description),
+        lastRefreshedAt: Value(now),
+      ),
+    );
+  }
+
   Future<bool> hasPodcast(String feedUrl) async {
     final row = await (_db.select(_db.podcasts)
           ..where((t) => t.feedUrl.equals(feedUrl))

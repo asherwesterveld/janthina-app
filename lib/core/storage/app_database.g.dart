@@ -2944,6 +2944,18 @@ class $PodcastsTable extends Podcasts with TableInfo<$PodcastsTable, Podcast> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _lastRefreshedAtMeta = const VerificationMeta(
+    'lastRefreshedAt',
+  );
+  @override
+  late final GeneratedColumn<int> lastRefreshedAt = GeneratedColumn<int>(
+    'last_refreshed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -2968,6 +2980,7 @@ class $PodcastsTable extends Podcasts with TableInfo<$PodcastsTable, Podcast> {
     defaultSpeed,
     etag,
     lastModified,
+    lastRefreshedAt,
     updatedAt,
   ];
   @override
@@ -3063,6 +3076,15 @@ class $PodcastsTable extends Podcasts with TableInfo<$PodcastsTable, Podcast> {
         ),
       );
     }
+    if (data.containsKey('last_refreshed_at')) {
+      context.handle(
+        _lastRefreshedAtMeta,
+        lastRefreshedAt.isAcceptableOrUnknown(
+          data['last_refreshed_at']!,
+          _lastRefreshedAtMeta,
+        ),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -3118,6 +3140,10 @@ class $PodcastsTable extends Podcasts with TableInfo<$PodcastsTable, Podcast> {
         DriftSqlType.string,
         data['${effectivePrefix}last_modified'],
       ),
+      lastRefreshedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_refreshed_at'],
+      )!,
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}updated_at'],
@@ -3142,6 +3168,7 @@ class Podcast extends DataClass implements Insertable<Podcast> {
   final double defaultSpeed;
   final String? etag;
   final String? lastModified;
+  final int lastRefreshedAt;
   final int updatedAt;
   const Podcast({
     required this.feedUrl,
@@ -3154,6 +3181,7 @@ class Podcast extends DataClass implements Insertable<Podcast> {
     required this.defaultSpeed,
     this.etag,
     this.lastModified,
+    required this.lastRefreshedAt,
     required this.updatedAt,
   });
   @override
@@ -3177,6 +3205,7 @@ class Podcast extends DataClass implements Insertable<Podcast> {
     if (!nullToAbsent || lastModified != null) {
       map['last_modified'] = Variable<String>(lastModified);
     }
+    map['last_refreshed_at'] = Variable<int>(lastRefreshedAt);
     map['updated_at'] = Variable<int>(updatedAt);
     return map;
   }
@@ -3199,6 +3228,7 @@ class Podcast extends DataClass implements Insertable<Podcast> {
       lastModified: lastModified == null && nullToAbsent
           ? const Value.absent()
           : Value(lastModified),
+      lastRefreshedAt: Value(lastRefreshedAt),
       updatedAt: Value(updatedAt),
     );
   }
@@ -3219,6 +3249,7 @@ class Podcast extends DataClass implements Insertable<Podcast> {
       defaultSpeed: serializer.fromJson<double>(json['defaultSpeed']),
       etag: serializer.fromJson<String?>(json['etag']),
       lastModified: serializer.fromJson<String?>(json['lastModified']),
+      lastRefreshedAt: serializer.fromJson<int>(json['lastRefreshedAt']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
     );
   }
@@ -3236,6 +3267,7 @@ class Podcast extends DataClass implements Insertable<Podcast> {
       'defaultSpeed': serializer.toJson<double>(defaultSpeed),
       'etag': serializer.toJson<String?>(etag),
       'lastModified': serializer.toJson<String?>(lastModified),
+      'lastRefreshedAt': serializer.toJson<int>(lastRefreshedAt),
       'updatedAt': serializer.toJson<int>(updatedAt),
     };
   }
@@ -3251,6 +3283,7 @@ class Podcast extends DataClass implements Insertable<Podcast> {
     double? defaultSpeed,
     Value<String?> etag = const Value.absent(),
     Value<String?> lastModified = const Value.absent(),
+    int? lastRefreshedAt,
     int? updatedAt,
   }) => Podcast(
     feedUrl: feedUrl ?? this.feedUrl,
@@ -3263,6 +3296,7 @@ class Podcast extends DataClass implements Insertable<Podcast> {
     defaultSpeed: defaultSpeed ?? this.defaultSpeed,
     etag: etag.present ? etag.value : this.etag,
     lastModified: lastModified.present ? lastModified.value : this.lastModified,
+    lastRefreshedAt: lastRefreshedAt ?? this.lastRefreshedAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   Podcast copyWithCompanion(PodcastsCompanion data) {
@@ -3289,6 +3323,9 @@ class Podcast extends DataClass implements Insertable<Podcast> {
       lastModified: data.lastModified.present
           ? data.lastModified.value
           : this.lastModified,
+      lastRefreshedAt: data.lastRefreshedAt.present
+          ? data.lastRefreshedAt.value
+          : this.lastRefreshedAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -3306,6 +3343,7 @@ class Podcast extends DataClass implements Insertable<Podcast> {
           ..write('defaultSpeed: $defaultSpeed, ')
           ..write('etag: $etag, ')
           ..write('lastModified: $lastModified, ')
+          ..write('lastRefreshedAt: $lastRefreshedAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -3323,6 +3361,7 @@ class Podcast extends DataClass implements Insertable<Podcast> {
     defaultSpeed,
     etag,
     lastModified,
+    lastRefreshedAt,
     updatedAt,
   );
   @override
@@ -3339,6 +3378,7 @@ class Podcast extends DataClass implements Insertable<Podcast> {
           other.defaultSpeed == this.defaultSpeed &&
           other.etag == this.etag &&
           other.lastModified == this.lastModified &&
+          other.lastRefreshedAt == this.lastRefreshedAt &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -3353,6 +3393,7 @@ class PodcastsCompanion extends UpdateCompanion<Podcast> {
   final Value<double> defaultSpeed;
   final Value<String?> etag;
   final Value<String?> lastModified;
+  final Value<int> lastRefreshedAt;
   final Value<int> updatedAt;
   final Value<int> rowid;
   const PodcastsCompanion({
@@ -3366,6 +3407,7 @@ class PodcastsCompanion extends UpdateCompanion<Podcast> {
     this.defaultSpeed = const Value.absent(),
     this.etag = const Value.absent(),
     this.lastModified = const Value.absent(),
+    this.lastRefreshedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -3380,6 +3422,7 @@ class PodcastsCompanion extends UpdateCompanion<Podcast> {
     this.defaultSpeed = const Value.absent(),
     this.etag = const Value.absent(),
     this.lastModified = const Value.absent(),
+    this.lastRefreshedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : feedUrl = Value(feedUrl),
@@ -3396,6 +3439,7 @@ class PodcastsCompanion extends UpdateCompanion<Podcast> {
     Expression<double>? defaultSpeed,
     Expression<String>? etag,
     Expression<String>? lastModified,
+    Expression<int>? lastRefreshedAt,
     Expression<int>? updatedAt,
     Expression<int>? rowid,
   }) {
@@ -3410,6 +3454,7 @@ class PodcastsCompanion extends UpdateCompanion<Podcast> {
       if (defaultSpeed != null) 'default_speed': defaultSpeed,
       if (etag != null) 'etag': etag,
       if (lastModified != null) 'last_modified': lastModified,
+      if (lastRefreshedAt != null) 'last_refreshed_at': lastRefreshedAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -3426,6 +3471,7 @@ class PodcastsCompanion extends UpdateCompanion<Podcast> {
     Value<double>? defaultSpeed,
     Value<String?>? etag,
     Value<String?>? lastModified,
+    Value<int>? lastRefreshedAt,
     Value<int>? updatedAt,
     Value<int>? rowid,
   }) {
@@ -3440,6 +3486,7 @@ class PodcastsCompanion extends UpdateCompanion<Podcast> {
       defaultSpeed: defaultSpeed ?? this.defaultSpeed,
       etag: etag ?? this.etag,
       lastModified: lastModified ?? this.lastModified,
+      lastRefreshedAt: lastRefreshedAt ?? this.lastRefreshedAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -3478,6 +3525,9 @@ class PodcastsCompanion extends UpdateCompanion<Podcast> {
     if (lastModified.present) {
       map['last_modified'] = Variable<String>(lastModified.value);
     }
+    if (lastRefreshedAt.present) {
+      map['last_refreshed_at'] = Variable<int>(lastRefreshedAt.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<int>(updatedAt.value);
     }
@@ -3500,6 +3550,7 @@ class PodcastsCompanion extends UpdateCompanion<Podcast> {
           ..write('defaultSpeed: $defaultSpeed, ')
           ..write('etag: $etag, ')
           ..write('lastModified: $lastModified, ')
+          ..write('lastRefreshedAt: $lastRefreshedAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -7504,6 +7555,7 @@ typedef $$PodcastsTableCreateCompanionBuilder = PodcastsCompanion Function({
   Value<double> defaultSpeed,
   Value<String?> etag,
   Value<String?> lastModified,
+  Value<int> lastRefreshedAt,
   Value<int> updatedAt,
   Value<int> rowid,
 });
@@ -7518,6 +7570,7 @@ typedef $$PodcastsTableUpdateCompanionBuilder = PodcastsCompanion Function({
   Value<double> defaultSpeed,
   Value<String?> etag,
   Value<String?> lastModified,
+  Value<int> lastRefreshedAt,
   Value<int> updatedAt,
   Value<int> rowid,
 });
@@ -7578,6 +7631,11 @@ class $$PodcastsTableFilterComposer
 
   ColumnFilters<String> get lastModified => $composableBuilder(
     column: $table.lastModified,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastRefreshedAt => $composableBuilder(
+    column: $table.lastRefreshedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7646,6 +7704,11 @@ class $$PodcastsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get lastRefreshedAt => $composableBuilder(
+    column: $table.lastRefreshedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -7703,6 +7766,11 @@ class $$PodcastsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get lastRefreshedAt => $composableBuilder(
+    column: $table.lastRefreshedAt,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 }
@@ -7745,6 +7813,7 @@ class $$PodcastsTableTableManager
                 Value<double> defaultSpeed = const Value.absent(),
                 Value<String?> etag = const Value.absent(),
                 Value<String?> lastModified = const Value.absent(),
+                Value<int> lastRefreshedAt = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PodcastsCompanion(
@@ -7758,6 +7827,7 @@ class $$PodcastsTableTableManager
                 defaultSpeed: defaultSpeed,
                 etag: etag,
                 lastModified: lastModified,
+                lastRefreshedAt: lastRefreshedAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -7773,6 +7843,7 @@ class $$PodcastsTableTableManager
                 Value<double> defaultSpeed = const Value.absent(),
                 Value<String?> etag = const Value.absent(),
                 Value<String?> lastModified = const Value.absent(),
+                Value<int> lastRefreshedAt = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PodcastsCompanion.insert(
@@ -7786,6 +7857,7 @@ class $$PodcastsTableTableManager
                 defaultSpeed: defaultSpeed,
                 etag: etag,
                 lastModified: lastModified,
+                lastRefreshedAt: lastRefreshedAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),

@@ -235,7 +235,7 @@ class PodcastService {
     final subscribed = await db.hasPodcast(feedUrl);
     if (subscribed) {
       if (result.show != null) {
-        await db.upsertPodcast(result.show!);
+        await db.updatePodcastMetadataFromFeed(result.show!);
       }
       await db.replacePodcastEpisodes(feedUrl, result.episodes);
       await db.updatePodcastHttpCache(
