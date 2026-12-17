@@ -120,12 +120,33 @@ class AppLogger {
     return 'I';
   }
 
+  static String redact(String message) {
+    var out = message.replaceAllMapped(
+      RegExp(r'(api_key=)[^&\s]+', caseSensitive: false),
+      (m) => '${m[1]}[REDACTED]',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'(Token=)"?[^",\s]+"?', caseSensitive: false),
+      (m) => '${m[1]}[REDACTED]',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'(X-Emby-Token\s*[:=]\s*)[^\s,;]+', caseSensitive: false),
+      (m) => '${m[1]}[REDACTED]',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'(Authorization\s*[:=]\s*)[^\r\n]+', caseSensitive: false),
+      (m) => '${m[1]}[REDACTED]',
+    );
+    return out;
+  }
+
   void log(String message, {String? level}) {
-    final resolvedLevel = level ?? _inferLevel(message);
+    final safeMessage = redact(message);
+    final resolvedLevel = level ?? _inferLevel(safeMessage);
     final entry = LogEntry(
       timestamp: DateTime.now(),
       level: resolvedLevel,
-      message: message,
+      message: safeMessage,
     );
     _entries.add(entry);
     if (_entries.length > maxEntries) {
@@ -189,14 +210,6 @@ class AppLogger {
     final name = _exportFileName();
     final content = formatAll();
     if (!kIsWeb && Platform.isAndroid) {
-      try {
-        final dlDir = Directory('/storage/emulated/0/Download');
-        if (dlDir.existsSync()) {
-          final target = File(p.join(dlDir.path, name));
-          await target.writeAsString(content, flush: true);
-          return target;
-        }
-      } catch (_) {}
       try {
         final ext = await getExternalStorageDirectory();
         if (ext != null) {

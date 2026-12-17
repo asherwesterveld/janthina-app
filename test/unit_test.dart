@@ -1443,6 +1443,53 @@ Invalid line without timestamp
       expect(after.updatedAt, before.updatedAt);
       expect(after.lastRefreshedAt, greaterThan(0));
     });
+
+    test('StreamResolver omits api_key for local/download and includes it only for cast', () {
+      final jf = JellyfinClient(deviceName: 'Test');
+      jf.setSession(
+        const JellyfinSession(
+          serverUrl: 'https://jf.example.com',
+          userId: 'u1',
+          username: 'asher',
+          accessToken: 'tok_secret_123',
+          deviceId: 'dev_1',
+        ),
+      );
+      final resolver = StreamResolver(
+        jellyfin: jf,
+        qualityProvider: () => StreamingQuality.original,
+      );
+      const track = AudioTrack(
+        id: 't1',
+        title: 'Song',
+        artist: 'Artist',
+        kind: MediaKind.music,
+      );
+
+      final local = resolver.resolve(track, target: StreamTarget.local);
+      expect(local.url, isNot(contains('api_key')));
+      expect(local.fallbackUrl, isNot(contains('api_key')));
+
+      final dl = resolver.resolve(track, target: StreamTarget.download);
+      expect(dl.url, isNot(contains('api_key')));
+
+      final cast = resolver.resolve(track, target: StreamTarget.cast);
+      expect(cast.url, contains('api_key=tok_secret_123'));
+    });
+
+    test('AppLogger.redact scrubs api_key, Token, X-Emby-Token, and Authorization', () {
+      const raw =
+          'GET https://jf.example.com/Audio/1/stream?api_key=secret123&static=true\n'
+          'X-Emby-Token: abc999\n'
+          'Authorization: MediaBrowser Client="Janthina", Token="secret_tok"\n';
+      final scrubbed = AppLogger.redact(raw);
+      expect(scrubbed, isNot(contains('secret123')));
+      expect(scrubbed, isNot(contains('abc999')));
+      expect(scrubbed, isNot(contains('secret_tok')));
+      expect(scrubbed, contains('api_key=[REDACTED]'));
+      expect(scrubbed, contains('X-Emby-Token: [REDACTED]'));
+      expect(scrubbed, contains('Authorization: [REDACTED]'));
+    });
   });
 }
 

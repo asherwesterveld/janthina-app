@@ -64,7 +64,7 @@ class StreamResolver {
       StreamTarget.cast => ResolvedStream(
           url: track.kind == MediaKind.audiobook
               ? jellyfin.castAudiobookUrl(track.id)
-              : jellyfin.directStreamUrl(track.id),
+              : jellyfin.directStreamUrl(track.id, includeApiKey: true),
         ),
       StreamTarget.download => ResolvedStream(
           url: jellyfin.directStreamUrl(track.id),

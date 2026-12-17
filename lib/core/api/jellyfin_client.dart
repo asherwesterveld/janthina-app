@@ -319,7 +319,11 @@ class JellyfinClient {
     }
   }
 
-  String streamUrl(String itemId, {StreamingQuality? quality}) {
+  String streamUrl(
+    String itemId, {
+    StreamingQuality? quality,
+    bool includeApiKey = false,
+  }) {
     final s = _session!;
     final q = quality ?? _streamingQuality;
     return Uri.parse('${s.serverUrl}/Audio/$itemId/universal')
@@ -332,19 +336,19 @@ class JellyfinClient {
             'TranscodingContainer': 'mp3',
             'TranscodingProtocol': 'http',
             'AudioCodec': 'mp3',
-            'api_key': s.accessToken,
+            if (includeApiKey) 'api_key': s.accessToken,
           },
         )
         .toString();
   }
 
-  String directStreamUrl(String itemId) {
+  String directStreamUrl(String itemId, {bool includeApiKey = false}) {
     final s = _session!;
     return Uri.parse('${s.serverUrl}/Audio/$itemId/stream')
         .replace(
           queryParameters: {
             'static': 'true',
-            'api_key': s.accessToken,
+            if (includeApiKey) 'api_key': s.accessToken,
           },
         )
         .toString();
