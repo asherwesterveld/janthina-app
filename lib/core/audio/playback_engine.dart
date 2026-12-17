@@ -32,6 +32,8 @@ abstract interface class PlaybackEngine {
     AudioTrack? track,
     List<AudioTrack>? fullQueue,
     bool forceReload = false,
+    double? speed,
+    LoopMode? loopMode,
   });
 
   Future<void> insertTrack(int index, AudioTrack track);

@@ -83,6 +83,8 @@ class CastAudioEngine implements PlaybackEngine {
     AudioTrack? track,
     List<AudioTrack>? fullQueue,
     bool forceReload = false,
+    double? speed,
+    LoopMode? loopMode,
   }) async {
     final jumped = !forceReload &&
         position == Duration.zero &&

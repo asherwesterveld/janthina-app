@@ -639,6 +639,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         track: nextTrack,
         fullQueue: nextQueue,
         forceReload: true,
+        speed: _snapshot.speed,
+        loopMode: _snapshot.repeatMode,
       );
       return;
     }

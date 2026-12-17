@@ -148,9 +148,16 @@ class LocalAudioEngine implements PlaybackEngine {
           'Janthina local primary load failed, trying fallback: $primaryErr',
         );
         try {
+          final fallbackSources = [
+            for (var i = 0; i < tracks.length; i++)
+              _buildAudioSource(
+                tracks[i],
+                urlOverride: i == safeIndex ? fallbackUrl : null,
+              ),
+          ];
           await _player.setAudioSources(
-            [_buildAudioSource(targetTrack, urlOverride: fallbackUrl)],
-            initialIndex: 0,
+            fallbackSources,
+            initialIndex: safeIndex,
             initialPosition: safePos,
           );
           if (generation != _loadGeneration) return;
@@ -182,12 +189,16 @@ class LocalAudioEngine implements PlaybackEngine {
     AudioTrack? track,
     List<AudioTrack>? fullQueue,
     bool forceReload = false,
+    double? speed,
+    LoopMode? loopMode,
   }) async {
     if (forceReload && fullQueue != null && fullQueue.isNotEmpty) {
       await loadQueue(
         fullQueue,
         initialIndex: index,
         initialPosition: position,
+        speed: speed ?? _player.speed,
+        loopMode: loopMode ?? _player.loopMode,
       );
       return;
     }
