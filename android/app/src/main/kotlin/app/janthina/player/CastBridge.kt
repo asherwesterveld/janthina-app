@@ -15,6 +15,7 @@ import android.os.Looper
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
+import android.util.Log
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -310,6 +311,10 @@ object CastBridge {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 val ms = MediaSessionCompat(ctx, "JanthinaCastVolume").apply {
+                    setFlags(
+                        MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
+                            MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
+                    )
                     setSessionActivity(launchPendingIntent)
                     setCallback(object : MediaSessionCompat.Callback() {
                         override fun onPlay() {
@@ -840,7 +845,11 @@ object CastBridge {
                                 .setAutoplay(true)
                                 .setCurrentTime(posMs)
                                 .build()
-                            client.load(req)
+                            client.load(req).setResultCallback { r ->
+                                if (!r.status.isSuccess) {
+                                    Log.w("CastBridge", "Cast load failed: ${r.status.statusCode} ${r.status.statusMessage}")
+                                }
+                            }
                         } else {
                             val queueItems = slice.map { trackMap ->
                                 MediaQueueItem.Builder(buildMediaInfo(trackMap))
@@ -854,7 +863,11 @@ object CastBridge {
                                 MediaStatus.REPEAT_MODE_REPEAT_OFF,
                                 posMs,
                                 null
-                            )
+                            ).setResultCallback { r ->
+                                if (!r.status.isSuccess) {
+                                    Log.w("CastBridge", "Cast queueLoad failed: ${r.status.statusCode} ${r.status.statusMessage}")
+                                }
+                            }
                         }
                     }
                     pendingQueueLoadRunnable = task

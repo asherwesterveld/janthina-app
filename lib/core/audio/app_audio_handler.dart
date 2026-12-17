@@ -195,6 +195,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           isPlaying: playerState.playing,
           isBuffering: buffering,
         ));
+        _broadcastPlaybackState(_localEngine.playbackEvent);
         if (playerState.processingState == ProcessingState.completed) {
           unawaited(_handleTrackCompleted());
         }
@@ -463,6 +464,12 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           if (isLongForm) MediaControl.fastForward else MediaControl.skipToNext,
         ],
         systemActions: const {
+          MediaAction.play,
+          MediaAction.pause,
+          MediaAction.playPause,
+          MediaAction.skipToNext,
+          MediaAction.skipToPrevious,
+          MediaAction.stop,
           MediaAction.seek,
           MediaAction.seekForward,
           MediaAction.seekBackward,

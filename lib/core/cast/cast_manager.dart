@@ -186,7 +186,11 @@ class CastManager {
     final durMs = (map['durationMs'] as num?)?.toInt() ?? 0;
     final trackId = map['currentTrackId'] as String?;
 
-    final nextPos = (buffering && posMs == 0 && state.position > Duration.zero)
+    final nextPos = (posMs == 0 &&
+            ((buffering && state.position > Duration.zero) ||
+                (_pendingQueue.isNotEmpty &&
+                    !playing &&
+                    state.position > Duration.zero)))
         ? state.position
         : Duration(milliseconds: posMs);
 
