@@ -996,6 +996,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> toggleCurrentTrackFavorite() async {
     final track = _snapshot.currentTrack;
     if (track == null || track.kind == MediaKind.podcast) return;
+    final originalTrack = track;
     final nextFav = !track.isFavorite;
     final updatedTrack = track.copyWith(isFavorite: nextFav);
     _queueCtrl.replaceCurrentTrack(updatedTrack);
@@ -1007,6 +1008,16 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       await _jellyfin.toggleFavorite(track.id, nextFav);
     } catch (e) {
       debugPrint('Failed to toggle favorite: $e');
+      if (_snapshot.currentTrack?.id == originalTrack.id) {
+        _queueCtrl.replaceCurrentTrack(originalTrack);
+        _emit(_snapshot.copyWith(
+          currentTrack: originalTrack,
+          queue: _queueCtrl.queue,
+          lastError: 'Failed to update favorite',
+        ));
+      } else {
+        _emit(_snapshot.copyWith(lastError: 'Failed to update favorite'));
+      }
     }
   }
 
