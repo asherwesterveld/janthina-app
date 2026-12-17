@@ -97,20 +97,31 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 ## P2 — Jellyfin Companion Plugin (`Jellyfin.Plugin.Janthina`)
 *Optional C# Jellyfin plugin detected automatically via `/Janthina/capabilities` — app works 100% without it, lights up extra features when installed.*
 
-- [ ] Plugin scaffold (ASP.NET Core controller + SQLite store + `IScheduledTask`)
-- [ ] **Per-user Podcast Sync**: sync RSS subscriptions, episode played states, and exact resume timestamps across devices
-- [ ] **Smart Playlist & Radio Generation**:
-  - [ ] Instant Mix / Song Radio (using Jellyfin play counts, genres, tags, and listening history)
-  - [ ] **AudioMuse-AI** integration (mood/sonic similarity playlists & mixes)
-  - [ ] Auto-refreshing "Supermix", "Forgotten Favorites", and "Recently Discovered" mixes
-- [ ] **Server-Side Management**:
-  - [ ] Synced app preferences & smart download profiles across devices
+- [x] Plugin scaffold (ASP.NET Core controller + SQLite store + `IScheduledTask`)
+- [x] **Per-user Podcast Sync**: sync RSS subscriptions, episode played states, and exact resume timestamps across devices
+- [x] **Smart Playlist & Radio Generation**:
+  - [x] Instant Mix / Song Radio (using Jellyfin play counts, genres, tags, and listening history)
+  - [x] **AudioMuse-AI** integration (mood/sonic similarity playlists & mixes)
+  - [x] Auto-refreshing "Supermix", "Forgotten Favorites", "On Repeat", "Explore Mix", and Artist/Genre/Decade mixes
+- [x] **Server-Side Management**:
+  - [x] Synced app preferences, followed artists, dislikes, & media requests (with Google Sheets sync) across devices
   - [ ] Curated Home screen sections / server-wide featured playlists
 - [ ] **App page design polish & layout lock-in** (final visual/spacing pass across Home, Library, Search, Album, Artist, Audiobook, Podcast, and Now Playing screens)
 - [ ] **Android Home Screen Widget Polish** (live artwork sync, working background Play/Pause/Favorite, dynamic quick-access tiles)
 - [ ] **Custom Janthina Cast Web Receiver (`janthina.app/cast/`)**:
   - [ ] Register Custom Web Receiver App ID in Google Cast Developer Console
   - [ ] Janthina branding + snail logo, dynamic album-art background, touch Previous/Play-Pause/Next controls, and YouTube Music–style Up Next artwork strip at the bottom for Nest Hub / Chromecast TV displays
+
+### Performance & Launch Speed (from Improvement Brief)
+- [ ] Throttle `DownloadManager` progress updates (~4/s), isolate progress into its own provider, and use `.select((s) => s.items.containsKey(id))` per row
+- [ ] Derived active-index providers for Lyrics & Transcripts so rebuilds happen only when the active line changes
+- [ ] Pass `memCacheWidth: (size * dpr).round()` in `ArtworkImage` and request matching thumbnail sizes (keep 1200px for full player)
+- [ ] Decouple `podcastInboxProvider` stream combination from network feed refreshes
+- [ ] Keyset-page large Drift library queries and batch background upserts; cache parsed `AppSettings` in `AppStorage`; split `HomeScreen` into per-section `ConsumerWidget`s
+- [ ] Batch/stream `AppLogger` writes with one `IOSink` (defer log preload & read tail only when Logs opens) and add FTS5 search if libraries grow large
+- [ ] Manage `NowPlayingSheet` `PageController`s outside `build()`
+- [ ] Plugin `GetMixCatalog` per-user caching (5–15 min), batched artist lookups, library-query Christmas mix, and async controller actions with `HttpContext.RequestAborted`
+- [ ] Faster launch: parallelize `SharedPreferences`, session/token, and dynamic color before `runApp`; move startup download file verification off UI isolate; stale-while-revalidate `HomeFeedData` cache + cached library IDs; incremental `warmSync` after first frame; lazy-mount Search/Library tabs; defer Cast scan & plugin/smart-download background sync; profile release build + R8 + `LaunchTheme` background color match
 
 ---
 
@@ -142,6 +153,17 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
     4. NPU Pass (`mediapipe_audio` + AICore) → transcribe candidate windows and send with per-show few-shot examples to Gemini Nano.
     5. Playback & Learn → `just_audio` skips flagged ranges; Undo or rapid `+30s` scrubs update local SQLite bank for future episodes.
 - [ ] Public release prep: GitHub repo, CI/CD release builds (APK, F-Droid / IzzyOnDroid, Play Store, TestFlight/App Store), `janthina.app` landing page + Jellyfin plugin repo manifest
+- [ ] **Robustness, Structure & Hygiene (from Improvement Brief)**:
+  - [ ] Drift schema snapshots (`drift_dev schema dump`) + `SchemaVerifier` migration tests; decide `(serverId, id)` multi-server keying; one-time cleanup of legacy `downloads/*.audio` & `janthina_library_v1.db`
+  - [ ] Android release hardening: `key.properties` signing config, R8 + Cast/`audio_service` keep rules, network security config replacing global `usesCleartextTraffic`, and widget background command routing via foreground/media-button intent
+  - [ ] Lint & code structure: enable `strict-casts`/`strict-raw-types`/`discarded_futures`, replace silent `catch (_)` blocks, split large files (`now_playing_sheet.dart`, `search_screen.dart`, `home_screen.dart`, `jellyfin_client.dart`, `app_audio_handler.dart`, `library_db.dart`, `CastBridge.kt`)
+  - [ ] Accessibility & theme hygiene: `IconButton` tooltips, `Semantics` for custom gestures, 48dp targets, 200% text scale check, centralize hard-coded colors in `AppTheme`, single `safeLaunch()` URL helper
+  - [ ] Small app hygiene: sort podcast episodes by date before 200-item cap, page playlists/audiobooks in `warmSync`, ReplayGain clamp, clear cast callbacks in `disposeHandler`, log `_init` errors
+  - [ ] Plugin hygiene: rate-limit/serialize `requests/sync-sheet` (`SemaphoreSlim`), `updatedAt` check in `ApplySheetStatusUpdatesAsync`, enforce `Enable*` feature flags, input length/kind/decade validation, reject `Guid.Empty` API-key callers, `PRAGMA user_version` migrations + `PRAGMA optimize`/WAL checkpoint, tombstone pruning policy, rely on Jellyfin SQLite (`ExcludeAssets="runtime"`), `IHttpClientFactory`, clean `Plugin.cs` startup
+- [ ] **Product, CI & Testing (from Improvement Brief)**:
+  - [ ] Private git remotes for both repos, Nix `checks` + local `just check` + pre-deploy tests in `deploy-to-jellyfin.sh`
+  - [ ] App ↔ plugin `apiVersion` contract + shared Dart/C# JSON test fixtures; fake-engine/fake-HTTP/controller auth/golden tests
+  - [ ] Localization (`ARB`/`gen_l10n`), `LICENSE` files, `foss` flavor without proprietary Cast SDK, third-party lookup privacy toggles, WorkManager battery/unmetered constraints, semantic versioning/CHANGELOG, and README doc alignment
 
 ---
 
