@@ -1490,6 +1490,14 @@ Invalid line without timestamp
       expect(scrubbed, contains('X-Emby-Token: [REDACTED]'));
       expect(scrubbed, contains('Authorization: [REDACTED]'));
     });
+
+    test('PodcastService episode IDs include feedUrl so identical guids do not collide', () {
+      const guid = 'ep-1';
+      final idA = PodcastService.stableEpisodeId('https://feed-a.example/rss.xml|$guid');
+      final idB = PodcastService.stableEpisodeId('https://feed-b.example/rss.xml|$guid');
+      expect(idA, isNot(equals(idB)));
+      expect(idA, startsWith('pod:'));
+    });
   });
 }
 

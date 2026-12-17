@@ -310,7 +310,7 @@ class PodcastService {
       final rawGuid = _textOf(item, 'guid')?.trim();
       final idSeed =
           (rawGuid != null && rawGuid.isNotEmpty) ? rawGuid : audioUrl;
-      final epId = stableEpisodeId(idSeed);
+      final epId = stableEpisodeId('$feedUrl|$idSeed');
       final encodedHtml = _textOf(item, 'encoded', namespace: '*');
       final descHtml = _textOf(item, 'description');
       final summaryHtml = _textOf(item, 'summary', namespace: '*');
