@@ -509,7 +509,30 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (tracks.isEmpty) return;
     _localSuppressedForCast = false;
     await _saveCurrentProgress();
-    _queueCtrl.setQueue(tracks, initialIndex: initialIndex);
+
+    var effectiveTracks = tracks;
+    var effectiveInitialIndex = initialIndex.clamp(0, tracks.length - 1);
+    if (!_isCasting && _settings.offlineMode) {
+      final requestedId = tracks[effectiveInitialIndex].id;
+      final downloaded = [
+        for (final t in tracks)
+          if (_downloads?.getLocalPath(t.id) != null) t,
+      ];
+      if (downloaded.isEmpty) {
+        await _localEngine.stop();
+        _emit(_snapshot.copyWith(
+          isBuffering: false,
+          isPlaying: false,
+          lastError: 'Offline mode is on — no downloaded tracks in this queue',
+        ));
+        return;
+      }
+      final mappedIdx = downloaded.indexWhere((t) => t.id == requestedId);
+      effectiveTracks = downloaded;
+      effectiveInitialIndex = mappedIdx >= 0 ? mappedIdx : 0;
+    }
+
+    _queueCtrl.setQueue(effectiveTracks, initialIndex: effectiveInitialIndex);
     final safeIndex = _queueCtrl.currentIndex;
     final updatedQueue = _queueCtrl.queue;
     final firstTrack = _queueCtrl.currentTrack!;
@@ -672,6 +695,18 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final resumeAt = _resolveResumePosition(track);
 
     if (_isBlockedByOfflineMode(track)) {
+      var fallbackIdx = -1;
+      for (var offset = 1; offset < _snapshot.queue.length; offset++) {
+        final candIdx = (index + offset) % _snapshot.queue.length;
+        if (!_isBlockedByOfflineMode(_snapshot.queue[candIdx])) {
+          fallbackIdx = candIdx;
+          break;
+        }
+      }
+      if (fallbackIdx >= 0) {
+        await jumpToQueueIndex(fallbackIdx);
+        return;
+      }
       await _localEngine.stop();
       _emit(_snapshot.copyWith(
         currentIndex: index,
