@@ -41,6 +41,8 @@ double resolveDrawerSnapTarget(double value, double velocity) {
   return 1.0;
 }
 
+enum _VerticalDragMode { none, sheet, drawer }
+
 class NowPlayingSheet extends ConsumerStatefulWidget {
   const NowPlayingSheet({
     super.key,
@@ -66,6 +68,7 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
 class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     with SingleTickerProviderStateMixin {
   _PlayerPanel _activeTab = _PlayerPanel.queue;
+  _VerticalDragMode _dragMode = _VerticalDragMode.none;
   late final AnimationController _drawerCtrl;
   PageController? _coverPageCtrl;
   PageController? _miniPageCtrl;
@@ -400,29 +403,50 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         const miniArtLeft = 12.0;
         final miniArtTop = (widget.minHeight - 2.5 - miniArtSize) / 2;
 
-        final midProgress = (d / kDrawerMidStop).clamp(0.0, 1.0);
-        final drawerArtOpacity = (1.0 - ((d - 0.5) / 0.35)).clamp(0.0, 1.0);
-        final effectiveArtOpacity = lerpDouble(1.0, drawerArtOpacity, t)!;
+        final collapsedDrawerH = bottomInset + 72.0;
+        final fullDrawerH = (screenHeight - topInset - 64.0)
+            .clamp(collapsedDrawerH + 140.0, screenHeight);
+        final drawerTravel =
+            (fullDrawerH - collapsedDrawerH).clamp(1.0, double.infinity);
 
-        final drawerArtSize = lerpDouble(fullArtSize, screenWidth, midProgress)!;
-        final drawerArtLeft = lerpDouble(fullArtLeft, 0.0, midProgress)!;
-        final drawerArtTop = lerpDouble(fullArtTop, 0.0, midProgress)!;
-        final drawerArtRadius = lerpDouble(14.0, 0.0, midProgress)!;
+        final midProgress = (d / kDrawerMidStop).clamp(0.0, 1.0);
+        final fullProgress =
+            ((d - kDrawerMidStop) / (1.0 - kDrawerMidStop)).clamp(0.0, 1.0);
+
+        final midArtSize = lerpDouble(fullArtSize, screenWidth, midProgress)!;
+        final midArtLeft = lerpDouble(fullArtLeft, 0.0, midProgress)!;
+        final midArtTop = lerpDouble(fullArtTop, 0.0, midProgress)!;
+        final midArtRadius = lerpDouble(14.0, 0.0, midProgress)!;
+
+        const topMiniArtSize = 46.0;
+        const topMiniArtLeft = 12.0;
+        final topMiniArtTop = topInset + 9.0;
+        const topMiniArtRadius = 4.0;
+
+        final drawerArtSize =
+            lerpDouble(midArtSize, topMiniArtSize, fullProgress)!;
+        final drawerArtLeft =
+            lerpDouble(midArtLeft, topMiniArtLeft, fullProgress)!;
+        final drawerArtTop =
+            lerpDouble(midArtTop, topMiniArtTop, fullProgress)!;
+        final drawerArtRadius =
+            lerpDouble(midArtRadius, topMiniArtRadius, fullProgress)!;
 
         final artSize = lerpDouble(miniArtSize, drawerArtSize, t)!;
         final artLeft = lerpDouble(miniArtLeft, drawerArtLeft, t)!;
         final artTop = lerpDouble(miniArtTop, drawerArtTop, t)!;
         final artRadius = lerpDouble(4.0, drawerArtRadius, t)!;
         final miniUsesPager = t <= 0.001 && playback.queue.length > 1;
-        final showMorphArt =
-            !miniUsesPager && (t < 0.5 || effectiveArtOpacity > 0.01);
+        final useFullPager =
+            !miniUsesPager && t >= 0.999 && d <= 0.52 && playback.queue.length > 1;
+        final showMorphArt = !miniUsesPager && !useFullPager && (t < 0.99 || d < 0.995);
+        final morphAboveFullPlayer = t >= 0.99 && d > 0.52;
 
         // Faster dim for non-cover full-player UI when minimizing
         final fullUiOpacity = ((t - 0.55) / 0.45).clamp(0.0, 1.0);
         final miniUiOpacity = (1.0 - (t / 0.25)).clamp(0.0, 1.0);
 
-        // Allow sheet vertical drag only when the bottom tab drawer is closed
-        final allowSheetVerticalDrag = t < 0.5 || d < 0.01;
+        final allowCoverOrSheetDrag = t < 0.5 || d < 0.95;
 
         return Align(
           alignment: Alignment.bottomCenter,
@@ -432,12 +456,62 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
               height: currentHeight,
               width: double.infinity,
               child: GestureDetector(
-                onVerticalDragUpdate: allowSheetVerticalDrag
-                    ? (d) => _onDragUpdate(d, maxTravel)
+                onVerticalDragStart: allowCoverOrSheetDrag
+                    ? (_) {
+                        if (widget.controller.value < 0.99) {
+                          _dragMode = _VerticalDragMode.sheet;
+                        } else if (_drawerCtrl.value > 0.01) {
+                          _dragMode = _VerticalDragMode.drawer;
+                        } else {
+                          _dragMode = _VerticalDragMode.none;
+                        }
+                      }
                     : null,
-                onVerticalDragEnd: allowSheetVerticalDrag ? _onDragEnd : null,
-                onVerticalDragCancel:
-                    allowSheetVerticalDrag ? _onDragCancel : null,
+                onVerticalDragUpdate: allowCoverOrSheetDrag
+                    ? (details) {
+                        final dy = details.primaryDelta ?? 0.0;
+                        if (_dragMode == _VerticalDragMode.none) {
+                          if (dy < 0) {
+                            _dragMode = _VerticalDragMode.drawer;
+                            final defaultTab = track.kind.isLongForm
+                                ? _PlayerPanel.chapters
+                                : _PlayerPanel.queue;
+                            if (_activeTab != defaultTab) {
+                              setState(() => _activeTab = defaultTab);
+                            }
+                          } else if (dy > 0) {
+                            _dragMode = _VerticalDragMode.sheet;
+                          } else {
+                            return;
+                          }
+                        }
+                        if (_dragMode == _VerticalDragMode.drawer) {
+                          _onDrawerDragUpdate(details, drawerTravel);
+                        } else if (_dragMode == _VerticalDragMode.sheet) {
+                          _onDragUpdate(details, maxTravel);
+                        }
+                      }
+                    : null,
+                onVerticalDragEnd: allowCoverOrSheetDrag
+                    ? (details) {
+                        if (_dragMode == _VerticalDragMode.drawer) {
+                          _onDrawerDragEnd(details);
+                        } else if (_dragMode == _VerticalDragMode.sheet) {
+                          _onDragEnd(details);
+                        }
+                        _dragMode = _VerticalDragMode.none;
+                      }
+                    : null,
+                onVerticalDragCancel: allowCoverOrSheetDrag
+                    ? () {
+                        if (_dragMode == _VerticalDragMode.drawer) {
+                          _onDrawerDragCancel();
+                        } else if (_dragMode == _VerticalDragMode.sheet) {
+                          _onDragCancel();
+                        }
+                        _dragMode = _VerticalDragMode.none;
+                      }
+                    : null,
                 child: Material(
                   color: solidBase,
                   child: Container(
@@ -478,17 +552,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             ),
                           ),
 
-                        // Native PageView 1:1 horizontal swipe when fully expanded;
-                        // Single smooth morphing ArtworkImage during expand/collapse and Mid phase!
-                        if (showMorphArt &&
-                            t >= 0.999 &&
-                            d < 0.005 &&
-                            playback.queue.length > 1)
+                        // Native PageView 1:1 horizontal swipe in Closed & Mid phases
+                        if (useFullPager)
                           Positioned(
                             left: 0,
                             right: 0,
-                            top: fullArtTop,
-                            height: fullArtSize,
+                            top: drawerArtTop,
+                            height: drawerArtSize,
                             child: Builder(
                               builder: (context) {
                                 // Ensure fresh initialPage whenever PageView mounts after collapse/drag
@@ -517,26 +587,38 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                     final isUnowned = qTrack.isUnowned;
                                     return Center(
                                       child: SizedBox(
-                                        width: fullArtSize,
-                                        height: fullArtSize,
+                                        width: drawerArtSize,
+                                        height: drawerArtSize,
                                         child: Stack(
                                           fit: StackFit.expand,
                                           children: [
                                             DecoratedBox(
                                               decoration: BoxDecoration(
                                                 borderRadius:
-                                                    BorderRadius.circular(14),
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: Colors.black
-                                                        .withValues(
-                                                      alpha: 0.35,
-                                                    ),
-                                                    blurRadius: 28,
-                                                    offset:
-                                                        const Offset(0, 14),
-                                                  ),
-                                                ],
+                                                    BorderRadius.circular(
+                                                  drawerArtRadius,
+                                                ),
+                                                boxShadow: midProgress < 0.95
+                                                    ? [
+                                                        BoxShadow(
+                                                          color: Colors.black
+                                                              .withValues(
+                                                            alpha: 0.35 *
+                                                                (1.0 -
+                                                                    midProgress),
+                                                          ),
+                                                          blurRadius: 28 *
+                                                              (1.0 -
+                                                                  midProgress),
+                                                          offset: Offset(
+                                                            0,
+                                                            14 *
+                                                                (1.0 -
+                                                                    midProgress),
+                                                          ),
+                                                        ),
+                                                      ]
+                                                    : null,
                                               ),
                                               child: GrayscaleIf(
                                                 enabled: isUnowned,
@@ -547,8 +629,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                                   url: highResArtworkUrl(
                                                     qTrack.artworkUrl,
                                                   ),
-                                                  size: fullArtSize,
-                                                  radius: 14,
+                                                  size: drawerArtSize,
+                                                  radius: drawerArtRadius,
                                                   kind: qTrack.kind,
                                                   fadeInDuration: Duration.zero,
                                                 ),
@@ -563,7 +645,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               },
                             ),
                           )
-                        else if (showMorphArt)
+                        else if (showMorphArt && !morphAboveFullPlayer)
                           Positioned(
                             left: artLeft,
                             top: artTop,
@@ -571,46 +653,43 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             height: artSize,
                             child: IgnorePointer(
                               ignoring: t > 0.5 && d > 0.05,
-                              child: Opacity(
-                                opacity: effectiveArtOpacity,
-                                child: GestureDetector(
-                                  onTap: t < 0.5 ? _expand : null,
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(
-                                            artRadius,
-                                          ),
-                                          boxShadow: t > 0.25
-                                              ? [
-                                                  BoxShadow(
-                                                    color: Colors.black
-                                                        .withValues(
-                                                      alpha: 0.35 * t,
-                                                    ),
-                                                    blurRadius: 28 * t,
-                                                    offset: Offset(0, 14 * t),
-                                                  ),
-                                                ]
-                                              : null,
-                                        ),
-                                        child: GrayscaleIf(
-                                          enabled: track.isUnowned,
-                                          child: ArtworkImage(
-                                            key: ValueKey('morph_${track.id}'),
-                                            url: highResArtworkUrl(
-                                              track.artworkUrl,
+                              child: GestureDetector(
+                                onTap: t < 0.5 ? _expand : null,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                      artRadius,
+                                    ),
+                                    boxShadow: t > 0.25 && midProgress < 0.95
+                                        ? [
+                                            BoxShadow(
+                                              color: Colors.black.withValues(
+                                                alpha: 0.35 *
+                                                    t *
+                                                    (1.0 - midProgress),
+                                              ),
+                                              blurRadius:
+                                                  28 * t * (1.0 - midProgress),
+                                              offset: Offset(
+                                                0,
+                                                14 * t * (1.0 - midProgress),
+                                              ),
                                             ),
-                                            size: artSize,
-                                            radius: artRadius,
-                                            kind: track.kind,
-                                            fadeInDuration: Duration.zero,
-                                          ),
-                                        ),
+                                          ]
+                                        : null,
+                                  ),
+                                  child: GrayscaleIf(
+                                    enabled: track.isUnowned,
+                                    child: ArtworkImage(
+                                      key: ValueKey('morph_${track.id}'),
+                                      url: highResArtworkUrl(
+                                        track.artworkUrl,
                                       ),
-                                    ],
+                                      size: artSize,
+                                      radius: artRadius,
+                                      kind: track.kind,
+                                      fadeInDuration: Duration.zero,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -634,6 +713,28 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               isLight,
                               fullArtSize,
                               maxTravel,
+                            ),
+                          ),
+
+                        // Mid -> Full morphing cover art glides above drawer into top mini-bar
+                        if (showMorphArt && morphAboveFullPlayer)
+                          Positioned(
+                            left: artLeft,
+                            top: artTop,
+                            width: artSize,
+                            height: artSize,
+                            child: IgnorePointer(
+                              child: GrayscaleIf(
+                                enabled: track.isUnowned,
+                                child: ArtworkImage(
+                                  key: ValueKey('morph_${track.id}'),
+                                  url: highResArtworkUrl(track.artworkUrl),
+                                  size: artSize,
+                                  radius: artRadius,
+                                  kind: track.kind,
+                                  fadeInDuration: Duration.zero,
+                                ),
+                              ),
                             ),
                           ),
                       ],
@@ -969,7 +1070,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final topMiniOpacity = ((d - 0.65) / 0.35).clamp(0.0, 1.0);
     final midProgress = (d / 0.5).clamp(0.0, 1.0);
     final controlsBottom =
-        lerpDouble(collapsedDrawerH + 6, midDrawerH + 6, midProgress)!;
+        lerpDouble(collapsedDrawerH + 6, midDrawerH, midProgress)!;
 
     final drawerOpaqueColor = Color.alphaBlend(
       drawerTintBase.withValues(alpha: isLight ? 0.92 : 0.96),
@@ -1022,8 +1123,20 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     : null,
                 child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onVerticalDragUpdate: (det) => _onDragUpdate(det, maxTravel),
-                onVerticalDragEnd: _onDragEnd,
+                onVerticalDragUpdate: (det) {
+                  if (_drawerCtrl.value > 0.01) {
+                    _onDrawerDragUpdate(det, drawerTravel);
+                  } else {
+                    _onDragUpdate(det, maxTravel);
+                  }
+                },
+                onVerticalDragEnd: (det) {
+                  if (_drawerCtrl.value > 0.01) {
+                    _onDrawerDragEnd(det);
+                  } else {
+                    _onDragEnd(det);
+                  }
+                },
                 child: Row(
                   children: [
                     IconButton(
@@ -1203,8 +1316,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   accent: accent,
                   fg: fg,
                   fgMuted: fgMuted,
-                  usePager: d >= 0.95 && playback.queue.length > 1,
-                  showLeadingArtWhenNotPager: true,
+                  usePager: d >= 0.995 && playback.queue.length > 1,
+                  showLeadingArtWhenNotPager: d >= 0.995,
                   artSize: 46,
                   onTap: () => _animateDrawerTo(0.0),
                   pagerKeyPrefix: 'top_mini_pv',
@@ -1230,15 +1343,24 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            solidBase.withValues(alpha: 0.0),
-                            solidBase.withValues(alpha: 0.72 * midProgress),
-                            solidBase.withValues(alpha: 0.94 * midProgress),
+                            drawerOpaqueColor.withValues(alpha: 0.0),
+                            drawerOpaqueColor.withValues(
+                              alpha: 0.78 * midProgress,
+                            ),
+                            drawerOpaqueColor.withValues(
+                              alpha: 1.0 * midProgress,
+                            ),
                           ],
-                          stops: const [0.0, 0.25, 1.0],
+                          stops: const [0.0, 0.35, 1.0],
                         ),
                       )
                     : null,
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  24,
+                  20,
+                  lerpDouble(4, 10, midProgress)!,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
