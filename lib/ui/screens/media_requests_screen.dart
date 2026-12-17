@@ -303,27 +303,6 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
                               ),
                             ),
                             IconButton(
-                              tooltip: fulfilled
-                                  ? 'Reopen request'
-                                  : 'Mark fulfilled',
-                              icon: Icon(
-                                fulfilled
-                                    ? Icons.check_circle_rounded
-                                    : Icons.check_circle_outline_rounded,
-                                color: fulfilled ? Colors.greenAccent : null,
-                              ),
-                              onPressed: () async {
-                                await ref
-                                    .read(janthinaPluginClientProvider)
-                                    .updateMediaRequest(
-                                      item.id,
-                                      status:
-                                          fulfilled ? 'pending' : 'fulfilled',
-                                    );
-                                if (mounted) _reload();
-                              },
-                            ),
-                            IconButton(
                               tooltip: 'Edit',
                               icon: const Icon(Icons.edit_outlined),
                               onPressed: () => unawaited(

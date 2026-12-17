@@ -462,7 +462,6 @@ class JanthinaPluginClient {
     String? album,
     String? kind,
     String? notes,
-    String? status,
   }) async {
     final url = _baseUrl;
     if (!jellyfin.isAuthenticated || url == null) return null;
@@ -474,7 +473,6 @@ class JanthinaPluginClient {
         'album': ?album,
         'kind': ?kind,
         'notes': ?notes,
-        'status': ?status,
       },
       options: _options(),
     );

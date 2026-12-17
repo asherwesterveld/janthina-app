@@ -1211,7 +1211,6 @@ Invalid line without timestamp
         'req_1',
         title: 'Shut Up (Deluxe)',
         notes: 'FLAC',
-        status: 'fulfilled',
       );
       expect(updated, isNotNull);
       expect(updated!.isFulfilled, isTrue);
