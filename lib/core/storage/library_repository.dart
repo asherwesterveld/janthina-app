@@ -102,19 +102,26 @@ class LibraryRepository {
     return fresh;
   }
 
+  Future<void> _syncAudiobooks(List<AlbumItem> books, int gen) async {
+    await db.upsertAlbums(books, syncGeneration: gen);
+    await db.pruneStaleAlbums(gen, kind: MediaKind.audiobook);
+  }
+
   Future<List<AlbumItem>> getAudiobooks({int limit = 200}) async {
     final cached = await db.getAlbums(kind: MediaKind.audiobook, limit: 1000);
     if (cached.isNotEmpty) {
+      final gen = DateTime.now().millisecondsSinceEpoch;
       unawaited(
         jellyfin
             .getAudiobooks(limit: limit)
-            .then(db.replaceAudiobooks)
+            .then((books) => _syncAudiobooks(books, gen))
             .catchError((_) {}),
       );
       return cached;
     }
+    final gen = DateTime.now().millisecondsSinceEpoch;
     final fresh = await jellyfin.getAudiobooks(limit: limit);
-    unawaited(db.replaceAudiobooks(fresh));
+    await _syncAudiobooks(fresh, gen);
     return fresh;
   }
 
@@ -139,7 +146,7 @@ class LibraryRepository {
       await db.pruneStalePlaylists(gen);
 
       final books = await jellyfin.getAudiobooks(limit: 500);
-      await db.replaceAudiobooks(books, syncGeneration: gen);
+      await _syncAudiobooks(books, gen);
 
       await _fetchAllPages<AudioTrack>(
         (start, limit) => jellyfin.getSongs(startIndex: start, limit: limit),

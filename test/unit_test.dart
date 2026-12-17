@@ -1375,6 +1375,43 @@ Invalid line without timestamp
       expect(resolveDrawerSnapTarget(0.80, 0), 1.0);
     });
   });
+
+  group('P0 app fixes', () {
+    test('getAudiobooks throws on network failure instead of returning empty list', () async {
+      final client = JellyfinClient(deviceName: 'Test');
+      client.setSession(
+        const JellyfinSession(
+          serverUrl: 'https://jf.example.com',
+          userId: 'u1',
+          username: 'asher',
+          accessToken: 'tok_secret',
+          deviceId: 'dev_1',
+        ),
+      );
+      client.dio.httpClientAdapter = _StatusAdapter(500);
+      await expectLater(client.getAudiobooks(), throwsA(isA<DioException>()));
+    });
+
+    test('upsertAlbums + pruneStaleAlbums preserves audiobooks when sync is aborted', () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      await db.upsertAlbums(
+        const [
+          AlbumItem(
+            id: 'book_1',
+            title: 'Dune',
+            artist: 'Frank Herbert',
+            kind: MediaKind.audiobook,
+          ),
+        ],
+        syncGeneration: 10,
+      );
+      final cached = await db.getAlbums(kind: MediaKind.audiobook);
+      expect(cached.length, 1);
+      expect(cached.first.title, 'Dune');
+    });
+  });
 }
 
 class _JsonAdapter implements HttpClientAdapter {

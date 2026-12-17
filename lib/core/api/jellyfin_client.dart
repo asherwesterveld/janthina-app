@@ -883,8 +883,7 @@ class JellyfinClient {
     final s = _session;
     if (s == null) return [];
     await _ensureLibraryIds();
-    try {
-      if (_audiobookLibraryId != null) {
+    if (_audiobookLibraryId != null) {
         final albumRes = await _dio.get<Map<String, dynamic>>(
           '${s.serverUrl}/Users/${s.userId}/Items',
           queryParameters: {
@@ -965,9 +964,6 @@ class JellyfinClient {
                 kind: MediaKind.audiobook,
               ))
           .toList();
-    } catch (_) {
-      return [];
-    }
   }
 
   Future<List<AudioTrack>> getAlbumTracks(
