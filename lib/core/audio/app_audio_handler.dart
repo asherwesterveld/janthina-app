@@ -142,6 +142,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Duration get currentPosition => positionNotifier.value;
 
   final Map<String, Duration> _resumeCache = {};
+  String? _activeReportedTrackId;
   final List<StreamSubscription<dynamic>> _subs = [];
   Timer? _persistTimer;
   Timer? _sleepTimer;
@@ -436,6 +437,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       _queueCtrl.jumpTo(resolvedIdx);
       mediaItem.add(_toMediaItem(track));
       unawaited(_applyReplayGain(track));
+      _reportStartIfJellyfin(track, Duration.zero);
       _emit(_snapshot.copyWith(
         currentIndex: resolvedIdx,
         currentTrack: track,
@@ -494,9 +496,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Duration _resolveResumePosition(AudioTrack track) {
     if (!track.kind.isLongForm) return Duration.zero;
     final localSaved = getSavedResumePosition(track.id);
-    return localSaved > track.resumePosition
-        ? localSaved
-        : track.resumePosition;
+    if (localSaved > Duration.zero) return localSaved;
+    return track.resumePosition;
   }
 
   bool _isBlockedByOfflineMode(AudioTrack track) {
@@ -576,6 +577,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         speed: speed,
         loopMode: _snapshot.repeatMode,
       );
+      _reportStartIfJellyfin(firstTrack, resumeAt);
       await _applyReplayGain(firstTrack);
       _autoplayFetchedForTrackId = null;
       _maybePrefetchAutoplayRadio();
@@ -735,6 +737,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       track: track,
       fullQueue: _snapshot.queue,
     );
+    _reportStartIfJellyfin(track, resumeAt);
     await _applyReplayGain(track);
     _maybePrefetchAutoplayRadio();
   }
@@ -823,7 +826,27 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     }
   }
 
-  Future<void> _saveCurrentProgress() async {
+  void _reportStartIfJellyfin(AudioTrack track, Duration position) {
+    if (!_jellyfin.isAuthenticated ||
+        track.source != MediaSource.jellyfin ||
+        track.kind == MediaKind.podcast) {
+      return;
+    }
+    if (_activeReportedTrackId != null && _activeReportedTrackId != track.id) {
+      unawaited(
+        _jellyfin.reportPlaybackStopped(
+          itemId: _activeReportedTrackId!,
+          position: _engine.position,
+        ),
+      );
+    }
+    _activeReportedTrackId = track.id;
+    unawaited(
+      _jellyfin.reportPlaybackStart(itemId: track.id, position: position),
+    );
+  }
+
+  Future<void> _saveCurrentProgress({bool force = false}) async {
     final track = _snapshot.currentTrack;
     if (track == null) return;
     final pos = _engine.position;
@@ -832,7 +855,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (track.kind.isLongForm && pos.inSeconds > 2) {
       await _saveResumePos(track.id, pos);
     }
-    if (track.kind != MediaKind.podcast && _jellyfin.isAuthenticated) {
+    if (track.source == MediaSource.jellyfin &&
+        track.kind != MediaKind.podcast &&
+        _jellyfin.isAuthenticated &&
+        (!isPaused || force)) {
       unawaited(
         _jellyfin.reportProgress(
           itemId: track.id,
@@ -879,7 +905,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (_isCasting) {
       _emit(_snapshot.copyWith(isPlaying: false));
     } else {
-      await _saveCurrentProgress();
+      await _saveCurrentProgress(force: true);
     }
   }
 

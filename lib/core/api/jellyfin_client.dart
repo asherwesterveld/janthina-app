@@ -1528,6 +1528,49 @@ class JellyfinClient {
     }
   }
 
+  Future<void> reportPlaybackStart({
+    required String itemId,
+    required Duration position,
+  }) async {
+    final s = _session;
+    if (s == null) return;
+    try {
+      await _dio.post<void>(
+        '${s.serverUrl}/Sessions/Playing',
+        data: {
+          'ItemId': itemId,
+          'PositionTicks': position.inMicroseconds * 10,
+          'IsPaused': false,
+          'PlayMethod': 'DirectStream',
+        },
+        options: _authedOptions(),
+      );
+    } catch (_) {
+      // Non-fatal
+    }
+  }
+
+  Future<void> reportPlaybackStopped({
+    required String itemId,
+    required Duration position,
+  }) async {
+    final s = _session;
+    if (s == null) return;
+    try {
+      await _dio.post<void>(
+        '${s.serverUrl}/Sessions/Playing/Stopped',
+        data: {
+          'ItemId': itemId,
+          'PositionTicks': position.inMicroseconds * 10,
+          'PlayMethod': 'DirectStream',
+        },
+        options: _authedOptions(),
+      );
+    } catch (_) {
+      // Non-fatal
+    }
+  }
+
   Future<void> reportProgress({
     required String itemId,
     required Duration position,
