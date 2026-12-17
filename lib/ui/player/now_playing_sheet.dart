@@ -438,9 +438,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final artRadius = lerpDouble(4.0, drawerArtRadius, t)!;
         final miniUsesPager = t <= 0.001 && playback.queue.length > 1;
         final useFullPager =
-            !miniUsesPager && t >= 0.999 && d <= 0.52 && playback.queue.length > 1;
+            !miniUsesPager && t >= 0.999 && d < 0.995 && playback.queue.length > 1;
         final showMorphArt = !miniUsesPager && !useFullPager && (t < 0.99 || d < 0.995);
-        final morphAboveFullPlayer = t >= 0.99 && d > 0.52;
 
         // Faster dim for non-cover full-player UI when minimizing
         final fullUiOpacity = ((t - 0.55) / 0.45).clamp(0.0, 1.0);
@@ -548,11 +547,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             ),
                           ),
 
-                        // Native PageView 1:1 horizontal swipe in Closed & Mid phases
+                        // Native PageView 1:1 horizontal swipe in Closed & Mid phases;
+                        // stays mounted through Mid -> Full shrink so drags never drop!
                         if (useFullPager)
                           Positioned(
-                            left: 0,
-                            right: 0,
+                            left: d <= 0.52 ? 0 : drawerArtLeft,
+                            right: d <= 0.52 ? 0 : null,
+                            width: d <= 0.52 ? null : drawerArtSize,
                             top: drawerArtTop,
                             height: drawerArtSize,
                             child: Builder(
@@ -570,6 +571,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                 return PageView.builder(
                                   key: ValueKey('pv_$_syncedQueueKey'),
                                   controller: _coverPageCtrl,
+                                  physics: d > 0.52
+                                      ? const NeverScrollableScrollPhysics()
+                                      : null,
                                   itemCount: playback.queue.length,
                                   onPageChanged: (idx) {
                                     if (_isProgrammaticJump) return;
@@ -641,7 +645,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               },
                             ),
                           )
-                        else if (showMorphArt && !morphAboveFullPlayer)
+                        else if (showMorphArt)
                           Positioned(
                             left: artLeft,
                             top: artTop,
@@ -709,28 +713,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               isLight,
                               fullArtSize,
                               maxTravel,
-                            ),
-                          ),
-
-                        // Mid -> Full morphing cover art glides above drawer into top mini-bar
-                        if (showMorphArt && morphAboveFullPlayer)
-                          Positioned(
-                            left: artLeft,
-                            top: artTop,
-                            width: artSize,
-                            height: artSize,
-                            child: IgnorePointer(
-                              child: GrayscaleIf(
-                                enabled: track.isUnowned,
-                                child: ArtworkImage(
-                                  key: ValueKey('morph_${track.id}'),
-                                  url: highResArtworkUrl(track.artworkUrl),
-                                  size: artSize,
-                                  radius: artRadius,
-                                  kind: track.kind,
-                                  fadeInDuration: Duration.zero,
-                                ),
-                              ),
                             ),
                           ),
                       ],
@@ -1073,7 +1055,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
             (d - kDrawerMidStop) / (1.0 - kDrawerMidStop),
           )!;
 
-    final controlsOpacity = (1.0 - ((d - 0.5) / 0.35)).clamp(0.0, 1.0);
+    final controlsOpacity = (1.0 - ((d - 0.5) / 0.28)).clamp(0.0, 1.0);
     final topMiniOpacity = ((d - 0.65) / 0.35).clamp(0.0, 1.0);
     final midProgress = (d / 0.5).clamp(0.0, 1.0);
     final controlsBottom =
