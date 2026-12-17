@@ -31,9 +31,32 @@ class JellyfinClient {
             ) {
     _dio.interceptors.add(
       InterceptorsWrapper(
-        onError: (DioException err, ErrorInterceptorHandler handler) {
-          if (err.response?.statusCode == 401 && _session != null) {
-            onUnauthorized?.call();
+        onError: (DioException err, ErrorInterceptorHandler handler) async {
+          final s = _session;
+          final path = err.requestOptions.uri.toString();
+          final isCoreJellyfin = s != null &&
+              path.startsWith(s.serverUrl) &&
+              !path.contains('/Janthina/') &&
+              !path.endsWith('/Users/Me');
+          if (err.response?.statusCode == 401 &&
+              isCoreJellyfin &&
+              !_verifyingAuth) {
+            _verifyingAuth = true;
+            try {
+              final meRes = await _dio.get<dynamic>(
+                '${s.serverUrl}/Users/Me',
+                options: _authedOptions().copyWith(
+                  validateStatus: (code) => code != null && code < 500,
+                ),
+              );
+              if (meRes.statusCode == 401) {
+                onUnauthorized?.call();
+              }
+            } catch (_) {
+              // Network/transient error: don't log the user out
+            } finally {
+              _verifyingAuth = false;
+            }
           }
           handler.next(err);
         },
@@ -46,6 +69,7 @@ class JellyfinClient {
   final String appVersion;
   VoidCallback? onUnauthorized;
   JellyfinSession? _session;
+  bool _verifyingAuth = false;
   StreamingQuality _streamingQuality = StreamingQuality.original;
 
   String? _musicLibraryId;
