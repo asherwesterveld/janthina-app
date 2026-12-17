@@ -406,8 +406,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final collapsedDrawerH = bottomInset + 72.0;
         final fullDrawerH = (screenHeight - topInset - 64.0)
             .clamp(collapsedDrawerH + 140.0, screenHeight);
-        final drawerTravel =
-            (fullDrawerH - collapsedDrawerH).clamp(1.0, double.infinity);
+        final midDrawerH = (screenHeight - screenWidth)
+            .clamp(collapsedDrawerH + 120.0, fullDrawerH - 80.0);
 
         final midProgress = (d / kDrawerMidStop).clamp(0.0, 1.0);
         final fullProgress =
@@ -446,8 +446,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final fullUiOpacity = ((t - 0.55) / 0.45).clamp(0.0, 1.0);
         final miniUiOpacity = (1.0 - (t / 0.25)).clamp(0.0, 1.0);
 
-        final allowCoverOrSheetDrag = t < 0.5 || d < 0.95;
-
+        // Always keep outer vertical drag handlers attached so a drag never drops mid-gesture
         return Align(
           alignment: Alignment.bottomCenter,
           child: Padding(
@@ -456,62 +455,59 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
               height: currentHeight,
               width: double.infinity,
               child: GestureDetector(
-                onVerticalDragStart: allowCoverOrSheetDrag
-                    ? (_) {
-                        if (widget.controller.value < 0.99) {
-                          _dragMode = _VerticalDragMode.sheet;
-                        } else if (_drawerCtrl.value > 0.01) {
-                          _dragMode = _VerticalDragMode.drawer;
-                        } else {
-                          _dragMode = _VerticalDragMode.none;
-                        }
+                onVerticalDragStart: (_) {
+                  if (widget.controller.value < 0.99) {
+                    _dragMode = _VerticalDragMode.sheet;
+                  } else if (_drawerCtrl.value > 0.01) {
+                    _dragMode = _VerticalDragMode.drawer;
+                  } else {
+                    _dragMode = _VerticalDragMode.none;
+                  }
+                },
+                onVerticalDragUpdate: (details) {
+                  final dy = details.primaryDelta ?? 0.0;
+                  if (_dragMode == _VerticalDragMode.none) {
+                    if (dy < 0) {
+                      _dragMode = _VerticalDragMode.drawer;
+                      final defaultTab = track.kind.isLongForm
+                          ? _PlayerPanel.chapters
+                          : _PlayerPanel.queue;
+                      if (_activeTab != defaultTab) {
+                        setState(() => _activeTab = defaultTab);
                       }
-                    : null,
-                onVerticalDragUpdate: allowCoverOrSheetDrag
-                    ? (details) {
-                        final dy = details.primaryDelta ?? 0.0;
-                        if (_dragMode == _VerticalDragMode.none) {
-                          if (dy < 0) {
-                            _dragMode = _VerticalDragMode.drawer;
-                            final defaultTab = track.kind.isLongForm
-                                ? _PlayerPanel.chapters
-                                : _PlayerPanel.queue;
-                            if (_activeTab != defaultTab) {
-                              setState(() => _activeTab = defaultTab);
-                            }
-                          } else if (dy > 0) {
-                            _dragMode = _VerticalDragMode.sheet;
-                          } else {
-                            return;
-                          }
-                        }
-                        if (_dragMode == _VerticalDragMode.drawer) {
-                          _onDrawerDragUpdate(details, drawerTravel);
-                        } else if (_dragMode == _VerticalDragMode.sheet) {
-                          _onDragUpdate(details, maxTravel);
-                        }
-                      }
-                    : null,
-                onVerticalDragEnd: allowCoverOrSheetDrag
-                    ? (details) {
-                        if (_dragMode == _VerticalDragMode.drawer) {
-                          _onDrawerDragEnd(details);
-                        } else if (_dragMode == _VerticalDragMode.sheet) {
-                          _onDragEnd(details);
-                        }
-                        _dragMode = _VerticalDragMode.none;
-                      }
-                    : null,
-                onVerticalDragCancel: allowCoverOrSheetDrag
-                    ? () {
-                        if (_dragMode == _VerticalDragMode.drawer) {
-                          _onDrawerDragCancel();
-                        } else if (_dragMode == _VerticalDragMode.sheet) {
-                          _onDragCancel();
-                        }
-                        _dragMode = _VerticalDragMode.none;
-                      }
-                    : null,
+                    } else if (dy > 0) {
+                      _dragMode = _VerticalDragMode.sheet;
+                    } else {
+                      return;
+                    }
+                  }
+                  if (_dragMode == _VerticalDragMode.drawer) {
+                    final segTravel = _drawerCtrl.value <= kDrawerMidStop
+                        ? ((midDrawerH - collapsedDrawerH) / kDrawerMidStop)
+                            .clamp(1.0, double.infinity)
+                        : ((fullDrawerH - midDrawerH) / (1.0 - kDrawerMidStop))
+                            .clamp(1.0, double.infinity);
+                    _onDrawerDragUpdate(details, segTravel);
+                  } else if (_dragMode == _VerticalDragMode.sheet) {
+                    _onDragUpdate(details, maxTravel);
+                  }
+                },
+                onVerticalDragEnd: (details) {
+                  if (_dragMode == _VerticalDragMode.drawer) {
+                    _onDrawerDragEnd(details);
+                  } else if (_dragMode == _VerticalDragMode.sheet) {
+                    _onDragEnd(details);
+                  }
+                  _dragMode = _VerticalDragMode.none;
+                },
+                onVerticalDragCancel: () {
+                  if (_dragMode == _VerticalDragMode.drawer) {
+                    _onDrawerDragCancel();
+                  } else if (_dragMode == _VerticalDragMode.sheet) {
+                    _onDragCancel();
+                  }
+                  _dragMode = _VerticalDragMode.none;
+                },
                 child: Material(
                   color: solidBase,
                   child: Container(
@@ -1062,9 +1058,20 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final collapsedDrawerH = bottomInset + 72.0;
     final fullDrawerH = (screenHeight - topInset - 64.0)
         .clamp(collapsedDrawerH + 140.0, screenHeight);
-    final midDrawerH = lerpDouble(collapsedDrawerH, fullDrawerH, kDrawerMidStop)!;
-    final drawerTravel = (fullDrawerH - collapsedDrawerH).clamp(1.0, double.infinity);
-    final drawerH = lerpDouble(collapsedDrawerH, fullDrawerH, d)!;
+    final midDrawerH = (screenHeight - screenWidth)
+        .clamp(collapsedDrawerH + 120.0, fullDrawerH - 80.0);
+    final drawerTravel = d <= kDrawerMidStop
+        ? ((midDrawerH - collapsedDrawerH) / kDrawerMidStop)
+            .clamp(1.0, double.infinity)
+        : ((fullDrawerH - midDrawerH) / (1.0 - kDrawerMidStop))
+            .clamp(1.0, double.infinity);
+    final drawerH = d <= kDrawerMidStop
+        ? lerpDouble(collapsedDrawerH, midDrawerH, d / kDrawerMidStop)!
+        : lerpDouble(
+            midDrawerH,
+            fullDrawerH,
+            (d - kDrawerMidStop) / (1.0 - kDrawerMidStop),
+          )!;
 
     final controlsOpacity = (1.0 - ((d - 0.5) / 0.35)).clamp(0.0, 1.0);
     final topMiniOpacity = ((d - 0.65) / 0.35).clamp(0.0, 1.0);
@@ -1135,6 +1142,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     _onDrawerDragEnd(det);
                   } else {
                     _onDragEnd(det);
+                  }
+                },
+                onVerticalDragCancel: () {
+                  if (_drawerCtrl.value > 0.01) {
+                    _onDrawerDragCancel();
+                  } else {
+                    _onDragCancel();
                   }
                 },
                 child: Row(
@@ -1631,9 +1645,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
           child: Container(
             decoration: BoxDecoration(
               color: drawerSurfaceColor,
-              borderRadius: d > 0.01
-                  ? const BorderRadius.vertical(top: Radius.circular(20))
-                  : null,
               boxShadow: d > 0.05
                   ? [
                       BoxShadow(
