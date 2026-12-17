@@ -107,6 +107,7 @@ class CastManager {
   )? onAdoptedRemoteMedia;
 
   List<AudioTrack> _pendingQueue = const [];
+  List<AudioTrack> _activeQueue = const [];
   int _pendingIndex = 0;
   Duration _pendingPosition = Duration.zero;
 
@@ -335,6 +336,7 @@ class CastManager {
     Duration position = Duration.zero,
   }) async {
     if (!_isAndroid || tracks.isEmpty) return;
+    _activeQueue = List<AudioTrack>.from(tracks);
     final safeIdx = startIndex.clamp(0, tracks.length - 1);
     final current = tracks[safeIdx];
     stateNotifier.value = state.copyWith(
@@ -401,6 +403,68 @@ class CastManager {
           .invokeMethod<void>('seekTo', {'positionMs': position.inMilliseconds})
           .catchError((_) {}),
     );
+  }
+
+  Future<void> insertTrack(int index, AudioTrack track) async {
+    if (!_isAndroid || !state.isConnected) return;
+    final beforeTrackId = (index >= 0 && index < _activeQueue.length)
+        ? _activeQueue[index].id
+        : null;
+    final safeIdx = index.clamp(0, _activeQueue.length);
+    _activeQueue = List<AudioTrack>.from(_activeQueue)..insert(safeIdx, track);
+    try {
+      await _channel.invokeMethod<bool>('insertTrack', {
+        'track': _serializeTrack(track),
+        'beforeTrackId': beforeTrackId,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> appendTrack(AudioTrack track) async {
+    if (!_isAndroid || !state.isConnected) return;
+    _activeQueue = [..._activeQueue, track];
+    try {
+      await _channel.invokeMethod<bool>('insertTrack', {
+        'track': _serializeTrack(track),
+        'beforeTrackId': null,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> removeTrackAt(int index) async {
+    if (!_isAndroid || !state.isConnected) return;
+    if (index < 0 || index >= _activeQueue.length) return;
+    final track = _activeQueue[index];
+    _activeQueue = List<AudioTrack>.from(_activeQueue)..removeAt(index);
+    try {
+      await _channel.invokeMethod<bool>('removeTrack', {'trackId': track.id});
+    } catch (_) {}
+  }
+
+  Future<void> moveTrack(int oldIndex, int newIndex) async {
+    if (!_isAndroid || !state.isConnected) return;
+    if (oldIndex < 0 || oldIndex >= _activeQueue.length) return;
+    final list = List<AudioTrack>.from(_activeQueue);
+    final item = list.removeAt(oldIndex);
+    final targetIdx =
+        (newIndex > oldIndex ? newIndex - 1 : newIndex).clamp(0, list.length);
+    final beforeTrackId =
+        targetIdx < list.length ? list[targetIdx].id : null;
+    list.insert(targetIdx, item);
+    _activeQueue = list;
+    try {
+      await _channel.invokeMethod<bool>('moveTrack', {
+        'trackId': item.id,
+        'beforeTrackId': beforeTrackId,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> setRepeatMode(String mode) async {
+    if (!_isAndroid || !state.isConnected) return;
+    try {
+      await _channel.invokeMethod<void>('setRepeatMode', {'mode': mode});
+    } catch (_) {}
   }
 
   Future<void> disconnect() async {

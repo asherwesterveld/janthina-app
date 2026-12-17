@@ -49,7 +49,14 @@ class CastAudioEngine implements PlaybackEngine {
   Future<void> setSpeed(double speed) async {}
 
   @override
-  Future<void> setLoopMode(LoopMode mode) async {}
+  Future<void> setLoopMode(LoopMode mode) async {
+    final modeStr = switch (mode) {
+      LoopMode.one => 'one',
+      LoopMode.all => 'all',
+      LoopMode.off => 'off',
+    };
+    await _cast.setRepeatMode(modeStr);
+  }
 
   @override
   Future<void> setVolume(double volume) async {}
@@ -91,23 +98,28 @@ class CastAudioEngine implements PlaybackEngine {
   }
 
   @override
-  Future<void> insertTrack(int index, AudioTrack track) async {}
+  Future<void> insertTrack(int index, AudioTrack track) =>
+      _cast.insertTrack(index, track);
 
   @override
-  Future<void> appendTrack(AudioTrack track) async {}
+  Future<void> appendTrack(AudioTrack track) => _cast.appendTrack(track);
 
   @override
-  Future<void> moveTrack(int oldIndex, int newIndex) async {}
+  Future<void> moveTrack(int oldIndex, int newIndex) =>
+      _cast.moveTrack(oldIndex, newIndex);
 
   @override
-  Future<void> removeTrackAt(int index) async {}
+  Future<void> removeTrackAt(int index) => _cast.removeTrackAt(index);
 
   @override
   Future<void> syncQueueOrder(
     List<AudioTrack> tracks, {
     required int oldCurrentIndex,
     required int newCurrentIndex,
-  }) async {}
+  }) async {
+    if (tracks.isEmpty) return;
+    await _cast.loadQueue(tracks, startIndex: newCurrentIndex);
+  }
 
   @override
   Future<void> dispose() async {}

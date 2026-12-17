@@ -125,9 +125,7 @@ object CastBridge {
 
             emitSessionState()
 
-            val hasCastQueue = (status?.queueItems?.size ?: 0) > 1
-            if (!hasCastQueue &&
-                playerState == MediaStatus.PLAYER_STATE_IDLE &&
+            if (playerState == MediaStatus.PLAYER_STATE_IDLE &&
                 idleReason == MediaStatus.IDLE_REASON_FINISHED &&
                 lastPlayerState != MediaStatus.PLAYER_STATE_IDLE
             ) {
@@ -931,6 +929,96 @@ object CastBridge {
                     } catch (_: Throwable) {
                     }
                     emitSessionState()
+                    result.success(null)
+                }
+            }
+
+            "insertTrack" -> {
+                val trackMap = call.argument<Map<*, *>>("track")
+                val beforeTrackId = call.argument<String>("beforeTrackId")
+                mainHandler.post {
+                    val client = attachedClient ?: activeSession?.remoteMediaClient
+                    if (client == null || trackMap == null) {
+                        result.success(false)
+                        return@post
+                    }
+                    val item = MediaQueueItem.Builder(buildMediaInfo(trackMap))
+                        .setAutoplay(true)
+                        .setPreloadTime(10.0)
+                        .build()
+                    val items = client.mediaStatus?.queueItems
+                    val beforeId = if (!beforeTrackId.isNullOrEmpty() && !items.isNullOrEmpty()) {
+                        items.firstOrNull {
+                            it.media?.customData?.optString("trackId", "") == beforeTrackId
+                        }?.itemId ?: MediaQueueItem.INVALID_ITEM_ID
+                    } else {
+                        MediaQueueItem.INVALID_ITEM_ID
+                    }
+                    client.queueInsertItems(arrayOf(item), beforeId, null)
+                    result.success(true)
+                }
+            }
+
+            "removeTrack" -> {
+                val trackId = call.argument<String>("trackId")
+                mainHandler.post {
+                    val client = attachedClient ?: activeSession?.remoteMediaClient
+                    val items = client?.mediaStatus?.queueItems
+                    val match = if (!trackId.isNullOrEmpty() && !items.isNullOrEmpty()) {
+                        items.firstOrNull {
+                            it.media?.customData?.optString("trackId", "") == trackId
+                        }
+                    } else {
+                        null
+                    }
+                    if (client != null && match != null) {
+                        client.queueRemoveItems(intArrayOf(match.itemId), null)
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
+                }
+            }
+
+            "moveTrack" -> {
+                val trackId = call.argument<String>("trackId")
+                val beforeTrackId = call.argument<String>("beforeTrackId")
+                mainHandler.post {
+                    val client = attachedClient ?: activeSession?.remoteMediaClient
+                    val items = client?.mediaStatus?.queueItems
+                    val match = if (!trackId.isNullOrEmpty() && !items.isNullOrEmpty()) {
+                        items.firstOrNull {
+                            it.media?.customData?.optString("trackId", "") == trackId
+                        }
+                    } else {
+                        null
+                    }
+                    if (client != null && match != null) {
+                        val beforeId = if (!beforeTrackId.isNullOrEmpty() && !items.isNullOrEmpty()) {
+                            items.firstOrNull {
+                                it.media?.customData?.optString("trackId", "") == beforeTrackId
+                            }?.itemId ?: MediaQueueItem.INVALID_ITEM_ID
+                        } else {
+                            MediaQueueItem.INVALID_ITEM_ID
+                        }
+                        client.queueReorderItems(intArrayOf(match.itemId), beforeId, null)
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
+                }
+            }
+
+            "setRepeatMode" -> {
+                val mode = call.argument<String>("mode") ?: "off"
+                mainHandler.post {
+                    val client = attachedClient ?: activeSession?.remoteMediaClient
+                    val repeat = when (mode) {
+                        "one" -> MediaStatus.REPEAT_MODE_REPEAT_SINGLE
+                        "all" -> MediaStatus.REPEAT_MODE_REPEAT_ALL
+                        else -> MediaStatus.REPEAT_MODE_REPEAT_OFF
+                    }
+                    client?.queueSetRepeatMode(repeat, null)
                     result.success(null)
                 }
             }
