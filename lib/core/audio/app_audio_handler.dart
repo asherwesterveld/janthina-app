@@ -173,6 +173,13 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         final saved = await _libraryDb.getAllResumePositions();
         _resumeCache.addAll(saved);
       } catch (_) {}
+      _subs.add(
+        _libraryDb.watchAllResumePositions().listen((positions) {
+          _resumeCache
+            ..clear()
+            ..addAll(positions);
+        }),
+      );
     }
 
     final session = await AudioSession.instance;

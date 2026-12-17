@@ -589,6 +589,22 @@ Invalid line without timestamp
       expect(rows.first.relativePath, 'downloads/t_dl.audio');
       expect(rows.first.isSmart, isTrue);
     });
+
+    test('watchAllResumePositions emits live updates on saveResumePosition',
+        () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      final emissions = <Map<String, Duration>>[];
+      final sub = db.watchAllResumePositions().listen(emissions.add);
+      addTearDown(sub.cancel);
+
+      await db.saveResumePosition('ep1', const Duration(seconds: 42));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(emissions.isNotEmpty, isTrue);
+      expect(emissions.last['ep1'], const Duration(seconds: 42));
+    });
   });
 
   group('QueueController', () {

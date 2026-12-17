@@ -534,6 +534,14 @@ class LibraryDb {
     };
   }
 
+  Stream<Map<String, Duration>> watchAllResumePositions() {
+    return _db.select(_db.resumePositions).watch().map(
+          (rows) => {
+            for (final r in rows) r.trackId: Duration(milliseconds: r.positionMs),
+          },
+        );
+  }
+
   Future<void> saveBookmark({
     required String id,
     required String trackId,
