@@ -87,6 +87,15 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
       duration: const Duration(milliseconds: 280),
     );
     widget.controller.addListener(_onSheetAnimTick);
+    final initialPlayback = ref.read(playbackProvider);
+    final initialPage =
+        initialPlayback.currentIndex >= 0 ? initialPlayback.currentIndex : 0;
+    _coverPageCtrl = PageController(initialPage: initialPage);
+    _miniPageCtrl = PageController(initialPage: initialPage);
+    if (initialPlayback.queue.isNotEmpty) {
+      _syncedQueueKey =
+          '${Object.hashAll(initialPlayback.queue.map((t) => t.id))}_${initialPlayback.queue.length}';
+    }
   }
 
   void _onSheetAnimTick() {
@@ -127,13 +136,26 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
             _coverPageCtrl!.initialPage != currentIndex);
 
     if (needsFreshCtrl) {
-      _coverPageCtrl?.dispose();
-      _coverPageCtrl = PageController(initialPage: currentIndex);
-      _miniPageCtrl?.dispose();
-      _miniPageCtrl = PageController(initialPage: currentIndex);
+      final oldCover = _coverPageCtrl;
+      final oldMini = _miniPageCtrl;
+      final nextCover = PageController(initialPage: currentIndex);
+      final nextMini = PageController(initialPage: currentIndex);
       _syncedQueueKey = qKey;
       _pendingCoverJumpIndex = null;
       _pendingMiniJumpIndex = null;
+      if (mounted) {
+        setState(() {
+          _coverPageCtrl = nextCover;
+          _miniPageCtrl = nextMini;
+        });
+      } else {
+        _coverPageCtrl = nextCover;
+        _miniPageCtrl = nextMini;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        oldCover?.dispose();
+        oldMini?.dispose();
+      });
       return;
     }
 
@@ -341,9 +363,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         ),
       ),
     );
+    ref.listen<PlaybackSnapshot>(
+      playbackProvider,
+      (_, next) => _syncCoverPageController(next),
+    );
     final playback = ref.read(playbackProvider);
-
-    _syncCoverPageController(playback);
 
     final handler = ref.read(audioHandlerProvider);
     final artScheme = ref.watch(albumArtSchemeProvider(track.artworkUrl)).value;
@@ -556,19 +580,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             width: d <= 0.52 ? null : drawerArtSize,
                             top: drawerArtTop,
                             height: drawerArtSize,
-                            child: Builder(
-                              builder: (context) {
-                                // Ensure fresh initialPage whenever PageView mounts after collapse/drag
-                                if (_coverPageCtrl == null ||
-                                    (!_coverPageCtrl!.hasClients &&
-                                        _coverPageCtrl!.initialPage !=
-                                            playback.currentIndex)) {
-                                  _coverPageCtrl?.dispose();
-                                  _coverPageCtrl = PageController(
-                                    initialPage: playback.currentIndex,
-                                  );
-                                }
-                                return PageView.builder(
+                            child: PageView.builder(
                                   key: ValueKey('pv_$_syncedQueueKey'),
                                   controller: _coverPageCtrl,
                                   physics: d > 0.52
@@ -641,9 +653,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                       ),
                                     );
                                   },
-                                );
-                              },
-                            ),
+                                ),
                           )
                         else if (showMorphArt)
                           Positioned(
@@ -777,18 +787,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
           children: [
             Expanded(
               child: usePager
-                  ? Builder(
-                      builder: (context) {
-                        if (_miniPageCtrl == null ||
-                            (!_miniPageCtrl!.hasClients &&
-                                _miniPageCtrl!.initialPage !=
-                                    playback.currentIndex)) {
-                          _miniPageCtrl?.dispose();
-                          _miniPageCtrl = PageController(
-                            initialPage: playback.currentIndex,
-                          );
-                        }
-                        return NotificationListener<ScrollEndNotification>(
+                  ? NotificationListener<ScrollEndNotification>(
                           onNotification: (n) {
                             if (_isMiniProgrammaticJump ||
                                 !(_miniPageCtrl?.hasClients ?? false)) {
@@ -832,9 +831,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               );
                             },
                           ),
-                        );
-                      },
-                    )
+                        )
                   : Padding(
                       padding: const EdgeInsets.only(left: 12),
                       child: Row(
