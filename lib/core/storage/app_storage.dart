@@ -17,6 +17,7 @@ class AppStorage {
   static const _deviceIdKey = 'janthina_device_id_v1';
 
   JellyfinSession? _cachedSession;
+  AppSettings? _cachedSettings;
 
   /// Returns a stable per-install device ID, generating one on first call.
   String getOrCreateDeviceId() {
@@ -67,16 +68,22 @@ class AppStorage {
   }
 
   AppSettings loadSettings() {
+    final cached = _cachedSettings;
+    if (cached != null) return cached;
     final raw = _prefs.getString(_settingsKey);
-    if (raw == null || raw.isEmpty) return const AppSettings();
+    if (raw == null || raw.isEmpty) {
+      return _cachedSettings = const AppSettings();
+    }
     try {
-      return AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      return _cachedSettings =
+          AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
-      return const AppSettings();
+      return _cachedSettings = const AppSettings();
     }
   }
 
   Future<void> saveSettings(AppSettings settings, {int? updatedAtMs}) async {
+    _cachedSettings = settings;
     await _prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
     await _prefs.setInt(
       _settingsUpdatedAtKey,
