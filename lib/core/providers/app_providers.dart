@@ -734,17 +734,35 @@ final episodeStatesProvider = StreamProvider<Map<String, EpisodeStateRecord>>(
   (ref) => ref.read(libraryDbProvider).watchEpisodeStates(),
 );
 
+final podcastInboxRefreshProvider = FutureProvider<void>((ref) async {
+  final shows = ref.watch(podcastsProvider);
+  final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
+  if (shows.isEmpty || offlineMode) return;
+  final db = ref.read(libraryDbProvider);
+  final svc = ref.read(podcastServiceProvider);
+  final showSettings = await db.getAllShowSettings();
+  final enabledShows = shows
+      .where((s) => showSettings[s.feedUrl]?.autoAddToInbox ?? true)
+      .toList();
+  if (enabledShows.isEmpty) return;
+  await Future.wait(
+    enabledShows.map(
+      (s) => svc.refreshFeedIntoDb(s.feedUrl, db).catchError((_) => null),
+    ),
+  );
+});
+
 final podcastInboxProvider = StreamProvider<List<AudioTrack>>((ref) async* {
   final shows = ref.watch(podcastsProvider);
   if (shows.isEmpty) {
     yield const [];
     return;
   }
+  // Trigger network feed refresh independently of episodeStatesProvider.
+  ref.watch(podcastInboxRefreshProvider);
   final episodeStates =
       ref.watch(episodeStatesProvider).value ?? const <String, EpisodeStateRecord>{};
-  final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
   final db = ref.read(libraryDbProvider);
-  final svc = ref.read(podcastServiceProvider);
 
   final showSettings = await db.getAllShowSettings();
   final enabledShows = shows
@@ -753,16 +771,6 @@ final podcastInboxProvider = StreamProvider<List<AudioTrack>>((ref) async* {
   if (enabledShows.isEmpty) {
     yield const [];
     return;
-  }
-
-  if (!offlineMode) {
-    unawaited(
-      Future.wait(
-        enabledShows.map(
-          (s) => svc.refreshFeedIntoDb(s.feedUrl, db).catchError((_) => null),
-        ),
-      ),
-    );
   }
 
   final feedUrls = enabledShows.map((s) => s.feedUrl).toList();
