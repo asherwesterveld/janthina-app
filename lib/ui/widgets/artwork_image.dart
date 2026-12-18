@@ -45,6 +45,7 @@ class ArtworkImage extends StatelessWidget {
     this.kind = MediaKind.music,
     this.circular = false,
     this.fadeInDuration = const Duration(milliseconds: 180),
+    this.cacheWidth,
   });
 
   final String? url;
@@ -53,6 +54,7 @@ class ArtworkImage extends StatelessWidget {
   final MediaKind kind;
   final bool circular;
   final Duration fadeInDuration;
+  final int? cacheWidth;
 
   IconData get _placeholderIcon => switch (kind) {
         MediaKind.music => Icons.music_note_rounded,
@@ -81,7 +83,15 @@ class ArtworkImage extends StatelessWidget {
     if (url == null || url!.isEmpty) return placeholder;
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final cachePx = (size * dpr).round().clamp(64, 1400);
+    final rawPx = (size * dpr).round();
+    final cachePx = cacheWidth ??
+        (rawPx <= 192
+            ? 192
+            : rawPx <= 384
+                ? 384
+                : rawPx <= 768
+                    ? 768
+                    : 1200);
 
     final image = CachedNetworkImage(
       imageUrl: url!,

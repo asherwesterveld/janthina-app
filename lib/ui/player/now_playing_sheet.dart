@@ -645,6 +645,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                                   radius: drawerArtRadius,
                                                   kind: qTrack.kind,
                                                   fadeInDuration: Duration.zero,
+                                                  cacheWidth: 1024,
                                                 ),
                                               ),
                                             ),
@@ -699,6 +700,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                       radius: artRadius,
                                       kind: track.kind,
                                       fadeInDuration: Duration.zero,
+                                      cacheWidth: 1024,
                                     ),
                                   ),
                                 ),
@@ -822,6 +824,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                         radius: 4,
                                         kind: qTrack.kind,
                                         fadeInDuration: Duration.zero,
+                                        cacheWidth: 1024,
                                       ),
                                     ),
                                     const SizedBox(width: 10),
@@ -845,6 +848,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                 radius: 4,
                                 kind: track.kind,
                                 fadeInDuration: Duration.zero,
+                                cacheWidth: 1024,
                               ),
                             )
                           else
