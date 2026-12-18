@@ -33,10 +33,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   // Quick Connect polling state
   QuickConnectSession? _qcSession;
   Timer? _qcTimer;
+  bool _qcPolling = false;
+  int _qcErrorCount = 0;
 
   @override
   void dispose() {
     _qcTimer?.cancel();
+    _qcPolling = false;
+    _qcErrorCount = 0;
     _serverCtrl.dispose();
     _userCtrl.dispose();
     _passCtrl.dispose();
@@ -136,18 +140,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         deviceId: deviceId,
       );
       if (!mounted) return;
+      _qcTimer?.cancel();
+      _qcPolling = false;
+      _qcErrorCount = 0;
       setState(() {
         _qcSession = session;
         _loading = false;
       });
 
       _qcTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        if (_qcPolling) return;
+        _qcPolling = true;
         try {
           final authed = await client.checkQuickConnect(
             serverUrl: server,
             secret: session.secret,
             deviceId: deviceId,
           );
+          if (!mounted) {
+            timer.cancel();
+            return;
+          }
+          _qcErrorCount = 0;
           if (authed) {
             timer.cancel();
             await ref.read(authProvider.notifier).loginWithQuickConnect(
@@ -156,9 +174,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   deviceId: deviceId,
                   serverName: _serverName,
                 );
+            if (!mounted) return;
           }
         } catch (_) {
-          // Keep polling until user cancels or approves
+          _qcErrorCount++;
+          if (_qcErrorCount >= 5) {
+            timer.cancel();
+            if (mounted) {
+              setState(() {
+                _qcSession = null;
+                _error = 'Quick Connect connection lost. Please try again.';
+              });
+            }
+          }
+        } finally {
+          _qcPolling = false;
         }
       });
     } catch (e) {
@@ -173,6 +203,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   void _cancelQuickConnect() {
     _qcTimer?.cancel();
+    _qcPolling = false;
+    _qcErrorCount = 0;
     setState(() {
       _qcSession = null;
     });
@@ -180,6 +212,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   void _resetServer() {
     _qcTimer?.cancel();
+    _qcPolling = false;
+    _qcErrorCount = 0;
     setState(() {
       _resolvedServerUrl = null;
       _serverName = null;
