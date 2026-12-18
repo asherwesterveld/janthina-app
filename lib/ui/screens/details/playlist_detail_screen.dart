@@ -17,13 +17,63 @@ class PlaylistDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
-  late Future<List<AudioTrack>> _tracksFuture;
+  List<({AudioTrack track, String entryId})> _entries = const [];
+  bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _tracksFuture =
-        ref.read(jellyfinClientProvider).getPlaylistTracks(widget.playlist.id);
+    unawaited(_loadEntries());
+  }
+
+  Future<void> _loadEntries() async {
+    try {
+      final loaded = await ref
+          .read(jellyfinClientProvider)
+          .getPlaylistEntries(widget.playlist.id);
+      if (mounted) {
+        setState(() {
+          _entries = loaded;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _deletePlaylist() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: const Text('Delete playlist?'),
+        content: Text('Delete "${widget.playlist.name}" from Jellyfin?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dCtx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(jellyfinClientProvider).deleteItem(widget.playlist.id);
+      ref.invalidate(playlistsProvider);
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text('Could not delete: $e')));
+      }
+    }
   }
 
   List<String> _collageUrls(List<AudioTrack> tracks) {
@@ -60,90 +110,92 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
     final scheme = Theme.of(context).colorScheme;
 
-    return FutureBuilder<List<AudioTrack>>(
-      future: _tracksFuture,
-      builder: (context, snap) {
-        final tracks = snap.data ?? const <AudioTrack>[];
-        final isLoading = snap.connectionState == ConnectionState.waiting;
-        final collage = _collageUrls(tracks);
-        final tintSource = (widget.playlist.artworkUrl?.isNotEmpty == true)
-            ? widget.playlist.artworkUrl
-            : (collage.isNotEmpty ? collage.first : null);
-        final artScheme = ref.watch(albumArtSchemeProvider(tintSource)).value;
-        final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
-            scheme.primaryContainer.withValues(alpha: 0.35);
+    final tracks = _entries.map((e) => e.track).toList();
+    final isLoading = _loading;
+    final collage = _collageUrls(tracks);
+    final tintSource = (widget.playlist.artworkUrl?.isNotEmpty == true)
+        ? widget.playlist.artworkUrl
+        : (collage.isNotEmpty ? collage.first : null);
+    final artScheme = ref.watch(albumArtSchemeProvider(tintSource)).value;
+    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+        scheme.primaryContainer.withValues(alpha: 0.35);
 
-        final allDownloaded = tracks.isNotEmpty &&
-            ref.watch(
-              downloadsProvider.select(
-                (s) => tracks.every((t) => s.isDownloaded(t.id)),
-              ),
-            );
-        final anyDownloading = tracks.isNotEmpty &&
-            ref.watch(
-              downloadProgressProvider.select(
-                (m) => tracks.any((t) => m.containsKey(t.id)),
-              ),
-            );
+    final allDownloaded = tracks.isNotEmpty &&
+        ref.watch(
+          downloadsProvider.select(
+            (s) => tracks.every((t) => s.isDownloaded(t.id)),
+          ),
+        );
+    final anyDownloading = tracks.isNotEmpty &&
+        ref.watch(
+          downloadProgressProvider.select(
+            (m) => tracks.any((t) => m.containsKey(t.id)),
+          ),
+        );
 
-        final runtime = _formatRuntime(tracks);
-        final count = tracks.isNotEmpty
-            ? tracks.length
-            : (widget.playlist.trackCount ?? 0);
-        final subtitle = [
-          if (count > 0) '$count ${count == 1 ? 'track' : 'tracks'}',
-          if (runtime.isNotEmpty) runtime,
-        ].join(' • ');
+    final runtime = _formatRuntime(tracks);
+    final count = tracks.isNotEmpty
+        ? tracks.length
+        : (widget.playlist.trackCount ?? 0);
+    final subtitle = [
+      if (count > 0) '$count ${count == 1 ? 'track' : 'tracks'}',
+      if (runtime.isNotEmpty) runtime,
+    ].join(' • ');
 
-        return Scaffold(
-          body: CustomScrollView(
-            slivers: [
-              SliverAppBar(
-                expandedHeight: 310,
-                pinned: true,
-                actions: [
-                  if (tracks.isNotEmpty)
-                    IconButton(
-                      icon: anyDownloading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(
-                              allDownloaded
-                                  ? Icons.download_done_rounded
-                                  : Icons.download_for_offline_outlined,
-                              color: allDownloaded ? scheme.primary : null,
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            expandedHeight: 310,
+            pinned: true,
+            actions: [
+              if (tracks.isNotEmpty)
+                IconButton(
+                  icon: anyDownloading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          allDownloaded
+                              ? Icons.download_done_rounded
+                              : Icons.download_for_offline_outlined,
+                          color: allDownloaded ? scheme.primary : null,
+                        ),
+                  style: allDownloaded
+                      ? IconButton.styleFrom(
+                          backgroundColor:
+                              scheme.primary.withValues(alpha: 0.18),
+                        )
+                      : null,
+                  tooltip:
+                      allDownloaded ? 'Downloaded' : 'Download playlist',
+                  onPressed: allDownloaded || anyDownloading
+                      ? null
+                      : () {
+                          final cap =
+                              ref.read(settingsProvider).smartDownloadCapMb;
+                          unawaited(
+                            ref
+                                .read(downloadManagerProvider)
+                                .downloadTracks(tracks, maxCapMb: cap),
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Downloading ${tracks.length} tracks...',
+                              ),
                             ),
-                      style: allDownloaded
-                          ? IconButton.styleFrom(
-                              backgroundColor:
-                                  scheme.primary.withValues(alpha: 0.18),
-                            )
-                          : null,
-                      tooltip:
-                          allDownloaded ? 'Downloaded' : 'Download playlist',
-                      onPressed: allDownloaded || anyDownloading
-                          ? null
-                          : () {
-                              final cap =
-                                  ref.read(settingsProvider).smartDownloadCapMb;
-                              unawaited(
-                                ref
-                                    .read(downloadManagerProvider)
-                                    .downloadTracks(tracks, maxCapMb: cap),
-                              );
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Downloading ${tracks.length} tracks...',
-                                  ),
-                                ),
-                              );
-                            },
-                    ),
-                ],
+                          );
+                        },
+                ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline_rounded),
+                tooltip: 'Delete playlist',
+                onPressed: _deletePlaylist,
+              ),
+            ],
                 flexibleSpace: FlexibleSpaceBar(
                   background: Container(
                     decoration: BoxDecoration(
@@ -286,16 +338,106 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                 SliverPadding(
                   padding: const EdgeInsets.only(bottom: 150),
                   sliver: SliverList.builder(
-                    itemCount: tracks.length,
+                    itemCount: _entries.length,
                     itemBuilder: (context, i) {
-                      final track = tracks[i];
-                      return MediaTrackTile(
-                        track: track,
-                        isCurrent: currentTrackId == track.id,
-                        isPlaying: isPlaying,
-                        onTap: () => ref
-                            .read(audioHandlerProvider)
-                            .playQueue(tracks, initialIndex: i),
+                      final entry = _entries[i];
+                      final track = entry.track;
+                      return Dismissible(
+                        key: ValueKey('pl_${entry.entryId}_$i'),
+                        background: Container(
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.only(left: 16),
+                          color: scheme.primary.withValues(alpha: 0.22),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.queue_play_next_rounded,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Play next',
+                                style: TextStyle(
+                                  color: scheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        secondaryBackground: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 16),
+                          color: Colors.redAccent.withValues(alpha: 0.3),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Remove',
+                                style: TextStyle(
+                                  color: Colors.redAccent,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              SizedBox(width: 8),
+                              Icon(
+                                Icons.delete_outline_rounded,
+                                color: Colors.redAccent,
+                              ),
+                            ],
+                          ),
+                        ),
+                        confirmDismiss: (direction) async {
+                          if (direction == DismissDirection.startToEnd) {
+                            await ref
+                                .read(audioHandlerProvider)
+                                .enqueueNext(track);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    content:
+                                        Text('Playing "${track.title}" next'),
+                                    duration: const Duration(seconds: 2),
+                                  ),
+                                );
+                            }
+                            return false;
+                          }
+                          return true;
+                        },
+                        onDismissed: (_) async {
+                          setState(() => _entries.removeAt(i));
+                          try {
+                            await ref
+                                .read(jellyfinClientProvider)
+                                .removeItemsFromPlaylist(
+                                  widget.playlist.id,
+                                  [entry.entryId],
+                                );
+                            ref.invalidate(playlistsProvider);
+                          } catch (e) {
+                            unawaited(_loadEntries());
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Could not remove track: $e'),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                        child: MediaTrackTile(
+                          track: track,
+                          isCurrent: currentTrackId == track.id,
+                          isPlaying: isPlaying,
+                          enableSwipeActions: false,
+                          onTap: () => ref
+                              .read(audioHandlerProvider)
+                              .playQueue(tracks, initialIndex: i),
+                        ),
                       );
                     },
                   ),
@@ -303,7 +445,5 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
             ],
           ),
         );
-      },
-    );
   }
 }

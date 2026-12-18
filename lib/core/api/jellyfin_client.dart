@@ -1275,6 +1275,13 @@ class JellyfinClient {
   }
 
   Future<List<AudioTrack>> getPlaylistTracks(String playlistId) async {
+    final entries = await getPlaylistEntries(playlistId);
+    return entries.map((e) => e.track).toList();
+  }
+
+  Future<List<({AudioTrack track, String entryId})>> getPlaylistEntries(
+    String playlistId,
+  ) async {
     final s = _session;
     if (s == null) return [];
     final res = await _dio.get<Map<String, dynamic>>(
@@ -1286,7 +1293,12 @@ class JellyfinClient {
       options: _authedOptions(),
     );
     final items = (res.data?['Items'] as List<dynamic>?) ?? [];
-    return items.map((e) => _parseTrack(e as Map<String, dynamic>)).toList();
+    return items.map((e) {
+      final map = e as Map<String, dynamic>;
+      final entryId =
+          (map['PlaylistItemId'] as String?) ?? (map['Id'] as String);
+      return (track: _parseTrack(map), entryId: entryId);
+    }).toList();
   }
 
   Future<List<AlbumItem>> getArtistAlbums(String artistId) async {
@@ -1509,6 +1521,30 @@ class JellyfinClient {
         'ids': itemIds.join(','),
         'userId': s.userId,
       },
+      options: _authedOptions(),
+    );
+  }
+
+  Future<void> removeItemsFromPlaylist(
+    String playlistId,
+    List<String> entryIds,
+  ) async {
+    final s = _session;
+    if (s == null || entryIds.isEmpty) return;
+    await _dio.delete<void>(
+      '${s.serverUrl}/Playlists/$playlistId/Items',
+      queryParameters: {
+        'EntryIds': entryIds.join(','),
+      },
+      options: _authedOptions(),
+    );
+  }
+
+  Future<void> deleteItem(String itemId) async {
+    final s = _session;
+    if (s == null) return;
+    await _dio.delete<void>(
+      '${s.serverUrl}/Items/$itemId',
       options: _authedOptions(),
     );
   }

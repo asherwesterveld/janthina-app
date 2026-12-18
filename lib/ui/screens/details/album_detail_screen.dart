@@ -438,7 +438,85 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                       .read(audioHandlerProvider)
                       .playQueue(tracks, initialIndex: index),
                 );
-                return GrayscaleIf(enabled: _isUnowned, child: tile);
+                if (_isUnowned) {
+                  return GrayscaleIf(enabled: true, child: tile);
+                }
+                return Dismissible(
+                  key: ValueKey('alb_${track.id}_$index'),
+                  background: Container(
+                    alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.only(left: 16),
+                    color: scheme.primary.withValues(alpha: 0.22),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.queue_play_next_rounded,
+                          color: scheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Play next',
+                          style: TextStyle(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  secondaryBackground: Container(
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 16),
+                    color: scheme.secondary.withValues(alpha: 0.22),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Add to queue',
+                          style: TextStyle(
+                            color: scheme.secondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.add_to_queue_rounded,
+                          color: scheme.secondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                  confirmDismiss: (direction) async {
+                    if (direction == DismissDirection.startToEnd) {
+                      await ref.read(audioHandlerProvider).enqueueNext(track);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(
+                              content: Text('Playing "${track.title}" next'),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                      }
+                    } else {
+                      await ref.read(audioHandlerProvider).enqueueLast(track);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(
+                              content: Text('Added "${track.title}" to queue'),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                      }
+                    }
+                    return false;
+                  },
+                  child: tile,
+                );
               },
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 150)),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
+import '../../core/providers/app_providers.dart';
 import 'artwork_image.dart';
 import 'external_links.dart';
 import 'playing_indicator.dart';
@@ -16,6 +17,7 @@ class MediaTrackTile extends ConsumerWidget {
     this.maxTitleLines = 1,
     this.titleStyle,
     this.isPodcastInbox = false,
+    this.enableSwipeActions = true,
     this.onOpenAlbum,
     this.onOpenArtist,
   });
@@ -28,6 +30,7 @@ class MediaTrackTile extends ConsumerWidget {
   final int maxTitleLines;
   final TextStyle? titleStyle;
   final bool isPodcastInbox;
+  final bool enableSwipeActions;
   final VoidCallback? onOpenAlbum;
   final VoidCallback? onOpenArtist;
 
@@ -86,6 +89,99 @@ class MediaTrackTile extends ConsumerWidget {
       onTap: onTap,
     );
 
-    return GrayscaleIf(enabled: track.isUnowned, child: tile);
+    final wrapped = GrayscaleIf(enabled: track.isUnowned, child: tile);
+    if (!enableSwipeActions || track.isUnowned) return wrapped;
+
+    return Dismissible(
+      key: ValueKey('mtt_${track.id}_${isPodcastInbox ? 'inbox' : 'std'}'),
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 16),
+        color: scheme.primary.withValues(alpha: 0.22),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.queue_play_next_rounded, color: scheme.primary),
+            const SizedBox(width: 8),
+            Text(
+              'Play next',
+              style: TextStyle(
+                color: scheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+      secondaryBackground: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 16),
+        color: (isPodcastInbox ? Colors.redAccent : scheme.secondary)
+            .withValues(alpha: 0.25),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              isPodcastInbox ? 'Remove' : 'Add to queue',
+              style: TextStyle(
+                color: isPodcastInbox ? Colors.redAccent : scheme.secondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              isPodcastInbox
+                  ? Icons.inbox_outlined
+                  : Icons.add_to_queue_rounded,
+              color: isPodcastInbox ? Colors.redAccent : scheme.secondary,
+            ),
+          ],
+        ),
+      ),
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          await ref.read(audioHandlerProvider).enqueueNext(track);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text('Playing "${track.title}" next'),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+          }
+          return false;
+        }
+        if (isPodcastInbox) {
+          await ref.read(libraryDbProvider).setEpisodeInInbox(track.id, false);
+          ref.invalidate(podcastInboxProvider);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text('Removed "${track.title}" from Inbox'),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+          }
+        } else {
+          await ref.read(audioHandlerProvider).enqueueLast(track);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text('Added "${track.title}" to queue'),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+          }
+        }
+        return false;
+      },
+      child: wrapped,
+    );
   }
 }

@@ -387,138 +387,248 @@ class _PodcastEpisodeRow extends ConsumerWidget {
     final savedPos =
         ref.read(audioHandlerProvider).getSavedResumePosition(episode.id);
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => Navigator.push(
-        context,
-        buildZoomFadeRoute(
-          PodcastEpisodeDetailScreen(
-            episode: episode,
-            show: show,
-            allEpisodes: allEpisodes,
-          ),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Dismissible(
+      key: ValueKey('pod_${episode.id}_$isHiddenFromInbox'),
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 16),
+        color: scheme.primary.withValues(alpha: 0.22),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              episode.title,
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 15,
-                color: isPlayed ? scheme.onSurfaceVariant : scheme.onSurface,
-              ),
+            Icon(
+              isHiddenFromInbox
+                  ? Icons.inbox_rounded
+                  : Icons.queue_play_next_rounded,
+              color: scheme.primary,
             ),
-            if (episode.description != null &&
-                episode.description!.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                episode.description!,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: scheme.onSurfaceVariant,
-                ),
+            const SizedBox(width: 8),
+            Text(
+              isHiddenFromInbox ? 'Add to Inbox' : 'Play next',
+              style: TextStyle(
+                color: scheme.primary,
+                fontWeight: FontWeight.w600,
               ),
-            ],
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
-                  icon: Icon(
-                    Icons.play_circle_filled_rounded,
-                    size: 26,
-                    color: scheme.primary,
-                  ),
-                  tooltip: 'Play episode',
-                  onPressed: () => ref
-                      .read(audioHandlerProvider)
-                      .playQueue(allEpisodes, initialIndex: playIndex),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    isPlayed
-                        ? 'Played'
-                        : (savedPos > const Duration(seconds: 5)
-                            ? 'Resume ${formatDuration(savedPos)} / ${formatDuration(episode.duration)}'
-                            : (episode.duration > Duration.zero
-                                ? formatDuration(episode.duration)
-                                : 'Play episode')),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: isPlayed
-                          ? scheme.onSurfaceVariant
-                          : scheme.onSurface,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: dlProgress != null
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            value: dlProgress,
-                            strokeWidth: 2,
-                          ),
-                        )
-                      : Icon(
-                          isDownloaded
-                              ? Icons.download_done_rounded
-                              : Icons.download_outlined,
-                          size: 20,
-                          color: isDownloaded ? scheme.primary : null,
-                        ),
-                  tooltip: isDownloaded ? 'Remove download' : 'Download episode',
-                  onPressed: () {
-                    final mgr = ref.read(downloadManagerProvider);
-                    if (isDownloaded) {
-                      unawaited(mgr.deleteDownload(episode.id));
-                    } else {
-                      unawaited(
-                        mgr.downloadTrack(
-                          episode,
-                          maxCapMb:
-                              ref.read(settingsProvider).smartDownloadCapMb,
-                        ),
-                      );
-                    }
-                  },
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(
-                    isHiddenFromInbox
-                        ? Icons.inbox_outlined
-                        : Icons.inbox_rounded,
-                    size: 20,
-                    color: isHiddenFromInbox
-                        ? scheme.onSurfaceVariant
-                        : scheme.primary,
-                  ),
-                  tooltip:
-                      isHiddenFromInbox ? 'Add to Inbox' : 'Remove from Inbox',
-                  onPressed: () async {
-                    await db.setEpisodeInInbox(episode.id, isHiddenFromInbox);
-                    ref.invalidate(podcastInboxProvider);
-                  },
-                ),
-              ],
             ),
           ],
+        ),
+      ),
+      secondaryBackground: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 16),
+        color: (!isHiddenFromInbox ? Colors.redAccent : scheme.secondary)
+            .withValues(alpha: 0.25),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              !isHiddenFromInbox ? 'Remove from Inbox' : 'Add to queue',
+              style: TextStyle(
+                color: !isHiddenFromInbox ? Colors.redAccent : scheme.secondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              !isHiddenFromInbox
+                  ? Icons.inbox_outlined
+                  : Icons.add_to_queue_rounded,
+              color: !isHiddenFromInbox ? Colors.redAccent : scheme.secondary,
+            ),
+          ],
+        ),
+      ),
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          if (isHiddenFromInbox) {
+            await db.setEpisodeInInbox(episode.id, true);
+            ref.invalidate(podcastInboxProvider);
+            if (context.mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text('Added "${episode.title}" to Inbox'),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+            }
+          } else {
+            await ref.read(audioHandlerProvider).enqueueNext(episode);
+            if (context.mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text('Playing "${episode.title}" next'),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+            }
+          }
+        } else {
+          if (!isHiddenFromInbox) {
+            await db.setEpisodeInInbox(episode.id, false);
+            ref.invalidate(podcastInboxProvider);
+            if (context.mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text('Removed "${episode.title}" from Inbox'),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+            }
+          } else {
+            await ref.read(audioHandlerProvider).enqueueLast(episode);
+            if (context.mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text('Added "${episode.title}" to queue'),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+            }
+          }
+        }
+        return false;
+      },
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => Navigator.push(
+          context,
+          buildZoomFadeRoute(
+            PodcastEpisodeDetailScreen(
+              episode: episode,
+              show: show,
+              allEpisodes: allEpisodes,
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                episode.title,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 15,
+                  color: isPlayed ? scheme.onSurfaceVariant : scheme.onSurface,
+                ),
+              ),
+              if (episode.description != null &&
+                  episode.description!.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  episode.description!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    icon: Icon(
+                      Icons.play_circle_filled_rounded,
+                      size: 26,
+                      color: scheme.primary,
+                    ),
+                    tooltip: 'Play episode',
+                    onPressed: () => ref
+                        .read(audioHandlerProvider)
+                        .playQueue(allEpisodes, initialIndex: playIndex),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      isPlayed
+                          ? 'Played'
+                          : (savedPos > const Duration(seconds: 5)
+                              ? 'Resume ${formatDuration(savedPos)} / ${formatDuration(episode.duration)}'
+                              : (episode.duration > Duration.zero
+                                  ? formatDuration(episode.duration)
+                                  : 'Play episode')),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isPlayed
+                            ? scheme.onSurfaceVariant
+                            : scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: dlProgress != null
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              value: dlProgress,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : Icon(
+                            isDownloaded
+                                ? Icons.download_done_rounded
+                                : Icons.download_outlined,
+                            size: 20,
+                            color: isDownloaded ? scheme.primary : null,
+                          ),
+                    tooltip: isDownloaded ? 'Remove download' : 'Download episode',
+                    onPressed: () {
+                      final mgr = ref.read(downloadManagerProvider);
+                      if (isDownloaded) {
+                        unawaited(mgr.deleteDownload(episode.id));
+                      } else {
+                        unawaited(
+                          mgr.downloadTrack(
+                            episode,
+                            maxCapMb:
+                                ref.read(settingsProvider).smartDownloadCapMb,
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      isHiddenFromInbox
+                          ? Icons.inbox_outlined
+                          : Icons.inbox_rounded,
+                      size: 20,
+                      color: isHiddenFromInbox
+                          ? scheme.onSurfaceVariant
+                          : scheme.primary,
+                    ),
+                    tooltip:
+                        isHiddenFromInbox ? 'Add to Inbox' : 'Remove from Inbox',
+                    onPressed: () async {
+                      await db.setEpisodeInInbox(episode.id, isHiddenFromInbox);
+                      ref.invalidate(podcastInboxProvider);
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
