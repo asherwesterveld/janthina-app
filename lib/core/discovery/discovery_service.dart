@@ -2,6 +2,24 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import '../models/media_models.dart';
 
+class ConcertEvent {
+  const ConcertEvent({
+    required this.id,
+    required this.title,
+    required this.date,
+    this.venue,
+    this.city,
+    this.url,
+  });
+
+  final String id;
+  final String title;
+  final DateTime date;
+  final String? venue;
+  final String? city;
+  final String? url;
+}
+
 class DiscoveryTrack {
   const DiscoveryTrack({
     required this.id,
@@ -576,5 +594,122 @@ class DiscoveryService {
 
     out.sort((a, b) => b.releaseDate.compareTo(a.releaseDate));
     return out.take(20).toList();
+  }
+
+  Future<List<AlbumItem>> searchAudiobooksForAuthor(String authorName) async {
+    final target = authorName.trim().toLowerCase();
+    if (target.isEmpty) return const [];
+    try {
+      final res = await _dio.get<String>(
+        'https://itunes.apple.com/search',
+        queryParameters: {
+          'term': authorName,
+          'media': 'audiobook',
+          'entity': 'audiobook',
+          'limit': 25,
+        },
+        options: Options(responseType: ResponseType.plain),
+      );
+      final raw = res.data;
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final list = (decoded['results'] as List<dynamic>?) ?? const [];
+      final seenTitles = <String>{};
+      final out = <AlbumItem>[];
+      for (final item in list.whereType<Map<String, dynamic>>()) {
+        final artist = (item['artistName'] as String?) ?? '';
+        final artistLower = artist.toLowerCase();
+        if (!artistLower.contains(target) && !target.contains(artistLower)) {
+          continue;
+        }
+        final title = ((item['collectionName'] as String?) ?? '').trim();
+        if (title.isEmpty || !seenTitles.add(title.toLowerCase())) continue;
+        final art = (item['artworkUrl100'] as String?)
+            ?.replaceAll('100x100', '600x600');
+        final releaseStr = item['releaseDate'] as String?;
+        final year = releaseStr != null
+            ? DateTime.tryParse(releaseStr)?.year
+            : null;
+        out.add(
+          AlbumItem(
+            id: 'unowned_book:${item['collectionId'] ?? title.hashCode}',
+            title: title,
+            artist: artist.isNotEmpty ? artist : authorName,
+            source: MediaSource.discovery,
+            artworkUrl: art,
+            year: year,
+            kind: MediaKind.audiobook,
+          ),
+        );
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<ConcertEvent>> fetchUpcomingConcerts(String artistName) async {
+    final trimmed = artistName.trim();
+    if (trimmed.isEmpty) return const [];
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        'https://musicbrainz.org/ws/2/event',
+        queryParameters: {
+          'query': 'artist:"$trimmed"',
+          'fmt': 'json',
+          'limit': 25,
+        },
+        options: Options(
+          headers: const {
+            'User-Agent': 'Janthina/1.0 (https://janthina.app)',
+          },
+        ),
+      );
+      final events = (res.data?['events'] as List<dynamic>?) ?? const [];
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final out = <ConcertEvent>[];
+
+      for (final raw in events.whereType<Map<String, dynamic>>()) {
+        final lifeSpan = raw['life-span'] as Map<String, dynamic>?;
+        final beginStr = lifeSpan?['begin'] as String?;
+        if (beginStr == null || beginStr.length < 10) continue;
+        final date = DateTime.tryParse(beginStr);
+        if (date == null || date.isBefore(today)) continue;
+
+        final id = (raw['id'] as String?) ?? '';
+        final title = (raw['name'] as String?)?.trim() ?? trimmed;
+        String? venue;
+        String? city;
+        final relations = (raw['relations'] as List<dynamic>?) ?? const [];
+        for (final r in relations.whereType<Map<String, dynamic>>()) {
+          final place = r['place'] as Map<String, dynamic>?;
+          if (place != null) {
+            venue ??= place['name'] as String?;
+            final area = place['area'] as Map<String, dynamic>?;
+            city ??= area?['name'] as String?;
+          }
+          final area = r['area'] as Map<String, dynamic>?;
+          if (area != null) {
+            city ??= area['name'] as String?;
+          }
+        }
+        out.add(
+          ConcertEvent(
+            id: id,
+            title: title,
+            date: date,
+            venue: venue,
+            city: city,
+            url: id.isNotEmpty ? 'https://musicbrainz.org/event/$id' : null,
+          ),
+        );
+      }
+
+      out.sort((a, b) => a.date.compareTo(b.date));
+      return out.take(10).toList();
+    } catch (_) {
+      return const [];
+    }
   }
 }

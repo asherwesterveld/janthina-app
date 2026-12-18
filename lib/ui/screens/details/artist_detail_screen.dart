@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/discovery/discovery_service.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/external_links.dart';
+import '../../widgets/media_track_tile.dart';
 import 'album_detail_screen.dart';
 
 class ArtistDetailScreen extends ConsumerStatefulWidget {
@@ -23,7 +25,15 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
   List<ArtistItem> _jfSimilar = const [];
   List<AlbumItem> _discoveredAlbums = const [];
   List<ArtistItem> _discSimilar = const [];
+  List<ConcertEvent> _concerts = const [];
+  final PageController _songsPageCtrl = PageController(viewportFraction: 0.90);
   bool _loadingPrimary = true;
+
+  @override
+  void dispose() {
+    _songsPageCtrl.dispose();
+    super.dispose();
+  }
 
   bool get _isUnowned =>
       widget.artist.isUnowned || widget.artist.id.startsWith('unowned_');
@@ -73,21 +83,29 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
     final disc = ref.read(discoveryServiceProvider);
     try {
       if (_isUnowned) {
-        final albums = await disc.searchAlbumsForArtist(
-          widget.artist.name,
-          unownedArtistId: widget.artist.id,
-        );
+        final results = await Future.wait([
+          disc.searchAlbumsForArtist(
+            widget.artist.name,
+            unownedArtistId: widget.artist.id,
+          ),
+          disc.fetchUpcomingConcerts(widget.artist.name),
+        ]);
         if (!mounted) return;
-        setState(() => _discoveredAlbums = albums);
+        setState(() {
+          _discoveredAlbums = results[0] as List<AlbumItem>;
+          _concerts = results[1] as List<ConcertEvent>;
+        });
       } else {
         final results = await Future.wait([
           disc.searchAlbumsForArtist(widget.artist.name),
           disc.getRelatedArtistsForName(widget.artist.name),
+          disc.fetchUpcomingConcerts(widget.artist.name),
         ]);
         if (!mounted) return;
         setState(() {
           _discoveredAlbums = results[0] as List<AlbumItem>;
           _discSimilar = results[1] as List<ArtistItem>;
+          _concerts = results[2] as List<ConcertEvent>;
         });
       }
     } catch (_) {}
@@ -287,33 +305,34 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                         ),
                       ),
                     ),
-                    for (var i = 0; i < _tracks.length.clamp(0, 8); i++)
-                      GrayscaleIf(
-                        enabled: _isUnowned,
-                        child: ListTile(
-                          leading: ArtworkImage(
-                            url: _tracks[i].artworkUrl,
-                            size: 46,
-                          ),
-                          title: Text(
-                            _tracks[i].title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(_tracks[i].album ?? ''),
-                          trailing: IconButton(
-                            icon: const Icon(Icons.more_vert_rounded, size: 20),
-                            onPressed: () => showTrackOptionsSheet(
-                              context,
-                              ref,
-                              _tracks[i],
+                    SizedBox(
+                      height: 224,
+                      child: PageView.builder(
+                        controller: _songsPageCtrl,
+                        padEnds: false,
+                        itemCount: (_tracks.length / 3).ceil(),
+                        itemBuilder: (context, pageIdx) {
+                          final start = pageIdx * 3;
+                          final end = (start + 3).clamp(0, _tracks.length);
+                          final pageTracks = _tracks.sublist(start, end);
+                          return Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Column(
+                              children: [
+                                for (final t in pageTracks)
+                                  MediaTrackTile(
+                                    track: t,
+                                    subtitle: t.album ?? t.artist,
+                                    onTap: () => unawaited(
+                                      playTrackWithRadio(ref, t),
+                                    ),
+                                  ),
+                              ],
                             ),
-                          ),
-                          onTap: () => unawaited(
-                            playTrackWithRadio(ref, _tracks[i]),
-                          ),
-                        ),
+                          );
+                        },
                       ),
+                    ),
                   ],
                   if (albums.isNotEmpty)
                     _ArtistReleaseCarousel(title: 'Albums', releases: albums),
@@ -322,6 +341,10 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                       title: 'Singles & EPs',
                       releases: singlesAndEps,
                     ),
+                  _ArtistConcertsSection(
+                    artistName: widget.artist.name,
+                    concerts: _concerts,
+                  ),
                   if (similarArtists.isNotEmpty) ...[
                     const Padding(
                       padding: EdgeInsets.fromLTRB(16, 20, 16, 10),
@@ -519,6 +542,137 @@ class _FollowArtistButton extends ConsumerWidget {
           ref.read(followedArtistsProvider.notifier).toggle(artistName),
       icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
       label: const Text('Follow'),
+    );
+  }
+}
+
+
+class _ArtistConcertsSection extends StatelessWidget {
+  const _ArtistConcertsSection({
+    required this.artistName,
+    required this.concerts,
+  });
+
+  final String artistName;
+  final List<ConcertEvent> concerts;
+
+  static const _months = [
+    'JAN',
+    'FEB',
+    'MAR',
+    'APR',
+    'MAY',
+    'JUN',
+    'JUL',
+    'AUG',
+    'SEP',
+    'OCT',
+    'NOV',
+    'DEC',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final q = Uri.encodeQueryComponent(artistName);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Upcoming Concerts',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          if (concerts.isNotEmpty) ...[
+            for (final ev in concerts)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: scheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          _months[(ev.date.month - 1).clamp(0, 11)],
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onPrimaryContainer,
+                          ),
+                        ),
+                        Text(
+                          '${ev.date.day}',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: scheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  title: Text(
+                    ev.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    [
+                      if (ev.venue != null && ev.venue!.isNotEmpty) ev.venue!,
+                      if (ev.city != null && ev.city!.isNotEmpty) ev.city!,
+                    ].join(' • '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                  onTap: () => ExternalLinks.launch(
+                    ev.url ??
+                        'https://www.google.com/search?q=${Uri.encodeQueryComponent('$artistName ${ev.title} tickets')}',
+                  ),
+                ),
+              ),
+          ] else
+            Text(
+              'Check tour dates for $artistName:',
+              style: TextStyle(
+                fontSize: 13,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ActionChip(
+                avatar: const Icon(Icons.confirmation_number_outlined, size: 17),
+                label: const Text('Bandsintown'),
+                onPressed: () => ExternalLinks.launch(
+                  'https://www.bandsintown.com/search?q=$q',
+                ),
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.music_note_rounded, size: 17),
+                label: const Text('Songkick'),
+                onPressed: () => ExternalLinks.launch(
+                  'https://www.songkick.com/search?query=$q',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

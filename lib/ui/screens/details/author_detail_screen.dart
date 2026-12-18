@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/media_models.dart';
@@ -7,7 +8,7 @@ import '../../widgets/artwork_image.dart';
 import '../../widgets/external_links.dart';
 import 'album_detail_screen.dart';
 
-class AuthorDetailScreen extends ConsumerWidget {
+class AuthorDetailScreen extends ConsumerStatefulWidget {
   const AuthorDetailScreen({
     super.key,
     required this.authorName,
@@ -19,8 +20,30 @@ class AuthorDetailScreen extends ConsumerWidget {
   final String? authorId;
   final String? artworkUrl;
 
+  @override
+  ConsumerState<AuthorDetailScreen> createState() => _AuthorDetailScreenState();
+}
+
+class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
+  List<AlbumItem> _discoveredBooks = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadOtherBooks());
+  }
+
+  Future<void> _loadOtherBooks() async {
+    try {
+      final found = await ref
+          .read(discoveryServiceProvider)
+          .searchAudiobooksForAuthor(widget.authorName);
+      if (mounted) setState(() => _discoveredBooks = found);
+    } catch (_) {}
+  }
+
   bool _matchesAuthor(AlbumItem book) {
-    final target = authorName.trim().toLowerCase();
+    final target = widget.authorName.trim().toLowerCase();
     if (target.isEmpty) return false;
     final bookAuthor = book.artist.trim().toLowerCase();
     if (bookAuthor == target) return true;
@@ -38,11 +61,16 @@ class AuthorDetailScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final booksAsync = ref.watch(audiobooksProvider);
     final allBooks = booksAsync.value ?? const <AlbumItem>[];
     final authorBooks = allBooks.where(_matchesAuthor).toList();
-    final effectiveArt = artworkUrl ??
+    final ownedTitles = authorBooks.map((b) => b.title.toLowerCase()).toSet();
+    final otherBooks = _discoveredBooks
+        .where((b) => !ownedTitles.contains(b.title.toLowerCase()))
+        .toList();
+
+    final effectiveArt = widget.artworkUrl ??
         authorBooks.cast<AlbumItem?>().firstWhere(
               (b) => b!.artworkUrl != null && b.artworkUrl!.isNotEmpty,
               orElse: () => null,
@@ -53,7 +81,7 @@ class AuthorDetailScreen extends ConsumerWidget {
     final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         scheme.primaryContainer.withValues(alpha: 0.35);
 
-    final initials = authorName
+    final initials = widget.authorName
         .trim()
         .split(RegExp(r'\s+'))
         .where((s) => s.isNotEmpty)
@@ -73,7 +101,7 @@ class AuthorDetailScreen extends ConsumerWidget {
                 tooltip: 'Open in another app',
                 onPressed: () => showOpenInAnotherAppSheet(
                   context,
-                  authorName,
+                  widget.authorName,
                   kind: MediaKind.audiobook,
                 ),
               ),
@@ -100,7 +128,7 @@ class AuthorDetailScreen extends ConsumerWidget {
                             onTap: () => showFullScreenArtwork(
                               context,
                               url: effectiveArt,
-                              title: authorName,
+                              title: widget.authorName,
                               kind: MediaKind.audiobook,
                             ),
                             child: ArtworkImage(
@@ -125,7 +153,7 @@ class AuthorDetailScreen extends ConsumerWidget {
                           ),
                         const SizedBox(height: 12),
                         Text(
-                          authorName,
+                          widget.authorName,
                           maxLines: 2,
                           textAlign: TextAlign.center,
                           overflow: TextOverflow.ellipsis,
@@ -150,11 +178,13 @@ class AuthorDetailScreen extends ConsumerWidget {
               ),
             ),
           ),
-          if (booksAsync.isLoading && authorBooks.isEmpty)
+          if (booksAsync.isLoading &&
+              authorBooks.isEmpty &&
+              otherBooks.isEmpty)
             const SliverFillRemaining(
               child: Center(child: CircularProgressIndicator()),
             )
-          else if (authorBooks.isEmpty)
+          else if (authorBooks.isEmpty && otherBooks.isEmpty)
             SliverFillRemaining(
               child: Center(
                 child: Padding(
@@ -169,7 +199,7 @@ class AuthorDetailScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'No audiobooks by $authorName found in your library.',
+                        'No audiobooks by ${widget.authorName} found in your library.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
@@ -177,7 +207,7 @@ class AuthorDetailScreen extends ConsumerWidget {
                       FilledButton.tonalIcon(
                         onPressed: () => showOpenInAnotherAppSheet(
                           context,
-                          authorName,
+                          widget.authorName,
                           kind: MediaKind.audiobook,
                         ),
                         icon: const Icon(Icons.open_in_new_rounded, size: 18),
@@ -191,18 +221,51 @@ class AuthorDetailScreen extends ConsumerWidget {
           else
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 150),
-              sliver: SliverList.separated(
-                itemCount: authorBooks.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, i) {
-                  final book = authorBooks[i];
-                  return _AuthorBookTile(
-                    book: book,
-                    durationLabel: book.duration > Duration.zero
-                        ? _formatDuration(book.duration)
-                        : null,
-                  );
-                },
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
+                  if (authorBooks.isNotEmpty) ...[
+                    for (var i = 0; i < authorBooks.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 10),
+                      _AuthorBookTile(
+                        book: authorBooks[i],
+                        durationLabel: authorBooks[i].duration > Duration.zero
+                            ? _formatDuration(authorBooks[i].duration)
+                            : null,
+                      ),
+                    ],
+                  ],
+                  if (otherBooks.isNotEmpty) ...[
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        2,
+                        authorBooks.isEmpty ? 4 : 22,
+                        2,
+                        10,
+                      ),
+                      child: Text(
+                        'More by ${widget.authorName}',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    for (var i = 0; i < otherBooks.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 10),
+                      GrayscaleIf(
+                        enabled: true,
+                        child: _AuthorBookTile(
+                          book: otherBooks[i],
+                          subtitleOverride: [
+                            if (otherBooks[i].year != null)
+                              '${otherBooks[i].year}',
+                            'Not in library',
+                          ].join(' • '),
+                        ),
+                      ),
+                    ],
+                  ],
+                ]),
               ),
             ),
         ],
@@ -215,29 +278,34 @@ class _AuthorBookTile extends ConsumerWidget {
   const _AuthorBookTile({
     required this.book,
     this.durationLabel,
+    this.subtitleOverride,
   });
 
   final AlbumItem book;
   final String? durationLabel;
+  final String? subtitleOverride;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final isDownloaded = ref.watch(
-      downloadsProvider.select(
-        (s) => s.items.values.any(
-          (d) =>
-              d.kind == MediaKind.audiobook &&
-              (d.albumId == book.id || d.trackId == book.id),
-        ),
-      ),
-    );
-    final savedPos =
-        ref.read(audioHandlerProvider).getSavedResumePosition(book.id);
+    final isOwned = !book.isUnowned;
+    final isDownloaded = isOwned &&
+        ref.watch(
+          downloadsProvider.select(
+            (s) => s.items.values.any(
+              (d) =>
+                  d.kind == MediaKind.audiobook &&
+                  (d.albumId == book.id || d.trackId == book.id),
+            ),
+          ),
+        );
+    final savedPos = isOwned
+        ? ref.read(audioHandlerProvider).getSavedResumePosition(book.id)
+        : Duration.zero;
     final effectivePos =
         savedPos > Duration.zero ? savedPos : book.resumePosition;
     final totalMs = book.duration.inMilliseconds;
-    final progress = (totalMs > 0 && effectivePos.inMilliseconds > 0)
+    final progress = (isOwned && totalMs > 0 && effectivePos.inMilliseconds > 0)
         ? (effectivePos.inMilliseconds / totalMs).clamp(0.0, 1.0)
         : 0.0;
 
@@ -278,42 +346,51 @@ class _AuthorBookTile extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        if (book.year != null)
-                          Text(
-                            '${book.year}',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: scheme.onSurfaceVariant,
+                    if (subtitleOverride != null)
+                      Text(
+                        subtitleOverride!,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      )
+                    else
+                      Row(
+                        children: [
+                          if (book.year != null)
+                            Text(
+                              '${book.year}',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        if (book.year != null && durationLabel != null)
-                          Text(
-                            ' • ',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: scheme.onSurfaceVariant,
+                          if (book.year != null && durationLabel != null)
+                            Text(
+                              ' • ',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        if (durationLabel != null)
-                          Text(
-                            durationLabel!,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: scheme.onSurfaceVariant,
+                          if (durationLabel != null)
+                            Text(
+                              durationLabel!,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        if (isDownloaded) ...[
-                          const SizedBox(width: 8),
-                          Icon(
-                            Icons.download_done_rounded,
-                            size: 15,
-                            color: scheme.primary,
-                          ),
+                          if (isDownloaded) ...[
+                            const SizedBox(width: 8),
+                            Icon(
+                              Icons.download_done_rounded,
+                              size: 15,
+                              color: scheme.primary,
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
+                      ),
                     if (progress > 0) ...[
                       const SizedBox(height: 8),
                       ClipRRect(
