@@ -37,37 +37,52 @@ Future<void> main() async {
     ),
   );
 
-  final prefs = await SharedPreferences.getInstance();
-  final storage = AppStorage(prefs);
-  final libraryDb = await LibraryDb.open();
-  final downloads = await DownloadManager.open(libraryDb);
-  final castManager = CastManager();
-  unawaited(castManager.scanDevices(silent: true));
-
-  String appVersion = '1.0.0';
-  try {
-    final pkg = await PackageInfo.fromPlatform();
-    if (pkg.version.isNotEmpty) appVersion = pkg.version;
-  } catch (_) {}
-
-  String deviceName = 'Janthina';
-  try {
-    final deviceInfo = DeviceInfoPlugin();
-    if (!kIsWeb && Platform.isAndroid) {
-      final info = await deviceInfo.androidInfo;
-      if (info.model.isNotEmpty) deviceName = info.model;
-    } else if (!kIsWeb && Platform.isIOS) {
-      final info = await deviceInfo.iosInfo;
-      if (info.name.isNotEmpty) deviceName = info.name;
+  final prefsFuture = SharedPreferences.getInstance();
+  final dbFuture = LibraryDb.open();
+  final pkgFuture = PackageInfo.fromPlatform().then<PackageInfo?>((v) => v).catchError((_) => null);
+  final deviceNameFuture = () async {
+    try {
+      final deviceInfo = DeviceInfoPlugin();
+      if (!kIsWeb && Platform.isAndroid) {
+        final info = await deviceInfo.androidInfo;
+        if (info.model.isNotEmpty) return info.model;
+      } else if (!kIsWeb && Platform.isIOS) {
+        final info = await deviceInfo.iosInfo;
+        if (info.name.isNotEmpty) return info.name;
+      }
+    } catch (_) {}
+    return 'Janthina';
+  }();
+  final dynamicSeedFuture = () async {
+    try {
+      final palette = await DynamicColorPlugin.getCorePalette();
+      if (palette != null) {
+        return Color(palette.primary.get(80));
+      }
+      return await DynamicColorPlugin.getAccentColor();
+    } catch (_) {
+      return null;
     }
-  } catch (_) {}
+  }();
+
+  final prefs = await prefsFuture;
+  final storage = AppStorage(prefs);
+  final sessionFuture = storage.loadSessionAsync();
+  final libraryDb = await dbFuture;
+  final downloadsFuture = DownloadManager.open(libraryDb);
+  final castManager = CastManager();
+
+  final pkg = await pkgFuture;
+  final appVersion = (pkg != null && pkg.version.isNotEmpty) ? pkg.version : '1.0.0';
+  final deviceName = await deviceNameFuture;
+  final downloads = await downloadsFuture;
+  final existingSession = await sessionFuture;
 
   final jellyfin = JellyfinClient(
     deviceName: deviceName,
     appVersion: appVersion,
   );
   AppLogger.instance.log('Device: $deviceName, version: $appVersion');
-  final existingSession = await storage.loadSessionAsync();
   if (existingSession != null) {
     jellyfin.setSession(existingSession);
   }
@@ -166,17 +181,7 @@ Future<void> main() async {
     );
   });
 
-  Color? dynamicSeed;
-  try {
-    final palette = await DynamicColorPlugin.getCorePalette();
-    if (palette != null) {
-      dynamicSeed = Color(palette.primary.get(80));
-    } else {
-      dynamicSeed = await DynamicColorPlugin.getAccentColor();
-    }
-  } catch (_) {
-    dynamicSeed = null;
-  }
+  final dynamicSeed = await dynamicSeedFuture;
 
   runApp(
     ProviderScope(
