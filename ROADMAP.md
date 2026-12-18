@@ -113,15 +113,19 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
   - [ ] Janthina branding + snail logo, dynamic album-art background, touch Previous/Play-Pause/Next controls, and YouTube Music–style Up Next artwork strip at the bottom for Nest Hub / Chromecast TV displays
 
 ### Performance & Launch Speed (from Improvement Brief)
-- [ ] Throttle `DownloadManager` progress updates (~4/s), isolate progress into its own provider, and use `.select((s) => s.items.containsKey(id))` per row
-- [ ] Derived active-index providers for Lyrics & Transcripts so rebuilds happen only when the active line changes
-- [ ] Pass `memCacheWidth: (size * dpr).round()` in `ArtworkImage` and request matching thumbnail sizes (keep 1200px for full player)
-- [ ] Decouple `podcastInboxProvider` stream combination from network feed refreshes
-- [ ] Keyset-page large Drift library queries and batch background upserts; cache parsed `AppSettings` in `AppStorage`; split `HomeScreen` into per-section `ConsumerWidget`s
-- [ ] Batch/stream `AppLogger` writes with one `IOSink` (defer log preload & read tail only when Logs opens) and add FTS5 search if libraries grow large
+- [x] Derived active-index providers for Lyrics & Transcripts so rebuilds happen only when the active line changes
+- [x] Pass `memCacheWidth: (size * dpr).round()` in `ArtworkImage` (keep 1200px for full player)
+- [x] Decouple `podcastInboxProvider` stream combination from network feed refreshes
+- [x] Cache parsed `AppSettings` in `AppStorage`
+- [x] Batch/stream `AppLogger` writes with one `IOSink` (defer log preload & read 64 KB tail only when Logs opens)
+- [x] Throttle `DownloadManager` progress updates (~4/s)
+- [x] Faster launch (Wave 1): parallelize `SharedPreferences`, `LibraryDb`, `PackageInfo`, `DeviceInfo`, and dynamic color before `runApp`; move startup download file verification off UI isolate; stale-while-revalidate `HomeFeedData` cache + cached library IDs; defer & throttle `warmSync` (2s delay, 2h cooldown); lazy-mount Search/Library tabs; defer Cast scan; match `LaunchTheme` dark background color (`#121212`)
+- [ ] Isolate `DownloadManager` progress into its own provider and use `.select((s) => s.items.containsKey(id))` per row
+- [ ] Keyset-page large Drift library queries, batch background upserts, and make `warmSync` incremental (`MinDateLastSaved`); split `HomeScreen` into per-section `ConsumerWidget`s
+- [ ] Add FTS5 search if libraries grow large
 - [ ] Manage `NowPlayingSheet` `PageController`s outside `build()`
 - [ ] Plugin `GetMixCatalog` per-user caching (5–15 min), batched artist lookups, library-query Christmas mix, and async controller actions with `HttpContext.RequestAborted`
-- [ ] Faster launch: parallelize `SharedPreferences`, session/token, and dynamic color before `runApp`; move startup download file verification off UI isolate; stale-while-revalidate `HomeFeedData` cache + cached library IDs; incremental `warmSync` after first frame; lazy-mount Search/Library tabs; defer Cast scan & plugin/smart-download background sync; profile release build + R8 + `LaunchTheme` background color match
+- [ ] Remaining launch polish: gate `_syncCompanionPlugin` & smart-download background sync (metered/low-battery); profile release build + R8
 
 ---
 
