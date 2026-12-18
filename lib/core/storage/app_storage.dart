@@ -36,6 +36,7 @@ class AppStorage {
   static const _settingsKey = 'app_settings_v1';
   static const _settingsUpdatedAtKey = 'app_settings_updated_at_v1';
   static const _lastPodcastSyncKey = 'plugin_last_podcast_sync_v1';
+  static const _lastWarmSyncKey = 'last_warm_sync_ms_v1';
   static const _deletedPodcastsKey = 'plugin_deleted_podcasts_v1';
   static const _followedArtistsKey = 'followed_artists_v1';
   static const _followedArtistsUpdatedAtKey = 'followed_artists_updated_at_v1';
@@ -94,6 +95,10 @@ class AppStorage {
   int getSettingsUpdatedAt() => _prefs.getInt(_settingsUpdatedAtKey) ?? 0;
 
   int getLastPodcastSyncMs() => _prefs.getInt(_lastPodcastSyncKey) ?? 0;
+
+  int getLastWarmSyncMs() => _prefs.getInt(_lastWarmSyncKey) ?? 0;
+
+  Future<void> setLastWarmSyncMs(int ms) => _prefs.setInt(_lastWarmSyncKey, ms);
 
   Future<void> setLastPodcastSyncMs(int ms) async {
     await _prefs.setInt(_lastPodcastSyncKey, ms);

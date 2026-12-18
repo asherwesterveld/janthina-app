@@ -31,6 +31,7 @@ final libraryRepositoryProvider = Provider<LibraryRepository>((ref) {
   return LibraryRepository(
     jellyfin: ref.watch(jellyfinClientProvider),
     db: ref.watch(libraryDbProvider),
+    storage: ref.watch(appStorageProvider),
   );
 });
 

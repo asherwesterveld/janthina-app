@@ -1,13 +1,19 @@
 import 'dart:async';
 import '../api/jellyfin_client.dart';
 import '../models/media_models.dart';
+import 'app_storage.dart';
 import 'library_db.dart';
 
 class LibraryRepository {
-  LibraryRepository({required this.jellyfin, required this.db});
+  LibraryRepository({
+    required this.jellyfin,
+    required this.db,
+    this.storage,
+  });
 
   final JellyfinClient jellyfin;
   final LibraryDb db;
+  final AppStorage? storage;
 
   Future<void> _fetchAllPages<T>(
     Future<List<T>> Function(int startIndex, int limit) fetcher,
@@ -125,8 +131,16 @@ class LibraryRepository {
     return fresh;
   }
 
-  Future<void> warmSync() async {
+  Future<void> warmSync({bool force = false}) async {
     if (!jellyfin.isAuthenticated) return;
+    if (!force && storage != null) {
+      final lastMs = storage!.getLastWarmSyncMs();
+      final ageMs = DateTime.now().millisecondsSinceEpoch - lastMs;
+      if (lastMs > 0 && ageMs < const Duration(hours: 2).inMilliseconds) {
+        final existing = await db.getAlbums(limit: 1);
+        if (existing.isNotEmpty) return;
+      }
+    }
     final gen = DateTime.now().millisecondsSinceEpoch;
     try {
       await _fetchAllPages<AlbumItem>(
@@ -154,6 +168,7 @@ class LibraryRepository {
         pageSize: 300,
       );
       await db.pruneStaleTracks(gen);
+      await storage?.setLastWarmSyncMs(DateTime.now().millisecondsSinceEpoch);
     } catch (_) {}
   }
 }

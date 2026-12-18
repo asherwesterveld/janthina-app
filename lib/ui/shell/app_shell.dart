@@ -19,6 +19,7 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell>
     with SingleTickerProviderStateMixin {
   int _tabIndex = 0;
+  final Set<int> _builtTabs = {0};
   bool _skippedLogin = false;
   bool _warmedUp = false;
   bool _playerExpanded = false;
@@ -79,7 +80,9 @@ class _AppShellState extends ConsumerState<AppShell>
     if (_warmedUp) return;
     _warmedUp = true;
     unawaited(
-      ref.read(libraryRepositoryProvider).warmSync().then((_) async {
+      Future<void>.delayed(const Duration(seconds: 2)).then((_) async {
+        if (!mounted) return;
+        await ref.read(libraryRepositoryProvider).warmSync();
         if (mounted) ref.invalidate(audiobooksProvider);
         if (mounted && !ref.read(settingsProvider).offlineMode) {
           unawaited(_syncCompanionPlugin());
@@ -138,7 +141,10 @@ class _AppShellState extends ConsumerState<AppShell>
         _searchFocusTickNotifier.value++;
       }
     } else {
-      setState(() => _tabIndex = index);
+      setState(() {
+        _builtTabs.add(index);
+        _tabIndex = index;
+      });
       _tabIndexNotifier.value = index;
       if (index == 1) {
         _searchFocusTickNotifier.value++;
@@ -228,14 +234,20 @@ class _AppShellState extends ConsumerState<AppShell>
                     onOpenLogin: () => setState(() => _skippedLogin = false),
                   ),
                 ),
-                _buildTabNavigator(
-                  1,
-                  SearchScreen(
-                    tabIndexListenable: _tabIndexNotifier,
-                    focusTickListenable: _searchFocusTickNotifier,
-                  ),
-                ),
-                _buildTabNavigator(2, const LibraryScreen()),
+                if (_builtTabs.contains(1))
+                  _buildTabNavigator(
+                    1,
+                    SearchScreen(
+                      tabIndexListenable: _tabIndexNotifier,
+                      focusTickListenable: _searchFocusTickNotifier,
+                    ),
+                  )
+                else
+                  const SizedBox.shrink(),
+                if (_builtTabs.contains(2))
+                  _buildTabNavigator(2, const LibraryScreen())
+                else
+                  const SizedBox.shrink(),
               ],
             ),
 
