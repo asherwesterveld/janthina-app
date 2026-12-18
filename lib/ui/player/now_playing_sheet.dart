@@ -6,7 +6,6 @@ import 'package:just_audio/just_audio.dart';
 import '../../core/audio/app_audio_handler.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
-import '../screens/detail_screens.dart';
 import '../screens/dislikes_screen.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/cast_sheet.dart';
@@ -52,6 +51,8 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
     required this.bottomNavHeight,
     required this.onOpenAlbum,
     required this.onOpenArtist,
+    required this.onOpenAuthor,
+    required this.onOpenPodcastShow,
     required this.onOpenFavorites,
   });
 
@@ -60,6 +61,8 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
   final double bottomNavHeight;
   final void Function(AlbumItem album) onOpenAlbum;
   final void Function(ArtistItem artist) onOpenArtist;
+  final void Function(String authorName, String? authorId) onOpenAuthor;
+  final void Function(PodcastShow show) onOpenPodcastShow;
   final VoidCallback onOpenFavorites;
 
   @override
@@ -267,14 +270,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final authorName = track.artist.trim();
     if (authorName.isEmpty) return;
     _collapse();
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AuthorDetailScreen(
-          authorName: authorName,
-          authorId: track.artistId,
-        ),
-      ),
-    );
+    widget.onOpenAuthor(authorName, track.artistId);
   }
 
   void _navigateToPodcast(BuildContext context, AudioTrack track) {
@@ -285,11 +281,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         );
     if (match == null) return;
     _collapse();
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => PodcastDetailScreen(show: match),
-      ),
-    );
+    widget.onOpenPodcastShow(match);
   }
 
   @override

@@ -4,13 +4,39 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../widgets/artwork_image.dart';
+import '../../widgets/edge_safe_dismissible.dart';
 import '../../widgets/external_links.dart';
 import '../../widgets/media_track_tile.dart';
 
+enum _PlaylistSort {
+  playlistOrder,
+  dateAddedDesc,
+  releaseDateDesc,
+  nameAsc,
+  artistAsc,
+  albumAsc,
+}
+
+typedef _PlaylistRow = ({
+  AudioTrack track,
+  String entryId,
+  DateTime? dateAdded,
+  DateTime? releaseDate,
+});
+
 class PlaylistDetailScreen extends ConsumerStatefulWidget {
-  const PlaylistDetailScreen({super.key, required this.playlist});
+  const PlaylistDetailScreen({
+    super.key,
+    required this.playlist,
+    this.isFavorites = false,
+  });
+
+  const PlaylistDetailScreen.favorites({super.key})
+      : playlist = const PlaylistItem(id: '__favorites__', name: 'Liked Music'),
+        isFavorites = true;
 
   final PlaylistItem playlist;
+  final bool isFavorites;
 
   @override
   ConsumerState<PlaylistDetailScreen> createState() =>
@@ -18,29 +44,37 @@ class PlaylistDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
-  List<({AudioTrack track, String entryId})> _entries = const [];
+  List<_PlaylistRow> _entries = const [];
   bool _loading = true;
-  final Map<String, ({int index, AudioTrack track, String entryId, Timer timer})>
+  _PlaylistSort _sort = _PlaylistSort.playlistOrder;
+  final Map<String, ({int index, _PlaylistRow entry, Timer timer})>
       _pendingRemovals = {};
 
   @override
   void initState() {
     super.initState();
-    unawaited(_loadEntries());
+    if (widget.isFavorites) {
+      _loading = false;
+      unawaited(ref.read(favoritesProvider.notifier).refresh());
+    } else {
+      unawaited(_loadEntries());
+    }
   }
 
   @override
   void dispose() {
     for (final p in _pendingRemovals.values.toList()) {
       p.timer.cancel();
-      unawaited(
-        ref.read(jellyfinClientProvider).removeItemsFromPlaylist(
-              widget.playlist.id,
-              [p.entryId],
-            ).then((_) {
-          ref.invalidate(playlistsProvider);
-        }).catchError((_) {}),
-      );
+      if (!widget.isFavorites) {
+        unawaited(
+          ref.read(jellyfinClientProvider).removeItemsFromPlaylist(
+                widget.playlist.id,
+                [p.entry.entryId],
+              ).then((_) {
+            ref.invalidate(playlistsProvider);
+          }).catchError((_) {}),
+        );
+      }
     }
     _pendingRemovals.clear();
     super.dispose();
@@ -63,6 +97,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   }
 
   Future<void> _deletePlaylist() async {
+    if (widget.isFavorites) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dCtx) => AlertDialog(
@@ -98,6 +133,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     final pending = _pendingRemovals.remove(entryId);
     if (pending == null) return;
     pending.timer.cancel();
+    if (widget.isFavorites) return;
     try {
       await ref.read(jellyfinClientProvider).removeItemsFromPlaylist(
         widget.playlist.id,
@@ -108,17 +144,38 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
       if (mounted) {
         setState(() {
           final idx = pending.index.clamp(0, _entries.length);
-          _entries.insert(idx, (track: pending.track, entryId: pending.entryId));
+          _entries.insert(idx, pending.entry);
         });
         showAppToast(context, ref, 'Could not remove track: $e');
       }
     }
   }
 
-  Future<void> _removeEntry(
-    int index,
-    ({AudioTrack track, String entryId}) entry,
-  ) async {
+  Future<void> _removeEntry(int index, _PlaylistRow entry) async {
+    if (widget.isFavorites) {
+      ref.read(favoritesProvider.notifier).toggleOptimistic(entry.track);
+      unawaited(
+        ref.read(jellyfinClientProvider).toggleFavorite(entry.track.id, false),
+      );
+      if (!mounted) return;
+      showAppToast(
+        context,
+        ref,
+        'Removed "${entry.track.title}" from Liked Music',
+        duration: const Duration(seconds: 4),
+        actionLabel: 'Undo',
+        onAction: () {
+          ref.read(favoritesProvider.notifier).toggleOptimistic(entry.track);
+          unawaited(
+            ref
+                .read(jellyfinClientProvider)
+                .toggleFavorite(entry.track.id, true),
+          );
+        },
+      );
+      return;
+    }
+
     final idx = _entries.indexWhere((e) => e.entryId == entry.entryId);
     final restoreIdx = idx >= 0 ? idx : index;
     setState(() => _entries.removeWhere((e) => e.entryId == entry.entryId));
@@ -130,8 +187,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     );
     _pendingRemovals[entry.entryId] = (
       index: restoreIdx,
-      track: entry.track,
-      entryId: entry.entryId,
+      entry: entry,
       timer: timer,
     );
 
@@ -149,15 +205,61 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         if (mounted) {
           setState(() {
             final insertAt = pending.index.clamp(0, _entries.length);
-            _entries.insert(
-              insertAt,
-              (track: pending.track, entryId: pending.entryId),
-            );
+            _entries.insert(insertAt, pending.entry);
           });
         }
       },
     );
   }
+
+  List<_PlaylistRow> _applySort(List<_PlaylistRow> raw) {
+    if (_sort == _PlaylistSort.playlistOrder) return raw;
+    final copy = List<_PlaylistRow>.from(raw);
+    switch (_sort) {
+      case _PlaylistSort.playlistOrder:
+        break;
+      case _PlaylistSort.dateAddedDesc:
+        copy.sort((a, b) {
+          final da = a.dateAdded?.millisecondsSinceEpoch ?? 0;
+          final db = b.dateAdded?.millisecondsSinceEpoch ?? 0;
+          return db.compareTo(da);
+        });
+      case _PlaylistSort.releaseDateDesc:
+        copy.sort((a, b) {
+          final da = a.releaseDate?.millisecondsSinceEpoch ?? 0;
+          final db = b.releaseDate?.millisecondsSinceEpoch ?? 0;
+          return db.compareTo(da);
+        });
+      case _PlaylistSort.nameAsc:
+        copy.sort(
+          (a, b) => a.track.title.toLowerCase().compareTo(
+                b.track.title.toLowerCase(),
+              ),
+        );
+      case _PlaylistSort.artistAsc:
+        copy.sort(
+          (a, b) => a.track.artist.toLowerCase().compareTo(
+                b.track.artist.toLowerCase(),
+              ),
+        );
+      case _PlaylistSort.albumAsc:
+        copy.sort(
+          (a, b) => (a.track.album ?? '').toLowerCase().compareTo(
+                (b.track.album ?? '').toLowerCase(),
+              ),
+        );
+    }
+    return copy;
+  }
+
+  String get _sortLabel => switch (_sort) {
+        _PlaylistSort.playlistOrder => 'Default order',
+        _PlaylistSort.dateAddedDesc => 'Date added',
+        _PlaylistSort.releaseDateDesc => 'Date released',
+        _PlaylistSort.nameAsc => 'Name',
+        _PlaylistSort.artistAsc => 'Artist',
+        _PlaylistSort.albumAsc => 'Album',
+      };
 
   List<String> _collageUrls(List<AudioTrack> tracks) {
     final seenAlbums = <String>{};
@@ -193,8 +295,22 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
     final scheme = Theme.of(context).colorScheme;
 
-    final tracks = _entries.map((e) => e.track).toList();
-    final isLoading = _loading;
+    final rawEntries = widget.isFavorites
+        ? ref
+            .watch(favoritesProvider)
+            .map(
+              (t) => (
+                track: t,
+                entryId: t.id,
+                dateAdded: t.publishedAt,
+                releaseDate: t.publishedAt,
+              ),
+            )
+            .toList()
+        : _entries;
+    final displayedEntries = _applySort(rawEntries);
+    final tracks = displayedEntries.map((e) => e.track).toList();
+    final isLoading = !widget.isFavorites && _loading;
     final collage = _collageUrls(tracks);
     final tintSource = (widget.playlist.artworkUrl?.isNotEmpty == true)
         ? widget.playlist.artworkUrl
@@ -232,6 +348,43 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
             expandedHeight: 310,
             pinned: true,
             actions: [
+              PopupMenuButton<_PlaylistSort>(
+                tooltip: 'Sort playlist',
+                icon: Icon(
+                  Icons.sort_rounded,
+                  color: _sort != _PlaylistSort.playlistOrder
+                      ? scheme.primary
+                      : null,
+                ),
+                initialValue: _sort,
+                onSelected: (v) => setState(() => _sort = v),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: _PlaylistSort.playlistOrder,
+                    child: Text('Playlist order'),
+                  ),
+                  PopupMenuItem(
+                    value: _PlaylistSort.dateAddedDesc,
+                    child: Text('Date added'),
+                  ),
+                  PopupMenuItem(
+                    value: _PlaylistSort.releaseDateDesc,
+                    child: Text('Date released'),
+                  ),
+                  PopupMenuItem(
+                    value: _PlaylistSort.nameAsc,
+                    child: Text('Name'),
+                  ),
+                  PopupMenuItem(
+                    value: _PlaylistSort.artistAsc,
+                    child: Text('Artist'),
+                  ),
+                  PopupMenuItem(
+                    value: _PlaylistSort.albumAsc,
+                    child: Text('Album'),
+                  ),
+                ],
+              ),
               if (tracks.isNotEmpty)
                 IconButton(
                   icon: anyDownloading
@@ -287,105 +440,125 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                               );
                             },
                 ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline_rounded),
-                tooltip: 'Delete playlist',
-                onPressed: _deletePlaylist,
-              ),
+              if (!widget.isFavorites)
+                IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  tooltip: 'Delete playlist',
+                  onPressed: _deletePlaylist,
+                ),
             ],
-                flexibleSpace: FlexibleSpaceBar(
-                  background: Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [headerTint, scheme.surface],
-                      ),
-                    ),
-                    child: SafeArea(
-                      bottom: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 44, 20, 14),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (widget.playlist.artworkUrl != null &&
-                                widget.playlist.artworkUrl!.isNotEmpty)
-                              GestureDetector(
-                                onTap: () => showFullScreenArtwork(
-                                  context,
-                                  url: widget.playlist.artworkUrl,
-                                  title: widget.playlist.name,
-                                ),
-                                child: ArtworkImage(
-                                  url: highResArtworkUrl(
-                                    widget.playlist.artworkUrl,
-                                  ),
-                                  size: 152,
-                                  radius: 12,
-                                ),
-                              )
-                            else if (collage.length >= 4)
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: SizedBox(
-                                  width: 152,
-                                  height: 152,
-                                  child: GridView.count(
-                                    crossAxisCount: 2,
-                                    physics:
-                                        const NeverScrollableScrollPhysics(),
-                                    padding: EdgeInsets.zero,
-                                    children: [
-                                      for (final u in collage.take(4))
-                                        ArtworkImage(
-                                          url: u,
-                                          size: 76,
-                                          radius: 0,
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              )
-                            else
-                              ArtworkImage(
-                                url: collage.isNotEmpty ? collage.first : null,
-                                size: 152,
-                                radius: 12,
+            flexibleSpace: FlexibleSpaceBar(
+              background: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [headerTint, scheme.surface],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 44, 20, 12),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.isFavorites && collage.length < 4)
+                          Container(
+                            width: 152,
+                            height: 152,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [scheme.primary, scheme.secondary],
                               ),
-                            const SizedBox(height: 12),
-                            Text(
-                              widget.playlist.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 21,
-                                fontWeight: FontWeight.w700,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.favorite_rounded,
+                              color: Colors.white,
+                              size: 56,
+                            ),
+                          )
+                        else if (widget.playlist.artworkUrl != null &&
+                            widget.playlist.artworkUrl!.isNotEmpty)
+                          GestureDetector(
+                            onTap: () => showFullScreenArtwork(
+                              context,
+                              url: widget.playlist.artworkUrl,
+                              title: widget.playlist.name,
+                            ),
+                            child: ArtworkImage(
+                              url: highResArtworkUrl(
+                                widget.playlist.artworkUrl,
+                              ),
+                              size: 152,
+                              radius: 12,
+                            ),
+                          )
+                        else if (collage.length >= 4)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: SizedBox(
+                              width: 152,
+                              height: 152,
+                              child: GridView.count(
+                                crossAxisCount: 2,
+                                physics:
+                                    const NeverScrollableScrollPhysics(),
+                                padding: EdgeInsets.zero,
+                                children: [
+                                  for (final u in collage.take(4))
+                                    ArtworkImage(
+                                      url: u,
+                                      size: 76,
+                                      radius: 0,
+                                    ),
+                                ],
                               ),
                             ),
-                            if (subtitle.isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                subtitle,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: scheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ],
+                          )
+                        else
+                          ArtworkImage(
+                            url: collage.isNotEmpty ? collage.first : null,
+                            size: 152,
+                            radius: 12,
+                          ),
+                        const SizedBox(height: 12),
+                        Text(
+                          widget.playlist.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
+                        if (subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
               ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                  child: Row(
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
                       Expanded(
                         child: FilledButton.icon(
@@ -416,108 +589,130 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                       ),
                     ],
                   ),
+                  if (_sort != _PlaylistSort.playlistOrder) ...[
+                    const SizedBox(height: 8),
+                    InputChip(
+                      avatar: Icon(
+                        Icons.sort_rounded,
+                        size: 16,
+                        color: scheme.primary,
+                      ),
+                      label: Text(
+                        'Sort: $_sortLabel',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      onDeleted: () => setState(
+                        () => _sort = _PlaylistSort.playlistOrder,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (isLoading && tracks.isEmpty)
+            const SliverFillRemaining(
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (tracks.isEmpty)
+            SliverFillRemaining(
+              child: Center(
+                child: Text(
+                  widget.isFavorites
+                      ? 'Tap the heart on any song to add it to Liked Music.'
+                      : 'This playlist is empty.',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
               ),
-              if (isLoading && tracks.isEmpty)
-                const SliverFillRemaining(
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (tracks.isEmpty)
-                SliverFillRemaining(
-                  child: Center(
-                    child: Text(
-                      'This playlist is empty.',
-                      style: TextStyle(color: scheme.onSurfaceVariant),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.only(bottom: 150),
+              sliver: SliverList.builder(
+                itemCount: displayedEntries.length,
+                itemBuilder: (context, i) {
+                  final entry = displayedEntries[i];
+                  final track = entry.track;
+                  return EdgeSafeDismissible(
+                    key: ValueKey('pl_${entry.entryId}_$i'),
+                    background: Container(
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.only(left: 16),
+                      color: scheme.primary.withValues(alpha: 0.22),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.queue_play_next_rounded,
+                            color: scheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Play next',
+                            style: TextStyle(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.only(bottom: 150),
-                  sliver: SliverList.builder(
-                    itemCount: _entries.length,
-                    itemBuilder: (context, i) {
-                      final entry = _entries[i];
-                      final track = entry.track;
-                      return Dismissible(
-                        key: ValueKey('pl_${entry.entryId}_$i'),
-                        background: Container(
-                          alignment: Alignment.centerLeft,
-                          padding: const EdgeInsets.only(left: 16),
-                          color: scheme.primary.withValues(alpha: 0.22),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.queue_play_next_rounded,
-                                color: scheme.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Play next',
-                                style: TextStyle(
-                                  color: scheme.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
+                    secondaryBackground: Container(
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.only(right: 16),
+                      color: Colors.redAccent.withValues(alpha: 0.3),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Remove',
+                            style: TextStyle(
+                              color: Colors.redAccent,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        secondaryBackground: Container(
-                          alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.only(right: 16),
-                          color: Colors.redAccent.withValues(alpha: 0.3),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Remove',
-                                style: TextStyle(
-                                  color: Colors.redAccent,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              SizedBox(width: 8),
-                              Icon(
-                                Icons.delete_outline_rounded,
-                                color: Colors.redAccent,
-                              ),
-                            ],
+                          SizedBox(width: 8),
+                          Icon(
+                            Icons.delete_outline_rounded,
+                            color: Colors.redAccent,
                           ),
-                        ),
-                        confirmDismiss: (direction) async {
-                          if (direction == DismissDirection.startToEnd) {
-                            await ref
-                                .read(audioHandlerProvider)
-                                .enqueueNext(track);
-                            if (context.mounted) {
-                              showAppToast(
-                                context,
-                                ref,
-                                'Playing "${track.title}" next',
-                              );
-                            }
-                            return false;
-                          }
-                          return true;
-                        },
-                        onDismissed: (_) => _removeEntry(i, entry),
-                        child: MediaTrackTile(
-                          track: track,
-                          isCurrent: currentTrackId == track.id,
-                          isPlaying: isPlaying,
-                          enableSwipeActions: false,
-                          onRemoveFromPlaylist: () => _removeEntry(i, entry),
-                          onTap: () => ref
-                              .read(audioHandlerProvider)
-                              .playQueue(tracks, initialIndex: i),
-                        ),
-                      );
+                        ],
+                      ),
+                    ),
+                    confirmDismiss: (direction) async {
+                      if (direction == DismissDirection.startToEnd) {
+                        await ref
+                            .read(audioHandlerProvider)
+                            .enqueueNext(track);
+                        if (context.mounted) {
+                          showAppToast(
+                            context,
+                            ref,
+                            'Playing "${track.title}" next',
+                          );
+                        }
+                        return false;
+                      }
+                      return true;
                     },
-                  ),
-                ),
-            ],
-          ),
-        );
+                    onDismissed: (_) => _removeEntry(i, entry),
+                    child: MediaTrackTile(
+                      track: track,
+                      isCurrent: currentTrackId == track.id,
+                      isPlaying: isPlaying,
+                      enableSwipeActions: false,
+                      onRemoveFromPlaylist: () => _removeEntry(i, entry),
+                      onTap: () => ref
+                          .read(audioHandlerProvider)
+                          .playQueue(tracks, initialIndex: i),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }

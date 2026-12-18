@@ -6,6 +6,7 @@ import '../../../core/providers/app_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
+import '../../widgets/edge_safe_dismissible.dart';
 import '../../widgets/external_links.dart';
 import 'podcast_episode_detail_screen.dart';
 
@@ -403,7 +404,7 @@ class _PodcastEpisodeRow extends ConsumerWidget {
     final savedPos =
         ref.read(audioHandlerProvider).getSavedResumePosition(episode.id);
 
-    return Dismissible(
+    return EdgeSafeDismissible(
       key: ValueKey('pod_${episode.id}_$isHiddenFromInbox'),
       background: Container(
         alignment: Alignment.centerLeft,

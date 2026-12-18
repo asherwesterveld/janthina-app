@@ -5,6 +5,7 @@ import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/artwork_image.dart';
+import '../../widgets/edge_safe_dismissible.dart';
 import '../../widgets/external_links.dart';
 import '../../widgets/playing_indicator.dart';
 import 'artist_detail_screen.dart';
@@ -184,7 +185,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                               );
                             },
                 ),
-              if (!widget.album.isUnownedBook)
+              if (!_isUnowned)
                 IconButton(
                   icon: const Icon(Icons.open_in_new_rounded),
                   tooltip: 'Open in another app',
@@ -494,7 +495,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                 if (_isUnowned) {
                   return GrayscaleIf(enabled: true, child: tile);
                 }
-                return Dismissible(
+                return EdgeSafeDismissible(
                   key: ValueKey('alb_${track.id}_$index'),
                   background: Container(
                     alignment: Alignment.centerLeft,

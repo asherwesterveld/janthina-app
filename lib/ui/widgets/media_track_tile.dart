@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import 'artwork_image.dart';
+import 'edge_safe_dismissible.dart';
 import 'external_links.dart';
 import 'playing_indicator.dart';
 
@@ -95,7 +96,7 @@ class MediaTrackTile extends ConsumerWidget {
     final wrapped = GrayscaleIf(enabled: track.isUnowned, child: tile);
     if (!enableSwipeActions || track.isUnowned) return wrapped;
 
-    return Dismissible(
+    return EdgeSafeDismissible(
       key: ValueKey('mtt_${track.id}_${isPodcastInbox ? 'inbox' : 'std'}'),
       background: Container(
         alignment: Alignment.centerLeft,

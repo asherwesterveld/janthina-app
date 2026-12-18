@@ -117,6 +117,16 @@ class ArtworkImage extends StatelessWidget {
 }
 
 
+VoidCallback? _activeArtworkClose;
+
+bool dismissFullScreenArtworkIfOpen() {
+  final close = _activeArtworkClose;
+  if (close == null) return false;
+  _activeArtworkClose = null;
+  close();
+  return true;
+}
+
 void showFullScreenArtwork(
   BuildContext context, {
   required String? url,
@@ -131,6 +141,11 @@ void showFullScreenArtwork(
     barrierColor: Colors.black.withValues(alpha: 0.92),
     transitionDuration: const Duration(milliseconds: 220),
     pageBuilder: (ctx, _, _) {
+      _activeArtworkClose = () {
+        if (ctx.mounted) {
+          Navigator.of(ctx, rootNavigator: true).pop();
+        }
+      };
       final size = MediaQuery.sizeOf(ctx).shortestSide - 32;
       return Material(
         type: MaterialType.transparency,
@@ -202,5 +217,7 @@ void showFullScreenArtwork(
     },
     transitionBuilder: (_, anim, _, child) =>
         FadeTransition(opacity: anim, child: child),
-  );
+  ).whenComplete(() {
+    _activeArtworkClose = null;
+  });
 }

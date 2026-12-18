@@ -8,6 +8,7 @@ import '../screens/home_screen.dart';
 import '../screens/library_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/search_screen.dart';
+import '../widgets/artwork_image.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
@@ -204,6 +205,7 @@ class _AppShellState extends ConsumerState<AppShell>
       canPop: canSystemPop,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
+        if (dismissFullScreenArtworkIfOpen()) return;
         final rootNav = Navigator.of(context, rootNavigator: true);
         if (rootNav.canPop()) {
           rootNav.pop();
@@ -288,6 +290,11 @@ class _AppShellState extends ConsumerState<AppShell>
                   _pushInActiveTab(AlbumDetailScreen(album: album)),
               onOpenArtist: (artist) =>
                   _pushInActiveTab(ArtistDetailScreen(artist: artist)),
+              onOpenAuthor: (name, id) => _pushInActiveTab(
+                AuthorDetailScreen(authorName: name, authorId: id),
+              ),
+              onOpenPodcastShow: (show) =>
+                  _pushInActiveTab(PodcastDetailScreen(show: show)),
               onOpenFavorites: () =>
                   _pushInActiveTab(const FavoritesDetailScreen()),
             ),

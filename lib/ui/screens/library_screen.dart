@@ -5,6 +5,7 @@ import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/edge_safe_dismissible.dart';
 import '../widgets/external_links.dart';
 import '../widgets/media_track_tile.dart';
 import '../widgets/simple_input_dialog.dart';
@@ -1073,7 +1074,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           artworkUrl: ep.artworkUrl,
         );
 
-    return Dismissible(
+    return EdgeSafeDismissible(
       key: ValueKey('lib_ep_${ep.id}_$index'),
       background: Container(
         alignment: Alignment.centerLeft,

@@ -1297,7 +1297,14 @@ class JellyfinClient {
     return entries.map((e) => e.track).toList();
   }
 
-  Future<List<({AudioTrack track, String entryId})>> getPlaylistEntries(
+  Future<
+      List<
+          ({
+            AudioTrack track,
+            String entryId,
+            DateTime? dateAdded,
+            DateTime? releaseDate,
+          })>> getPlaylistEntries(
     String playlistId,
   ) async {
     final s = _session;
@@ -1306,7 +1313,8 @@ class JellyfinClient {
       '${s.serverUrl}/Playlists/$playlistId/Items',
       queryParameters: {
         'UserId': s.userId,
-        'Fields': 'PrimaryImageAspectRatio,UserData',
+        'Fields':
+            'PrimaryImageAspectRatio,UserData,DateCreated,PremiereDate,ProductionYear',
       },
       options: _authedOptions(),
     );
@@ -1315,7 +1323,18 @@ class JellyfinClient {
       final map = e as Map<String, dynamic>;
       final entryId =
           (map['PlaylistItemId'] as String?) ?? (map['Id'] as String);
-      return (track: _parseTrack(map), entryId: entryId);
+      final dateAdded = DateTime.tryParse((map['DateCreated'] as String?) ?? '');
+      final premiere =
+          DateTime.tryParse((map['PremiereDate'] as String?) ?? '');
+      final prodYear = map['ProductionYear'];
+      final releaseDate = premiere ??
+          (prodYear is int && prodYear > 0 ? DateTime(prodYear) : null);
+      return (
+        track: _parseTrack(map),
+        entryId: entryId,
+        dateAdded: dateAdded,
+        releaseDate: releaseDate,
+      );
     }).toList();
   }
 
