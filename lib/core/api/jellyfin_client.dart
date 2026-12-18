@@ -837,7 +837,7 @@ class JellyfinClient {
         .toList();
   }
 
-  Future<List<AudioTrack>> getFavoriteTracks({int limit = 200}) async {
+  Future<List<AudioTrack>> getFavoriteTracks({int limit = 1000}) async {
     return _fetchTracks(
       filters: 'IsFavorite',
       sortBy: 'DatePlayed,SortName',

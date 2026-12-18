@@ -831,7 +831,9 @@ void showTrackOptionsSheet(
                             onPressed: () {
                               cRef
                                   .read(favoritesProvider.notifier)
-                                  .toggleOptimistic(track);
+                                  .toggleOptimistic(
+                                    track.copyWith(isFavorite: !isFav),
+                                  );
                               unawaited(
                                 cRef
                                     .read(jellyfinClientProvider)

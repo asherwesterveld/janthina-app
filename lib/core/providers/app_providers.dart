@@ -810,6 +810,10 @@ final audiobooksProvider = StreamProvider<List<AlbumItem>>((ref) {
 });
 
 class FavoritesNotifier extends Notifier<List<AudioTrack>> {
+  final Map<String, ({AudioTrack track, DateTime at})> _pendingAdds = {};
+  final Map<String, DateTime> _pendingRemoves = {};
+  static const _grace = Duration(seconds: 15);
+
   @override
   List<AudioTrack> build() {
     final session = ref.watch(authProvider);
@@ -821,18 +825,34 @@ class FavoritesNotifier extends Notifier<List<AudioTrack>> {
   Future<void> _refresh() async {
     try {
       final list = await ref.read(jellyfinClientProvider).getFavoriteTracks();
-      state = list;
+      final now = DateTime.now();
+      _pendingAdds.removeWhere((_, v) => now.difference(v.at) > _grace);
+      _pendingRemoves.removeWhere((_, at) => now.difference(at) > _grace);
+
+      final filtered =
+          list.where((t) => !_pendingRemoves.containsKey(t.id)).toList();
+      final existingIds = filtered.map((t) => t.id).toSet();
+      final missingAdds = _pendingAdds.values
+          .where((v) => !existingIds.contains(v.track.id))
+          .map((v) => v.track)
+          .toList();
+      state = [...missingAdds, ...filtered];
     } catch (_) {}
   }
 
   Future<void> refresh() => _refresh();
 
   void toggleOptimistic(AudioTrack track) {
+    final now = DateTime.now();
     if (track.isFavorite) {
+      _pendingRemoves.remove(track.id);
+      _pendingAdds[track.id] = (track: track, at: now);
       if (!state.any((t) => t.id == track.id)) {
         state = [track, ...state];
       }
     } else {
+      _pendingAdds.remove(track.id);
+      _pendingRemoves[track.id] = now;
       state = state.where((t) => t.id != track.id).toList();
     }
   }

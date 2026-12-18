@@ -20,6 +20,7 @@ enum _PlaylistSort {
 typedef _PlaylistRow = ({
   AudioTrack track,
   String entryId,
+  int originalIndex,
   DateTime? dateAdded,
   DateTime? releaseDate,
 });
@@ -87,7 +88,16 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
           .getPlaylistEntries(widget.playlist.id);
       if (mounted) {
         setState(() {
-          _entries = loaded;
+          _entries = [
+            for (var i = 0; i < loaded.length; i++)
+              (
+                track: loaded[i].track,
+                entryId: loaded[i].entryId,
+                originalIndex: i,
+                dateAdded: loaded[i].dateAdded,
+                releaseDate: loaded[i].releaseDate,
+              ),
+          ];
           _loading = false;
         });
       }
@@ -153,7 +163,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
 
   Future<void> _removeEntry(int index, _PlaylistRow entry) async {
     if (widget.isFavorites) {
-      ref.read(favoritesProvider.notifier).toggleOptimistic(entry.track);
+      ref
+          .read(favoritesProvider.notifier)
+          .toggleOptimistic(entry.track.copyWith(isFavorite: false));
       unawaited(
         ref.read(jellyfinClientProvider).toggleFavorite(entry.track.id, false),
       );
@@ -165,7 +177,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         duration: const Duration(seconds: 4),
         actionLabel: 'Undo',
         onAction: () {
-          ref.read(favoritesProvider.notifier).toggleOptimistic(entry.track);
+          ref
+              .read(favoritesProvider.notifier)
+              .toggleOptimistic(entry.track.copyWith(isFavorite: true));
           unawaited(
             ref
                 .read(jellyfinClientProvider)
@@ -219,11 +233,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
       case _PlaylistSort.playlistOrder:
         break;
       case _PlaylistSort.dateAddedDesc:
-        copy.sort((a, b) {
-          final da = a.dateAdded?.millisecondsSinceEpoch ?? 0;
-          final db = b.dateAdded?.millisecondsSinceEpoch ?? 0;
-          return db.compareTo(da);
-        });
+        copy.sort((a, b) => b.originalIndex.compareTo(a.originalIndex));
       case _PlaylistSort.releaseDateDesc:
         copy.sort((a, b) {
           final da = a.releaseDate?.millisecondsSinceEpoch ?? 0;
@@ -296,17 +306,16 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     final rawEntries = widget.isFavorites
-        ? ref
-            .watch(favoritesProvider)
-            .map(
-              (t) => (
-                track: t,
-                entryId: t.id,
-                dateAdded: t.publishedAt,
-                releaseDate: t.publishedAt,
+        ? [
+            for (var i = 0; i < ref.watch(favoritesProvider).length; i++)
+              (
+                track: ref.watch(favoritesProvider)[i],
+                entryId: ref.watch(favoritesProvider)[i].id,
+                originalIndex: i,
+                dateAdded: ref.watch(favoritesProvider)[i].publishedAt,
+                releaseDate: ref.watch(favoritesProvider)[i].publishedAt,
               ),
-            )
-            .toList()
+          ]
         : _entries;
     final displayedEntries = _applySort(rawEntries);
     final tracks = displayedEntries.map((e) => e.track).toList();

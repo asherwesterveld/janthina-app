@@ -117,13 +117,12 @@ class ArtworkImage extends StatelessWidget {
 }
 
 
-VoidCallback? _activeArtworkClose;
+final ValueNotifier<({String url, String? title, MediaKind kind})?>
+    fullScreenArtworkNotifier = ValueNotifier(null);
 
 bool dismissFullScreenArtworkIfOpen() {
-  final close = _activeArtworkClose;
-  if (close == null) return false;
-  _activeArtworkClose = null;
-  close();
+  if (fullScreenArtworkNotifier.value == null) return false;
+  fullScreenArtworkNotifier.value = null;
   return true;
 }
 
@@ -134,90 +133,89 @@ void showFullScreenArtwork(
   MediaKind kind = MediaKind.music,
 }) {
   if (url == null || url.isEmpty) return;
-  showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Close artwork',
-    barrierColor: Colors.black.withValues(alpha: 0.92),
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (ctx, _, _) {
-      _activeArtworkClose = () {
-        if (ctx.mounted) {
-          Navigator.of(ctx, rootNavigator: true).pop();
-        }
-      };
-      final size = MediaQuery.sizeOf(ctx).shortestSide - 32;
-      return Material(
-        type: MaterialType.transparency,
-        child: SafeArea(
-          child: Stack(
-            children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(ctx).pop(),
-                child: InteractiveViewer(
-                  minScale: 1.0,
-                  maxScale: 5.0,
-                  clipBehavior: Clip.none,
-                  child: SizedBox.expand(
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: GestureDetector(
-                          onTap: () {},
-                          child: ArtworkImage(
-                            url: highResArtworkUrl(url),
-                            size: size,
-                            radius: 12,
-                            kind: kind,
-                            cacheWidth: 1600,
+  fullScreenArtworkNotifier.value = (url: url, title: title, kind: kind);
+}
+
+class FullScreenArtworkOverlay extends StatelessWidget {
+  const FullScreenArtworkOverlay({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<({String url, String? title, MediaKind kind})?>(
+      valueListenable: fullScreenArtworkNotifier,
+      builder: (ctx, payload, _) {
+        if (payload == null) return const SizedBox.shrink();
+        final size = MediaQuery.sizeOf(ctx).shortestSide - 32;
+        return Positioned.fill(
+          child: Material(
+            color: Colors.black.withValues(alpha: 0.94),
+            child: SafeArea(
+              child: Stack(
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => fullScreenArtworkNotifier.value = null,
+                    child: InteractiveViewer(
+                      minScale: 1.0,
+                      maxScale: 5.0,
+                      clipBehavior: Clip.none,
+                      child: SizedBox.expand(
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: GestureDetector(
+                              onTap: () {},
+                              child: ArtworkImage(
+                                url: highResArtworkUrl(payload.url),
+                                size: size,
+                                radius: 12,
+                                kind: payload.kind,
+                                cacheWidth: 1600,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
-              Positioned(
-                top: 8,
-                right: 8,
-                child: IconButton(
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    color: Colors.white,
-                    size: 28,
-                  ),
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.of(ctx).pop(),
-                ),
-              ),
-              if (title != null && title.trim().isNotEmpty)
-                Positioned(
-                  left: 24,
-                  right: 24,
-                  bottom: 20,
-                  child: IgnorePointer(
-                    child: Text(
-                      title,
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: IconButton(
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white,
+                        size: 28,
                       ),
+                      tooltip: 'Close',
+                      onPressed: () => fullScreenArtworkNotifier.value = null,
                     ),
                   ),
-                ),
-            ],
+                  if (payload.title != null && payload.title!.trim().isNotEmpty)
+                    Positioned(
+                      left: 24,
+                      right: 24,
+                      bottom: 20,
+                      child: IgnorePointer(
+                        child: Text(
+                          payload.title!,
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
-        ),
-      );
-    },
-    transitionBuilder: (_, anim, _, child) =>
-        FadeTransition(opacity: anim, child: child),
-  ).whenComplete(() {
-    _activeArtworkClose = null;
-  });
+        );
+      },
+    );
+  }
 }

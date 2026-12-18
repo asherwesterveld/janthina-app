@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../player/now_playing_sheet.dart';
 import '../screens/detail_screens.dart';
@@ -198,36 +199,43 @@ class _AppShellState extends ConsumerState<AppShell>
 
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-    final canSystemPop =
-        _tabIndex == 0 && !_playerExpanded && !_tabCanPop[0];
-
-    return PopScope(
-      canPop: canSystemPop,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        if (dismissFullScreenArtworkIfOpen()) return;
-        final rootNav = Navigator.of(context, rootNavigator: true);
-        if (rootNav.canPop()) {
-          rootNav.pop();
-          return;
-        }
-        if (_playerController.value >= 0.1) {
-          _playerController.animateTo(
-            0.0,
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-          );
-          return;
-        }
-        final nav = _tabNavKeys[_tabIndex].currentState;
-        if (nav != null && nav.canPop()) {
-          nav.pop();
-          return;
-        }
-        if (_tabIndex != 0) {
-          setState(() => _tabIndex = 0);
-          _tabIndexNotifier.value = 0;
-        }
+    return ValueListenableBuilder<({String url, String? title, MediaKind kind})?>(
+      valueListenable: fullScreenArtworkNotifier,
+      builder: (context, artworkPayload, child) {
+        final canSystemPop = artworkPayload == null &&
+            _tabIndex == 0 &&
+            !_playerExpanded &&
+            !_tabCanPop[0];
+        return PopScope(
+          canPop: canSystemPop,
+          onPopInvokedWithResult: (didPop, _) async {
+            if (didPop) return;
+            if (dismissFullScreenArtworkIfOpen()) return;
+            final rootNav = Navigator.of(context, rootNavigator: true);
+            if (rootNav.canPop()) {
+              rootNav.pop();
+              return;
+            }
+            if (_playerController.value >= 0.1) {
+              _playerController.animateTo(
+                0.0,
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+              );
+              return;
+            }
+            final nav = _tabNavKeys[_tabIndex].currentState;
+            if (nav != null && nav.canPop()) {
+              nav.pop();
+              return;
+            }
+            if (_tabIndex != 0) {
+              setState(() => _tabIndex = 0);
+              _tabIndexNotifier.value = 0;
+            }
+          },
+          child: child!,
+        );
       },
       child: Scaffold(
         resizeToAvoidBottomInset: false,
@@ -298,6 +306,7 @@ class _AppShellState extends ConsumerState<AppShell>
               onOpenFavorites: () =>
                   _pushInActiveTab(const FavoritesDetailScreen()),
             ),
+            const FullScreenArtworkOverlay(),
           ],
         ),
       ),
