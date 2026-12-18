@@ -598,6 +598,12 @@ class LibraryDb {
         .go();
   }
 
+  Future<void> deleteDownloadRecords(List<String> trackIds) async {
+    if (trackIds.isEmpty) return;
+    await (_db.delete(_db.downloads)..where((t) => t.trackId.isIn(trackIds)))
+        .go();
+  }
+
   Future<void> clearDownloadRecords() async {
     await _db.delete(_db.downloads).go();
   }

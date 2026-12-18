@@ -140,6 +140,7 @@ class DownloadManager {
   final ValueNotifier<DownloadsState> stateNotifier =
       ValueNotifier<DownloadsState>(const DownloadsState());
   final Map<String, Completer<void>> _inFlight = {};
+  final Map<String, DateTime> _lastProgressEmit = {};
 
   DownloadsState get state => stateNotifier.value;
 
@@ -212,31 +213,55 @@ class DownloadManager {
     final map = <String, DownloadedItem>{};
     for (final row in rows) {
       final absPath = p.join(_docsDirPath, row.relativePath);
-      if (File(absPath).existsSync()) {
-        map[row.trackId] = DownloadedItem(
-          trackId: row.trackId,
-          title: row.title,
-          artist: row.artist,
-          album: row.album,
-          albumId: row.albumId,
-          artistId: row.artistId,
-          artworkUrl: row.artworkUrl,
-          localPath: absPath,
-          relativePath: row.relativePath,
-          sizeBytes: row.sizeBytes,
-          kind: MediaKind.values.firstWhere(
-            (k) => k.name == row.kind,
-            orElse: () => MediaKind.music,
-          ),
-          durationMs: row.durationMs,
-          downloadedAt: DateTime.fromMillisecondsSinceEpoch(row.downloadedAt),
-          isSmart: row.isSmart,
-        );
-      } else {
-        await _db.deleteDownloadRecord(row.trackId);
-      }
+      map[row.trackId] = DownloadedItem(
+        trackId: row.trackId,
+        title: row.title,
+        artist: row.artist,
+        album: row.album,
+        albumId: row.albumId,
+        artistId: row.artistId,
+        artworkUrl: row.artworkUrl,
+        localPath: absPath,
+        relativePath: row.relativePath,
+        sizeBytes: row.sizeBytes,
+        kind: MediaKind.values.firstWhere(
+          (k) => k.name == row.kind,
+          orElse: () => MediaKind.music,
+        ),
+        durationMs: row.durationMs,
+        downloadedAt: DateTime.fromMillisecondsSinceEpoch(row.downloadedAt),
+        isSmart: row.isSmart,
+      );
     }
     stateNotifier.value = DownloadsState(items: map);
+    if (map.isNotEmpty) {
+      unawaited(_verifyFilesInBackground(map));
+    }
+  }
+
+  Future<void> _verifyFilesInBackground(
+    Map<String, DownloadedItem> loaded,
+  ) async {
+    await Future<void>.delayed(const Duration(seconds: 2));
+    final missingIds = <String>[];
+    for (final entry in loaded.entries) {
+      if (!await File(entry.value.localPath).exists()) {
+        missingIds.add(entry.key);
+      }
+    }
+    if (missingIds.isEmpty) return;
+    await _db.deleteDownloadRecords(missingIds);
+    final nextItems = Map<String, DownloadedItem>.from(state.items);
+    var changed = false;
+    for (final id in missingIds) {
+      if (nextItems.remove(id) != null) changed = true;
+    }
+    if (changed) {
+      stateNotifier.value = DownloadsState(
+        items: nextItems,
+        progress: state.progress,
+      );
+    }
   }
 
   Future<void> _initBackgroundDownloader() async {
@@ -556,6 +581,17 @@ class DownloadManager {
   }
 
   void _setProgress(String trackId, double value) {
+    final now = DateTime.now();
+    final prevAt = _lastProgressEmit[trackId];
+    final prevVal = state.progress[trackId];
+    if (prevAt != null &&
+        prevVal != null &&
+        value < 0.99 &&
+        (value - prevVal).abs() < 0.1 &&
+        now.difference(prevAt) < const Duration(milliseconds: 250)) {
+      return;
+    }
+    _lastProgressEmit[trackId] = now;
     final nextProg = Map<String, double>.from(state.progress)..[trackId] = value;
     stateNotifier.value = DownloadsState(items: state.items, progress: nextProg);
   }
