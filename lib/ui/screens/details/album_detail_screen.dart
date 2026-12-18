@@ -96,7 +96,31 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
     final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.35);
+    final scheme = Theme.of(context).colorScheme;
     final tracks = _tracks ?? const <AudioTrack>[];
+    final allDownloaded = tracks.isNotEmpty &&
+        !_isUnowned &&
+        ref.watch(
+          downloadsProvider.select(
+            (s) => tracks.every((t) => s.isDownloaded(t.id)),
+          ),
+        );
+    final anyDownloading = tracks.isNotEmpty &&
+        !_isUnowned &&
+        ref.watch(
+          downloadProgressProvider.select(
+            (m) => tracks.any((t) => m.containsKey(t.id)),
+          ),
+        );
+    final totalRuntime = tracks.fold<Duration>(
+      Duration.zero,
+      (sum, t) => sum + t.duration,
+    );
+    final runtimeLabel = totalRuntime > Duration.zero
+        ? (totalRuntime.inHours > 0
+            ? '${totalRuntime.inHours}h ${totalRuntime.inMinutes.remainder(60)}m'
+            : '${totalRuntime.inMinutes}m')
+        : null;
 
     return Scaffold(
       body: CustomScrollView(
@@ -107,22 +131,52 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
             actions: [
               if (tracks.isNotEmpty && !_isUnowned)
                 IconButton(
-                  icon: const Icon(Icons.download_for_offline_outlined),
-                  tooltip: 'Download all',
-                  onPressed: () {
-                    final cap = ref.read(settingsProvider).smartDownloadCapMb;
-                    unawaited(
-                      ref
-                          .read(downloadManagerProvider)
-                          .downloadTracks(tracks, maxCapMb: cap),
-                    );
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Downloading ${tracks.length} tracks...'),
-                      ),
-                    );
-                  },
+                  icon: anyDownloading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          allDownloaded
+                              ? Icons.download_done_rounded
+                              : Icons.download_for_offline_outlined,
+                          color: allDownloaded ? scheme.primary : null,
+                        ),
+                  style: allDownloaded
+                      ? IconButton.styleFrom(
+                          backgroundColor:
+                              scheme.primary.withValues(alpha: 0.18),
+                        )
+                      : null,
+                  tooltip: allDownloaded ? 'Downloaded' : 'Download all',
+                  onPressed: allDownloaded || anyDownloading
+                      ? null
+                      : () {
+                          final cap =
+                              ref.read(settingsProvider).smartDownloadCapMb;
+                          unawaited(
+                            ref
+                                .read(downloadManagerProvider)
+                                .downloadTracks(tracks, maxCapMb: cap),
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content:
+                                  Text('Downloading ${tracks.length} tracks...'),
+                            ),
+                          );
+                        },
                 ),
+              IconButton(
+                icon: const Icon(Icons.open_in_new_rounded),
+                tooltip: 'Open in another app',
+                onPressed: () => showOpenInAnotherAppSheet(
+                  context,
+                  '${widget.album.title} ${widget.album.artist}',
+                  kind: widget.album.kind,
+                ),
+              ),
             ],
             flexibleSpace: FlexibleSpaceBar(
               background: Container(
@@ -204,13 +258,18 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                               vertical: 2,
                             ),
                             child: Text(
-                              '${widget.album.artist}${widget.album.year != null ? ' • ${widget.album.year}' : ''}',
+                              [
+                                widget.album.artist,
+                                if (widget.album.year != null)
+                                  '${widget.album.year}',
+                                if (tracks.isNotEmpty)
+                                  '${tracks.length} tracks',
+                                ?runtimeLabel,
+                              ].join(' • '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
+                                color: scheme.onSurfaceVariant,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
