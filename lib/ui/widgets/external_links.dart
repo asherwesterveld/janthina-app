@@ -113,7 +113,6 @@ Future<void> showAddToPlaylistSheet(
 ) async {
   if (track.isUnowned) return;
   final jf = ref.read(jellyfinClientProvider);
-  final playlists = await ref.read(playlistsProvider.future);
   if (!context.mounted) return;
 
   await showModalBottomSheet<void>(
@@ -124,90 +123,160 @@ Future<void> showAddToPlaylistSheet(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const ListTile(
-            title: Text(
-              'Add to playlist',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.playlist_add_rounded),
-            title: const Text('New playlist'),
-            onTap: () async {
-              Navigator.pop(ctx);
-              final ctrl = TextEditingController(text: track.title);
-              final name = await showDialog<String>(
-                context: context,
-                builder: (dCtx) => AlertDialog(
-                  title: const Text('New playlist'),
-                  content: TextField(
-                    controller: ctrl,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Playlist name',
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dCtx),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dCtx, ctrl.text.trim()),
-                      child: const Text('Create'),
-                    ),
-                  ],
+      child: Consumer(
+        builder: (ctx, sheetRef, _) {
+          final playlistsAsync = sheetRef.watch(playlistsProvider);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text(
+                  'Add to playlist',
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
-              );
-              if (name == null || name.isEmpty) return;
-              await jf.createPlaylist(name: name, itemIds: [track.id]);
-              ref.invalidate(playlistsProvider);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(
-                    SnackBar(content: Text('Added to "$name"')),
+              ),
+              ListTile(
+                leading: const Icon(Icons.playlist_add_rounded),
+                title: const Text('New playlist'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final ctrl = TextEditingController(text: track.title);
+                  final name = await showDialog<String>(
+                    context: context,
+                    builder: (dCtx) => AlertDialog(
+                      title: const Text('New playlist'),
+                      content: TextField(
+                        controller: ctrl,
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Playlist name',
+                        ),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dCtx),
+                          child: const Text('Cancel'),
+                        ),
+                        FilledButton(
+                          onPressed: () =>
+                              Navigator.pop(dCtx, ctrl.text.trim()),
+                          child: const Text('Create'),
+                        ),
+                      ],
+                    ),
                   );
-              }
-            },
-          ),
-          if (playlists.isNotEmpty) const Divider(height: 8),
-          Flexible(
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: playlists.length,
-              itemBuilder: (_, i) {
-                final pl = playlists[i];
-                return ListTile(
-                  leading: ArtworkImage(url: pl.artworkUrl, size: 40),
-                  title: Text(
-                    pl.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: pl.trackCount != null
-                      ? Text('${pl.trackCount} tracks')
-                      : null,
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await jf.addItemsToPlaylist(pl.id, [track.id]);
+                  if (name == null || name.isEmpty) return;
+                  try {
+                    await jf.createPlaylist(name: name, itemIds: [track.id]);
                     ref.invalidate(playlistsProvider);
                     if (context.mounted) {
                       ScaffoldMessenger.of(context)
                         ..hideCurrentSnackBar()
                         ..showSnackBar(
-                          SnackBar(content: Text('Added to "${pl.name}"')),
+                          SnackBar(content: Text('Added to "$name"')),
                         );
                     }
-                  },
-                );
-              },
-            ),
-          ),
-        ],
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(content: Text('Could not create playlist: $e')),
+                        );
+                    }
+                  }
+                },
+              ),
+              playlistsAsync.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (err, _) => Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Could not load playlists: $err'),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () => sheetRef.invalidate(playlistsProvider),
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ),
+                data: (playlists) {
+                  if (playlists.isEmpty) return const SizedBox(height: 8);
+                  return Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Divider(height: 8),
+                        Flexible(
+                          child: ListView.builder(
+                            shrinkWrap: true,
+                            itemCount: playlists.length,
+                            itemBuilder: (_, i) {
+                              final pl = playlists[i];
+                              return ListTile(
+                                leading: ArtworkImage(
+                                  url: pl.artworkUrl,
+                                  size: 40,
+                                ),
+                                title: Text(
+                                  pl.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: pl.trackCount != null
+                                    ? Text('${pl.trackCount} tracks')
+                                    : null,
+                                onTap: () async {
+                                  Navigator.pop(ctx);
+                                  try {
+                                    await jf.addItemsToPlaylist(
+                                      pl.id,
+                                      [track.id],
+                                    );
+                                    ref.invalidate(playlistsProvider);
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                        ..hideCurrentSnackBar()
+                                        ..showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'Added to "${pl.name}"',
+                                            ),
+                                          ),
+                                        );
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                        ..hideCurrentSnackBar()
+                                        ..showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'Could not add to playlist: $e',
+                                            ),
+                                          ),
+                                        );
+                                    }
+                                  }
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+          );
+        },
       ),
     ),
   );
