@@ -614,15 +614,18 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             height: drawerArtSize,
                             child: NotificationListener<ScrollEndNotification>(
                               onNotification: (n) {
-                                if (_isProgrammaticJump ||
+                                if (n.depth != 0 ||
+                                    n.metrics.axis != Axis.horizontal ||
+                                    _isProgrammaticJump ||
                                     !(_coverPageCtrl?.hasClients ?? false)) {
                                   return false;
                                 }
                                 final settled =
                                     _coverPageCtrl!.page?.round() ?? -1;
+                                final liveSnap = ref.read(playbackProvider);
                                 if (settled >= 0 &&
-                                    settled < playback.queue.length &&
-                                    settled != playback.currentIndex) {
+                                    settled < liveSnap.queue.length &&
+                                    settled != liveSnap.currentIndex) {
                                   _markPendingJump(cover: settled);
                                   handler.jumpToQueueIndex(settled);
                                 }
@@ -833,14 +836,17 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
               child: usePager
                   ? NotificationListener<ScrollEndNotification>(
                           onNotification: (n) {
-                            if (_isMiniProgrammaticJump ||
+                            if (n.depth != 0 ||
+                                n.metrics.axis != Axis.horizontal ||
+                                _isMiniProgrammaticJump ||
                                 !(_miniPageCtrl?.hasClients ?? false)) {
                               return false;
                             }
                             final settled = _miniPageCtrl!.page?.round() ?? -1;
+                            final liveSnap = ref.read(playbackProvider);
                             if (settled >= 0 &&
-                                settled < playback.queue.length &&
-                                settled != playback.currentIndex) {
+                                settled < liveSnap.queue.length &&
+                                settled != liveSnap.currentIndex) {
                               _markPendingJump(mini: settled);
                               handler.jumpToQueueIndex(settled);
                             }

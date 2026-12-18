@@ -126,6 +126,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<List<AudioTrack>> Function(AudioTrack seed)? onFetchAutoplayRadio;
   String? _autoplayFetchedForTrackId;
   bool _isFetchingAutoplay = false;
+  bool _isJumpingIndex = false;
 
   /// Suppresses local player events while handing off to Cast (replaces fixed
   /// timer). Cleared when Cast connects, fails connecting, or user plays locally.
@@ -467,6 +468,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   void _syncLocalTrackIndex(int? idx) {
     if (_syncingLocalIndex ||
+        _isJumpingIndex ||
         _isCasting ||
         _localSuppressedForCast ||
         idx == null ||
@@ -874,12 +876,17 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       clearError: true,
     ));
 
-    await _engine.jumpToIndex(
-      index,
-      position: resumeAt,
-      track: track,
-      fullQueue: _snapshot.queue,
-    );
+    _isJumpingIndex = true;
+    try {
+      await _engine.jumpToIndex(
+        index,
+        position: resumeAt,
+        track: track,
+        fullQueue: _snapshot.queue,
+      );
+    } finally {
+      _isJumpingIndex = false;
+    }
     _reportStartIfJellyfin(track, resumeAt);
     await _applyReplayGain(track);
     _maybePrefetchAutoplayRadio();

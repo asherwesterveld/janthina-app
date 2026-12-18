@@ -207,8 +207,16 @@ class LocalAudioEngine implements PlaybackEngine {
       );
       return;
     }
-    await _player.seek(position, index: index);
-    unawaited(_player.play());
+    final generation = ++_loadGeneration;
+    _isLoadingSource = true;
+    try {
+      await _player.seek(position, index: index);
+      unawaited(_player.play());
+    } finally {
+      if (generation == _loadGeneration) {
+        _isLoadingSource = false;
+      }
+    }
   }
 
   @override
