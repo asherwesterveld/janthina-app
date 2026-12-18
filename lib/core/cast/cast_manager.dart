@@ -111,6 +111,10 @@ class CastManager {
   List<AudioTrack> _activeQueue = const [];
   int _pendingIndex = 0;
   Duration _pendingPosition = Duration.zero;
+  bool? _optimisticPlaying;
+  DateTime? _optimisticPlayingUntil;
+  Duration? _optimisticPosition;
+  DateTime? _optimisticPositionUntil;
 
   CastState get state => stateNotifier.value;
 
@@ -162,6 +166,10 @@ class CastManager {
     final connected = (map['connected'] as bool?) ?? false;
     if (!connected) {
       _pendingQueue = const [];
+      _optimisticPlaying = null;
+      _optimisticPlayingUntil = null;
+      _optimisticPosition = null;
+      _optimisticPositionUntil = null;
       stateNotifier.value = state.copyWith(
         clearConnectedDevice: true,
         clearTrackId: true,
@@ -188,7 +196,7 @@ class CastManager {
     final durMs = (map['durationMs'] as num?)?.toInt() ?? 0;
     final trackId = map['currentTrackId'] as String?;
 
-    final nextPos = (posMs == 0 &&
+    var effectivePos = (posMs == 0 &&
             ((buffering && state.position > Duration.zero) ||
                 (_pendingQueue.isNotEmpty &&
                     !playing &&
@@ -196,13 +204,36 @@ class CastManager {
         ? state.position
         : Duration(milliseconds: posMs);
 
+    final now = DateTime.now();
+    var effectivePlaying = buffering ? state.isPlaying : playing;
+    if (_optimisticPlaying != null && _optimisticPlayingUntil != null) {
+      if (now.isAfter(_optimisticPlayingUntil!) ||
+          (!buffering && playing == _optimisticPlaying)) {
+        _optimisticPlaying = null;
+        _optimisticPlayingUntil = null;
+      } else {
+        effectivePlaying = _optimisticPlaying!;
+      }
+    }
+
+    if (_optimisticPosition != null && _optimisticPositionUntil != null) {
+      if (now.isAfter(_optimisticPositionUntil!) ||
+          (effectivePos - _optimisticPosition!).abs() <=
+              const Duration(seconds: 3)) {
+        _optimisticPosition = null;
+        _optimisticPositionUntil = null;
+      } else {
+        effectivePos = _optimisticPosition!;
+      }
+    }
+
     stateNotifier.value = state.copyWith(
       connectedDevice: device,
       isConnecting: false,
       volume: vol,
-      isPlaying: playing,
+      isPlaying: effectivePlaying,
       isBuffering: false,
-      position: nextPos,
+      position: effectivePos,
       duration: durMs > 0 ? Duration(milliseconds: durMs) : state.duration,
       currentTrackId: trackId,
     );
@@ -351,8 +382,11 @@ class CastManager {
     _activeQueue = List<AudioTrack>.from(tracks);
     final safeIdx = startIndex.clamp(0, tracks.length - 1);
     final current = tracks[safeIdx];
+    _optimisticPlaying = true;
+    _optimisticPlayingUntil =
+        DateTime.now().add(const Duration(milliseconds: 2500));
     stateNotifier.value = state.copyWith(
-      isPlaying: false,
+      isPlaying: true,
       isBuffering: false,
       position: position,
       duration: current.duration,
@@ -401,6 +435,9 @@ class CastManager {
 
   void togglePlayPause(bool play) {
     if (!_isAndroid) return;
+    _optimisticPlaying = play;
+    _optimisticPlayingUntil =
+        DateTime.now().add(const Duration(milliseconds: 1400));
     stateNotifier.value = state.copyWith(isPlaying: play, isBuffering: false);
     unawaited(
       _channel.invokeMethod<void>(play ? 'play' : 'pause').catchError((_) {}),
@@ -409,6 +446,11 @@ class CastManager {
 
   void seekTo(Duration position) {
     if (!_isAndroid) return;
+    final now = DateTime.now();
+    _optimisticPlaying = state.isPlaying;
+    _optimisticPlayingUntil = now.add(const Duration(milliseconds: 1400));
+    _optimisticPosition = position;
+    _optimisticPositionUntil = now.add(const Duration(milliseconds: 1200));
     stateNotifier.value = state.copyWith(position: position);
     unawaited(
       _channel

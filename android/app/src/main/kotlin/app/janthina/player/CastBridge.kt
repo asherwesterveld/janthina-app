@@ -144,7 +144,7 @@ object CastBridge {
         }
 
         override fun onSessionSuspended(session: CastSession, reason: Int) {
-            emitSessionState()
+            Log.w("CastBridge", "Cast session suspended: reason=$reason")
         }
     }
 
@@ -248,7 +248,7 @@ object CastBridge {
         attachedClient = client
         if (client != null) {
             client.registerCallback(remoteMediaCallback)
-            client.addProgressListener(progressListener, 250L)
+            client.addProgressListener(progressListener, 1000L)
             awaitingInitialStatus = true
             // Request fresh status immediately so we adopt any running media on the speaker
             client.requestStatus()
@@ -407,7 +407,7 @@ object CastBridge {
         overrideDurMs: Long? = null
     ): Map<String, Any?> {
         val session = activeSession
-        val connected = session != null && session.isConnected
+        val connected = session != null && (session.isConnected || session.isConnecting)
         if (!connected) {
             return hashMapOf(
                 "connected" to false,
@@ -568,7 +568,7 @@ object CastBridge {
                             val queueItems = slice.map { trackMap ->
                                 MediaQueueItem.Builder(buildMediaInfo(trackMap))
                                     .setAutoplay(true)
-                                    .setPreloadTime(10.0)
+                                    .setPreloadTime(5.0)
                                     .build()
                             }.toTypedArray()
                             client.queueLoad(
@@ -660,7 +660,7 @@ object CastBridge {
                     }
                     val item = MediaQueueItem.Builder(buildMediaInfo(trackMap))
                         .setAutoplay(true)
-                        .setPreloadTime(10.0)
+                        .setPreloadTime(5.0)
                         .build()
                     val items = client.mediaStatus?.queueItems
                     val beforeId = if (!beforeTrackId.isNullOrEmpty() && !items.isNullOrEmpty()) {
