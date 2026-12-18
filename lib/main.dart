@@ -85,7 +85,15 @@ Future<void> main() async {
   AppLogger.instance.log('Device: $deviceName, version: $appVersion');
   if (existingSession != null) {
     jellyfin.setSession(existingSession);
+    final cachedLibs = storage.loadCachedLibraryIds();
+    jellyfin.seedLibraryIds(
+      musicId: cachedLibs.musicId,
+      audiobookId: cachedLibs.audiobookId,
+    );
   }
+  jellyfin.onLibraryIdsResolved = (m, b) {
+    unawaited(storage.saveCachedLibraryIds(musicId: m, audiobookId: b));
+  };
   final initialSettings = storage.loadSettings();
   jellyfin.setStreamingQuality(initialSettings.streamingQuality);
 

@@ -638,16 +638,29 @@ final podcastsProvider = NotifierProvider<PodcastsNotifier, List<PodcastShow>>(
   PodcastsNotifier.new,
 );
 
-final homeFeedProvider = FutureProvider<HomeFeedData>((ref) async {
+final homeFeedProvider = StreamProvider<HomeFeedData>((ref) async* {
   final session = ref.watch(authProvider);
-  if (session == null) return HomeFeedData.empty;
+  if (session == null) {
+    yield HomeFeedData.empty;
+    return;
+  }
+  final storage = ref.read(appStorageProvider);
+  final cached = storage.loadCachedHomeFeed();
+  if (cached != null) {
+    yield cached;
+  }
   final jf = ref.read(jellyfinClientProvider);
   final db = ref.read(libraryDbProvider);
-  final data = await jf.getHomeData();
-  unawaited(db.upsertAlbums(data.latestAlbums));
-  unawaited(db.upsertAlbums(data.audiobooks));
-  unawaited(db.upsertTracks(data.quickPicks));
-  return data;
+  try {
+    final data = await jf.getHomeData();
+    unawaited(storage.saveCachedHomeFeed(data));
+    unawaited(db.upsertAlbums(data.latestAlbums));
+    unawaited(db.upsertAlbums(data.audiobooks));
+    unawaited(db.upsertTracks(data.quickPicks));
+    yield data;
+  } catch (e) {
+    if (cached == null) rethrow;
+  }
 });
 
 final albumsProvider = StreamProvider<List<AlbumItem>>((ref) {

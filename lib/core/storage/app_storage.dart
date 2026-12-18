@@ -37,6 +37,9 @@ class AppStorage {
   static const _settingsUpdatedAtKey = 'app_settings_updated_at_v1';
   static const _lastPodcastSyncKey = 'plugin_last_podcast_sync_v1';
   static const _lastWarmSyncKey = 'last_warm_sync_ms_v1';
+  static const _musicLibIdKey = 'jf_music_lib_id_v1';
+  static const _audiobookLibIdKey = 'jf_books_lib_id_v1';
+  static const _homeFeedCacheKey = 'home_feed_cache_v1';
   static const _deletedPodcastsKey = 'plugin_deleted_podcasts_v1';
   static const _followedArtistsKey = 'followed_artists_v1';
   static const _followedArtistsUpdatedAtKey = 'followed_artists_updated_at_v1';
@@ -99,6 +102,41 @@ class AppStorage {
   int getLastWarmSyncMs() => _prefs.getInt(_lastWarmSyncKey) ?? 0;
 
   Future<void> setLastWarmSyncMs(int ms) => _prefs.setInt(_lastWarmSyncKey, ms);
+
+  ({String? musicId, String? audiobookId}) loadCachedLibraryIds() => (
+        musicId: _prefs.getString(_musicLibIdKey),
+        audiobookId: _prefs.getString(_audiobookLibIdKey),
+      );
+
+  Future<void> saveCachedLibraryIds({
+    String? musicId,
+    String? audiobookId,
+  }) async {
+    if (musicId != null && musicId.isNotEmpty) {
+      await _prefs.setString(_musicLibIdKey, musicId);
+    }
+    if (audiobookId != null && audiobookId.isNotEmpty) {
+      await _prefs.setString(_audiobookLibIdKey, audiobookId);
+    }
+  }
+
+  HomeFeedData? loadCachedHomeFeed() {
+    final raw = _prefs.getString(_homeFeedCacheKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final data = HomeFeedData.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+      return data.isEmpty ? null : data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveCachedHomeFeed(HomeFeedData data) async {
+    if (data.isEmpty) return;
+    await _prefs.setString(_homeFeedCacheKey, jsonEncode(data.toJson()));
+  }
 
   Future<void> setLastPodcastSyncMs(int ms) async {
     await _prefs.setInt(_lastPodcastSyncKey, ms);

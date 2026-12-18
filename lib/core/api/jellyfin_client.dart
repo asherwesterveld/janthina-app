@@ -85,6 +85,15 @@ class JellyfinClient {
     _streamingQuality = quality;
   }
 
+  void Function(String? musicId, String? audiobookId)? onLibraryIdsResolved;
+
+  void seedLibraryIds({String? musicId, String? audiobookId}) {
+    if (musicId != null && musicId.isNotEmpty) _musicLibraryId = musicId;
+    if (audiobookId != null && audiobookId.isNotEmpty) {
+      _audiobookLibraryId = audiobookId;
+    }
+  }
+
   void setSession(JellyfinSession? session) {
     _session = session;
     _musicLibraryId = null;
@@ -337,6 +346,9 @@ class JellyfinClient {
             _audiobookLibraryId == null) {
           _audiobookLibraryId = id;
         }
+      }
+      if (_musicLibraryId != null || _audiobookLibraryId != null) {
+        onLibraryIdsResolved?.call(_musicLibraryId, _audiobookLibraryId);
       }
     } catch (_) {
       // Fall back to unfiltered queries if views call fails

@@ -169,6 +169,57 @@ class AudioTrack {
     );
   }
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'artist': artist,
+        'album': album,
+        'albumId': albumId,
+        'artistId': artistId,
+        'source': source.name,
+        'externalUrl': externalUrl,
+        'artworkUrl': artworkUrl,
+        'durationMs': duration.inMilliseconds,
+        'resumeMs': resumePosition.inMilliseconds,
+        'kind': kind.name,
+        'isFavorite': isFavorite,
+        'description': description,
+        'publishedAt': publishedAt?.toIso8601String(),
+        'trackNumber': trackNumber,
+        'normalizationGain': normalizationGain,
+      };
+
+  factory AudioTrack.fromJson(Map<String, dynamic> json) {
+    return AudioTrack(
+      id: json['id'] as String,
+      title: (json['title'] as String?) ?? '',
+      artist: (json['artist'] as String?) ?? '',
+      album: json['album'] as String?,
+      albumId: json['albumId'] as String?,
+      artistId: json['artistId'] as String?,
+      source: MediaSource.values.firstWhere(
+        (s) => s.name == json['source'],
+        orElse: () => MediaSource.jellyfin,
+      ),
+      externalUrl: json['externalUrl'] as String?,
+      artworkUrl: json['artworkUrl'] as String?,
+      duration: Duration(milliseconds: (json['durationMs'] as num?)?.toInt() ?? 0),
+      resumePosition:
+          Duration(milliseconds: (json['resumeMs'] as num?)?.toInt() ?? 0),
+      kind: MediaKind.values.firstWhere(
+        (k) => k.name == json['kind'],
+        orElse: () => MediaKind.music,
+      ),
+      isFavorite: (json['isFavorite'] as bool?) ?? false,
+      description: json['description'] as String?,
+      publishedAt: json['publishedAt'] != null
+          ? DateTime.tryParse(json['publishedAt'] as String)
+          : null,
+      trackNumber: (json['trackNumber'] as num?)?.toInt(),
+      normalizationGain: (json['normalizationGain'] as num?)?.toDouble(),
+    );
+  }
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -228,6 +279,45 @@ class AlbumItem {
   bool get isUnownedAlbum => isUnowned && kind == MediaKind.music;
   bool get isUnownedBook => isUnowned && kind == MediaKind.audiobook;
   bool get isOwned => !isUnowned;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'artist': artist,
+        'source': source.name,
+        'artistId': artistId,
+        'artworkUrl': artworkUrl,
+        'year': year,
+        'kind': kind.name,
+        'trackCount': trackCount,
+        'durationMs': duration.inMilliseconds,
+        'resumeMs': resumePosition.inMilliseconds,
+        'recordType': recordType,
+      };
+
+  factory AlbumItem.fromJson(Map<String, dynamic> json) {
+    return AlbumItem(
+      id: json['id'] as String,
+      title: (json['title'] as String?) ?? '',
+      artist: (json['artist'] as String?) ?? '',
+      source: MediaSource.values.firstWhere(
+        (s) => s.name == json['source'],
+        orElse: () => MediaSource.jellyfin,
+      ),
+      artistId: json['artistId'] as String?,
+      artworkUrl: json['artworkUrl'] as String?,
+      year: (json['year'] as num?)?.toInt(),
+      kind: MediaKind.values.firstWhere(
+        (k) => k.name == json['kind'],
+        orElse: () => MediaKind.music,
+      ),
+      trackCount: (json['trackCount'] as num?)?.toInt(),
+      duration: Duration(milliseconds: (json['durationMs'] as num?)?.toInt() ?? 0),
+      resumePosition:
+          Duration(milliseconds: (json['resumeMs'] as num?)?.toInt() ?? 0),
+      recordType: json['recordType'] as String?,
+    );
+  }
   bool get isSingleOrEp => recordType == 'single' || recordType == 'ep';
   String? get releaseTypeLabel => switch (recordType) {
         'single' => 'Single',
@@ -398,6 +488,41 @@ class HomeFeedData {
     audiobooks: [],
     favorites: [],
   );
+
+  bool get isEmpty =>
+      quickPicks.isEmpty &&
+      latestAlbums.isEmpty &&
+      continueListening.isEmpty &&
+      audiobooks.isEmpty &&
+      favorites.isEmpty;
+
+  Map<String, dynamic> toJson() => {
+        'quickPicks': quickPicks.map((t) => t.toJson()).toList(),
+        'latestAlbums': latestAlbums.map((a) => a.toJson()).toList(),
+        'continueListening': continueListening.map((t) => t.toJson()).toList(),
+        'audiobooks': audiobooks.map((a) => a.toJson()).toList(),
+        'favorites': favorites.map((t) => t.toJson()).toList(),
+      };
+
+  factory HomeFeedData.fromJson(Map<String, dynamic> json) {
+    List<AudioTrack> parseTracks(String key) =>
+        ((json[key] as List<dynamic>?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(AudioTrack.fromJson)
+            .toList();
+    List<AlbumItem> parseAlbums(String key) =>
+        ((json[key] as List<dynamic>?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(AlbumItem.fromJson)
+            .toList();
+    return HomeFeedData(
+      quickPicks: parseTracks('quickPicks'),
+      latestAlbums: parseAlbums('latestAlbums'),
+      continueListening: parseTracks('continueListening'),
+      audiobooks: parseAlbums('audiobooks'),
+      favorites: parseTracks('favorites'),
+    );
+  }
 }
 
 class SearchResults {
