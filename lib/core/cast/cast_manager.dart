@@ -285,6 +285,10 @@ class CastManager {
         .map(_parseAdoptedTrack)
         .toList();
 
+    _activeQueue = adoptedQueue.isNotEmpty
+        ? List<AudioTrack>.from(adoptedQueue)
+        : [adopted];
+
     onAdoptedRemoteMedia?.call(
       adopted,
       adoptedQueue,
@@ -341,7 +345,15 @@ class CastManager {
     _pendingQueue = queue;
     _pendingIndex = startIndex;
     _pendingPosition = position;
-    stateNotifier.value = state.copyWith(isConnecting: true);
+    if (position > Duration.zero) {
+      _optimisticPosition = position;
+      _optimisticPositionUntil =
+          DateTime.now().add(const Duration(milliseconds: 4500));
+    }
+    stateNotifier.value = state.copyWith(
+      isConnecting: true,
+      position: position > Duration.zero ? position : state.position,
+    );
     try {
       await _channel.invokeMethod<bool>('connect', {'routeId': device.id});
     } catch (e) {
@@ -382,9 +394,13 @@ class CastManager {
     _activeQueue = List<AudioTrack>.from(tracks);
     final safeIdx = startIndex.clamp(0, tracks.length - 1);
     final current = tracks[safeIdx];
+    final now = DateTime.now();
     _optimisticPlaying = true;
-    _optimisticPlayingUntil =
-        DateTime.now().add(const Duration(milliseconds: 2500));
+    _optimisticPlayingUntil = now.add(const Duration(milliseconds: 2500));
+    if (position > Duration.zero) {
+      _optimisticPosition = position;
+      _optimisticPositionUntil = now.add(const Duration(milliseconds: 4500));
+    }
     stateNotifier.value = state.copyWith(
       isPlaying: true,
       isBuffering: false,
@@ -459,6 +475,32 @@ class CastManager {
     );
   }
 
+  Future<void> replaceUpcoming(
+    AudioTrack current,
+    List<AudioTrack> upcoming,
+  ) async {
+    if (!_isAndroid || !state.isConnected) return;
+    _activeQueue = [current, ...upcoming];
+    try {
+      await _channel.invokeMethod<bool>('replaceUpcoming', {
+        'tracks': upcoming.take(20).map(_serializeTrack).toList(),
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _syncUpcomingAfterFallback() async {
+    if (_activeQueue.isEmpty) return;
+    final curId = state.currentTrackId;
+    final curIdx = curId != null
+        ? _activeQueue.indexWhere((t) => t.id == curId)
+        : 0;
+    final safeIdx = curIdx >= 0 ? curIdx : 0;
+    await replaceUpcoming(
+      _activeQueue[safeIdx],
+      _activeQueue.sublist(safeIdx + 1),
+    );
+  }
+
   Future<void> insertTrack(int index, AudioTrack track) async {
     if (!_isAndroid || !state.isConnected) return;
     final beforeTrackId = (index >= 0 && index < _activeQueue.length)
@@ -467,10 +509,13 @@ class CastManager {
     final safeIdx = index.clamp(0, _activeQueue.length);
     _activeQueue = List<AudioTrack>.from(_activeQueue)..insert(safeIdx, track);
     try {
-      await _channel.invokeMethod<bool>('insertTrack', {
+      final ok = await _channel.invokeMethod<bool>('insertTrack', {
         'track': _serializeTrack(track),
         'beforeTrackId': beforeTrackId,
       });
+      if (ok != true) {
+        await _syncUpcomingAfterFallback();
+      }
     } catch (_) {}
   }
 
@@ -478,10 +523,13 @@ class CastManager {
     if (!_isAndroid || !state.isConnected) return;
     _activeQueue = [..._activeQueue, track];
     try {
-      await _channel.invokeMethod<bool>('insertTrack', {
+      final ok = await _channel.invokeMethod<bool>('insertTrack', {
         'track': _serializeTrack(track),
         'beforeTrackId': null,
       });
+      if (ok != true) {
+        await _syncUpcomingAfterFallback();
+      }
     } catch (_) {}
   }
 
@@ -491,7 +539,11 @@ class CastManager {
     final track = _activeQueue[index];
     _activeQueue = List<AudioTrack>.from(_activeQueue)..removeAt(index);
     try {
-      await _channel.invokeMethod<bool>('removeTrack', {'trackId': track.id});
+      final ok =
+          await _channel.invokeMethod<bool>('removeTrack', {'trackId': track.id});
+      if (ok != true) {
+        await _syncUpcomingAfterFallback();
+      }
     } catch (_) {}
   }
 
@@ -507,10 +559,13 @@ class CastManager {
     list.insert(targetIdx, item);
     _activeQueue = list;
     try {
-      await _channel.invokeMethod<bool>('moveTrack', {
+      final ok = await _channel.invokeMethod<bool>('moveTrack', {
         'trackId': item.id,
         'beforeTrackId': beforeTrackId,
       });
+      if (ok != true) {
+        await _syncUpcomingAfterFallback();
+      }
     } catch (_) {}
   }
 

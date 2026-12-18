@@ -119,8 +119,15 @@ class CastAudioEngine implements PlaybackEngine {
     required int oldCurrentIndex,
     required int newCurrentIndex,
   }) async {
-    if (tracks.isEmpty) return;
-    await _cast.loadQueue(tracks, startIndex: newCurrentIndex);
+    if (tracks.isEmpty ||
+        newCurrentIndex < 0 ||
+        newCurrentIndex >= tracks.length) {
+      return;
+    }
+    await _cast.replaceUpcoming(
+      tracks[newCurrentIndex],
+      tracks.sublist(newCurrentIndex + 1),
+    );
   }
 
   @override

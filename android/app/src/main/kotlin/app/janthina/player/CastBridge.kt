@@ -552,35 +552,21 @@ object CastBridge {
                         val slice = rawTracks.subList(windowStart, windowEnd)
                         val localStart = (startIndex - windowStart).coerceIn(0, slice.size - 1)
 
-                        if (slice.size == 1) {
-                            val info = buildMediaInfo(slice[0])
-                            val req = MediaLoadRequestData.Builder()
-                                .setMediaInfo(info)
+                        val queueItems = slice.map { trackMap ->
+                            MediaQueueItem.Builder(buildMediaInfo(trackMap))
                                 .setAutoplay(true)
-                                .setCurrentTime(posMs)
+                                .setPreloadTime(5.0)
                                 .build()
-                            client.load(req).setResultCallback { r ->
-                                if (!r.status.isSuccess) {
-                                    Log.w("CastBridge", "Cast load failed: ${r.status.statusCode} ${r.status.statusMessage}")
-                                }
-                            }
-                        } else {
-                            val queueItems = slice.map { trackMap ->
-                                MediaQueueItem.Builder(buildMediaInfo(trackMap))
-                                    .setAutoplay(true)
-                                    .setPreloadTime(5.0)
-                                    .build()
-                            }.toTypedArray()
-                            client.queueLoad(
-                                queueItems,
-                                localStart,
-                                MediaStatus.REPEAT_MODE_REPEAT_OFF,
-                                posMs,
-                                null
-                            ).setResultCallback { r ->
-                                if (!r.status.isSuccess) {
-                                    Log.w("CastBridge", "Cast queueLoad failed: ${r.status.statusCode} ${r.status.statusMessage}")
-                                }
+                        }.toTypedArray()
+                        client.queueLoad(
+                            queueItems,
+                            localStart,
+                            MediaStatus.REPEAT_MODE_REPEAT_OFF,
+                            posMs,
+                            null
+                        ).setResultCallback { r ->
+                            if (!r.status.isSuccess) {
+                                Log.w("CastBridge", "Cast queueLoad failed: ${r.status.statusCode} ${r.status.statusMessage}")
                             }
                         }
                     }
@@ -671,6 +657,11 @@ object CastBridge {
                         MediaQueueItem.INVALID_ITEM_ID
                     }
                     client.queueInsertItems(arrayOf(item), beforeId, null)
+                        .setResultCallback { r ->
+                            if (!r.status.isSuccess) {
+                                Log.w("CastBridge", "Cast queueInsertItems failed: ${r.status.statusCode} ${r.status.statusMessage}")
+                            }
+                        }
                     result.success(true)
                 }
             }
@@ -689,6 +680,11 @@ object CastBridge {
                     }
                     if (client != null && match != null) {
                         client.queueRemoveItems(intArrayOf(match.itemId), null)
+                            .setResultCallback { r ->
+                                if (!r.status.isSuccess) {
+                                    Log.w("CastBridge", "Cast queueRemoveItems failed: ${r.status.statusCode} ${r.status.statusMessage}")
+                                }
+                            }
                         result.success(true)
                     } else {
                         result.success(false)
@@ -718,10 +714,54 @@ object CastBridge {
                             MediaQueueItem.INVALID_ITEM_ID
                         }
                         client.queueReorderItems(intArrayOf(match.itemId), beforeId, null)
+                            .setResultCallback { r ->
+                                if (!r.status.isSuccess) {
+                                    Log.w("CastBridge", "Cast queueReorderItems failed: ${r.status.statusCode} ${r.status.statusMessage}")
+                                }
+                            }
                         result.success(true)
                     } else {
                         result.success(false)
                     }
+                }
+            }
+
+            "replaceUpcoming" -> {
+                val rawTracks = call.argument<List<Map<*, *>>>("tracks") ?: emptyList()
+                mainHandler.post {
+                    val client = attachedClient ?: activeSession?.remoteMediaClient
+                    val status = client?.mediaStatus
+                    if (client == null || status == null) {
+                        result.success(false)
+                        return@post
+                    }
+                    val currentItemId = status.currentItemId
+                    val idsToRemove = (status.queueItems ?: emptyList())
+                        .map { it.itemId }
+                        .filter { it != currentItemId }
+                        .toIntArray()
+                    if (idsToRemove.isNotEmpty()) {
+                        client.queueRemoveItems(idsToRemove, null).setResultCallback { r ->
+                            if (!r.status.isSuccess) {
+                                Log.w("CastBridge", "Cast replaceUpcoming remove failed: ${r.status.statusCode} ${r.status.statusMessage}")
+                            }
+                        }
+                    }
+                    if (rawTracks.isNotEmpty()) {
+                        val newItems = rawTracks.take(20).map { trackMap ->
+                            MediaQueueItem.Builder(buildMediaInfo(trackMap))
+                                .setAutoplay(true)
+                                .setPreloadTime(5.0)
+                                .build()
+                        }.toTypedArray()
+                        client.queueInsertItems(newItems, MediaQueueItem.INVALID_ITEM_ID, null)
+                            .setResultCallback { r ->
+                                if (!r.status.isSuccess) {
+                                    Log.w("CastBridge", "Cast replaceUpcoming insert failed: ${r.status.statusCode} ${r.status.statusMessage}")
+                                }
+                            }
+                    }
+                    result.success(true)
                 }
             }
 

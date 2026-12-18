@@ -130,6 +130,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   /// timer). Cleared when Cast connects, fails connecting, or user plays locally.
   bool _localSuppressedForCast = false;
   bool _wasCasting = false;
+  Duration _lastCastBroadcastPos = Duration.zero;
 
   final ValueNotifier<PlaybackSnapshot> snapshotNotifier =
       ValueNotifier<PlaybackSnapshot>(const PlaybackSnapshot());
@@ -342,20 +343,22 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       }
     }
 
+    final trackChanged = syncedTrack?.id != _snapshot.currentTrack?.id;
     final nextDur = cs.duration > Duration.zero ? cs.duration : _snapshot.duration;
     final nextPos = (cs.position == Duration.zero &&
-            !cs.isPlaying &&
-            positionNotifier.value > Duration.zero)
+            positionNotifier.value > Duration.zero &&
+            !trackChanged)
         ? positionNotifier.value
         : cs.position;
     positionNotifier.value = nextPos;
-    final trackChanged = syncedTrack?.id != _snapshot.currentTrack?.id;
     final stateChanged = trackChanged ||
         syncedIdx != _snapshot.currentIndex ||
         cs.isPlaying != _snapshot.isPlaying ||
         nextDur != _snapshot.duration ||
         _snapshot.isBuffering;
-    if (justConnected || stateChanged) {
+    final posDrifted =
+        (nextPos - _lastCastBroadcastPos).abs() > const Duration(seconds: 2);
+    if (justConnected || stateChanged || posDrifted) {
       if (trackChanged && syncedTrack != null) {
         if (cs.currentTrackId != null) {
           _queueCtrl.syncIndexByTrackId(cs.currentTrackId!);
@@ -370,6 +373,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         position: nextPos,
         duration: nextDur,
       ));
+      _lastCastBroadcastPos = nextPos;
       _broadcastCastPlaybackState(cs);
       if (trackChanged) {
         _maybePrefetchAutoplayRadio();
@@ -752,6 +756,19 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> clearQueueKeepCurrent() async {
     final cur = _queueCtrl.currentIndex;
     if (cur < 0 || _queueCtrl.queue.length <= 1) return;
+    if (_isCasting && _cast != null) {
+      final current = _queueCtrl.currentTrack!;
+      _queueCtrl.setQueue([current]);
+      final nextQueue = _queueCtrl.queue;
+      queue.add(nextQueue.map(_toMediaItem).toList());
+      _emit(_snapshot.copyWith(
+        queue: nextQueue,
+        currentIndex: 0,
+        currentTrack: current,
+      ));
+      await _cast.replaceUpcoming(current, const []);
+      return;
+    }
     for (var i = _queueCtrl.queue.length - 1; i >= 0; i--) {
       if (i != _queueCtrl.currentIndex) {
         await removeFromQueue(i);
@@ -760,6 +777,19 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   Future<void> replaceUpcomingQueue(List<AudioTrack> upcoming) async {
+    if (_isCasting && _cast != null && _queueCtrl.currentTrack != null) {
+      final current = _queueCtrl.currentTrack!;
+      _queueCtrl.setQueue([current, ...upcoming]);
+      final nextQueue = _queueCtrl.queue;
+      queue.add(nextQueue.map(_toMediaItem).toList());
+      _emit(_snapshot.copyWith(
+        queue: nextQueue,
+        currentIndex: 0,
+        currentTrack: current,
+      ));
+      await _cast.replaceUpcoming(current, upcoming);
+      return;
+    }
     await clearQueueKeepCurrent();
     if (upcoming.isNotEmpty) {
       await enqueueAllLast(upcoming);
@@ -1022,8 +1052,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> seek(Duration position) async {
     positionNotifier.value = position;
     await _engine.seek(position);
-    if (_isCasting) {
+    if (_isCasting && _cast != null) {
       _emit(_snapshot.copyWith(position: position));
+      _lastCastBroadcastPos = position;
+      _broadcastCastPlaybackState(_cast.state);
     }
   }
 
