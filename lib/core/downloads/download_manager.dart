@@ -269,6 +269,26 @@ class DownloadManager {
 
   Future<void> _initBackgroundDownloader() async {
     try {
+      await FileDownloader().configure(
+        globalConfig: [
+          (Config.runInForeground, Config.always),
+        ],
+      );
+      FileDownloader().configureNotification(
+        running: const TaskNotification(
+          'Downloading {displayName}',
+          '{progress}',
+        ),
+        error: const TaskNotification(
+          'Download failed',
+          '{displayName}',
+        ),
+        paused: const TaskNotification(
+          'Download paused',
+          '{displayName}',
+        ),
+        progressBar: true,
+      );
       await FileDownloader().trackTasks();
       FileDownloader().registerCallbacks(
         taskStatusCallback: _onTaskStatus,
@@ -480,6 +500,16 @@ class DownloadManager {
     final filePath = p.join(_docsDirPath, relativePath);
 
     _setProgress(track.id, 0.01);
+    try {
+      final permStatus = await FileDownloader().permissions.status(
+        PermissionType.notifications,
+      );
+      if (permStatus != PermissionStatus.granted) {
+        await FileDownloader().permissions.request(
+          PermissionType.notifications,
+        );
+      }
+    } catch (_) {}
     final completer = Completer<void>();
     _inFlight[track.id] = completer;
     try {
