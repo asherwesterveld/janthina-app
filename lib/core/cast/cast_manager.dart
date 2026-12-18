@@ -200,7 +200,7 @@ class CastManager {
       isConnecting: false,
       volume: vol,
       isPlaying: playing,
-      isBuffering: buffering,
+      isBuffering: false,
       position: nextPos,
       duration: durMs > 0 ? Duration(milliseconds: durMs) : state.duration,
       currentTrackId: trackId,
@@ -268,6 +268,13 @@ class CastManager {
     final pos = _pendingPosition;
     _pendingQueue = const [];
     unawaited(loadQueue(q, startIndex: idx, position: pos));
+  }
+
+  Future<void> syncMediaRouterSession() async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('syncMediaRouter');
+    } catch (_) {}
   }
 
   Future<void> scanDevices({bool silent = false}) async {
@@ -341,7 +348,7 @@ class CastManager {
     final current = tracks[safeIdx];
     stateNotifier.value = state.copyWith(
       isPlaying: false,
-      isBuffering: true,
+      isBuffering: false,
       position: position,
       duration: current.duration,
       currentTrackId: current.id,

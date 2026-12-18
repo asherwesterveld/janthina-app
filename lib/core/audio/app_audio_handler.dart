@@ -267,9 +267,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _queueCtrl.setQueue(nextQueue, initialIndex: nextIdx);
     positionNotifier.value = position;
     queue.add(nextQueue.map(_toMediaItem).toList());
-    if (!_isCasting) {
-      mediaItem.add(_toMediaItem(resolvedTrack));
-    }
+    mediaItem.add(_toMediaItem(resolvedTrack));
     _emit(_snapshot.copyWith(
       queue: _queueCtrl.queue,
       currentIndex: _queueCtrl.currentIndex,
@@ -316,7 +314,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _localSuppressedForCast = false;
 
     if (justConnected) {
-      unawaited(_dismissLocalNotificationForCast());
+      unawaited(_localEngine.stop());
     }
 
     var syncedIdx = _snapshot.currentIndex;
@@ -342,29 +340,59 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final stateChanged = trackChanged ||
         syncedIdx != _snapshot.currentIndex ||
         cs.isPlaying != _snapshot.isPlaying ||
-        cs.isBuffering != _snapshot.isBuffering ||
-        nextDur != _snapshot.duration;
-    if (stateChanged) {
+        nextDur != _snapshot.duration ||
+        _snapshot.isBuffering;
+    if (justConnected || stateChanged) {
       if (trackChanged && syncedTrack != null) {
         if (cs.currentTrackId != null) {
           _queueCtrl.syncIndexByTrackId(cs.currentTrackId!);
         }
-        if (!_isCasting && mediaItem.value != null) {
-          mediaItem.add(_toMediaItem(syncedTrack));
-        }
+        mediaItem.add(_toMediaItem(syncedTrack));
       }
       _emit(_snapshot.copyWith(
         currentIndex: syncedIdx,
         currentTrack: syncedTrack,
         isPlaying: cs.isPlaying,
-        isBuffering: cs.isBuffering,
+        isBuffering: false,
         position: nextPos,
         duration: nextDur,
       ));
+      _broadcastCastPlaybackState(cs);
       if (trackChanged) {
         _maybePrefetchAutoplayRadio();
       }
     }
+  }
+
+  void _broadcastCastPlaybackState(CastState cs) {
+    final isLongForm = _snapshot.currentTrack?.kind.isLongForm ?? false;
+    playbackState.add(
+      playbackState.value.copyWith(
+        controls: [
+          if (isLongForm) MediaControl.rewind else MediaControl.skipToPrevious,
+          if (cs.isPlaying) MediaControl.pause else MediaControl.play,
+          if (isLongForm) MediaControl.fastForward else MediaControl.skipToNext,
+        ],
+        systemActions: const {
+          MediaAction.play,
+          MediaAction.pause,
+          MediaAction.playPause,
+          MediaAction.skipToNext,
+          MediaAction.skipToPrevious,
+          MediaAction.stop,
+          MediaAction.seek,
+          MediaAction.seekForward,
+          MediaAction.seekBackward,
+        },
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: AudioProcessingState.ready,
+        playing: cs.isPlaying,
+        updatePosition: positionNotifier.value,
+        bufferedPosition: cs.duration,
+        speed: cs.isPlaying ? 1.0 : 0.0,
+        queueIndex: _snapshot.currentIndex >= 0 ? _snapshot.currentIndex : null,
+      ),
+    );
   }
 
   Future<void> _handoffCastToLocal(
@@ -390,22 +418,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     } catch (_) {}
   }
 
-  Future<void> _dismissLocalNotificationForCast() async {
-    await _localEngine.stop();
-    playbackState.add(
-      playbackState.value.copyWith(
-        processingState: AudioProcessingState.idle,
-        playing: false,
-        controls: const [],
-        systemActions: const {},
-      ),
-    );
-  }
-
   Future<void> stopLocalForCast() async {
     _localSuppressedForCast = true;
     await _saveCurrentProgress();
-    await _dismissLocalNotificationForCast();
+    await _localEngine.stop();
   }
 
   void _emit(PlaybackSnapshot next) {
@@ -535,6 +551,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         queueIndex: _snapshot.currentIndex >= 0 ? _snapshot.currentIndex : null,
       ),
     );
+    if (_localEngine.processingState == ProcessingState.ready) {
+      unawaited(_cast?.syncMediaRouterSession());
+    }
   }
 
   Duration _resolveResumePosition(AudioTrack track) {
@@ -609,7 +628,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       duration: firstTrack.duration,
       speed: speed,
       shuffleEnabled: false,
-      isBuffering: true,
+      isBuffering: !_isCasting,
       clearError: true,
     ));
 
@@ -771,7 +790,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       currentTrack: track,
       position: resumeAt,
       duration: track.duration,
-      isBuffering: true,
+      isBuffering: !_isCasting,
       clearError: true,
     ));
 

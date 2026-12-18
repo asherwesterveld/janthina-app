@@ -14,6 +14,7 @@ class MainActivity : AudioServiceActivity() {
     override fun onResume() {
         super.onResume()
         com.ryanheise.audioservice.AudioServiceRebinder.rebindListener()
+        CastBridge.syncMediaRouterSession()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
