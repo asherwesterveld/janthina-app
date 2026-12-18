@@ -1110,29 +1110,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                         ),
                       )
                     : null,
-                child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onVerticalDragUpdate: (det) {
-                  if (_drawerCtrl.value > 0.01) {
-                    _onDrawerDragUpdate(det, drawerTravel);
-                  } else {
-                    _onDragUpdate(det, maxTravel);
-                  }
-                },
-                onVerticalDragEnd: (det) {
-                  if (_drawerCtrl.value > 0.01) {
-                    _onDrawerDragEnd(det);
-                  } else {
-                    _onDragEnd(det);
-                  }
-                },
-                onVerticalDragCancel: () {
-                  if (_drawerCtrl.value > 0.01) {
-                    _onDrawerDragCancel();
-                  } else {
-                    _onDragCancel();
-                  }
-                },
                 child: Row(
                   children: [
                     IconButton(
@@ -1283,7 +1260,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     ),
                   ],
                 ),
-              ),
               ),
             ),
           ),

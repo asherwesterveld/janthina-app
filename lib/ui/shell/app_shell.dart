@@ -244,7 +244,7 @@ class _AppShellState extends ConsumerState<AppShell>
               animation: _playerController,
               builder: (context, child) {
                 final slide =
-                    _playerController.value * (_navHeight + bottomInset + 16);
+                    _playerController.value * (_navHeight + bottomInset);
                 return Align(
                   alignment: Alignment.bottomCenter,
                   child: Transform.translate(
