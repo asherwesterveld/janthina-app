@@ -11,6 +11,11 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
+    override fun onResume() {
+        super.onResume()
+        com.ryanheise.audioservice.AudioServiceRebinder.rebindListener()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (CastBridge.handleVolumeKey(event)) return true
         return super.dispatchKeyEvent(event)

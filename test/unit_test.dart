@@ -501,7 +501,9 @@ Invalid line without timestamp
       expect(castBook.url, contains('audioCodec=mp3'));
 
       final castMusic = resolver.resolve(music, target: StreamTarget.cast);
-      expect(castMusic.url, contains('/Audio/m1/universal?'));
+      expect(castMusic.url, contains('/Audio/m1/stream.mp3?'));
+      expect(castMusic.url, contains('api_key=tok_123'));
+      expect(castMusic.url, contains('audioCodec=mp3'));
 
       final dlMusic = resolver.resolve(music, target: StreamTarget.download);
       expect(dlMusic.url, contains('/Audio/m1/stream?static=true'));

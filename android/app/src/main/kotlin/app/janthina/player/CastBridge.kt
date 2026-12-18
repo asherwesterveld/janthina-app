@@ -441,6 +441,7 @@ object CastBridge {
             } catch (_: Throwable) {
             }
         }
+        com.ryanheise.audioservice.AudioServiceRebinder.rebindListener()
     }
 
     private fun serializeMediaInfo(info: MediaInfo): HashMap<String, Any?> {

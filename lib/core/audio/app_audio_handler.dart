@@ -485,7 +485,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         },
         androidCompactActionIndices: const [0, 1, 2],
         processingState: switch (_localEngine.processingState) {
-          ProcessingState.idle => AudioProcessingState.idle,
+          ProcessingState.idle => _localEngine.isLoadingSource
+              ? AudioProcessingState.buffering
+              : AudioProcessingState.idle,
           ProcessingState.loading => AudioProcessingState.loading,
           ProcessingState.buffering => AudioProcessingState.buffering,
           ProcessingState.ready => AudioProcessingState.ready,
@@ -912,7 +914,26 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (_isCasting) {
       _emit(_snapshot.copyWith(isPlaying: false));
     } else {
-      await _saveCurrentProgress(force: true);
+      unawaited(_saveCurrentProgress(force: true));
+    }
+  }
+
+  @override
+  Future<void> click([MediaButton button = MediaButton.media]) async {
+    switch (button) {
+      case MediaButton.media:
+        if (_engine.isPlaying) {
+          await pause();
+        } else {
+          await play();
+        }
+        break;
+      case MediaButton.next:
+        await skipToNext();
+        break;
+      case MediaButton.previous:
+        await skipToPrevious();
+        break;
     }
   }
 

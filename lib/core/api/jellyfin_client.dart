@@ -392,6 +392,21 @@ class JellyfinClient {
         .toString();
   }
 
+  /// Transcodes music to clean 320 kbps MP3 for Chromecast compatibility,
+  /// matching the audio/mpeg content type sent by CastBridge.
+  String castMusicUrl(String itemId) {
+    final s = _session!;
+    return Uri.parse('${s.serverUrl}/Audio/$itemId/stream.mp3')
+        .replace(
+          queryParameters: {
+            'api_key': s.accessToken,
+            'audioCodec': 'mp3',
+            'audioBitrate': '320000',
+          },
+        )
+        .toString();
+  }
+
   Map<String, String> get streamHeaders {
     final s = _session;
     if (s == null) return const {};
