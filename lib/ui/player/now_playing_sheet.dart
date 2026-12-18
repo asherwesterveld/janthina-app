@@ -741,7 +741,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     required String pagerKeyPrefix,
   }) {
     final handler = ref.read(audioHandlerProvider);
-    final castConnected = ref.watch(castStateProvider).isConnected;
 
     Widget buildMeta(AudioTrack t) => Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -860,13 +859,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     ),
             ),
             IconButton(
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
               padding: EdgeInsets.zero,
               icon: Icon(
                 track.isFavorite
                     ? Icons.favorite_rounded
                     : Icons.favorite_border_rounded,
-                size: 20,
+                size: 23,
                 color: track.isFavorite ? accent : fg,
               ),
               tooltip: 'Favorite',
@@ -878,49 +877,36 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     );
               },
             ),
-            IconButton(
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              padding: EdgeInsets.zero,
-              icon: Icon(
-                castConnected
-                    ? Icons.cast_connected_rounded
-                    : Icons.cast_rounded,
-                size: 20,
-                color: castConnected ? accent : fg,
-              ),
-              tooltip: 'Cast',
-              onPressed: () => showCastPickerSheet(context, ref),
-            ),
             if (playback.isBuffering)
               const Padding(
-                padding: EdgeInsets.all(9),
+                padding: EdgeInsets.all(12),
                 child: SizedBox(
-                  width: 18,
-                  height: 18,
+                  width: 20,
+                  height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
               )
             else
               IconButton(
-                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                 padding: EdgeInsets.zero,
                 icon: Icon(
                   playback.isPlaying
                       ? Icons.pause_rounded
                       : Icons.play_arrow_rounded,
-                  size: 26,
+                  size: 30,
                   color: fg,
                 ),
                 onPressed: playback.isPlaying ? handler.pause : handler.play,
               ),
             IconButton(
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
               padding: EdgeInsets.zero,
               icon: Icon(
                 track.kind.isLongForm
                     ? Icons.forward_30_rounded
                     : Icons.skip_next_rounded,
-                size: 22,
+                size: 26,
                 color: fg,
               ),
               onPressed: track.kind.isLongForm
@@ -1450,41 +1436,21 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     ],
                   ),
                   const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(4),
-                          onTap: track.artist.trim().isNotEmpty
-                              ? () => _navigateToArtist(track)
-                              : null,
-                          child: Text(
-                            track.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: fgMuted,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (track.album != null &&
-                          track.album!.isNotEmpty) ...[
-                        Text(
-                          ' • ',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: fgMuted,
-                          ),
-                        ),
-                        Expanded(
-                          child: InkWell(
+                  SizedBox(
+                    width: double.infinity,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          InkWell(
                             borderRadius: BorderRadius.circular(4),
-                            onTap: () => _navigateToAlbum(track),
-                            child: MarqueeText(
-                              track.album!,
+                            onTap: track.artist.trim().isNotEmpty
+                                ? () => _navigateToArtist(track)
+                                : null,
+                            child: Text(
+                              track.artist,
+                              maxLines: 1,
                               style: TextStyle(
                                 fontSize: 14,
                                 color: fgMuted,
@@ -1492,9 +1458,32 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ],
+                          if (track.album != null &&
+                              track.album!.isNotEmpty) ...[
+                            Text(
+                              ' • ',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: fgMuted,
+                              ),
+                            ),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(4),
+                              onTap: () => _navigateToAlbum(track),
+                              child: Text(
+                                track.album!,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: fgMuted,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
