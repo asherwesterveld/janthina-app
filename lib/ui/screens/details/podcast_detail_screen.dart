@@ -175,11 +175,19 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        ArtworkImage(
-                          url: highResArtworkUrl(artUrl),
-                          size: 132,
-                          radius: 16,
-                          kind: MediaKind.podcast,
+                        GestureDetector(
+                          onTap: () => showFullScreenArtwork(
+                            context,
+                            url: artUrl,
+                            title: displayShow.title,
+                            kind: MediaKind.podcast,
+                          ),
+                          child: ArtworkImage(
+                            url: highResArtworkUrl(artUrl),
+                            size: 132,
+                            radius: 16,
+                            kind: MediaKind.podcast,
+                          ),
                         ),
                         const SizedBox(height: 12),
                         Text(

@@ -161,12 +161,19 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        GrayscaleIf(
-                          enabled: _isUnowned,
-                          child: ArtworkImage(
-                            url: highResArtworkUrl(widget.artist.artworkUrl),
-                            size: 112,
-                            circular: true,
+                        GestureDetector(
+                          onTap: () => showFullScreenArtwork(
+                            context,
+                            url: widget.artist.artworkUrl,
+                            title: widget.artist.name,
+                          ),
+                          child: GrayscaleIf(
+                            enabled: _isUnowned,
+                            child: ArtworkImage(
+                              url: highResArtworkUrl(widget.artist.artworkUrl),
+                              size: 112,
+                              circular: true,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),

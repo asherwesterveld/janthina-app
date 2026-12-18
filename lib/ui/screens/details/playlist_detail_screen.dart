@@ -163,12 +163,19 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                           children: [
                             if (widget.playlist.artworkUrl != null &&
                                 widget.playlist.artworkUrl!.isNotEmpty)
-                              ArtworkImage(
-                                url: highResArtworkUrl(
-                                  widget.playlist.artworkUrl,
+                              GestureDetector(
+                                onTap: () => showFullScreenArtwork(
+                                  context,
+                                  url: widget.playlist.artworkUrl,
+                                  title: widget.playlist.name,
                                 ),
-                                size: 152,
-                                radius: 12,
+                                child: ArtworkImage(
+                                  url: highResArtworkUrl(
+                                    widget.playlist.artworkUrl,
+                                  ),
+                                  size: 152,
+                                  radius: 12,
+                                ),
                               )
                             else if (collage.length >= 4)
                               ClipRRect(

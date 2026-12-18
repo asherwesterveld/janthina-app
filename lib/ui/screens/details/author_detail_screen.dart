@@ -96,11 +96,19 @@ class AuthorDetailScreen extends ConsumerWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (effectiveArt != null && effectiveArt.isNotEmpty)
-                          ArtworkImage(
-                            url: highResArtworkUrl(effectiveArt),
-                            size: 112,
-                            circular: true,
-                            kind: MediaKind.audiobook,
+                          GestureDetector(
+                            onTap: () => showFullScreenArtwork(
+                              context,
+                              url: effectiveArt,
+                              title: authorName,
+                              kind: MediaKind.audiobook,
+                            ),
+                            child: ArtworkImage(
+                              url: highResArtworkUrl(effectiveArt),
+                              size: 112,
+                              circular: true,
+                              kind: MediaKind.audiobook,
+                            ),
                           )
                         else
                           CircleAvatar(

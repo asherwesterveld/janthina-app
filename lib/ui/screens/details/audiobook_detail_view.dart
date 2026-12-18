@@ -259,11 +259,19 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                       children: [
                         Hero(
                           tag: widget.heroTag ?? 'album_art_${book.id}',
-                          child: ArtworkImage(
-                            url: highResArtworkUrl(book.artworkUrl),
-                            size: 164,
-                            radius: 12,
-                            kind: MediaKind.audiobook,
+                          child: GestureDetector(
+                            onTap: () => showFullScreenArtwork(
+                              context,
+                              url: book.artworkUrl,
+                              title: book.title,
+                              kind: MediaKind.audiobook,
+                            ),
+                            child: ArtworkImage(
+                              url: highResArtworkUrl(book.artworkUrl),
+                              size: 164,
+                              radius: 12,
+                              kind: MediaKind.audiobook,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),

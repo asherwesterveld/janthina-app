@@ -230,11 +230,19 @@ class _PodcastEpisodeDetailScreenState
                       mainAxisAlignment: MainAxisAlignment.end,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        ArtworkImage(
-                          url: highResArtworkUrl(ep.artworkUrl),
-                          size: 120,
-                          radius: 14,
-                          kind: MediaKind.podcast,
+                        GestureDetector(
+                          onTap: () => showFullScreenArtwork(
+                            context,
+                            url: ep.artworkUrl,
+                            title: ep.title,
+                            kind: MediaKind.podcast,
+                          ),
+                          child: ArtworkImage(
+                            url: highResArtworkUrl(ep.artworkUrl),
+                            size: 120,
+                            radius: 14,
+                            kind: MediaKind.podcast,
+                          ),
                         ),
                         const SizedBox(height: 12),
                         Text(

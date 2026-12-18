@@ -200,13 +200,21 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                       children: [
                         Hero(
                           tag: widget.heroTag ?? 'album_art_${widget.album.id}',
-                          child: GrayscaleIf(
-                            enabled: _isUnowned,
-                            child: ArtworkImage(
-                              url: highResArtworkUrl(widget.album.artworkUrl),
-                              size: 164,
-                              radius: 12,
+                          child: GestureDetector(
+                            onTap: () => showFullScreenArtwork(
+                              context,
+                              url: widget.album.artworkUrl,
+                              title: widget.album.title,
                               kind: widget.album.kind,
+                            ),
+                            child: GrayscaleIf(
+                              enabled: _isUnowned,
+                              child: ArtworkImage(
+                                url: highResArtworkUrl(widget.album.artworkUrl),
+                                size: 164,
+                                radius: 12,
+                                kind: widget.album.kind,
+                              ),
                             ),
                           ),
                         ),

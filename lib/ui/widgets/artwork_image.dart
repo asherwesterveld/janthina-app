@@ -115,3 +115,89 @@ class ArtworkImage extends StatelessWidget {
     );
   }
 }
+
+
+void showFullScreenArtwork(
+  BuildContext context, {
+  required String? url,
+  String? title,
+  MediaKind kind = MediaKind.music,
+}) {
+  if (url == null || url.isEmpty) return;
+  Navigator.of(context, rootNavigator: true).push(
+    PageRouteBuilder<void>(
+      opaque: false,
+      barrierColor: Colors.black.withValues(alpha: 0.92),
+      transitionDuration: const Duration(milliseconds: 220),
+      reverseTransitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (ctx, _, _) {
+        final size = MediaQuery.sizeOf(ctx).shortestSide - 32;
+        return Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
+            child: Stack(
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(ctx).pop(),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: GestureDetector(
+                        onTap: () {},
+                        child: InteractiveViewer(
+                          maxScale: 4.0,
+                          child: ArtworkImage(
+                            url: highResArtworkUrl(url),
+                            size: size,
+                            radius: 12,
+                            kind: kind,
+                            cacheWidth: 1400,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: IconButton(
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Colors.white,
+                      size: 28,
+                    ),
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ),
+                if (title != null && title.trim().isNotEmpty)
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    bottom: 20,
+                    child: IgnorePointer(
+                      child: Text(
+                        title,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+      transitionsBuilder: (_, anim, _, child) =>
+          FadeTransition(opacity: anim, child: child),
+    ),
+  );
+}
