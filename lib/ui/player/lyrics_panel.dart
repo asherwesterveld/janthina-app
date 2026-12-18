@@ -155,20 +155,23 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
                       ),
                       if (result.isSynced && !_autoScroll)
                         Positioned(
-                          right: 4,
+                          left: 0,
+                          right: 0,
                           bottom: 8,
-                          child: FilledButton.tonalIcon(
-                            onPressed: () {
-                              setState(() {
-                                _autoScroll = true;
-                                _lastScrolledIdx = -1;
-                              });
-                            },
-                            icon: const Icon(
-                              Icons.my_location_rounded,
-                              size: 16,
+                          child: Center(
+                            child: FilledButton.tonalIcon(
+                              onPressed: () {
+                                setState(() {
+                                  _autoScroll = true;
+                                  _lastScrolledIdx = -1;
+                                });
+                              },
+                              icon: const Icon(
+                                Icons.my_location_rounded,
+                                size: 16,
+                              ),
+                              label: const Text('Sync'),
                             ),
-                            label: const Text('Sync'),
                           ),
                         ),
                     ],
