@@ -190,11 +190,11 @@ class _ChaptersTranscriptPanelState
               ),
             );
           }
-          final pos = ref.watch(playbackPositionProvider);
-          var activeCh = -1;
-          for (var i = 0; i < chapters.length; i++) {
-            if (pos >= chapters[i].start) activeCh = i;
-          }
+          final activeCh = ref.watch(
+            playbackPositionProvider.select(
+              (pos) => _findActiveBookChapterIndex(chapters, pos),
+            ),
+          );
           return ListView.builder(
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: chapters.length,
@@ -247,17 +247,14 @@ class _ChaptersTranscriptPanelState
           );
         }
 
-        final pos = ref.watch(playbackPositionProvider);
-        var activeChapter = -1;
-        for (var i = 0; i < chapters.length; i++) {
-          if (pos >= chapters[i].startTime) activeChapter = i;
-        }
-        var activeCue = -1;
-        for (var i = 0; i < cues.length; i++) {
-          if (cues[i].startTime > Duration.zero && pos >= cues[i].startTime) {
-            activeCue = i;
-          }
-        }
+        final (activeChapter, activeCue) = ref.watch(
+          playbackPositionProvider.select(
+            (pos) => (
+              _findActivePodcastChapterIndex(chapters, pos),
+              _findActiveCueIndex(cues, pos),
+            ),
+          ),
+        );
 
         if (chapters.isEmpty) {
           if (_syncToAudio && activeCue >= 0 && activeCue != _lastSyncedCue) {
@@ -515,4 +512,65 @@ class _StickyChapterHeaderDelegate extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(covariant _StickyChapterHeaderDelegate oldDelegate) {
     return oldDelegate.child != child || oldDelegate.height != height;
   }
+}
+
+
+int _findActiveBookChapterIndex(List<dynamic> chapters, Duration pos) {
+  var lo = 0;
+  var hi = chapters.length - 1;
+  var ans = -1;
+  while (lo <= hi) {
+    final mid = (lo + hi) >> 1;
+    if (pos >= (chapters[mid].start as Duration)) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ans;
+}
+
+int _findActivePodcastChapterIndex(List<PodcastChapter> chapters, Duration pos) {
+  var lo = 0;
+  var hi = chapters.length - 1;
+  var ans = -1;
+  while (lo <= hi) {
+    final mid = (lo + hi) >> 1;
+    if (pos >= chapters[mid].startTime) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ans;
+}
+
+int _findActiveCueIndex(List<TranscriptCue> cues, Duration pos) {
+  var lo = 0;
+  var hi = cues.length - 1;
+  var ans = -1;
+  while (lo <= hi) {
+    final mid = (lo + hi) >> 1;
+    final start = cues[mid].startTime;
+    if (start <= Duration.zero) {
+      if (mid == 0 || cues[mid - 1].startTime <= Duration.zero) {
+        lo = mid + 1;
+      } else {
+        for (var i = 0; i < cues.length; i++) {
+          if (cues[i].startTime > Duration.zero && pos >= cues[i].startTime) {
+            ans = i;
+          }
+        }
+        return ans;
+      }
+    } else if (pos >= start) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ans;
 }

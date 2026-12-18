@@ -68,17 +68,14 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
         return Consumer(
           key: ValueKey('lyrics_${widget.track.id}'),
           builder: (context, ref, _) {
-            final pos = result.isSynced
-                ? ref.watch(playbackPositionProvider)
-                : Duration.zero;
-            int activeIdx = -1;
+            final activeIdx = result.isSynced
+                ? ref.watch(
+                    playbackPositionProvider.select(
+                      (pos) => _findActiveLineIndex(result.lines, pos),
+                    ),
+                  )
+                : -1;
             if (result.isSynced) {
-              for (var i = 0; i < result.lines.length; i++) {
-                final start = result.lines[i].start;
-                if (start != null && pos >= start) {
-                  activeIdx = i;
-                }
-              }
               if (_autoScroll && activeIdx >= 0 && activeIdx != _lastScrolledIdx) {
                 _lastScrolledIdx = activeIdx;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -184,4 +181,29 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
       },
     );
   }
+}
+
+
+int _findActiveLineIndex(List<dynamic> lines, Duration pos) {
+  var lo = 0;
+  var hi = lines.length - 1;
+  var ans = -1;
+  while (lo <= hi) {
+    final mid = (lo + hi) >> 1;
+    final start = lines[mid].start as Duration?;
+    if (start == null) {
+      for (var i = 0; i < lines.length; i++) {
+        final s = lines[i].start as Duration?;
+        if (s != null && pos >= s) ans = i;
+      }
+      return ans;
+    }
+    if (pos >= start) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ans;
 }

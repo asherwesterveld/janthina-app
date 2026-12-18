@@ -80,10 +80,14 @@ class ArtworkImage extends StatelessWidget {
 
     if (url == null || url!.isEmpty) return placeholder;
 
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cachePx = (size * dpr).round().clamp(64, 1400);
+
     final image = CachedNetworkImage(
       imageUrl: url!,
       width: size,
       height: size,
+      memCacheWidth: cachePx,
       fit: BoxFit.cover,
       fadeInDuration: fadeInDuration,
       fadeOutDuration: Duration.zero,
