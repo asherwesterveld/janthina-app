@@ -15,6 +15,7 @@ class AppStorage {
   static const _sessionKey = 'jf_session_v1';
   static const _accessTokenKey = 'jf_access_token_v1';
   static const _deviceIdKey = 'janthina_device_id_v1';
+  static const _lastFullWarmSyncKey = 'last_full_warm_sync_ms_v1';
 
   JellyfinSession? _cachedSession;
   AppSettings? _cachedSettings;
@@ -102,6 +103,11 @@ class AppStorage {
   int getLastWarmSyncMs() => _prefs.getInt(_lastWarmSyncKey) ?? 0;
 
   Future<void> setLastWarmSyncMs(int ms) => _prefs.setInt(_lastWarmSyncKey, ms);
+
+  int getLastFullWarmSyncMs() => _prefs.getInt(_lastFullWarmSyncKey) ?? 0;
+
+  Future<void> setLastFullWarmSyncMs(int ms) =>
+      _prefs.setInt(_lastFullWarmSyncKey, ms);
 
   ({String? musicId, String? audiobookId}) loadCachedLibraryIds() => (
         musicId: _prefs.getString(_musicLibIdKey),

@@ -831,11 +831,15 @@ class JellyfinClient {
   Future<List<AudioTrack>> getSongs({
     int limit = 100,
     int startIndex = 0,
+    String sortBy = 'SortName',
+    String sortOrder = 'Ascending',
   }) async {
     await _ensureLibraryIds();
     return _fetchTracks(
       limit: limit,
       startIndex: startIndex,
+      sortBy: sortBy,
+      sortOrder: sortOrder,
       parentId: _musicLibraryId,
     );
   }

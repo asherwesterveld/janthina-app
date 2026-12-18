@@ -87,9 +87,10 @@ class _AppShellState extends ConsumerState<AppShell>
         if (mounted && !ref.read(settingsProvider).offlineMode) {
           unawaited(_syncCompanionPlugin());
         }
-        await Future<void>.delayed(const Duration(seconds: 3));
+        await Future<void>.delayed(const Duration(seconds: 5));
         if (!mounted) return;
         final settings = ref.read(settingsProvider);
+        if (settings.offlineMode) return;
         final podcasts = ref.read(podcastsProvider);
         await ref.read(smartDownloadServiceProvider).run(
               settings: settings,

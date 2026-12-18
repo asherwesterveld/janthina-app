@@ -133,16 +133,50 @@ class LibraryRepository {
 
   Future<void> warmSync({bool force = false}) async {
     if (!jellyfin.isAuthenticated) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    var hasCachedAlbums = false;
     if (!force && storage != null) {
       final lastMs = storage!.getLastWarmSyncMs();
-      final ageMs = DateTime.now().millisecondsSinceEpoch - lastMs;
+      final ageMs = nowMs - lastMs;
       if (lastMs > 0 && ageMs < const Duration(hours: 2).inMilliseconds) {
         final existing = await db.getAlbums(limit: 1);
         if (existing.isNotEmpty) return;
       }
+      hasCachedAlbums = (await db.getAlbums(limit: 1)).isNotEmpty;
     }
-    final gen = DateTime.now().millisecondsSinceEpoch;
+
+    final lastFullMs = storage?.getLastFullWarmSyncMs() ?? 0;
+    final needsFullSweep = force ||
+        !hasCachedAlbums ||
+        lastFullMs == 0 ||
+        (nowMs - lastFullMs) >= const Duration(hours: 24).inMilliseconds;
+
+    final gen = nowMs;
     try {
+      if (!needsFullSweep) {
+        // Lightweight incremental sync: fetch most recently added albums & tracks
+        // without scanning/pruning the entire library.
+        final recentAlbums = await jellyfin.getAlbums(
+          sortBy: 'DateCreated',
+          sortOrder: 'Descending',
+          limit: 200,
+        );
+        await db.upsertAlbums(recentAlbums, syncGeneration: gen);
+
+        final recentSongs = await jellyfin.getSongs(
+          sortBy: 'DateCreated',
+          sortOrder: 'Descending',
+          limit: 200,
+        );
+        await db.upsertTracks(recentSongs, syncGeneration: gen);
+
+        final playlists = await jellyfin.getPlaylists(limit: 200);
+        await db.upsertPlaylists(playlists, syncGeneration: gen);
+
+        await storage?.setLastWarmSyncMs(DateTime.now().millisecondsSinceEpoch);
+        return;
+      }
+
       await _fetchAllPages<AlbumItem>(
         (start, limit) => jellyfin.getAlbums(startIndex: start, limit: limit),
         (batch) => db.upsertAlbums(batch, syncGeneration: gen),
@@ -168,7 +202,9 @@ class LibraryRepository {
         pageSize: 300,
       );
       await db.pruneStaleTracks(gen);
-      await storage?.setLastWarmSyncMs(DateTime.now().millisecondsSinceEpoch);
+      final doneMs = DateTime.now().millisecondsSinceEpoch;
+      await storage?.setLastWarmSyncMs(doneMs);
+      await storage?.setLastFullWarmSyncMs(doneMs);
     } catch (_) {}
   }
 }
