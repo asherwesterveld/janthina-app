@@ -76,9 +76,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
   String _syncedQueueKey = '';
   bool _isProgrammaticJump = false;
   bool _isMiniProgrammaticJump = false;
-  int? _pendingCoverJumpIndex;
-  int? _pendingMiniJumpIndex;
-  Timer? _pendingJumpClearTimer;
   String? _playerToastText;
   String? _playerToastActionLabel;
   VoidCallback? _playerToastAction;
@@ -113,7 +110,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
   void dispose() {
     widget.controller.removeListener(_onSheetAnimTick);
     _drawerCtrl.dispose();
-    _pendingJumpClearTimer?.cancel();
     _playerToastTimer?.cancel();
     _coverPageCtrl?.dispose();
     _miniPageCtrl?.dispose();
@@ -144,113 +140,99 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     });
   }
 
-  void _markPendingJump({int? cover, int? mini}) {
-    if (cover != null) _pendingCoverJumpIndex = cover;
-    if (mini != null) _pendingMiniJumpIndex = mini;
-    _pendingJumpClearTimer?.cancel();
-    _pendingJumpClearTimer = Timer(const Duration(milliseconds: 1500), () {
-      _pendingCoverJumpIndex = null;
-      _pendingMiniJumpIndex = null;
-    });
-  }
-
   void _syncCoverPageController(PlaybackSnapshot playback) {
     final currentIndex = playback.currentIndex;
     if (currentIndex < 0 || playback.queue.isEmpty) return;
     final qKey =
         '${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}';
 
-    final needsFreshCtrl = _coverPageCtrl == null ||
-        _syncedQueueKey != qKey ||
-        (!_coverPageCtrl!.hasClients &&
-            _coverPageCtrl!.initialPage != currentIndex);
+    final toDispose = <PageController>[];
+    var swapped = false;
 
-    if (needsFreshCtrl) {
-      final oldCover = _coverPageCtrl;
-      final oldMini = _miniPageCtrl;
-      final nextCover = PageController(initialPage: currentIndex);
-      final nextMini = PageController(initialPage: currentIndex);
+    if (_syncedQueueKey != qKey) {
+      if (_coverPageCtrl != null) toDispose.add(_coverPageCtrl!);
+      if (_miniPageCtrl != null) toDispose.add(_miniPageCtrl!);
+      _coverPageCtrl = PageController(initialPage: currentIndex);
+      _miniPageCtrl = PageController(initialPage: currentIndex);
       _syncedQueueKey = qKey;
-      _pendingCoverJumpIndex = null;
-      _pendingMiniJumpIndex = null;
-      if (mounted) {
-        setState(() {
-          _coverPageCtrl = nextCover;
-          _miniPageCtrl = nextMini;
+      swapped = true;
+    } else {
+      if (_coverPageCtrl == null ||
+          (!_coverPageCtrl!.hasClients &&
+              _coverPageCtrl!.initialPage != currentIndex)) {
+        if (_coverPageCtrl != null) toDispose.add(_coverPageCtrl!);
+        _coverPageCtrl = PageController(initialPage: currentIndex);
+        swapped = true;
+      } else if (_coverPageCtrl!.hasClients && !_isProgrammaticJump) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted ||
+              !(_coverPageCtrl?.hasClients ?? false) ||
+              _coverPageCtrl!.position.isScrollingNotifier.value) {
+            return;
+          }
+          final currentPage = _coverPageCtrl!.page?.round() ?? -1;
+          if (currentPage != currentIndex) {
+            if ((currentPage - currentIndex).abs() > 1) {
+              _isProgrammaticJump = true;
+              _coverPageCtrl!.jumpToPage(currentIndex);
+              _isProgrammaticJump = false;
+            } else {
+              _isProgrammaticJump = true;
+              _coverPageCtrl!
+                  .animateToPage(
+                    currentIndex,
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                  )
+                  .whenComplete(() => _isProgrammaticJump = false);
+            }
+          }
         });
-      } else {
-        _coverPageCtrl = nextCover;
-        _miniPageCtrl = nextMini;
       }
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        oldCover?.dispose();
-        oldMini?.dispose();
-      });
-      return;
+
+      if (_miniPageCtrl == null ||
+          (!_miniPageCtrl!.hasClients &&
+              _miniPageCtrl!.initialPage != currentIndex)) {
+        if (_miniPageCtrl != null) toDispose.add(_miniPageCtrl!);
+        _miniPageCtrl = PageController(initialPage: currentIndex);
+        swapped = true;
+      } else if (_miniPageCtrl!.hasClients && !_isMiniProgrammaticJump) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted ||
+              !(_miniPageCtrl?.hasClients ?? false) ||
+              _miniPageCtrl!.position.isScrollingNotifier.value) {
+            return;
+          }
+          final currentPage = _miniPageCtrl!.page?.round() ?? -1;
+          if (currentPage != currentIndex) {
+            if ((currentPage - currentIndex).abs() > 1) {
+              _isMiniProgrammaticJump = true;
+              _miniPageCtrl!.jumpToPage(currentIndex);
+              _isMiniProgrammaticJump = false;
+            } else {
+              _isMiniProgrammaticJump = true;
+              _miniPageCtrl!
+                  .animateToPage(
+                    currentIndex,
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                  )
+                  .whenComplete(() => _isMiniProgrammaticJump = false);
+            }
+          }
+        });
+      }
     }
 
-    if (_pendingCoverJumpIndex != null &&
-        currentIndex == _pendingCoverJumpIndex) {
-      _pendingCoverJumpIndex = null;
-    }
-    if (_pendingCoverJumpIndex == null && !_isProgrammaticJump) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted ||
-            !(_coverPageCtrl?.hasClients ?? false) ||
-            _pendingCoverJumpIndex != null ||
-            _coverPageCtrl!.position.isScrollingNotifier.value) {
-          return;
-        }
-        final currentPage = _coverPageCtrl!.page?.round() ?? -1;
-        if (currentPage != currentIndex) {
-          if ((currentPage - currentIndex).abs() > 1) {
-            _isProgrammaticJump = true;
-            _coverPageCtrl!.jumpToPage(currentIndex);
-            _isProgrammaticJump = false;
-          } else {
-            _isProgrammaticJump = true;
-            _coverPageCtrl!
-                .animateToPage(
-                  currentIndex,
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeOutCubic,
-                )
-                .whenComplete(() => _isProgrammaticJump = false);
+    if (swapped) {
+      if (mounted) setState(() {});
+      if (toDispose.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          for (final c in toDispose) {
+            c.dispose();
           }
-        }
-      });
-    }
-
-    if (_pendingMiniJumpIndex != null &&
-        currentIndex == _pendingMiniJumpIndex) {
-      _pendingMiniJumpIndex = null;
-    }
-    if (_pendingMiniJumpIndex == null && !_isMiniProgrammaticJump) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted ||
-            !(_miniPageCtrl?.hasClients ?? false) ||
-            _pendingMiniJumpIndex != null ||
-            _miniPageCtrl!.position.isScrollingNotifier.value) {
-          return;
-        }
-        final currentPage = _miniPageCtrl!.page?.round() ?? -1;
-        if (currentPage != currentIndex) {
-          if ((currentPage - currentIndex).abs() > 1) {
-            _isMiniProgrammaticJump = true;
-            _miniPageCtrl!.jumpToPage(currentIndex);
-            _isMiniProgrammaticJump = false;
-          } else {
-            _isMiniProgrammaticJump = true;
-            _miniPageCtrl!
-                .animateToPage(
-                  currentIndex,
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeOutCubic,
-                )
-                .whenComplete(() => _isMiniProgrammaticJump = false);
-          }
-        }
-      });
+        });
+      }
     }
   }
 
@@ -395,9 +377,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         ),
       ),
     );
-    ref.listen<PlaybackSnapshot>(
-      playbackProvider,
-      (_, next) => _syncCoverPageController(next),
+    ref.listen<(int, int, String?)>(
+      playbackProvider.select(
+        (s) => (s.currentIndex, s.queue.length, s.currentTrack?.id),
+      ),
+      (_, _) => _syncCoverPageController(ref.read(playbackProvider)),
     );
     final playback = ref.read(playbackProvider);
 
@@ -626,7 +610,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                 if (settled >= 0 &&
                                     settled < liveSnap.queue.length &&
                                     settled != liveSnap.currentIndex) {
-                                  _markPendingJump(cover: settled);
                                   handler.jumpToQueueIndex(settled);
                                 }
                                 return false;
@@ -847,7 +830,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             if (settled >= 0 &&
                                 settled < liveSnap.queue.length &&
                                 settled != liveSnap.currentIndex) {
-                              _markPendingJump(mini: settled);
                               handler.jumpToQueueIndex(settled);
                             }
                             return false;
