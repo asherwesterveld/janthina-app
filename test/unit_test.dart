@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
@@ -1513,6 +1514,66 @@ Invalid line without timestamp
       final idB = PodcastService.stableEpisodeId('https://feed-b.example/rss.xml|$guid');
       expect(idA, isNot(equals(idB)));
       expect(idA, startsWith('pod:'));
+    });
+
+    test('DownloadManager._enforceCap evicts oldest smart downloads and never evicts manual downloads', () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+      final tmpDir = await Directory.systemTemp.createTemp('janthina_dl_test_');
+      addTearDown(() => tmpDir.delete(recursive: true));
+
+      final dlDir = Directory('${tmpDir.path}/downloads');
+      await dlDir.create(recursive: true);
+      for (final id in ['manual1', 'smart_old', 'smart_new']) {
+        await File('${dlDir.path}/$id.mp3').writeAsBytes(List.filled(600 * 1024, 1));
+      }
+
+      const mb600 = 600 * 1024;
+      await db.upsertDownload(DownloadsCompanion.insert(
+        trackId: 'manual1',
+        title: 'Manual',
+        artist: 'A',
+        relativePath: 'downloads/manual1.mp3',
+        sizeBytes: mb600 * 2,
+        kind: MediaKind.music.name,
+        isSmart: const Value(false),
+        downloadedAt: 1000,
+        updatedAt: 1000,
+      ));
+      await db.upsertDownload(DownloadsCompanion.insert(
+        trackId: 'smart_old',
+        title: 'Smart Old',
+        artist: 'A',
+        relativePath: 'downloads/smart_old.mp3',
+        sizeBytes: mb600,
+        kind: MediaKind.music.name,
+        isSmart: const Value(true),
+        downloadedAt: 2000,
+        updatedAt: 2000,
+      ));
+      await db.upsertDownload(DownloadsCompanion.insert(
+        trackId: 'smart_new',
+        title: 'Smart New',
+        artist: 'A',
+        relativePath: 'downloads/smart_new.mp3',
+        sizeBytes: mb600,
+        kind: MediaKind.music.name,
+        isSmart: const Value(true),
+        downloadedAt: 3000,
+        updatedAt: 3000,
+      ));
+
+      final mgr = DownloadManager.forTesting(db, tmpDir.path);
+      await mgr.loadForTesting();
+      expect(mgr.state.items.keys.toSet(), {'manual1', 'smart_old', 'smart_new'});
+
+      // Cap is 1 MB — manual1 alone is 1.2 MB, so both smart downloads must
+      // be evicted, while manual1 is preserved!
+      await mgr.enforceCapForTesting(1);
+      expect(mgr.state.items.keys.toSet(), {'manual1'});
+      expect(File('${dlDir.path}/manual1.mp3').existsSync(), isTrue);
+      expect(File('${dlDir.path}/smart_old.mp3').existsSync(), isFalse);
+      expect(File('${dlDir.path}/smart_new.mp3').existsSync(), isFalse);
     });
   });
 }

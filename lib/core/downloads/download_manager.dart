@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
@@ -138,8 +139,23 @@ class DownloadManager {
 
   final ValueNotifier<DownloadsState> stateNotifier =
       ValueNotifier<DownloadsState>(const DownloadsState());
+  final Map<String, Completer<void>> _inFlight = {};
 
   DownloadsState get state => stateNotifier.value;
+
+  @visibleForTesting
+  DownloadManager.forTesting(
+    this._db,
+    this._docsDirPath, {
+    this.streamResolver,
+    this.activeTrackIdProvider,
+  });
+
+  @visibleForTesting
+  Future<void> loadForTesting() => _load();
+
+  @visibleForTesting
+  Future<void> enforceCapForTesting(int maxCapMb) => _enforceCap(maxCapMb);
 
   static Future<DownloadManager> open(
     LibraryDb db, {
@@ -154,6 +170,7 @@ class DownloadManager {
       activeTrackIdProvider: activeTrackIdProvider,
     );
     await mgr._load();
+    await mgr._initBackgroundDownloader();
     return mgr;
   }
 
@@ -222,6 +239,172 @@ class DownloadManager {
     stateNotifier.value = DownloadsState(items: map);
   }
 
+  Future<void> _initBackgroundDownloader() async {
+    try {
+      await FileDownloader().trackTasks();
+      FileDownloader().registerCallbacks(
+        taskStatusCallback: _onTaskStatus,
+        taskProgressCallback: _onTaskProgress,
+      );
+      await FileDownloader().resumeFromBackground();
+      await _reconcileBackgroundTasks();
+    } catch (e) {
+      debugPrint('Background downloader init skipped: $e');
+    }
+  }
+
+  Future<void> _reconcileBackgroundTasks() async {
+    try {
+      final records = await FileDownloader().database.allRecords();
+      for (final record in records) {
+        final meta = _decodeMeta(record.task.metaData, fallbackId: record.taskId);
+        final trackId = meta?['trackId'] as String? ?? record.taskId;
+        if (record.status == TaskStatus.complete) {
+          if (!state.isDownloaded(trackId) && meta != null) {
+            await _finalizeFromMeta(meta);
+          }
+          await FileDownloader().database.deleteRecordWithId(record.taskId);
+        } else if (record.status == TaskStatus.enqueued ||
+            record.status == TaskStatus.running ||
+            record.status == TaskStatus.waitingToRetry ||
+            record.status == TaskStatus.paused) {
+          final pVal = record.progress >= 0 && record.progress <= 1
+              ? record.progress.clamp(0.01, 0.99)
+              : 0.01;
+          _setProgress(trackId, pVal);
+        } else if (record.status.isFinalState) {
+          _clearProgress(trackId);
+          await FileDownloader().database.deleteRecordWithId(record.taskId);
+        }
+      }
+    } catch (e) {
+      debugPrint('Background download reconcile failed: $e');
+    }
+  }
+
+  Map<String, dynamic>? _decodeMeta(String raw, {String? fallbackId}) {
+    if (raw.isEmpty) {
+      return fallbackId != null ? {'trackId': fallbackId} : null;
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {}
+    return fallbackId != null ? {'trackId': fallbackId} : null;
+  }
+
+  void _onTaskProgress(TaskProgressUpdate update) {
+    final trackId = update.task.taskId;
+    if (update.progress >= 0 && update.progress <= 1) {
+      _setProgress(trackId, update.progress.clamp(0.01, 0.99));
+    }
+  }
+
+  void _onTaskStatus(TaskStatusUpdate update) {
+    final meta = _decodeMeta(
+      update.task.metaData,
+      fallbackId: update.task.taskId,
+    );
+    final trackId = meta?['trackId'] as String? ?? update.task.taskId;
+    if (update.status == TaskStatus.complete) {
+      unawaited(
+        _finalizeFromMeta(meta ?? {'trackId': trackId}).then((_) async {
+          try {
+            await FileDownloader().database.deleteRecordWithId(update.task.taskId);
+          } catch (_) {}
+          _inFlight.remove(trackId)?.complete();
+        }),
+      );
+      return;
+    }
+    if (update.status.isFinalState) {
+      _clearProgress(trackId);
+      final relPath = meta?['relativePath'] as String?;
+      if (relPath != null) {
+        final f = File(p.join(_docsDirPath, relPath));
+        if (f.existsSync()) {
+          unawaited(f.delete().catchError((_) => f));
+        }
+      }
+      unawaited(
+        FileDownloader()
+            .database
+            .deleteRecordWithId(update.task.taskId)
+            .catchError((_) {}),
+      );
+      _inFlight.remove(trackId)?.complete();
+    }
+  }
+
+  Future<void> _finalizeFromMeta(Map<String, dynamic> meta) async {
+    final trackId = meta['trackId'] as String?;
+    final relPath = meta['relativePath'] as String?;
+    if (trackId == null || relPath == null) {
+      if (trackId != null) _clearProgress(trackId);
+      return;
+    }
+    final filePath = p.join(_docsDirPath, relPath);
+    final file = File(filePath);
+    if (!file.existsSync()) {
+      _clearProgress(trackId);
+      return;
+    }
+    final size = await file.length();
+    final now = DateTime.now();
+    final kind = MediaKind.values.firstWhere(
+      (k) => k.name == meta['kind'],
+      orElse: () => MediaKind.music,
+    );
+    final record = DownloadedItem(
+      trackId: trackId,
+      title: (meta['title'] as String?) ?? trackId,
+      artist: (meta['artist'] as String?) ?? '',
+      album: meta['album'] as String?,
+      albumId: meta['albumId'] as String?,
+      artistId: meta['artistId'] as String?,
+      artworkUrl: meta['artworkUrl'] as String?,
+      localPath: filePath,
+      relativePath: relPath,
+      sizeBytes: size,
+      kind: kind,
+      durationMs: (meta['durationMs'] as num?)?.toInt() ?? 0,
+      downloadedAt: now,
+      isSmart: (meta['isSmart'] as bool?) ?? false,
+    );
+
+    await _db.upsertDownload(
+      DownloadsCompanion.insert(
+        trackId: record.trackId,
+        title: record.title,
+        artist: record.artist,
+        album: Value(record.album),
+        albumId: Value(record.albumId),
+        artistId: Value(record.artistId),
+        artworkUrl: Value(record.artworkUrl),
+        relativePath: record.relativePath,
+        sizeBytes: record.sizeBytes,
+        kind: record.kind.name,
+        durationMs: Value(record.durationMs),
+        isSmart: Value(record.isSmart),
+        downloadedAt: now.millisecondsSinceEpoch,
+        updatedAt: now.millisecondsSinceEpoch,
+      ),
+    );
+
+    final nextItems = Map<String, DownloadedItem>.from(state.items)
+      ..[trackId] = record;
+    final nextProg = Map<String, double>.from(state.progress)..remove(trackId);
+    stateNotifier.value = DownloadsState(items: nextItems, progress: nextProg);
+    final maxCapMb = (meta['maxCapMb'] as num?)?.toInt() ?? 2048;
+    await _enforceCap(maxCapMb);
+  }
+
+  void _clearProgress(String trackId) {
+    if (!state.progress.containsKey(trackId)) return;
+    final nextProg = Map<String, double>.from(state.progress)..remove(trackId);
+    stateNotifier.value = DownloadsState(items: state.items, progress: nextProg);
+  }
+
   /// Fast in-memory lookup (file existence is verified once during [open]).
   String? getLocalPath(String trackId) => state.items[trackId]?.localPath;
 
@@ -264,8 +447,25 @@ class DownloadManager {
     final filePath = p.join(_docsDirPath, relativePath);
 
     _setProgress(track.id, 0.01);
+    final completer = Completer<void>();
+    _inFlight[track.id] = completer;
     try {
+      final meta = jsonEncode({
+        'trackId': track.id,
+        'title': track.title,
+        'artist': track.artist,
+        'album': track.album,
+        'albumId': track.albumId,
+        'artistId': track.artistId,
+        'artworkUrl': track.artworkUrl,
+        'relativePath': relativePath,
+        'kind': track.kind.name,
+        'durationMs': track.duration.inMilliseconds,
+        'isSmart': isSmart,
+        'maxCapMb': maxCapMb,
+      });
       final task = DownloadTask(
+        taskId: track.id,
         url: resolved.url,
         headers: resolved.headers,
         filename: filename,
@@ -273,69 +473,17 @@ class DownloadManager {
         updates: Updates.statusAndProgress,
         allowPause: true,
         displayName: track.title,
+        metaData: meta,
       );
-      final result = await FileDownloader().download(
-        task,
-        onProgress: (progress) {
-          if (progress >= 0 && progress <= 1) {
-            _setProgress(track.id, progress.clamp(0.01, 0.99));
-          }
-        },
-      );
-      if (result.status != TaskStatus.complete) {
-        throw StateError('Download ended with status ${result.status}');
+      final enqueued = await FileDownloader().enqueue(task);
+      if (!enqueued) {
+        throw StateError('Failed to enqueue download for ${track.title}');
       }
-
-      final file = File(filePath);
-      final size = file.existsSync() ? await file.length() : 0;
-      final now = DateTime.now();
-      final record = DownloadedItem(
-        trackId: track.id,
-        title: track.title,
-        artist: track.artist,
-        album: track.album,
-        albumId: track.albumId,
-        artistId: track.artistId,
-        artworkUrl: track.artworkUrl,
-        localPath: filePath,
-        relativePath: relativePath,
-        sizeBytes: size,
-        kind: track.kind,
-        durationMs: track.duration.inMilliseconds,
-        downloadedAt: now,
-        isSmart: isSmart,
-      );
-
-      await _db.upsertDownload(
-        DownloadsCompanion.insert(
-          trackId: record.trackId,
-          title: record.title,
-          artist: record.artist,
-          album: Value(record.album),
-          albumId: Value(record.albumId),
-          artistId: Value(record.artistId),
-          artworkUrl: Value(record.artworkUrl),
-          relativePath: record.relativePath,
-          sizeBytes: record.sizeBytes,
-          kind: record.kind.name,
-          durationMs: Value(record.durationMs),
-          isSmart: Value(record.isSmart),
-          downloadedAt: now.millisecondsSinceEpoch,
-          updatedAt: now.millisecondsSinceEpoch,
-        ),
-      );
-
-      final nextItems = Map<String, DownloadedItem>.from(state.items)
-        ..[track.id] = record;
-      final nextProg = Map<String, double>.from(state.progress)
-        ..remove(track.id);
-      stateNotifier.value = DownloadsState(items: nextItems, progress: nextProg);
-      await _enforceCap(maxCapMb);
+      await completer.future;
     } catch (e) {
       debugPrint('Download failed for ${track.title}: $e');
-      final nextProg = Map<String, double>.from(state.progress)
-        ..remove(track.id);
-      stateNotifier.value = DownloadsState(items: state.items, progress: nextProg);
+      _inFlight.remove(track.id);
+      _clearProgress(track.id);
       final f = File(filePath);
       if (f.existsSync()) {
         await f.delete();
@@ -396,14 +544,11 @@ class DownloadManager {
     final capBytes = maxCapMb * 1024 * 1024;
     if (state.totalBytes <= capBytes) return;
     final activeId = activeTrackIdProvider?.call();
-    // Evict smart downloads (oldest first) before manual downloads, and never
-    // delete the file currently being played.
-    final sorted = state.items.values.toList()
-      ..sort((a, b) {
-        if (a.isSmart != b.isSmart) return a.isSmart ? -1 : 1;
-        return a.downloadedAt.compareTo(b.downloadedAt);
-      });
-    for (final oldest in sorted) {
+    // Evict only smart downloads (oldest first), never manual downloads, and
+    // never delete the file currently being played.
+    final smartSorted = state.items.values.where((e) => e.isSmart).toList()
+      ..sort((a, b) => a.downloadedAt.compareTo(b.downloadedAt));
+    for (final oldest in smartSorted) {
       if (state.totalBytes <= capBytes) break;
       if (activeId != null && oldest.trackId == activeId) continue;
       await deleteDownload(oldest.trackId);
