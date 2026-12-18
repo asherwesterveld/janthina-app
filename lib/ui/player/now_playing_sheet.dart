@@ -71,13 +71,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
   _PlayerPanel _activeTab = _PlayerPanel.queue;
   _VerticalDragMode _dragMode = _VerticalDragMode.none;
   late final AnimationController _drawerCtrl;
-  PageController? _coverPageCtrl;
-  PageController? _miniPageCtrl;
-  String _syncedQueueKey = '';
-  bool _isProgrammaticJump = false;
-  bool _isMiniProgrammaticJump = false;
-  bool _userDraggedCover = false;
-  bool _userDraggedMini = false;
   String? _playerToastText;
   String? _playerToastActionLabel;
   VoidCallback? _playerToastAction;
@@ -91,15 +84,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
       duration: const Duration(milliseconds: 280),
     );
     widget.controller.addListener(_onSheetAnimTick);
-    final initialPlayback = ref.read(playbackProvider);
-    final initialPage =
-        initialPlayback.currentIndex >= 0 ? initialPlayback.currentIndex : 0;
-    _coverPageCtrl = PageController(initialPage: initialPage, keepPage: false);
-    _miniPageCtrl = PageController(initialPage: initialPage, keepPage: false);
-    if (initialPlayback.queue.isNotEmpty) {
-      _syncedQueueKey =
-          '${Object.hashAll(initialPlayback.queue.map((t) => t.id))}_${initialPlayback.queue.length}';
-    }
   }
 
   void _onSheetAnimTick() {
@@ -113,8 +97,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     widget.controller.removeListener(_onSheetAnimTick);
     _drawerCtrl.dispose();
     _playerToastTimer?.cancel();
-    _coverPageCtrl?.dispose();
-    _miniPageCtrl?.dispose();
     super.dispose();
   }
 
@@ -140,102 +122,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
       _playerToastActionLabel = null;
       _playerToastAction = null;
     });
-  }
-
-  void _syncCoverPageController(PlaybackSnapshot playback) {
-    final currentIndex = playback.currentIndex;
-    if (currentIndex < 0 || playback.queue.isEmpty) return;
-    final qKey =
-        '${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}';
-
-    final toDispose = <PageController>[];
-    var swapped = false;
-
-    if (_syncedQueueKey != qKey) {
-      if (_coverPageCtrl != null) toDispose.add(_coverPageCtrl!);
-      if (_miniPageCtrl != null) toDispose.add(_miniPageCtrl!);
-      _coverPageCtrl = PageController(initialPage: currentIndex, keepPage: false);
-      _miniPageCtrl = PageController(initialPage: currentIndex, keepPage: false);
-      _syncedQueueKey = qKey;
-      swapped = true;
-    } else {
-      if (_coverPageCtrl == null ||
-          (!_coverPageCtrl!.hasClients &&
-              _coverPageCtrl!.initialPage != currentIndex)) {
-        if (_coverPageCtrl != null) toDispose.add(_coverPageCtrl!);
-        _coverPageCtrl = PageController(initialPage: currentIndex, keepPage: false);
-        swapped = true;
-      } else if (_coverPageCtrl!.hasClients && !_isProgrammaticJump) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted ||
-              !(_coverPageCtrl?.hasClients ?? false) ||
-              _coverPageCtrl!.position.isScrollingNotifier.value) {
-            return;
-          }
-          final currentPage = _coverPageCtrl!.page?.round() ?? -1;
-          if (currentPage != currentIndex) {
-            if ((currentPage - currentIndex).abs() > 1) {
-              _isProgrammaticJump = true;
-              _coverPageCtrl!.jumpToPage(currentIndex);
-              _isProgrammaticJump = false;
-            } else {
-              _isProgrammaticJump = true;
-              _coverPageCtrl!
-                  .animateToPage(
-                    currentIndex,
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                  )
-                  .whenComplete(() => _isProgrammaticJump = false);
-            }
-          }
-        });
-      }
-
-      if (_miniPageCtrl == null ||
-          (!_miniPageCtrl!.hasClients &&
-              _miniPageCtrl!.initialPage != currentIndex)) {
-        if (_miniPageCtrl != null) toDispose.add(_miniPageCtrl!);
-        _miniPageCtrl = PageController(initialPage: currentIndex, keepPage: false);
-        swapped = true;
-      } else if (_miniPageCtrl!.hasClients && !_isMiniProgrammaticJump) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted ||
-              !(_miniPageCtrl?.hasClients ?? false) ||
-              _miniPageCtrl!.position.isScrollingNotifier.value) {
-            return;
-          }
-          final currentPage = _miniPageCtrl!.page?.round() ?? -1;
-          if (currentPage != currentIndex) {
-            if ((currentPage - currentIndex).abs() > 1) {
-              _isMiniProgrammaticJump = true;
-              _miniPageCtrl!.jumpToPage(currentIndex);
-              _isMiniProgrammaticJump = false;
-            } else {
-              _isMiniProgrammaticJump = true;
-              _miniPageCtrl!
-                  .animateToPage(
-                    currentIndex,
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                  )
-                  .whenComplete(() => _isMiniProgrammaticJump = false);
-            }
-          }
-        });
-      }
-    }
-
-    if (swapped) {
-      if (mounted) setState(() {});
-      if (toDispose.isNotEmpty) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          for (final c in toDispose) {
-            c.dispose();
-          }
-        });
-      }
-    }
   }
 
   void _expand() {
@@ -379,13 +265,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         ),
       ),
     );
-    ref.listen<(int, int, String?)>(
-      playbackProvider.select(
-        (s) => (s.currentIndex, s.queue.length, s.currentTrack?.id),
-      ),
-      (_, _) => _syncCoverPageController(ref.read(playbackProvider)),
-    );
     final playback = ref.read(playbackProvider);
+    final qKey = playback.queue.isEmpty
+        ? 'empty'
+        : '${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}';
 
     final handler = ref.read(audioHandlerProvider);
     final artScheme = ref.watch(albumArtSchemeProvider(track.artworkUrl)).value;
@@ -598,44 +481,15 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             width: d <= 0.52 ? null : drawerArtSize,
                             top: drawerArtTop,
                             height: drawerArtSize,
-                            child: NotificationListener<ScrollNotification>(
-                              onNotification: (n) {
-                                if (n.depth != 0 ||
-                                    n.metrics.axis != Axis.horizontal) {
-                                  return false;
-                                }
-                                if (n is UserScrollNotification &&
-                                    n.direction.name != 'idle') {
-                                  _userDraggedCover = true;
-                                  return false;
-                                }
-                                if (n is ScrollEndNotification) {
-                                  final wasUser = _userDraggedCover;
-                                  _userDraggedCover = false;
-                                  if (!wasUser ||
-                                      _isProgrammaticJump ||
-                                      !(_coverPageCtrl?.hasClients ?? false)) {
-                                    return false;
-                                  }
-                                  final settled =
-                                      _coverPageCtrl!.page?.round() ?? -1;
-                                  final liveSnap = ref.read(playbackProvider);
-                                  if (settled >= 0 &&
-                                      settled < liveSnap.queue.length &&
-                                      settled != liveSnap.currentIndex) {
-                                    handler.jumpToQueueIndex(settled);
-                                  }
-                                }
-                                return false;
-                              },
-                              child: PageView.builder(
-                                  key: ValueKey('pv_$_syncedQueueKey'),
-                                  controller: _coverPageCtrl,
-                                  physics: d > 0.52
-                                      ? const NeverScrollableScrollPhysics()
-                                      : null,
-                                  itemCount: playback.queue.length,
-                                  itemBuilder: (context, idx) {
+                            child: _SyncedQueuePager(
+                              key: ValueKey('pv_$qKey'),
+                              currentIndex: playback.currentIndex,
+                              itemCount: playback.queue.length,
+                              physics: d > 0.52
+                                  ? const NeverScrollableScrollPhysics()
+                                  : null,
+                              onUserPageSettled: handler.jumpToQueueIndex,
+                              itemBuilder: (context, idx) {
                                     final qTrack = playback.queue[idx];
                                     final isUnowned = qTrack.isUnowned;
                                     return Center(
@@ -695,7 +549,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                       ),
                                     );
                                   },
-                                ),
                             ),
                           )
                         else if (showMorphArt)
@@ -831,40 +684,14 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
           children: [
             Expanded(
               child: usePager
-                  ? NotificationListener<ScrollNotification>(
-                          onNotification: (n) {
-                            if (n.depth != 0 ||
-                                n.metrics.axis != Axis.horizontal) {
-                              return false;
-                            }
-                            if (n is UserScrollNotification &&
-                                n.direction.name != 'idle') {
-                              _userDraggedMini = true;
-                              return false;
-                            }
-                            if (n is ScrollEndNotification) {
-                              final wasUser = _userDraggedMini;
-                              _userDraggedMini = false;
-                              if (!wasUser ||
-                                  _isMiniProgrammaticJump ||
-                                  !(_miniPageCtrl?.hasClients ?? false)) {
-                                return false;
-                              }
-                              final settled = _miniPageCtrl!.page?.round() ?? -1;
-                              final liveSnap = ref.read(playbackProvider);
-                              if (settled >= 0 &&
-                                  settled < liveSnap.queue.length &&
-                                  settled != liveSnap.currentIndex) {
-                                handler.jumpToQueueIndex(settled);
-                              }
-                            }
-                            return false;
-                          },
-                          child: PageView.builder(
-                            key: ValueKey('${pagerKeyPrefix}_$_syncedQueueKey'),
-                            controller: _miniPageCtrl,
-                            itemCount: playback.queue.length,
-                            itemBuilder: (context, idx) {
+                  ? _SyncedQueuePager(
+                      key: ValueKey(
+                        '${pagerKeyPrefix}_${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}',
+                      ),
+                      currentIndex: playback.currentIndex,
+                      itemCount: playback.queue.length,
+                      onUserPageSettled: handler.jumpToQueueIndex,
+                      itemBuilder: (context, idx) {
                               final qTrack = playback.queue[idx];
                               return Padding(
                                 padding: const EdgeInsets.only(left: 12),
@@ -888,9 +715,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                   ],
                                 ),
                               );
-                            },
-                          ),
-                        )
+                      },
+                    )
                   : Padding(
                       padding: const EdgeInsets.only(left: 12),
                       child: Row(
@@ -2108,6 +1934,118 @@ class _PlayPauseButton extends StatelessWidget {
                   ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+class _SyncedQueuePager extends StatefulWidget {
+  const _SyncedQueuePager({
+    super.key,
+    required this.currentIndex,
+    required this.itemCount,
+    required this.itemBuilder,
+    required this.onUserPageSettled,
+    this.physics,
+  });
+
+  final int currentIndex;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final ValueChanged<int> onUserPageSettled;
+  final ScrollPhysics? physics;
+
+  @override
+  State<_SyncedQueuePager> createState() => _SyncedQueuePagerState();
+}
+
+class _SyncedQueuePagerState extends State<_SyncedQueuePager> {
+  late final PageController _ctrl;
+  bool _userDragged = false;
+  bool _isProgrammatic = false;
+
+  int get _safeInitialPage {
+    if (widget.itemCount <= 0) return 0;
+    return widget.currentIndex.clamp(0, widget.itemCount - 1);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = PageController(initialPage: _safeInitialPage, keepPage: false);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SyncedQueuePager oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.currentIndex != oldWidget.currentIndex &&
+        widget.currentIndex >= 0 &&
+        widget.currentIndex < widget.itemCount) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            !_ctrl.hasClients ||
+            _ctrl.position.isScrollingNotifier.value) {
+          return;
+        }
+        final currentPage = _ctrl.page?.round() ?? -1;
+        if (currentPage != widget.currentIndex) {
+          if ((currentPage - widget.currentIndex).abs() > 1) {
+            _isProgrammatic = true;
+            _ctrl.jumpToPage(widget.currentIndex);
+            _isProgrammatic = false;
+          } else {
+            _isProgrammatic = true;
+            _ctrl
+                .animateToPage(
+                  widget.currentIndex,
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                )
+                .whenComplete(() => _isProgrammatic = false);
+          }
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NotificationListener<ScrollNotification>(
+      onNotification: (n) {
+        if (n.depth != 0 || n.metrics.axis != Axis.horizontal) {
+          return false;
+        }
+        if (n is UserScrollNotification && n.direction.name != 'idle') {
+          _userDragged = true;
+          return false;
+        }
+        if (n is ScrollEndNotification) {
+          final wasUser = _userDragged;
+          _userDragged = false;
+          if (!wasUser || _isProgrammatic || !_ctrl.hasClients) {
+            return false;
+          }
+          final settled = _ctrl.page?.round() ?? -1;
+          if (settled >= 0 &&
+              settled < widget.itemCount &&
+              settled != widget.currentIndex) {
+            widget.onUserPageSettled(settled);
+          }
+        }
+        return false;
+      },
+      child: PageView.builder(
+        controller: _ctrl,
+        physics: widget.physics,
+        itemCount: widget.itemCount,
+        itemBuilder: widget.itemBuilder,
       ),
     );
   }
