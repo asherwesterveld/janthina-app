@@ -204,6 +204,11 @@ class _AppShellState extends ConsumerState<AppShell>
       canPop: canSystemPop,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
+        final rootNav = Navigator.of(context, rootNavigator: true);
+        if (rootNav.canPop()) {
+          rootNav.pop();
+          return;
+        }
         if (_playerController.value >= 0.1) {
           _playerController.animateTo(
             0.0,

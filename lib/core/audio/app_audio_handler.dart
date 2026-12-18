@@ -232,6 +232,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _cast?.stateNotifier.addListener(_onCastStateChanged);
     _cast?.onTrackFinished = () {
       if (_isCasting) {
+        if (_snapshot.sleepAtEndOfTrack) {
+          unawaited(pause());
+          _emit(_snapshot.copyWith(clearSleepTimer: true));
+          return;
+        }
         if (_snapshot.repeatMode == LoopMode.one) {
           unawaited(seek(Duration.zero).then((_) => play()));
         } else {
@@ -382,6 +387,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       _lastCastBroadcastPos = nextPos;
       _broadcastCastPlaybackState(cs);
       if (trackChanged) {
+        if (_snapshot.sleepAtEndOfTrack && !justConnected) {
+          unawaited(pause());
+          _emit(_snapshot.copyWith(clearSleepTimer: true));
+        }
         _maybePrefetchAutoplayRadio();
       }
     }
@@ -464,6 +473,13 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     await _localEngine.setVolume(linear);
   }
 
+  static bool isLongFormNearEnd(Duration position, Duration duration) {
+    if (duration <= Duration.zero) return false;
+    final remaining = duration - position;
+    return position.inMilliseconds >= (duration.inMilliseconds * 0.95).round() ||
+        remaining <= const Duration(seconds: 30);
+  }
+
   bool _syncingLocalIndex = false;
 
   void _syncLocalTrackIndex(int? idx) {
@@ -500,14 +516,22 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
     _syncingLocalIndex = true;
     try {
-      // Mark completed long-form episode if advancing away from it.
+      // Mark completed long-form episode only if near end; otherwise save progress.
       if (prevTrack != null && prevTrack.kind.isLongForm) {
-        unawaited(_saveResumePos(prevTrack.id, Duration.zero));
-        if (prevTrack.kind == MediaKind.podcast) {
-          unawaited(_libraryDb?.setEpisodePlayed(prevTrack.id, true));
-          if (_settings.autoDeletePlayedPodcasts) {
-            unawaited(_downloads?.deleteDownload(prevTrack.id));
+        final prevPos = positionNotifier.value;
+        final prevDur = _snapshot.duration > Duration.zero
+            ? _snapshot.duration
+            : prevTrack.duration;
+        if (isLongFormNearEnd(prevPos, prevDur)) {
+          unawaited(_saveResumePos(prevTrack.id, Duration.zero));
+          if (prevTrack.kind == MediaKind.podcast) {
+            unawaited(_libraryDb?.setEpisodePlayed(prevTrack.id, true));
+            if (_settings.autoDeletePlayedPodcasts) {
+              unawaited(_downloads?.deleteDownload(prevTrack.id));
+            }
           }
+        } else if (prevPos > Duration.zero) {
+          unawaited(_saveResumePos(prevTrack.id, prevPos));
         }
       }
 

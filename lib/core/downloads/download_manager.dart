@@ -265,6 +265,28 @@ class DownloadManager {
         progress: state.progress,
       );
     }
+
+    // Sweep orphaned files left on disk (e.g. from v3 podcast migration).
+    try {
+      final dlDir = Directory(p.join(_docsDirPath, 'downloads'));
+      if (await dlDir.exists()) {
+        final trackedPaths =
+            nextItems.values.map((e) => e.localPath).toSet();
+        final activeIds = {
+          ..._inFlight.keys,
+          ...progressNotifier.value.keys,
+        };
+        await for (final entity in dlDir.list()) {
+          if (entity is! File) continue;
+          if (trackedPaths.contains(entity.path)) continue;
+          final base = p.basenameWithoutExtension(entity.path);
+          if (activeIds.contains(base)) continue;
+          try {
+            await entity.delete();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _initBackgroundDownloader() async {

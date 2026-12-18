@@ -20,11 +20,30 @@ class PlaylistDetailScreen extends ConsumerStatefulWidget {
 class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   List<({AudioTrack track, String entryId})> _entries = const [];
   bool _loading = true;
+  final Map<String, ({int index, AudioTrack track, String entryId, Timer timer})>
+      _pendingRemovals = {};
 
   @override
   void initState() {
     super.initState();
     unawaited(_loadEntries());
+  }
+
+  @override
+  void dispose() {
+    for (final p in _pendingRemovals.values.toList()) {
+      p.timer.cancel();
+      unawaited(
+        ref.read(jellyfinClientProvider).removeItemsFromPlaylist(
+              widget.playlist.id,
+              [p.entryId],
+            ).then((_) {
+          ref.invalidate(playlistsProvider);
+        }).catchError((_) {}),
+      );
+    }
+    _pendingRemovals.clear();
+    super.dispose();
   }
 
   Future<void> _loadEntries() async {
@@ -75,40 +94,69 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     }
   }
 
+  Future<void> _commitRemoval(String entryId) async {
+    final pending = _pendingRemovals.remove(entryId);
+    if (pending == null) return;
+    pending.timer.cancel();
+    try {
+      await ref.read(jellyfinClientProvider).removeItemsFromPlaylist(
+        widget.playlist.id,
+        [entryId],
+      );
+      ref.invalidate(playlistsProvider);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          final idx = pending.index.clamp(0, _entries.length);
+          _entries.insert(idx, (track: pending.track, entryId: pending.entryId));
+        });
+        showAppToast(context, ref, 'Could not remove track: $e');
+      }
+    }
+  }
+
   Future<void> _removeEntry(
     int index,
     ({AudioTrack track, String entryId}) entry,
   ) async {
+    final idx = _entries.indexWhere((e) => e.entryId == entry.entryId);
+    final restoreIdx = idx >= 0 ? idx : index;
     setState(() => _entries.removeWhere((e) => e.entryId == entry.entryId));
-    try {
-      await ref.read(jellyfinClientProvider).removeItemsFromPlaylist(
-        widget.playlist.id,
-        [entry.entryId],
-      );
-      ref.invalidate(playlistsProvider);
-      if (!mounted) return;
-      showAppToast(
-        context,
-        ref,
-        'Removed "${entry.track.title}" from playlist',
-        actionLabel: 'Undo',
-        onAction: () async {
-          try {
-            await ref.read(jellyfinClientProvider).addItemsToPlaylist(
-              widget.playlist.id,
-              [entry.track.id],
+
+    _pendingRemovals[entry.entryId]?.timer.cancel();
+    final timer = Timer(
+      const Duration(seconds: 4),
+      () => unawaited(_commitRemoval(entry.entryId)),
+    );
+    _pendingRemovals[entry.entryId] = (
+      index: restoreIdx,
+      track: entry.track,
+      entryId: entry.entryId,
+      timer: timer,
+    );
+
+    if (!mounted) return;
+    showAppToast(
+      context,
+      ref,
+      'Removed "${entry.track.title}" from playlist',
+      duration: const Duration(seconds: 4),
+      actionLabel: 'Undo',
+      onAction: () {
+        final pending = _pendingRemovals.remove(entry.entryId);
+        if (pending == null) return;
+        pending.timer.cancel();
+        if (mounted) {
+          setState(() {
+            final insertAt = pending.index.clamp(0, _entries.length);
+            _entries.insert(
+              insertAt,
+              (track: pending.track, entryId: pending.entryId),
             );
-            ref.invalidate(playlistsProvider);
-            await _loadEntries();
-          } catch (_) {}
-        },
-      );
-    } catch (e) {
-      unawaited(_loadEntries());
-      if (mounted) {
-        showAppToast(context, ref, 'Could not remove track: $e');
-      }
-    }
+          });
+        }
+      },
+    );
   }
 
   List<String> _collageUrls(List<AudioTrack> tracks) {

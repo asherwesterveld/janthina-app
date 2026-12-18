@@ -3,6 +3,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 part 'app_database.g.dart';
 
+@TableIndex(name: 'idx_albums_kind_title', columns: {#kind, #title})
 class Albums extends Table {
   TextColumn get id => text()();
   TextColumn get serverId => text().withDefault(const Constant(''))();
@@ -51,6 +52,8 @@ class Playlists extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+@TableIndex(name: 'idx_tracks_album', columns: {#albumId})
+@TableIndex(name: 'idx_tracks_kind_title', columns: {#kind, #title})
 class Tracks extends Table {
   TextColumn get id => text()();
   TextColumn get serverId => text().withDefault(const Constant(''))();
@@ -93,6 +96,7 @@ class Podcasts extends Table {
   Set<Column> get primaryKey => {feedUrl};
 }
 
+@TableIndex(name: 'idx_pod_ep_feed_pub', columns: {#feedUrl, #publishedAtMs})
 class PodcastEpisodes extends Table {
   TextColumn get id => text()();
   TextColumn get feedUrl => text()();
@@ -120,6 +124,7 @@ class ResumePositions extends Table {
   Set<Column> get primaryKey => {trackId};
 }
 
+@TableIndex(name: 'idx_bookmarks_track', columns: {#trackId})
 class Bookmarks extends Table {
   TextColumn get id => text()();
   TextColumn get trackId => text()();
@@ -182,7 +187,7 @@ class AppDatabase extends _$AppDatabase {
       : super(executor ?? driftDatabase(name: 'janthina_library'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -203,6 +208,13 @@ class AppDatabase extends _$AppDatabase {
             await (delete(resumePositions)
                   ..where((t) => t.trackId.like('pod:%')))
                 .go();
+          }
+          if (from < 4) {
+            await m.createIndex(idxAlbumsKindTitle);
+            await m.createIndex(idxTracksAlbum);
+            await m.createIndex(idxTracksKindTitle);
+            await m.createIndex(idxPodEpFeedPub);
+            await m.createIndex(idxBookmarksTrack);
           }
         },
       );

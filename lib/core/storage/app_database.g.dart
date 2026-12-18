@@ -6154,6 +6154,26 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BookmarksTable bookmarks = $BookmarksTable(this);
   late final $DownloadsTable downloads = $DownloadsTable(this);
   late final $EpisodeStatesTable episodeStates = $EpisodeStatesTable(this);
+  late final Index idxAlbumsKindTitle = Index(
+    'idx_albums_kind_title',
+    'CREATE INDEX idx_albums_kind_title ON albums (kind, title)',
+  );
+  late final Index idxTracksAlbum = Index(
+    'idx_tracks_album',
+    'CREATE INDEX idx_tracks_album ON tracks (album_id)',
+  );
+  late final Index idxTracksKindTitle = Index(
+    'idx_tracks_kind_title',
+    'CREATE INDEX idx_tracks_kind_title ON tracks (kind, title)',
+  );
+  late final Index idxPodEpFeedPub = Index(
+    'idx_pod_ep_feed_pub',
+    'CREATE INDEX idx_pod_ep_feed_pub ON podcast_episodes (feed_url, published_at_ms)',
+  );
+  late final Index idxBookmarksTrack = Index(
+    'idx_bookmarks_track',
+    'CREATE INDEX idx_bookmarks_track ON bookmarks (track_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6169,6 +6189,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     bookmarks,
     downloads,
     episodeStates,
+    idxAlbumsKindTitle,
+    idxTracksAlbum,
+    idxTracksKindTitle,
+    idxPodEpFeedPub,
+    idxBookmarksTrack,
   ];
 }
 

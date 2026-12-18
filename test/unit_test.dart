@@ -8,6 +8,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:janthina/core/api/jellyfin_client.dart';
 import 'package:janthina/core/api/stream_resolver.dart';
+import 'package:janthina/core/audio/app_audio_handler.dart';
 import 'package:janthina/core/audio/queue_controller.dart';
 import 'package:janthina/core/cast/cast_manager.dart';
 import 'package:janthina/core/downloads/download_manager.dart';
@@ -853,7 +854,7 @@ Invalid line without timestamp
       expect(all.first.id, 'pod:e6');
 
       final inbox = await db.watchCachedInboxEpisodes([url]).first;
-      expect(inbox.length, 5);
+      expect(inbox.length, 3);
       expect(inbox.first.id, 'pod:e6');
 
       await db.deletePodcast(url);
@@ -1575,6 +1576,104 @@ Invalid line without timestamp
       expect(File('${dlDir.path}/manual1.mp3').existsSync(), isTrue);
       expect(File('${dlDir.path}/smart_old.mp3').existsSync(), isFalse);
       expect(File('${dlDir.path}/smart_new.mp3').existsSync(), isFalse);
+    });
+  });
+
+  group('Follow-up fixes (#1, #2, podcast inbox)', () {
+    test('AppAudioHandler.isLongFormNearEnd detects mid-episode vs near-end', () {
+      const hour = Duration(hours: 1);
+      // Mid-episode skip should NOT be marked complete
+      expect(
+        AppAudioHandler.isLongFormNearEnd(const Duration(minutes: 20), hour),
+        isFalse,
+      );
+      // >= 95% (57m of 60m) IS near end
+      expect(
+        AppAudioHandler.isLongFormNearEnd(const Duration(minutes: 57), hour),
+        isTrue,
+      );
+      // <= 30s remaining on a short 2m episode IS near end
+      expect(
+        AppAudioHandler.isLongFormNearEnd(
+          const Duration(seconds: 95),
+          const Duration(minutes: 2),
+        ),
+        isTrue,
+      );
+      // Zero duration returns false
+      expect(
+        AppAudioHandler.isLongFormNearEnd(const Duration(seconds: 10), Duration.zero),
+        isFalse,
+      );
+    });
+
+    test('QueueController preserves duplicate tracks across shuffle and removeAt', () {
+      const t1 = AudioTrack(id: 'a', title: 'A', artist: 'X', kind: MediaKind.music);
+      const t2 = AudioTrack(id: 'b', title: 'B', artist: 'X', kind: MediaKind.music);
+      const t3 = AudioTrack(id: 'c', title: 'C', artist: 'X', kind: MediaKind.music);
+      final ctrl = QueueController()..setQueue([t1, t2, t1, t3]);
+
+      // Shuffle must keep both copies of t1
+      ctrl.toggleShuffle(random: math.Random(1));
+      expect(ctrl.length, 4);
+      expect(ctrl.queue.where((t) => t.id == 'a').length, 2);
+
+      // Unshuffle restores original 4-item order with current at index 0
+      ctrl.toggleShuffle();
+      expect(ctrl.queue.map((t) => t.id).toList(), ['a', 'b', 'a', 'c']);
+      expect(ctrl.currentIndex, 0);
+
+      // removeAt(2) removes only the second copy of 'a', keeping index 0
+      final res = ctrl.removeAt(2);
+      expect(res.removed, isTrue);
+      expect(ctrl.queue.map((t) => t.id).toList(), ['a', 'b', 'c']);
+      ctrl.toggleShuffle(random: math.Random(1));
+      ctrl.toggleShuffle();
+      expect(ctrl.queue.map((t) => t.id).toList(), ['a', 'b', 'c']);
+    });
+
+    test('LibraryDb defaults inbox to 3 episodes and clearShowInbox updates states', () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      const feedUrl = 'https://example.com/feed.xml';
+      await db.upsertPodcast(const PodcastShow(
+        feedUrl: feedUrl,
+        title: 'Test Show',
+        author: 'Host',
+      ));
+
+      final eps = [
+        for (var i = 1; i <= 6; i++)
+          AudioTrack(
+            id: 'pod:test|$i',
+            title: 'Ep $i',
+            artist: 'Test Show',
+            kind: MediaKind.podcast,
+            publishedAt: DateTime.utc(2026, 1, i),
+          ),
+      ];
+      await db.replacePodcastEpisodes(feedUrl, eps);
+
+      final defaultInbox = await db.watchCachedInboxEpisodes([feedUrl]).first;
+      expect(defaultInbox.length, 3);
+      expect(defaultInbox.map((e) => e.id).toList(), [
+        'pod:test|6',
+        'pod:test|5',
+        'pod:test|4',
+      ]);
+
+      await db.clearShowInbox(feedUrl);
+      final statesAfterClear = await db.getEpisodeStates();
+      expect(statesAfterClear.length, 6);
+      expect(statesAfterClear.values.every((s) => s.inboxState == -1), isTrue);
+
+      await db.clearShowInbox(feedUrl, keepLatest: 3);
+      final statesAfterKeep3 = await db.getEpisodeStates();
+      expect(statesAfterKeep3['pod:test|6']?.inboxState, 0);
+      expect(statesAfterKeep3['pod:test|5']?.inboxState, 0);
+      expect(statesAfterKeep3['pod:test|4']?.inboxState, 0);
+      expect(statesAfterKeep3['pod:test|3']?.inboxState, -1);
     });
   });
 }

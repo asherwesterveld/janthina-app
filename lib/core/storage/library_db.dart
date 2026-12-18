@@ -427,7 +427,7 @@ class LibraryDb {
 
   Stream<List<AudioTrack>> watchCachedInboxEpisodes(
     List<String> feedUrls, {
-    int perShowLimit = 5,
+    int perShowLimit = 3,
     Map<String, EpisodeStateRecord>? episodeStates,
   }) {
     if (feedUrls.isEmpty) return Stream.value(const []);
@@ -505,6 +505,33 @@ class LibraryDb {
             updatedAt: _nowMs(),
           ),
         );
+  }
+
+  Future<void> clearShowInbox(String feedUrl, {int keepLatest = 0}) async {
+    final rows = await (_db.select(_db.podcastEpisodes)
+          ..where((t) => t.feedUrl.equals(feedUrl))
+          ..orderBy([(t) => OrderingTerm.desc(t.publishedAtMs)]))
+        .get();
+    if (rows.isEmpty) return;
+    final now = _nowMs();
+    final existingMap = await getEpisodeStates();
+    await _db.batch((b) {
+      for (var i = 0; i < rows.length; i++) {
+        final epId = rows[i].id;
+        final existing = existingMap[epId];
+        final nextState = (keepLatest > 0 && i < keepLatest) ? 0 : -1;
+        b.insert(
+          _db.episodeStates,
+          EpisodeStatesCompanion(
+            episodeId: Value(epId),
+            played: Value(existing?.played ?? false),
+            inboxState: Value(nextState),
+            updatedAt: Value(now),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+      }
+    });
   }
 
   // --- Resume positions & Bookmarks ---

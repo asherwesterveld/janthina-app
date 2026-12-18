@@ -104,6 +104,20 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
             );
             ref.invalidate(podcastInboxProvider);
           },
+          onKeepLatest3: () async {
+            await db.clearShowInbox(widget.show.feedUrl, keepLatest: 3);
+            ref.invalidate(podcastInboxProvider);
+            if (mounted) {
+              showAppToast(context, ref, 'Kept only latest 3 episodes in Inbox');
+            }
+          },
+          onClearInbox: () async {
+            await db.clearShowInbox(widget.show.feedUrl);
+            ref.invalidate(podcastInboxProvider);
+            if (mounted) {
+              showAppToast(context, ref, 'Cleared show episodes from Inbox');
+            }
+          },
         ),
       ),
     );
@@ -113,7 +127,6 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
   Widget build(BuildContext context) {
     final subs = ref.watch(podcastsProvider);
     final isSubscribed = subs.any((s) => s.feedUrl == widget.show.feedUrl);
-    final db = ref.watch(libraryDbProvider);
     final episodeStates = ref.watch(episodeStatesProvider).value ?? const {};
     final displayShow = _showMeta ?? widget.show;
     final artUrl = displayShow.artworkUrl ?? widget.show.artworkUrl;
@@ -239,13 +252,10 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                               onPressed: () async {
                                 await ref
                                     .read(podcastsProvider.notifier)
-                                    .subscribe(displayShow);
-                                if (_episodes.isNotEmpty) {
-                                  await db.replacePodcastEpisodes(
-                                    displayShow.feedUrl,
-                                    _episodes,
-                                  );
-                                }
+                                    .subscribe(
+                                      displayShow,
+                                      initialEpisodes: _episodes,
+                                    );
                               },
                               icon: const Icon(Icons.add_rounded, size: 18),
                               label: const Text('Subscribe'),
@@ -661,6 +671,8 @@ class _PodcastSettingsSheet extends StatefulWidget {
     required this.initialAutoDownload,
     required this.initialSpeed,
     required this.onSave,
+    this.onKeepLatest3,
+    this.onClearInbox,
   });
 
   final String title;
@@ -672,6 +684,8 @@ class _PodcastSettingsSheet extends StatefulWidget {
     required bool autoDownload,
     required double defaultSpeed,
   }) onSave;
+  final Future<void> Function()? onKeepLatest3;
+  final Future<void> Function()? onClearInbox;
 
   @override
   State<_PodcastSettingsSheet> createState() => _PodcastSettingsSheetState();
@@ -810,6 +824,37 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
                     },
                     onChangeEnd: (_) => _save(),
                   ),
+                  if (widget.onKeepLatest3 != null ||
+                      widget.onClearInbox != null) ...[
+                    const Divider(height: 20),
+                    Row(
+                      children: [
+                        if (widget.onKeepLatest3 != null)
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () async {
+                                Navigator.pop(context);
+                                await widget.onKeepLatest3!();
+                              },
+                              child: const Text('Keep latest 3'),
+                            ),
+                          ),
+                        if (widget.onKeepLatest3 != null &&
+                            widget.onClearInbox != null)
+                          const SizedBox(width: 10),
+                        if (widget.onClearInbox != null)
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () async {
+                                Navigator.pop(context);
+                                await widget.onClearInbox!();
+                              },
+                              child: const Text('Clear Inbox'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),

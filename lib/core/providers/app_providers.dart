@@ -653,11 +653,26 @@ class PodcastsNotifier extends Notifier<List<PodcastShow>> {
     }
   }
 
-  Future<void> subscribe(PodcastShow show) async {
+  Future<void> subscribe(
+    PodcastShow show, {
+    List<AudioTrack>? initialEpisodes,
+  }) async {
     if (state.any((s) => s.feedUrl == show.feedUrl)) return;
     state = [show, ...state];
     await ref.read(appStorageProvider).clearDeletedPodcast(show.feedUrl);
-    await ref.read(libraryDbProvider).upsertPodcast(show);
+    final db = ref.read(libraryDbProvider);
+    await db.upsertPodcast(show);
+    if (initialEpisodes != null && initialEpisodes.isNotEmpty) {
+      await db.replacePodcastEpisodes(show.feedUrl, initialEpisodes);
+    } else {
+      unawaited(
+        ref
+            .read(podcastServiceProvider)
+            .refreshFeedIntoDb(show.feedUrl, db)
+            .catchError((_) => null),
+      );
+    }
+    ref.invalidate(podcastInboxProvider);
     _triggerPodcastSyncIfAvailable();
   }
 
@@ -665,9 +680,8 @@ class PodcastsNotifier extends Notifier<List<PodcastShow>> {
     final feed = await ref.read(podcastServiceProvider).fetchFeed(feedUrl);
     final show = feed.show;
     if (show != null) {
-      await subscribe(show);
+      await subscribe(show, initialEpisodes: feed.episodes);
       final db = ref.read(libraryDbProvider);
-      await db.replacePodcastEpisodes(show.feedUrl, feed.episodes);
       await db.updatePodcastHttpCache(
         show.feedUrl,
         etag: feed.etag,

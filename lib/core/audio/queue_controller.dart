@@ -2,78 +2,98 @@ import 'dart:math' as math;
 import 'package:just_audio/just_audio.dart' show LoopMode;
 import '../models/media_models.dart';
 
+class QueueEntry {
+  const QueueEntry({
+    required this.entryId,
+    required this.track,
+  });
+
+  final String entryId;
+  final AudioTrack track;
+}
+
 /// Pure-Dart single source of truth for playback queue state, ordering,
 /// shuffle (preserving original order), and repeat mode.
 class QueueController {
-  List<AudioTrack> _queue = const [];
-  List<AudioTrack> _originalOrder = const [];
+  List<QueueEntry> _entries = const [];
+  List<QueueEntry> _originalOrder = const [];
   int _currentIndex = -1;
   bool _shuffleEnabled = false;
   LoopMode _repeatMode = LoopMode.off;
+  int _seq = 0;
 
-  List<AudioTrack> get queue => List.unmodifiable(_queue);
+  QueueEntry _wrap(AudioTrack track) =>
+      QueueEntry(entryId: 'q_${++_seq}_${track.id}', track: track);
+
+  List<QueueEntry> get entries => List.unmodifiable(_entries);
+  List<AudioTrack> get queue =>
+      List.unmodifiable(_entries.map((e) => e.track));
   int get currentIndex => _currentIndex;
   bool get shuffleEnabled => _shuffleEnabled;
   LoopMode get repeatMode => _repeatMode;
-  bool get isEmpty => _queue.isEmpty;
-  int get length => _queue.length;
+  bool get isEmpty => _entries.isEmpty;
+  int get length => _entries.length;
 
-  AudioTrack? get currentTrack =>
-      (_currentIndex >= 0 && _currentIndex < _queue.length)
-          ? _queue[_currentIndex]
+  QueueEntry? get currentEntry =>
+      (_currentIndex >= 0 && _currentIndex < _entries.length)
+          ? _entries[_currentIndex]
           : null;
+
+  AudioTrack? get currentTrack => currentEntry?.track;
 
   void setQueue(List<AudioTrack> tracks, {int initialIndex = 0}) {
     if (tracks.isEmpty) {
-      _queue = const [];
+      _entries = const [];
       _originalOrder = const [];
       _currentIndex = -1;
       _shuffleEnabled = false;
       return;
     }
-    final copy = List<AudioTrack>.from(tracks);
-    _queue = copy;
-    _originalOrder = List<AudioTrack>.from(copy);
-    _currentIndex = initialIndex.clamp(0, copy.length - 1);
+    final wrapped = tracks.map(_wrap).toList();
+    _entries = wrapped;
+    _originalOrder = List<QueueEntry>.from(wrapped);
+    _currentIndex = initialIndex.clamp(0, wrapped.length - 1);
     _shuffleEnabled = false;
   }
 
   int enqueueNext(AudioTrack track) {
-    if (_queue.isEmpty) {
+    if (_entries.isEmpty) {
       setQueue([track]);
       return 0;
     }
-    final insertAt = (_currentIndex + 1).clamp(0, _queue.length);
-    final nextQueue = List<AudioTrack>.from(_queue)..insert(insertAt, track);
-    _queue = nextQueue;
+    final entry = _wrap(track);
+    final insertAt = (_currentIndex + 1).clamp(0, _entries.length);
+    final nextEntries = List<QueueEntry>.from(_entries)..insert(insertAt, entry);
+    _entries = nextEntries;
     if (_shuffleEnabled) {
-      _originalOrder = [..._originalOrder, track];
+      _originalOrder = [..._originalOrder, entry];
     } else {
-      _originalOrder = List<AudioTrack>.from(nextQueue);
+      _originalOrder = List<QueueEntry>.from(nextEntries);
     }
     return insertAt;
   }
 
   int enqueueLast(AudioTrack track) {
-    if (_queue.isEmpty) {
+    if (_entries.isEmpty) {
       setQueue([track]);
       return 0;
     }
-    final nextQueue = List<AudioTrack>.from(_queue)..add(track);
-    _queue = nextQueue;
-    _originalOrder = [..._originalOrder, track];
-    return nextQueue.length - 1;
+    final entry = _wrap(track);
+    final nextEntries = List<QueueEntry>.from(_entries)..add(entry);
+    _entries = nextEntries;
+    _originalOrder = [..._originalOrder, entry];
+    return nextEntries.length - 1;
   }
 
   bool reorder(int oldIndex, int newIndex) {
-    if (oldIndex < 0 || oldIndex >= _queue.length) return false;
-    if (newIndex < 0 || newIndex >= _queue.length || oldIndex == newIndex) {
+    if (oldIndex < 0 || oldIndex >= _entries.length) return false;
+    if (newIndex < 0 || newIndex >= _entries.length || oldIndex == newIndex) {
       return false;
     }
-    final list = List<AudioTrack>.from(_queue);
+    final list = List<QueueEntry>.from(_entries);
     final moved = list.removeAt(oldIndex);
     list.insert(newIndex, moved);
-    _queue = list;
+    _entries = list;
 
     if (oldIndex == _currentIndex) {
       _currentIndex = newIndex;
@@ -84,20 +104,20 @@ class QueueController {
     }
 
     if (!_shuffleEnabled) {
-      _originalOrder = List<AudioTrack>.from(list);
+      _originalOrder = List<QueueEntry>.from(list);
     }
     return true;
   }
 
   ({bool removed, bool removedCurrent, int newIndex}) removeAt(int index) {
-    if (index < 0 || index >= _queue.length || _queue.length <= 1) {
+    if (index < 0 || index >= _entries.length || _entries.length <= 1) {
       return (removed: false, removedCurrent: false, newIndex: _currentIndex);
     }
-    final list = List<AudioTrack>.from(_queue);
-    final removedTrack = list.removeAt(index);
-    _queue = list;
+    final list = List<QueueEntry>.from(_entries);
+    final removedEntry = list.removeAt(index);
+    _entries = list;
     _originalOrder =
-        _originalOrder.where((t) => t.id != removedTrack.id).toList();
+        _originalOrder.where((e) => e.entryId != removedEntry.entryId).toList();
 
     final removedCurrent = index == _currentIndex;
     if (index < _currentIndex) {
@@ -111,24 +131,27 @@ class QueueController {
   void toggleShuffle({math.Random? random}) {
     if (!_shuffleEnabled) {
       _shuffleEnabled = true;
-      if (_queue.length > 2) {
-        _originalOrder = List<AudioTrack>.from(_queue);
-        final current = currentTrack;
-        final rest = _queue.where((t) => t.id != current?.id).toList()
+      if (_entries.length > 2) {
+        _originalOrder = List<QueueEntry>.from(_entries);
+        final current = currentEntry;
+        final rest = _entries
+            .where((e) => e.entryId != current?.entryId)
+            .toList()
           ..shuffle(random);
-        _queue = [?current, ...rest];
+        _entries = [?current, ...rest];
         _currentIndex = 0;
       }
     } else {
       _shuffleEnabled = false;
       if (_originalOrder.isNotEmpty) {
-        final activeId = currentTrack?.id;
-        _queue = List<AudioTrack>.from(_originalOrder);
-        if (activeId != null) {
-          final restoredIdx = _queue.indexWhere((t) => t.id == activeId);
+        final activeEntryId = currentEntry?.entryId;
+        _entries = List<QueueEntry>.from(_originalOrder);
+        if (activeEntryId != null) {
+          final restoredIdx =
+              _entries.indexWhere((e) => e.entryId == activeEntryId);
           _currentIndex = restoredIdx >= 0 ? restoredIdx : 0;
         } else {
-          _currentIndex = _currentIndex.clamp(0, _queue.length - 1);
+          _currentIndex = _currentIndex.clamp(0, _entries.length - 1);
         }
       }
     }
@@ -144,39 +167,48 @@ class QueueController {
   }
 
   int? nextIndex() {
-    if (_queue.isEmpty) return null;
+    if (_entries.isEmpty) return null;
     final next = _currentIndex + 1;
-    if (next < _queue.length) return next;
+    if (next < _entries.length) return next;
     return _repeatMode == LoopMode.all ? 0 : null;
   }
 
   int? previousIndex() {
-    if (_queue.isEmpty) return null;
+    if (_entries.isEmpty) return null;
     final prev = _currentIndex - 1;
     if (prev >= 0) return prev;
     return 0;
   }
 
   bool jumpTo(int index) {
-    if (index < 0 || index >= _queue.length) return false;
+    if (index < 0 || index >= _entries.length) return false;
     _currentIndex = index;
     return true;
   }
 
+  int? syncIndexByEntryId(String entryId) {
+    final found = _entries.indexWhere((e) => e.entryId == entryId);
+    if (found < 0) return null;
+    _currentIndex = found;
+    return found;
+  }
+
   int? syncIndexByTrackId(String trackId) {
-    final found = _queue.indexWhere((t) => t.id == trackId);
+    final found = _entries.indexWhere((e) => e.track.id == trackId);
     if (found < 0) return null;
     _currentIndex = found;
     return found;
   }
 
   void replaceCurrentTrack(AudioTrack updated) {
-    if (_currentIndex < 0 || _currentIndex >= _queue.length) return;
-    final list = List<AudioTrack>.from(_queue);
-    list[_currentIndex] = updated;
-    _queue = list;
+    if (_currentIndex < 0 || _currentIndex >= _entries.length) return;
+    final list = List<QueueEntry>.from(_entries);
+    final oldEntry = list[_currentIndex];
+    final nextEntry = QueueEntry(entryId: oldEntry.entryId, track: updated);
+    list[_currentIndex] = nextEntry;
+    _entries = list;
     _originalOrder = _originalOrder
-        .map((t) => t.id == updated.id ? updated : t)
+        .map((e) => e.entryId == oldEntry.entryId ? nextEntry : e)
         .toList();
   }
 }
