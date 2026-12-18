@@ -20,6 +20,7 @@ class MediaTrackTile extends ConsumerWidget {
     this.enableSwipeActions = true,
     this.onOpenAlbum,
     this.onOpenArtist,
+    this.onRemoveFromPlaylist,
   });
 
   final AudioTrack track;
@@ -33,6 +34,7 @@ class MediaTrackTile extends ConsumerWidget {
   final bool enableSwipeActions;
   final VoidCallback? onOpenAlbum;
   final VoidCallback? onOpenArtist;
+  final VoidCallback? onRemoveFromPlaylist;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,6 +86,7 @@ class MediaTrackTile extends ConsumerWidget {
           isPodcastInbox: isPodcastInbox,
           onOpenAlbum: onOpenAlbum,
           onOpenArtist: onOpenArtist,
+          onRemoveFromPlaylist: onRemoveFromPlaylist,
         ),
       ),
       onTap: onTap,
@@ -142,14 +145,7 @@ class MediaTrackTile extends ConsumerWidget {
         if (direction == DismissDirection.startToEnd) {
           await ref.read(audioHandlerProvider).enqueueNext(track);
           if (context.mounted) {
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                SnackBar(
-                  content: Text('Playing "${track.title}" next'),
-                  duration: const Duration(seconds: 2),
-                ),
-              );
+            showAppToast(context, ref, 'Playing "${track.title}" next');
           }
           return false;
         }
@@ -157,26 +153,20 @@ class MediaTrackTile extends ConsumerWidget {
           await ref.read(libraryDbProvider).setEpisodeInInbox(track.id, false);
           ref.invalidate(podcastInboxProvider);
           if (context.mounted) {
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                SnackBar(
-                  content: Text('Removed "${track.title}" from Inbox'),
-                  duration: const Duration(seconds: 2),
-                ),
-              );
+            showAppToast(
+              context,
+              ref,
+              'Removed "${track.title}" from Inbox',
+            );
           }
         } else {
           await ref.read(audioHandlerProvider).enqueueLast(track);
           if (context.mounted) {
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                SnackBar(
-                  content: Text('Added "${track.title}" to queue'),
-                  duration: const Duration(seconds: 2),
-                ),
-              );
+            showAppToast(
+              context,
+              ref,
+              'Added "${track.title}" to queue',
+            );
           }
         }
         return false;

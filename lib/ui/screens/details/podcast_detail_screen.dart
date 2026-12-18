@@ -340,12 +340,18 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                 itemBuilder: (context, index) {
                   final ep = filteredEpisodes[index];
                   final fullIdx = _episodes.indexWhere((e) => e.id == ep.id);
+                  final inboxIds = (ref.watch(podcastInboxProvider).value ??
+                          const <AudioTrack>[])
+                      .map((e) => e.id)
+                      .toSet();
+                  final isInInbox = inboxIds.contains(ep.id) ||
+                      episodeStates[ep.id]?.inboxState == 1;
                   return _PodcastEpisodeRow(
                     episode: ep,
                     show: displayShow,
                     allEpisodes: _episodes,
                     playIndex: fullIdx >= 0 ? fullIdx : 0,
-                    isHiddenFromInbox: episodeStates[ep.id]?.inboxState == -1,
+                    isHiddenFromInbox: !isInInbox,
                     isPlayed: episodeStates[ep.id]?.played ?? false,
                   );
                 },
@@ -576,13 +582,19 @@ class _PodcastEpisodeRow extends ConsumerWidget {
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     icon: dlProgress != null
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              value: dlProgress,
-                              strokeWidth: 2,
-                            ),
+                        ? Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  value: dlProgress,
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              const Icon(Icons.close_rounded, size: 11),
+                            ],
                           )
                         : Icon(
                             isDownloaded
@@ -591,10 +603,17 @@ class _PodcastEpisodeRow extends ConsumerWidget {
                             size: 20,
                             color: isDownloaded ? scheme.primary : null,
                           ),
-                    tooltip: isDownloaded ? 'Remove download' : 'Download episode',
+                    tooltip: dlProgress != null
+                        ? 'Cancel download'
+                        : (isDownloaded
+                            ? 'Remove download'
+                            : 'Download episode'),
                     onPressed: () {
                       final mgr = ref.read(downloadManagerProvider);
-                      if (isDownloaded) {
+                      if (dlProgress != null) {
+                        unawaited(mgr.cancelDownload(episode.id));
+                        showAppToast(context, ref, 'Download cancelled');
+                      } else if (isDownloaded) {
                         unawaited(mgr.deleteDownload(episode.id));
                       } else {
                         unawaited(

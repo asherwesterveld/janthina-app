@@ -140,19 +140,23 @@ void showFullScreenArtwork(
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => Navigator.of(ctx).pop(),
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: GestureDetector(
-                        onTap: () {},
-                        child: InteractiveViewer(
-                          maxScale: 4.0,
-                          child: ArtworkImage(
-                            url: highResArtworkUrl(url),
-                            size: size,
-                            radius: 12,
-                            kind: kind,
-                            cacheWidth: 1400,
+                  child: InteractiveViewer(
+                    minScale: 1.0,
+                    maxScale: 5.0,
+                    clipBehavior: Clip.none,
+                    child: SizedBox.expand(
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: GestureDetector(
+                            onTap: () {},
+                            child: ArtworkImage(
+                              url: highResArtworkUrl(url),
+                              size: size,
+                              radius: 12,
+                              kind: kind,
+                              cacheWidth: 1600,
+                            ),
                           ),
                         ),
                       ),

@@ -132,10 +132,16 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
               if (tracks.isNotEmpty && !_isUnowned)
                 IconButton(
                   icon: anyDownloading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                      ? const Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            Icon(Icons.close_rounded, size: 12),
+                          ],
                         )
                       : Icon(
                           allDownloaded
@@ -149,34 +155,45 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                               scheme.primary.withValues(alpha: 0.18),
                         )
                       : null,
-                  tooltip: allDownloaded ? 'Downloaded' : 'Download all',
-                  onPressed: allDownloaded || anyDownloading
+                  tooltip: anyDownloading
+                      ? 'Cancel download'
+                      : (allDownloaded ? 'Downloaded' : 'Download all'),
+                  onPressed: allDownloaded
                       ? null
-                      : () {
-                          final cap =
-                              ref.read(settingsProvider).smartDownloadCapMb;
-                          unawaited(
-                            ref
-                                .read(downloadManagerProvider)
-                                .downloadTracks(tracks, maxCapMb: cap),
-                          );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content:
-                                  Text('Downloading ${tracks.length} tracks...'),
-                            ),
-                          );
-                        },
+                      : anyDownloading
+                          ? () {
+                              unawaited(
+                                ref
+                                    .read(downloadManagerProvider)
+                                    .cancelDownloads(tracks.map((t) => t.id)),
+                              );
+                              showAppToast(context, ref, 'Download cancelled');
+                            }
+                          : () {
+                              final cap =
+                                  ref.read(settingsProvider).smartDownloadCapMb;
+                              unawaited(
+                                ref
+                                    .read(downloadManagerProvider)
+                                    .downloadTracks(tracks, maxCapMb: cap),
+                              );
+                              showAppToast(
+                                context,
+                                ref,
+                                'Downloading ${tracks.length} tracks...',
+                              );
+                            },
                 ),
-              IconButton(
-                icon: const Icon(Icons.open_in_new_rounded),
-                tooltip: 'Open in another app',
-                onPressed: () => showOpenInAnotherAppSheet(
-                  context,
-                  '${widget.album.title} ${widget.album.artist}',
-                  kind: widget.album.kind,
+              if (!widget.album.isUnownedBook)
+                IconButton(
+                  icon: const Icon(Icons.open_in_new_rounded),
+                  tooltip: 'Open in another app',
+                  onPressed: () => showOpenInAnotherAppSheet(
+                    context,
+                    '${widget.album.title} ${widget.album.artist}',
+                    kind: widget.album.kind,
+                  ),
                 ),
-              ),
             ],
             flexibleSpace: FlexibleSpaceBar(
               background: Container(
@@ -390,6 +407,42 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                     ),
             ),
           ),
+          if (widget.album.isUnownedBook &&
+              widget.album.overview != null &&
+              widget.album.overview!.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'About this book',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        widget.album.overview!,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.45,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           if (_loading && tracks.isEmpty)
             const SliverFillRemaining(
               child: Center(child: CircularProgressIndicator()),
@@ -491,26 +544,20 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                     if (direction == DismissDirection.startToEnd) {
                       await ref.read(audioHandlerProvider).enqueueNext(track);
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(
-                            SnackBar(
-                              content: Text('Playing "${track.title}" next'),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
+                        showAppToast(
+                          context,
+                          ref,
+                          'Playing "${track.title}" next',
+                        );
                       }
                     } else {
                       await ref.read(audioHandlerProvider).enqueueLast(track);
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(
-                            SnackBar(
-                              content: Text('Added "${track.title}" to queue'),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
+                        showAppToast(
+                          context,
+                          ref,
+                          'Added "${track.title}" to queue',
+                        );
                       }
                     }
                     return false;

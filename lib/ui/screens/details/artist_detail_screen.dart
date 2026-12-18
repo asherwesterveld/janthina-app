@@ -323,6 +323,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                   MediaTrackTile(
                                     track: t,
                                     subtitle: t.album ?? t.artist,
+                                    enableSwipeActions: false,
                                     onTap: () => unawaited(
                                       playTrackWithRadio(ref, t),
                                     ),
@@ -658,9 +659,18 @@ class _ArtistConcertsSection extends StatelessWidget {
               ActionChip(
                 avatar: const Icon(Icons.confirmation_number_outlined, size: 17),
                 label: const Text('Bandsintown'),
-                onPressed: () => ExternalLinks.launch(
-                  'https://www.bandsintown.com/search?q=$q',
-                ),
+                onPressed: () {
+                  final slug = artistName
+                      .toLowerCase()
+                      .trim()
+                      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+                      .replaceAll(RegExp(r'^-|-$'), '');
+                  ExternalLinks.launch(
+                    slug.isNotEmpty
+                        ? 'https://www.bandsintown.com/$slug'
+                        : 'https://www.bandsintown.com/',
+                  );
+                },
               ),
               ActionChip(
                 avatar: const Icon(Icons.music_note_rounded, size: 17),

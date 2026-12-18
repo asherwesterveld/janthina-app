@@ -70,11 +70,16 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
         .where((b) => !ownedTitles.contains(b.title.toLowerCase()))
         .toList();
 
-    final effectiveArt = widget.artworkUrl ??
-        authorBooks.cast<AlbumItem?>().firstWhere(
-              (b) => b!.artworkUrl != null && b.artworkUrl!.isNotEmpty,
-              orElse: () => null,
-            )?.artworkUrl;
+    final jfPhoto = ref
+        .watch(authorPhotoProvider((name: widget.authorName, id: widget.authorId)))
+        .value;
+    final effectiveArt = (jfPhoto != null && jfPhoto.isNotEmpty)
+        ? jfPhoto
+        : (widget.artworkUrl ??
+            authorBooks.cast<AlbumItem?>().firstWhere(
+                  (b) => b!.artworkUrl != null && b.artworkUrl!.isNotEmpty,
+                  orElse: () => null,
+                )?.artworkUrl);
 
     final artScheme = ref.watch(albumArtSchemeProvider(effectiveArt)).value;
     final scheme = Theme.of(context).colorScheme;

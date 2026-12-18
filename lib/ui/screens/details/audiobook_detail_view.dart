@@ -208,10 +208,16 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
               if (tracks.isNotEmpty)
                 IconButton(
                   icon: anyDownloading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                      ? const Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            Icon(Icons.close_rounded, size: 12),
+                          ],
                         )
                       : Icon(
                           allDownloaded
@@ -225,10 +231,21 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                               scheme.primary.withValues(alpha: 0.18),
                         )
                       : null,
-                  tooltip: allDownloaded ? 'Downloaded' : 'Download book',
-                  onPressed: allDownloaded || anyDownloading
+                  tooltip: anyDownloading
+                      ? 'Cancel download'
+                      : (allDownloaded ? 'Downloaded' : 'Download book'),
+                  onPressed: allDownloaded
                       ? null
-                      : startDownload,
+                      : anyDownloading
+                          ? () {
+                              unawaited(
+                                ref
+                                    .read(downloadManagerProvider)
+                                    .cancelDownloads(tracks.map((t) => t.id)),
+                              );
+                              showAppToast(context, ref, 'Download cancelled');
+                            }
+                          : startDownload,
                 ),
               IconButton(
                 icon: const Icon(Icons.open_in_new_rounded),

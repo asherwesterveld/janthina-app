@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../widgets/artwork_image.dart';
+import '../../widgets/external_links.dart';
 import '../../widgets/media_track_tile.dart';
 
 class PlaylistDetailScreen extends ConsumerStatefulWidget {
@@ -69,9 +70,43 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text('Could not delete: $e')));
+        showAppToast(context, ref, 'Could not delete: $e');
+      }
+    }
+  }
+
+  Future<void> _removeEntry(
+    int index,
+    ({AudioTrack track, String entryId}) entry,
+  ) async {
+    setState(() => _entries.removeWhere((e) => e.entryId == entry.entryId));
+    try {
+      await ref.read(jellyfinClientProvider).removeItemsFromPlaylist(
+        widget.playlist.id,
+        [entry.entryId],
+      );
+      ref.invalidate(playlistsProvider);
+      if (!mounted) return;
+      showAppToast(
+        context,
+        ref,
+        'Removed "${entry.track.title}" from playlist',
+        actionLabel: 'Undo',
+        onAction: () async {
+          try {
+            await ref.read(jellyfinClientProvider).addItemsToPlaylist(
+              widget.playlist.id,
+              [entry.track.id],
+            );
+            ref.invalidate(playlistsProvider);
+            await _loadEntries();
+          } catch (_) {}
+        },
+      );
+    } catch (e) {
+      unawaited(_loadEntries());
+      if (mounted) {
+        showAppToast(context, ref, 'Could not remove track: $e');
       }
     }
   }
@@ -152,10 +187,16 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
               if (tracks.isNotEmpty)
                 IconButton(
                   icon: anyDownloading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                      ? const Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            Icon(Icons.close_rounded, size: 12),
+                          ],
                         )
                       : Icon(
                           allDownloaded
@@ -169,26 +210,34 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                               scheme.primary.withValues(alpha: 0.18),
                         )
                       : null,
-                  tooltip:
-                      allDownloaded ? 'Downloaded' : 'Download playlist',
-                  onPressed: allDownloaded || anyDownloading
+                  tooltip: anyDownloading
+                      ? 'Cancel download'
+                      : (allDownloaded ? 'Downloaded' : 'Download playlist'),
+                  onPressed: allDownloaded
                       ? null
-                      : () {
-                          final cap =
-                              ref.read(settingsProvider).smartDownloadCapMb;
-                          unawaited(
-                            ref
-                                .read(downloadManagerProvider)
-                                .downloadTracks(tracks, maxCapMb: cap),
-                          );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
+                      : anyDownloading
+                          ? () {
+                              unawaited(
+                                ref
+                                    .read(downloadManagerProvider)
+                                    .cancelDownloads(tracks.map((t) => t.id)),
+                              );
+                              showAppToast(context, ref, 'Download cancelled');
+                            }
+                          : () {
+                              final cap =
+                                  ref.read(settingsProvider).smartDownloadCapMb;
+                              unawaited(
+                                ref
+                                    .read(downloadManagerProvider)
+                                    .downloadTracks(tracks, maxCapMb: cap),
+                              );
+                              showAppToast(
+                                context,
+                                ref,
                                 'Downloading ${tracks.length} tracks...',
-                              ),
-                            ),
-                          );
-                        },
+                              );
+                            },
                 ),
               IconButton(
                 icon: const Icon(Icons.delete_outline_rounded),
@@ -394,46 +443,23 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                                 .read(audioHandlerProvider)
                                 .enqueueNext(track);
                             if (context.mounted) {
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  SnackBar(
-                                    content:
-                                        Text('Playing "${track.title}" next'),
-                                    duration: const Duration(seconds: 2),
-                                  ),
-                                );
+                              showAppToast(
+                                context,
+                                ref,
+                                'Playing "${track.title}" next',
+                              );
                             }
                             return false;
                           }
                           return true;
                         },
-                        onDismissed: (_) async {
-                          setState(() => _entries.removeAt(i));
-                          try {
-                            await ref
-                                .read(jellyfinClientProvider)
-                                .removeItemsFromPlaylist(
-                                  widget.playlist.id,
-                                  [entry.entryId],
-                                );
-                            ref.invalidate(playlistsProvider);
-                          } catch (e) {
-                            unawaited(_loadEntries());
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Could not remove track: $e'),
-                                ),
-                              );
-                            }
-                          }
-                        },
+                        onDismissed: (_) => _removeEntry(i, entry),
                         child: MediaTrackTile(
                           track: track,
                           isCurrent: currentTrackId == track.id,
                           isPlaying: isPlaying,
                           enableSwipeActions: false,
+                          onRemoveFromPlaylist: () => _removeEntry(i, entry),
                           onTap: () => ref
                               .read(audioHandlerProvider)
                               .playQueue(tracks, initialIndex: i),

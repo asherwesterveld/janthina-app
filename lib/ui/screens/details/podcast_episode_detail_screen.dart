@@ -151,13 +151,19 @@ class _PodcastEpisodeDetailScreenState
             actions: [
               IconButton(
                 icon: dlProgress != null
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          value: dlProgress,
-                          strokeWidth: 2,
-                        ),
+                    ? Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              value: dlProgress,
+                              strokeWidth: 2,
+                            ),
+                          ),
+                          const Icon(Icons.close_rounded, size: 12),
+                        ],
                       )
                     : Icon(
                         isDownloaded
@@ -170,10 +176,15 @@ class _PodcastEpisodeDetailScreenState
                         backgroundColor: scheme.primary.withValues(alpha: 0.18),
                       )
                     : null,
-                tooltip: isDownloaded ? 'Remove download' : 'Download episode',
+                tooltip: dlProgress != null
+                    ? 'Cancel download'
+                    : (isDownloaded ? 'Remove download' : 'Download episode'),
                 onPressed: () {
                   final mgr = ref.read(downloadManagerProvider);
-                  if (isDownloaded) {
+                  if (dlProgress != null) {
+                    unawaited(mgr.cancelDownload(ep.id));
+                    showAppToast(context, ref, 'Download cancelled');
+                  } else if (isDownloaded) {
                     unawaited(mgr.deleteDownload(ep.id));
                   } else {
                     unawaited(

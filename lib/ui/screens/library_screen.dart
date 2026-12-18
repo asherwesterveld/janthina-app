@@ -6,6 +6,7 @@ import '../../core/providers/app_providers.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
+import '../widgets/media_track_tile.dart';
 import '../widgets/simple_input_dialog.dart';
 import 'detail_screens.dart';
 
@@ -593,67 +594,107 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Widget _albumsGridView(List<AlbumItem> albums) {
-    return GridView.builder(
-              key: const ValueKey('albums_grid'),
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 180),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 14,
-                crossAxisSpacing: 14,
-                childAspectRatio: 0.78,
+    final scheme = Theme.of(context).colorScheme;
+    if (albums.isEmpty) {
+      return Center(
+        child: Text(
+          'No albums found',
+          style: TextStyle(color: scheme.onSurfaceVariant),
+        ),
+      );
+    }
+    return ListView.builder(
+      key: const ValueKey('albums_list'),
+      padding: const EdgeInsets.only(bottom: 180),
+      itemCount: albums.length + 1,
+      itemBuilder: (context, i) {
+        if (i == 0) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+            child: Text(
+              '${albums.length} ${albums.length == 1 ? 'album' : 'albums'}',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurfaceVariant,
               ),
-              itemCount: albums.length,
-              itemBuilder: (context, i) {
-                final album = albums[i];
-                final tag = 'lib_album_${album.id}';
-                return InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => Navigator.push(
-                    context,
-                    buildZoomFadeRoute(
-                      AlbumDetailScreen(album: album, heroTag: tag),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: LayoutBuilder(
-                          builder: (_, c) => Hero(
-                            tag: tag,
-                            child: ArtworkImage(
-                              url: album.artworkUrl,
-                              size: c.maxWidth,
-                              radius: 12,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        album.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      Text(
-                        album.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            );
+            ),
+          );
+        }
+        final album = albums[i - 1];
+        final tag = 'lib_album_${album.id}';
+        final subtitle = [
+          album.artist,
+          if (album.year != null) '${album.year}',
+        ].join(' • ');
+        return ListTile(
+          leading: Hero(
+            tag: tag,
+            child: ArtworkImage(
+              url: album.artworkUrl,
+              size: 52,
+            ),
+          ),
+          title: Text(
+            album.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: IconButton(
+            icon: const Icon(Icons.more_vert_rounded, size: 20),
+            onPressed: () => showAlbumOptionsSheet(context, ref, album),
+          ),
+          onTap: () => Navigator.push(
+            context,
+            buildZoomFadeRoute(
+              AlbumDetailScreen(album: album, heroTag: tag),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildArtists(WidgetRef ref, bool downloadedOnly) {
+    final scheme = Theme.of(context).colorScheme;
     final dlState = ref.watch(downloadsProvider);
+    final allSongs = ref.watch(songsProvider).value ?? const <AudioTrack>[];
+    final songCountsById = <String, int>{};
+    final songCountsByName = <String, int>{};
+    var totalSongs = 0;
+
+    if (downloadedOnly) {
+      for (final d in dlState.items.values) {
+        if (d.kind != MediaKind.music) continue;
+        totalSongs++;
+        if (d.artistId != null && d.artistId!.isNotEmpty) {
+          songCountsById[d.artistId!] = (songCountsById[d.artistId!] ?? 0) + 1;
+        }
+        final key = d.artist.trim().toLowerCase();
+        if (key.isNotEmpty) {
+          songCountsByName[key] = (songCountsByName[key] ?? 0) + 1;
+        }
+      }
+    } else {
+      for (final s in allSongs) {
+        if (s.kind != MediaKind.music) continue;
+        totalSongs++;
+        if (s.artistId != null && s.artistId!.isNotEmpty) {
+          songCountsById[s.artistId!] = (songCountsById[s.artistId!] ?? 0) + 1;
+        }
+        final key = s.artist.trim().toLowerCase();
+        if (key.isNotEmpty) {
+          songCountsByName[key] = (songCountsByName[key] ?? 0) + 1;
+        }
+      }
+    }
+
     return ref.watch(artistsProvider).when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('Error: $e')),
@@ -667,9 +708,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             return ListView.builder(
               key: const ValueKey('artists_list'),
               padding: const EdgeInsets.only(bottom: 180),
-              itemCount: artists.length,
+              itemCount: artists.length + 1,
               itemBuilder: (context, i) {
-                final artist = artists[i];
+                if (i == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                    child: Text(
+                      totalSongs > 0
+                          ? '${artists.length} ${artists.length == 1 ? 'artist' : 'artists'} • $totalSongs songs'
+                          : '${artists.length} ${artists.length == 1 ? 'artist' : 'artists'}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  );
+                }
+                final artist = artists[i - 1];
+                final count = songCountsById[artist.id] ??
+                    songCountsByName[artist.name.trim().toLowerCase()];
                 return ListTile(
                   leading: ArtworkImage(
                     url: artist.artworkUrl,
@@ -677,6 +735,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     circular: true,
                   ),
                   title: Text(artist.name),
+                  subtitle: count != null && count > 0
+                      ? Text('$count ${count == 1 ? 'song' : 'songs'}')
+                      : null,
+                  trailing: IconButton(
+                    icon: const Icon(Icons.more_vert_rounded, size: 20),
+                    onPressed: () =>
+                        showArtistOptionsSheet(context, ref, artist),
+                  ),
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
@@ -692,6 +758,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _buildSongs(WidgetRef ref, bool downloadedOnly) {
     final dlState = ref.watch(downloadsProvider);
+    final currentTrackId =
+        ref.watch(playbackProvider.select((s) => s.currentTrack?.id));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
     if (downloadedOnly) {
       final songs = _applySort(
         dlState.items.values
@@ -706,14 +775,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         itemCount: songs.length,
         itemBuilder: (context, i) {
           final song = songs[i];
-          return ListTile(
-            leading: ArtworkImage(url: song.artworkUrl, size: 48),
-            title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text(song.artist, maxLines: 1),
-            trailing: IconButton(
-              icon: const Icon(Icons.more_vert_rounded, size: 20),
-              onPressed: () => showTrackOptionsSheet(context, ref, song),
-            ),
+          return MediaTrackTile(
+            track: song,
+            isCurrent: currentTrackId == song.id,
+            isPlaying: isPlaying,
             onTap: () => ref
                 .read(audioHandlerProvider)
                 .playQueue(songs, initialIndex: i),
@@ -733,14 +798,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               itemCount: songs.length,
               itemBuilder: (context, i) {
                 final song = songs[i];
-                return ListTile(
-                  leading: ArtworkImage(url: song.artworkUrl, size: 48),
-                  title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(song.artist, maxLines: 1),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.more_vert_rounded, size: 20),
-                    onPressed: () => showTrackOptionsSheet(context, ref, song),
-                  ),
+                return MediaTrackTile(
+                  track: song,
+                  isCurrent: currentTrackId == song.id,
+                  isPlaying: isPlaying,
                   onTap: () {
                     if (ref.read(settingsProvider).offlineMode) {
                       ref
@@ -950,9 +1011,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               itemBuilder: (context, i) {
                 final name = names[i];
                 final authorBooks = authorMap[name]!;
+                final authorId = authorBooks.first.artistId;
+                final jfPhoto = ref
+                    .watch(authorPhotoProvider((name: name, id: authorId)))
+                    .value;
+                final artUrl = (jfPhoto != null && jfPhoto.isNotEmpty)
+                    ? jfPhoto
+                    : authorBooks.first.artworkUrl;
                 return ListTile(
                   leading: ArtworkImage(
-                    url: authorBooks.first.artworkUrl,
+                    url: artUrl,
                     size: 48,
                     circular: true,
                     kind: MediaKind.audiobook,
@@ -963,8 +1031,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                   onTap: () => Navigator.push(
                     context,
-                    buildZoomFadeRoute(
-                      AlbumDetailScreen(album: authorBooks.first),
+                    MaterialPageRoute<void>(
+                      builder: (_) => AuthorDetailScreen(
+                        authorName: name,
+                        authorId: authorId,
+                        artworkUrl: artUrl,
+                      ),
                     ),
                   ),
                 );
@@ -972,6 +1044,179 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             );
           },
         );
+  }
+
+  Widget _buildEpisodeListTile(
+    BuildContext context,
+    WidgetRef ref,
+    AudioTrack ep,
+    List<AudioTrack> list,
+    int index,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDownloaded = ref.watch(
+      downloadsProvider.select((s) => s.isDownloaded(ep.id)),
+    );
+    final dlProg = ref.watch(
+      downloadProgressProvider.select((m) => m[ep.id]),
+    );
+    final shows = ref.read(podcastsProvider);
+    final matchingShow = shows.cast<PodcastShow?>().firstWhere(
+          (s) => s!.title.toLowerCase() == ep.artist.toLowerCase(),
+          orElse: () => null,
+        );
+    final targetShow = matchingShow ??
+        PodcastShow(
+          feedUrl: ep.albumId ?? '',
+          title: ep.artist.isNotEmpty ? ep.artist : 'Podcast',
+          author: ep.artist,
+          artworkUrl: ep.artworkUrl,
+        );
+
+    return Dismissible(
+      key: ValueKey('lib_ep_${ep.id}_$index'),
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 16),
+        color: scheme.primary.withValues(alpha: 0.22),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.queue_play_next_rounded, color: scheme.primary),
+            const SizedBox(width: 8),
+            Text(
+              'Play next',
+              style: TextStyle(
+                color: scheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+      secondaryBackground: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 16),
+        color: Colors.redAccent.withValues(alpha: 0.25),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Remove from Inbox',
+              style: TextStyle(
+                color: Colors.redAccent,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            SizedBox(width: 8),
+            Icon(Icons.inbox_outlined, color: Colors.redAccent),
+          ],
+        ),
+      ),
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          await ref.read(audioHandlerProvider).enqueueNext(ep);
+          if (context.mounted) {
+            showAppToast(context, ref, 'Playing "${ep.title}" next');
+          }
+          return false;
+        }
+        await ref.read(libraryDbProvider).setEpisodeInInbox(ep.id, false);
+        ref.invalidate(podcastInboxProvider);
+        if (context.mounted) {
+          showAppToast(
+            context,
+            ref,
+            'Removed "${ep.title}" from Inbox',
+            actionLabel: 'Undo',
+            onAction: () async {
+              await ref.read(libraryDbProvider).setEpisodeInInbox(ep.id, true);
+              ref.invalidate(podcastInboxProvider);
+            },
+          );
+        }
+        return false;
+      },
+      child: ListTile(
+        leading: ArtworkImage(
+          url: ep.artworkUrl,
+          size: 48,
+          kind: MediaKind.podcast,
+        ),
+        title: Text(
+          ep.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(ep.artist, maxLines: 1),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: dlProg != null
+                  ? 'Cancel download'
+                  : (isDownloaded ? 'Downloaded' : 'Download'),
+              icon: dlProg != null
+                  ? Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            value: dlProg,
+                            strokeWidth: 2,
+                          ),
+                        ),
+                        const Icon(Icons.close_rounded, size: 11),
+                      ],
+                    )
+                  : Icon(
+                      isDownloaded
+                          ? Icons.download_done_rounded
+                          : Icons.download_outlined,
+                      size: 20,
+                      color: isDownloaded ? scheme.primary : null,
+                    ),
+              onPressed: () {
+                final mgr = ref.read(downloadManagerProvider);
+                if (dlProg != null) {
+                  unawaited(mgr.cancelDownload(ep.id));
+                  showAppToast(context, ref, 'Download cancelled');
+                } else if (isDownloaded) {
+                  unawaited(mgr.deleteDownload(ep.id));
+                } else {
+                  unawaited(
+                    mgr.downloadTrack(
+                      ep,
+                      maxCapMb: ref.read(settingsProvider).smartDownloadCapMb,
+                    ),
+                  );
+                }
+              },
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Episode info',
+              icon: const Icon(Icons.info_outline_rounded, size: 20),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => PodcastEpisodeDetailScreen(
+                    episode: ep,
+                    show: targetShow,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        onTap: () => ref
+            .read(audioHandlerProvider)
+            .playQueue(list, initialIndex: index),
+      ),
+    );
   }
 
   Widget _buildEpisodes(WidgetRef ref, bool downloadedOnly) {
@@ -999,34 +1244,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         key: const ValueKey('episodes_list'),
         padding: const EdgeInsets.only(bottom: 180),
         itemCount: episodes.length,
-        itemBuilder: (context, i) {
-          final ep = episodes[i];
-          return ListTile(
-            leading: ArtworkImage(
-              url: ep.artworkUrl,
-              size: 48,
-              kind: MediaKind.podcast,
-            ),
-            title: Text(
-              ep.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(ep.artist, maxLines: 1),
-            trailing: IconButton(
-              icon: const Icon(Icons.more_vert_rounded, size: 20),
-              onPressed: () => showTrackOptionsSheet(
-                context,
-                ref,
-                ep,
-                isPodcastInbox: true,
-              ),
-            ),
-            onTap: () => ref
-                .read(audioHandlerProvider)
-                .playQueue(episodes, initialIndex: i),
-          );
-        },
+        itemBuilder: (context, i) => _buildEpisodeListTile(
+          context,
+          ref,
+          episodes[i],
+          episodes,
+          i,
+        ),
       );
     }
 
@@ -1051,34 +1275,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               key: const ValueKey('episodes_list'),
               padding: const EdgeInsets.only(bottom: 180),
               itemCount: episodes.length,
-              itemBuilder: (context, i) {
-                final ep = episodes[i];
-                return ListTile(
-                  leading: ArtworkImage(
-                    url: ep.artworkUrl,
-                    size: 48,
-                    kind: MediaKind.podcast,
-                  ),
-                  title: Text(
-                    ep.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(ep.artist, maxLines: 1),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.more_vert_rounded, size: 20),
-                    onPressed: () => showTrackOptionsSheet(
-                      context,
-                      ref,
-                      ep,
-                      isPodcastInbox: true,
-                    ),
-                  ),
-                  onTap: () => ref
-                      .read(audioHandlerProvider)
-                      .playQueue(episodes, initialIndex: i),
-                );
-              },
+              itemBuilder: (context, i) => _buildEpisodeListTile(
+                context,
+                ref,
+                episodes[i],
+                episodes,
+                i,
+              ),
             );
           },
         );
@@ -1087,6 +1290,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Widget _buildPodcasts(WidgetRef ref, bool downloadedOnly) {
     final dlState = ref.watch(downloadsProvider);
     final raw = ref.watch(podcastsProvider);
+    final inboxEpisodes =
+        ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[];
+    final inboxCounts = <String, int>{};
+    for (final ep in inboxEpisodes) {
+      final k = ep.artist.trim().toLowerCase();
+      if (k.isNotEmpty) inboxCounts[k] = (inboxCounts[k] ?? 0) + 1;
+    }
+
     final filtered = downloadedOnly
         ? raw
             .where((s) => dlState.items.values.any(
@@ -1121,6 +1332,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       itemCount: podcasts.length,
       itemBuilder: (context, i) {
         final show = podcasts[i];
+        final inboxCount =
+            inboxCounts[show.title.trim().toLowerCase()] ?? 0;
         return ListTile(
           leading: ArtworkImage(
             url: show.artworkUrl,
@@ -1128,7 +1341,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             kind: MediaKind.podcast,
           ),
           title: Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(show.author, maxLines: 1),
+          subtitle: Text(
+            '$inboxCount in inbox • ${show.author}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(

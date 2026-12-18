@@ -233,6 +233,90 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ref.watch(podcastsProvider.select((p) => p.isEmpty)))
                   _buildEmptyBanner(context),
 
+                // Pinned items
+                if (_filter == _HomeFilter.all || _filter == _HomeFilter.music)
+                  _PinnedHomeSection(
+                    onOpenItem: (item) async {
+                      switch (item.kind) {
+                        case PinnedItemKind.song:
+                          final songs = ref.read(songsProvider).value ??
+                              const <AudioTrack>[];
+                          final match = songs.cast<AudioTrack?>().firstWhere(
+                                (t) => t!.id == item.id,
+                                orElse: () => null,
+                              );
+                          final track = match ??
+                              AudioTrack(
+                                id: item.id,
+                                title: item.title,
+                                artist: item.subtitle,
+                                albumId: item.albumId,
+                                artistId: item.artistId,
+                                artworkUrl: item.artworkUrl,
+                                kind: MediaKind.music,
+                              );
+                          await playTrackWithRadio(ref, track);
+                        case PinnedItemKind.album:
+                          if (!context.mounted) return;
+                          await Navigator.push(
+                            context,
+                            buildZoomFadeRoute(
+                              AlbumDetailScreen(
+                                album: AlbumItem(
+                                  id: item.id,
+                                  title: item.title,
+                                  artist: item.subtitle,
+                                  artistId: item.artistId,
+                                  artworkUrl: item.artworkUrl,
+                                ),
+                              ),
+                            ),
+                          );
+                        case PinnedItemKind.artist:
+                          if (!context.mounted) return;
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => ArtistDetailScreen(
+                                artist: ArtistItem(
+                                  id: item.id,
+                                  name: item.title,
+                                  artworkUrl: item.artworkUrl,
+                                ),
+                              ),
+                            ),
+                          );
+                        case PinnedItemKind.playlist:
+                          if (!context.mounted) return;
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => PlaylistDetailScreen(
+                                playlist: PlaylistItem(
+                                  id: item.id,
+                                  name: item.title,
+                                  artworkUrl: item.artworkUrl,
+                                ),
+                              ),
+                            ),
+                          );
+                        case PinnedItemKind.podcast:
+                          final shows = ref.read(podcastsProvider);
+                          final show = shows.cast<PodcastShow?>().firstWhere(
+                                (s) => s!.feedUrl == (item.feedUrl ?? item.id),
+                                orElse: () => null,
+                              );
+                          if (show == null || !context.mounted) return;
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => PodcastDetailScreen(show: show),
+                            ),
+                          );
+                      }
+                    },
+                  ),
+
                 // Continue Listening (Audiobooks / Resumable)
                 if ((_filter == _HomeFilter.all ||
                         _filter == _HomeFilter.audiobooks) &&
@@ -377,6 +461,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     final hasArtwork =
                                         card.previewArtworkUrls.isNotEmpty ||
                                             card.artworkUrl != null;
+                                    final displayTitle = (card.id == 'supermix' &&
+                                            card.title
+                                                .toLowerCase()
+                                                .contains('supermix'))
+                                        ? 'My Mix'
+                                        : card.title;
                                     return InkWell(
                                       borderRadius: BorderRadius.circular(16),
                                       onTap: () => Navigator.push(
@@ -384,7 +474,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         MaterialPageRoute<void>(
                                           builder: (_) => SmartMixScreen(
                                             mixType: card.endpoint,
-                                            title: card.title,
+                                            title: displayTitle,
                                             subtitle: card.subtitle,
                                             accentColor: accent,
                                           ),
@@ -484,7 +574,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                               .start,
                                                       children: [
                                                         Text(
-                                                          card.title,
+                                                          displayTitle,
                                                           maxLines: 1,
                                                           overflow: TextOverflow
                                                               .ellipsis,
@@ -1339,6 +1429,99 @@ class _HomePodcastsSection extends ConsumerWidget {
                 ),
               );
             },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PinnedHomeSection extends ConsumerWidget {
+  const _PinnedHomeSection({required this.onOpenItem});
+
+  final Future<void> Function(PinnedItem item) onOpenItem;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pinned = ref.watch(pinnedItemsProvider);
+    if (pinned.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionTitle('Pinned'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final item in pinned)
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => unawaited(onOpenItem(item)),
+                  onLongPress: () async {
+                    await ref
+                        .read(pinnedItemsProvider.notifier)
+                        .togglePin(item);
+                    if (context.mounted) {
+                      showAppToast(
+                        context,
+                        ref,
+                        'Unpinned "${item.title}"',
+                      );
+                    }
+                  },
+                  child: Container(
+                    width: 164,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        ArtworkImage(
+                          url: item.artworkUrl,
+                          size: 44,
+                          circular: item.kind == PinnedItemKind.artist,
+                          kind: item.kind == PinnedItemKind.podcast
+                              ? MediaKind.podcast
+                              : MediaKind.music,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                item.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              Text(
+                                item.subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ],

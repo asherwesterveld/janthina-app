@@ -501,6 +501,30 @@ void showOpenInAnotherAppSheet(
   );
 }
 
+void showAppToast(
+  BuildContext context,
+  WidgetRef ref,
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+  Duration duration = const Duration(seconds: 3),
+}) {
+  final hasTrack = ref.read(playbackProvider).currentTrack != null;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.fromLTRB(16, 0, 16, hasTrack ? 136 : 72),
+        duration: duration,
+        content: Text(message),
+        action: (actionLabel != null && onAction != null)
+            ? SnackBarAction(label: actionLabel, onPressed: onAction)
+            : null,
+      ),
+    );
+}
+
 Future<void> toggleMediaRequest(
   BuildContext context,
   WidgetRef ref, {
@@ -511,7 +535,47 @@ Future<void> toggleMediaRequest(
   String? externalId,
   String? sourceUrl,
 }) async {
-  final messenger = ScaffoldMessenger.of(context);
+  final existing = ref.read(mediaRequestsProvider.notifier).findMatch(
+        externalId: externalId,
+        title: title,
+        artist: artist,
+      );
+
+  String? note;
+  if (existing == null) {
+    final ctrl = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: Text('Request "$title"'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          maxLines: 3,
+          minLines: 1,
+          decoration: const InputDecoration(
+            hintText: 'Optional note (edition, narrator, format...)',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dCtx, true),
+            child: const Text('Request'),
+          ),
+        ],
+      ),
+    );
+    final rawNote = ctrl.text.trim();
+    ctrl.dispose();
+    if (confirmed != true || !context.mounted) return;
+    note = rawNote.isEmpty ? null : rawNote;
+  }
+
   try {
     final added = await ref.read(mediaRequestsProvider.notifier).toggleRequest(
           title: title,
@@ -520,21 +584,18 @@ Future<void> toggleMediaRequest(
           kind: kind,
           externalId: externalId,
           sourceUrl: sourceUrl,
+          notes: note,
         );
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            added ? 'Requested "$title"' : 'Removed request for "$title"',
-          ),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+    if (!context.mounted) return;
+    showAppToast(
+      context,
+      ref,
+      added ? 'Requested "$title"' : 'Removed request for "$title"',
+      duration: const Duration(seconds: 2),
+    );
   } catch (e) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Request failed: $e')));
+    if (!context.mounted) return;
+    showAppToast(context, ref, 'Request failed: $e');
   }
 }
 
@@ -629,22 +690,88 @@ void showTrackOptionsSheet(
   AudioTrack track, {
   VoidCallback? onOpenAlbum,
   VoidCallback? onOpenArtist,
+  VoidCallback? onRemoveFromPlaylist,
   bool isPodcastInbox = false,
 }) {
   final handler = ref.read(audioHandlerProvider);
   final query = '${track.title.replaceAll(' (Preview)', '')} ${track.artist}';
   final isUnowned = track.isUnowned;
 
+  VoidCallback? resolvedOpenAlbum() {
+    if (onOpenAlbum != null) return onOpenAlbum;
+    if (track.kind != MediaKind.music) return null;
+    if ((track.albumId == null || track.albumId!.isEmpty) &&
+        (track.album == null || track.album!.isEmpty)) {
+      return null;
+    }
+    return () {
+      final albums = ref.read(albumsProvider).value ?? const <AlbumItem>[];
+      final match = albums.cast<AlbumItem?>().firstWhere(
+            (a) =>
+                (track.albumId != null && a!.id == track.albumId) ||
+                (track.album != null &&
+                    a!.title.toLowerCase() == track.album!.toLowerCase()),
+            orElse: () => null,
+          );
+      final target = match ??
+          AlbumItem(
+            id: track.albumId ?? 'album_${track.album}',
+            title: track.album ?? track.title,
+            artist: track.artist,
+            artistId: track.artistId,
+            artworkUrl: track.artworkUrl,
+          );
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => AlbumDetailScreen(album: target),
+        ),
+      );
+    };
+  }
+
+  VoidCallback? resolvedOpenArtist() {
+    if (onOpenArtist != null) return onOpenArtist;
+    if (track.kind != MediaKind.music || track.artist.trim().isEmpty) {
+      return null;
+    }
+    return () {
+      final artists = ref.read(artistsProvider).value ?? const <ArtistItem>[];
+      final match = artists.cast<ArtistItem?>().firstWhere(
+            (a) =>
+                (track.artistId != null && a!.id == track.artistId) ||
+                a!.name.toLowerCase() == track.artist.trim().toLowerCase(),
+            orElse: () => null,
+          );
+      final target = match ??
+          ArtistItem(
+            id: track.artistId ?? 'artist_${track.artist}',
+            name: track.artist,
+            artworkUrl: track.artworkUrl,
+          );
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => ArtistDetailScreen(artist: target),
+        ),
+      );
+    };
+  }
+
+  final openAlbumCb = resolvedOpenAlbum();
+  final openArtistCb = resolvedOpenArtist();
+
   showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
+    isScrollControlled: true,
     backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (ctx) {
       return SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -667,7 +794,113 @@ void showTrackOptionsSheet(
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const Divider(height: 16),
+              if (!isUnowned && track.kind == MediaKind.music)
+                Consumer(
+                  builder: (_, cRef, _) {
+                    final scheme = Theme.of(ctx).colorScheme;
+                    final isFav = cRef.watch(
+                      favoritesProvider.select(
+                        (l) => l.any((t) => t.id == track.id),
+                      ),
+                    );
+                    final isDisliked = cRef.watch(
+                      dislikedTracksProvider.select((s) => s.contains(track.id)),
+                    );
+                    final isPinned = cRef.watch(
+                      pinnedItemsProvider.select(
+                        (l) => l.any(
+                          (p) =>
+                              p.id == track.id &&
+                              p.kind == PinnedItemKind.song,
+                        ),
+                      ),
+                    );
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          IconButton(
+                            tooltip: isFav ? 'Unfavorite' : 'Favorite',
+                            icon: Icon(
+                              isFav
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              color: isFav ? Colors.pinkAccent : null,
+                            ),
+                            onPressed: () {
+                              cRef
+                                  .read(favoritesProvider.notifier)
+                                  .toggleOptimistic(track);
+                              unawaited(
+                                cRef
+                                    .read(jellyfinClientProvider)
+                                    .toggleFavorite(track.id, !isFav),
+                              );
+                            },
+                          ),
+                          IconButton(
+                            tooltip: isDisliked ? 'Remove dislike' : 'Dislike',
+                            icon: Icon(
+                              isDisliked
+                                  ? Icons.thumb_down_rounded
+                                  : Icons.thumb_down_outlined,
+                              color: isDisliked ? scheme.error : null,
+                            ),
+                            onPressed: () => unawaited(
+                              cRef
+                                  .read(dislikedTracksProvider.notifier)
+                                  .toggle(track.id),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Add to playlist',
+                            icon: const Icon(Icons.playlist_add_rounded),
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              showAddToPlaylistSheet(context, ref, track);
+                            },
+                          ),
+                          IconButton(
+                            tooltip:
+                                isPinned ? 'Unpin from Home' : 'Pin to Home',
+                            icon: Icon(
+                              isPinned
+                                  ? Icons.push_pin_rounded
+                                  : Icons.push_pin_outlined,
+                              color: isPinned ? scheme.primary : null,
+                            ),
+                            onPressed: () async {
+                              final added = await cRef
+                                  .read(pinnedItemsProvider.notifier)
+                                  .togglePin(
+                                    PinnedItem(
+                                      id: track.id,
+                                      kind: PinnedItemKind.song,
+                                      title: track.title,
+                                      subtitle: track.artist,
+                                      artworkUrl: track.artworkUrl,
+                                      artistId: track.artistId,
+                                      albumId: track.albumId,
+                                    ),
+                                  );
+                              if (context.mounted) {
+                                showAppToast(
+                                  context,
+                                  ref,
+                                  added
+                                      ? 'Pinned "${track.title}" to Home'
+                                      : 'Unpinned "${track.title}"',
+                                );
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              const Divider(height: 12),
               if (isUnowned) ...[
                 Builder(
                   builder: (_) {
@@ -750,32 +983,59 @@ void showTrackOptionsSheet(
                     Navigator.pop(ctx);
                   },
                 ),
-                Builder(
-                  builder: (_) {
-                    final dlMgr = ref.read(downloadManagerProvider);
-                    final isDownloaded = dlMgr.state.isDownloaded(track.id);
+                Consumer(
+                  builder: (_, cRef, _) {
+                    final dlMgr = cRef.read(downloadManagerProvider);
+                    final isDownloaded = cRef.watch(
+                      downloadsProvider.select((s) => s.isDownloaded(track.id)),
+                    );
+                    final dlProg = cRef.watch(
+                      downloadProgressProvider.select((m) => m[track.id]),
+                    );
                     return ListTile(
-                      leading: Icon(
-                        isDownloaded
-                            ? Icons.download_done_rounded
-                            : Icons.download_outlined,
-                      ),
+                      leading: dlProg != null
+                          ? const Icon(Icons.cancel_outlined)
+                          : Icon(
+                              isDownloaded
+                                  ? Icons.download_done_rounded
+                                  : Icons.download_outlined,
+                            ),
                       title: Text(
-                        isDownloaded ? 'Remove download' : 'Download',
+                        dlProg != null
+                            ? 'Cancel download'
+                            : (isDownloaded ? 'Remove download' : 'Download'),
                       ),
                       onTap: () {
                         Navigator.pop(ctx);
-                        if (isDownloaded) {
-                          dlMgr.deleteDownload(track.id);
+                        if (dlProg != null) {
+                          unawaited(dlMgr.cancelDownload(track.id));
+                          showAppToast(context, ref, 'Download cancelled');
+                        } else if (isDownloaded) {
+                          unawaited(dlMgr.deleteDownload(track.id));
                         } else {
                           final cap =
-                              ref.read(settingsProvider).smartDownloadCapMb;
-                          dlMgr.downloadTrack(track, maxCapMb: cap);
+                              cRef.read(settingsProvider).smartDownloadCapMb;
+                          unawaited(dlMgr.downloadTrack(track, maxCapMb: cap));
                         }
                       },
                     );
                   },
                 ),
+                if (onRemoveFromPlaylist != null)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.playlist_remove_rounded,
+                      color: Colors.redAccent,
+                    ),
+                    title: const Text(
+                      'Remove from playlist',
+                      style: TextStyle(color: Colors.redAccent),
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      onRemoveFromPlaylist();
+                    },
+                  ),
                 if (track.kind == MediaKind.podcast) ...[
                   ListTile(
                     leading: const Icon(Icons.notes_rounded),
@@ -823,22 +1083,22 @@ void showTrackOptionsSheet(
                       ref.invalidate(podcastInboxProvider);
                     },
                   ),
-                if (onOpenAlbum != null && track.albumId != null)
+                if (openAlbumCb != null)
                   ListTile(
                     leading: const Icon(Icons.album_outlined),
                     title: const Text('Go to album'),
                     onTap: () {
                       Navigator.pop(ctx);
-                      onOpenAlbum();
+                      openAlbumCb();
                     },
                   ),
-                if (onOpenArtist != null && track.artistId != null)
+                if (openArtistCb != null)
                   ListTile(
                     leading: const Icon(Icons.person_outline_rounded),
                     title: const Text('Go to artist'),
                     onTap: () {
                       Navigator.pop(ctx);
-                      onOpenArtist();
+                      openArtistCb();
                     },
                   ),
                 ListTile(
@@ -850,6 +1110,359 @@ void showTrackOptionsSheet(
                   },
                 ),
               ],
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+void showAlbumOptionsSheet(
+  BuildContext context,
+  WidgetRef ref,
+  AlbumItem album,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (ctx) {
+      Future<List<AudioTrack>> loadTracks() async {
+        final repo = ref.read(libraryRepositoryProvider);
+        final tracks = await repo.getAlbumTracks(album.id, kind: album.kind);
+        return tracks;
+      }
+
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: ArtworkImage(
+                  url: album.artworkUrl,
+                  size: 48,
+                  kind: album.kind,
+                ),
+                title: Text(
+                  album.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  album.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const Divider(height: 12),
+              ListTile(
+                leading: const Icon(Icons.play_arrow_rounded),
+                title: const Text('Play'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final tracks = await loadTracks();
+                  if (tracks.isNotEmpty) {
+                    await ref.read(audioHandlerProvider).playQueue(tracks);
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.shuffle_rounded),
+                title: const Text('Shuffle'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final tracks = List<AudioTrack>.from(await loadTracks())
+                    ..shuffle();
+                  if (tracks.isNotEmpty) {
+                    await ref.read(audioHandlerProvider).playQueue(tracks);
+                  }
+                },
+              ),
+              if (album.kind == MediaKind.music)
+                ListTile(
+                  leading: const Icon(Icons.radio_rounded),
+                  title: const Text('Start mix'),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    final tracks = await loadTracks();
+                    if (tracks.isNotEmpty && context.mounted) {
+                      await playTrackWithRadio(
+                        ref,
+                        tracks.first,
+                        context: context,
+                        showSnackbar: true,
+                      );
+                    }
+                  },
+                ),
+              ListTile(
+                leading: const Icon(Icons.queue_music_rounded),
+                title: const Text('Add to queue'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final tracks = await loadTracks();
+                  final h = ref.read(audioHandlerProvider);
+                  for (final t in tracks) {
+                    await h.enqueueLast(t);
+                  }
+                  if (context.mounted) {
+                    showAppToast(
+                      context,
+                      ref,
+                      'Added "${album.title}" to queue',
+                    );
+                  }
+                },
+              ),
+              Consumer(
+                builder: (_, cRef, _) {
+                  final isPinned = cRef.watch(
+                    pinnedItemsProvider.select(
+                      (l) => l.any(
+                        (p) =>
+                            p.id == album.id &&
+                            p.kind == PinnedItemKind.album,
+                      ),
+                    ),
+                  );
+                  return ListTile(
+                    leading: Icon(
+                      isPinned
+                          ? Icons.push_pin_rounded
+                          : Icons.push_pin_outlined,
+                    ),
+                    title: Text(isPinned ? 'Unpin from Home' : 'Pin to Home'),
+                    onTap: () async {
+                      Navigator.pop(ctx);
+                      final added = await cRef
+                          .read(pinnedItemsProvider.notifier)
+                          .togglePin(
+                            PinnedItem(
+                              id: album.id,
+                              kind: PinnedItemKind.album,
+                              title: album.title,
+                              subtitle: album.artist,
+                              artworkUrl: album.artworkUrl,
+                              artistId: album.artistId,
+                            ),
+                          );
+                      if (context.mounted) {
+                        showAppToast(
+                          context,
+                          ref,
+                          added
+                              ? 'Pinned "${album.title}" to Home'
+                              : 'Unpinned "${album.title}"',
+                        );
+                      }
+                    },
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.download_outlined),
+                title: const Text('Download album'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final tracks = await loadTracks();
+                  if (tracks.isNotEmpty) {
+                    final cap = ref.read(settingsProvider).smartDownloadCapMb;
+                    unawaited(
+                      ref
+                          .read(downloadManagerProvider)
+                          .downloadTracks(tracks, maxCapMb: cap),
+                    );
+                    if (context.mounted) {
+                      showAppToast(
+                        context,
+                        ref,
+                        'Downloading ${tracks.length} tracks...',
+                      );
+                    }
+                  }
+                },
+              ),
+              if (album.artist.trim().isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.person_outline_rounded),
+                  title: const Text('Go to artist'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => ArtistDetailScreen(
+                          artist: ArtistItem(
+                            id: album.artistId ?? 'artist_${album.artist}',
+                            name: album.artist,
+                            artworkUrl: album.artworkUrl,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+void showArtistOptionsSheet(
+  BuildContext context,
+  WidgetRef ref,
+  ArtistItem artist,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (ctx) {
+      Future<List<AudioTrack>> loadSongs() async {
+        return ref.read(jellyfinClientProvider).getArtistTopTracks(artist.id);
+      }
+
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: ArtworkImage(
+                  url: artist.artworkUrl,
+                  size: 48,
+                  circular: true,
+                ),
+                title: Text(
+                  artist.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text('Artist'),
+              ),
+              const Divider(height: 12),
+              ListTile(
+                leading: const Icon(Icons.play_arrow_rounded),
+                title: const Text('Play top songs'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final tracks = await loadSongs();
+                  if (tracks.isNotEmpty) {
+                    await ref.read(audioHandlerProvider).playQueue(tracks);
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.radio_rounded),
+                title: const Text('Start mix'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final tracks = await loadSongs();
+                  if (tracks.isNotEmpty && context.mounted) {
+                    await playTrackWithRadio(
+                      ref,
+                      tracks.first,
+                      context: context,
+                      showSnackbar: true,
+                    );
+                  }
+                },
+              ),
+              Consumer(
+                builder: (_, cRef, _) {
+                  final isPinned = cRef.watch(
+                    pinnedItemsProvider.select(
+                      (l) => l.any(
+                        (p) =>
+                            p.id == artist.id &&
+                            p.kind == PinnedItemKind.artist,
+                      ),
+                    ),
+                  );
+                  return ListTile(
+                    leading: Icon(
+                      isPinned
+                          ? Icons.push_pin_rounded
+                          : Icons.push_pin_outlined,
+                    ),
+                    title: Text(isPinned ? 'Unpin from Home' : 'Pin to Home'),
+                    onTap: () async {
+                      Navigator.pop(ctx);
+                      final added = await cRef
+                          .read(pinnedItemsProvider.notifier)
+                          .togglePin(
+                            PinnedItem(
+                              id: artist.id,
+                              kind: PinnedItemKind.artist,
+                              title: artist.name,
+                              subtitle: 'Artist',
+                              artworkUrl: artist.artworkUrl,
+                            ),
+                          );
+                      if (context.mounted) {
+                        showAppToast(
+                          context,
+                          ref,
+                          added
+                              ? 'Pinned "${artist.name}" to Home'
+                              : 'Unpinned "${artist.name}"',
+                        );
+                      }
+                    },
+                  );
+                },
+              ),
+              Consumer(
+                builder: (_, cRef, _) {
+                  final isFollowed = cRef.watch(
+                    followedArtistsProvider.select(
+                      (l) => l.any(
+                        (a) => a.toLowerCase() == artist.name.toLowerCase(),
+                      ),
+                    ),
+                  );
+                  return ListTile(
+                    leading: Icon(
+                      isFollowed
+                          ? Icons.person_remove_outlined
+                          : Icons.person_add_outlined,
+                    ),
+                    title: Text(
+                      isFollowed ? 'Unfollow artist' : 'Follow artist',
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      unawaited(
+                        cRef
+                            .read(followedArtistsProvider.notifier)
+                            .toggle(artist.name),
+                      );
+                    },
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.open_in_new_rounded),
+                title: const Text('Open in another app'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showOpenInAnotherAppSheet(context, artist.name);
+                },
+              ),
             ],
           ),
         ),

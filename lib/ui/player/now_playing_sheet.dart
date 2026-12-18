@@ -1150,14 +1150,24 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     ] else ...[
                       IconButton(
                         icon: dlProgress != null
-                            ? SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  value: dlProgress,
-                                  strokeWidth: 2,
-                                  color: accent,
-                                ),
+                            ? Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      value: dlProgress,
+                                      strokeWidth: 2,
+                                      color: accent,
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.close_rounded,
+                                    size: 12,
+                                    color: accent,
+                                  ),
+                                ],
                               )
                             : Icon(
                                 isDownloaded
@@ -1171,11 +1181,17 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                     accent.withValues(alpha: 0.18),
                               )
                             : null,
-                        tooltip:
-                            isDownloaded ? 'Remove download' : 'Download',
+                        tooltip: dlProgress != null
+                            ? 'Cancel download'
+                            : (isDownloaded ? 'Remove download' : 'Download'),
                         onPressed: () async {
                           final mgr = ref.read(downloadManagerProvider);
-                          if (isDownloaded) {
+                          if (dlProgress != null) {
+                            await mgr.cancelDownload(track.id);
+                            if (context.mounted) {
+                              showAppToast(context, ref, 'Download cancelled');
+                            }
+                          } else if (isDownloaded) {
                             await mgr.deleteDownload(track.id);
                           } else {
                             await mgr.downloadTrack(track);
@@ -1909,28 +1925,155 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     AppAudioHandler handler,
     double currentSpeed,
   ) {
-    const speeds = [0.75, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0, 2.5];
+    const presets = [1.0, 1.25, 1.5, 1.75, 2.0];
+    var speed = currentSpeed.clamp(0.5, 3.0);
+    String formatSpeed(double v) {
+      final s = v.toStringAsFixed(2);
+      if (s.endsWith('0')) return v.toStringAsFixed(1);
+      return s;
+    }
+
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: speeds.map((s) {
-              return ChoiceChip(
-                label: Text('${s}x'),
-                selected: (currentSpeed - s).abs() < 0.01,
-                onSelected: (_) {
-                  handler.setPlaybackSpeed(s);
-                  Navigator.pop(ctx);
-                },
-              );
-            }).toList(),
-          ),
-        ),
+      backgroundColor: const Color(0xFF141414),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final accent = Theme.of(ctx).colorScheme.primary;
+          final fraction = ((speed - 0.5) / 2.5).clamp(0.0, 1.0);
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white30,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Playback Speed',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  LayoutBuilder(
+                    builder: (_, constraints) {
+                      const labelWidth = 68.0;
+                      const sidePad = 14.0;
+                      final trackWidth =
+                          (constraints.maxWidth - sidePad * 2).clamp(1.0, 9999.0);
+                      final targetCenter = sidePad + trackWidth * fraction;
+                      final left = (targetCenter - labelWidth / 2).clamp(
+                        0.0,
+                        (constraints.maxWidth - labelWidth).clamp(0.0, 9999.0),
+                      );
+                      return SizedBox(
+                        height: 36,
+                        width: double.infinity,
+                        child: Stack(
+                          children: [
+                            Positioned(
+                              left: left,
+                              width: labelWidth,
+                              child: Text(
+                                formatSpeed(speed),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.0,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 4),
+                  SliderTheme(
+                    data: SliderTheme.of(ctx).copyWith(
+                      activeTrackColor: accent,
+                      inactiveTrackColor: Colors.white24,
+                      thumbColor: Colors.white,
+                      overlayColor: accent.withValues(alpha: 0.2),
+                      trackHeight: 4,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 8,
+                      ),
+                    ),
+                    child: Slider(
+                      value: speed,
+                      min: 0.5,
+                      max: 3.0,
+                      divisions: 50,
+                      onChanged: (v) {
+                        final rounded = (v * 20).round() / 20.0;
+                        setModalState(() => speed = rounded);
+                        handler.setPlaybackSpeed(rounded);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      for (var i = 0; i < presets.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 10),
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              setModalState(() => speed = presets[i]);
+                              handler.setPlaybackSpeed(presets[i]);
+                            },
+                            child: Container(
+                              height: 42,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: (speed - presets[i]).abs() < 0.01
+                                    ? accent.withValues(alpha: 0.22)
+                                    : const Color(0xFF1F1F1F),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: (speed - presets[i]).abs() < 0.01
+                                      ? accent
+                                      : Colors.white12,
+                                ),
+                              ),
+                              child: Text(
+                                formatSpeed(presets[i]),
+                                style: TextStyle(
+                                  color: (speed - presets[i]).abs() < 0.01
+                                      ? accent
+                                      : Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
