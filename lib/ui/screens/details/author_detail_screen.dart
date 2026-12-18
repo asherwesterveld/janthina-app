@@ -1,0 +1,333 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/models/media_models.dart';
+import '../../../core/providers/app_providers.dart';
+import '../../widgets/app_routes.dart';
+import '../../widgets/artwork_image.dart';
+import '../../widgets/external_links.dart';
+import 'album_detail_screen.dart';
+
+class AuthorDetailScreen extends ConsumerWidget {
+  const AuthorDetailScreen({
+    super.key,
+    required this.authorName,
+    this.authorId,
+    this.artworkUrl,
+  });
+
+  final String authorName;
+  final String? authorId;
+  final String? artworkUrl;
+
+  bool _matchesAuthor(AlbumItem book) {
+    final target = authorName.trim().toLowerCase();
+    if (target.isEmpty) return false;
+    final bookAuthor = book.artist.trim().toLowerCase();
+    if (bookAuthor == target) return true;
+    return bookAuthor
+        .split(',')
+        .map((s) => s.trim())
+        .any((part) => part == target);
+  }
+
+  String _formatDuration(Duration d) {
+    final h = d.inHours;
+    final m = d.inMinutes.remainder(60);
+    if (h > 0) return '${h}h ${m}m';
+    return '${m}m';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final booksAsync = ref.watch(audiobooksProvider);
+    final allBooks = booksAsync.value ?? const <AlbumItem>[];
+    final authorBooks = allBooks.where(_matchesAuthor).toList();
+    final effectiveArt = artworkUrl ??
+        authorBooks.cast<AlbumItem?>().firstWhere(
+              (b) => b!.artworkUrl != null && b.artworkUrl!.isNotEmpty,
+              orElse: () => null,
+            )?.artworkUrl;
+
+    final artScheme = ref.watch(albumArtSchemeProvider(effectiveArt)).value;
+    final scheme = Theme.of(context).colorScheme;
+    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+        scheme.primaryContainer.withValues(alpha: 0.35);
+
+    final initials = authorName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((s) => s.isNotEmpty)
+        .take(2)
+        .map((s) => s[0].toUpperCase())
+        .join();
+
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            expandedHeight: 256,
+            pinned: true,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.open_in_new_rounded),
+                tooltip: 'Open in another app',
+                onPressed: () => showOpenInAnotherAppSheet(
+                  context,
+                  authorName,
+                  kind: MediaKind.audiobook,
+                ),
+              ),
+            ],
+            flexibleSpace: FlexibleSpaceBar(
+              background: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [headerTint, scheme.surface],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 44, 20, 14),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (effectiveArt != null && effectiveArt.isNotEmpty)
+                          ArtworkImage(
+                            url: highResArtworkUrl(effectiveArt),
+                            size: 112,
+                            circular: true,
+                            kind: MediaKind.audiobook,
+                          )
+                        else
+                          CircleAvatar(
+                            radius: 56,
+                            backgroundColor: scheme.primaryContainer,
+                            child: Text(
+                              initials.isEmpty ? 'A' : initials,
+                              style: TextStyle(
+                                fontSize: 32,
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onPrimaryContainer,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: 12),
+                        Text(
+                          authorName,
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${authorBooks.length} ${authorBooks.length == 1 ? 'book' : 'books'} in library',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (booksAsync.isLoading && authorBooks.isEmpty)
+            const SliverFillRemaining(
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (authorBooks.isEmpty)
+            SliverFillRemaining(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.menu_book_rounded,
+                        size: 48,
+                        color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'No audiobooks by $authorName found in your library.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.tonalIcon(
+                        onPressed: () => showOpenInAnotherAppSheet(
+                          context,
+                          authorName,
+                          kind: MediaKind.audiobook,
+                        ),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        label: const Text('Find in another app'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 150),
+              sliver: SliverList.separated(
+                itemCount: authorBooks.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (context, i) {
+                  final book = authorBooks[i];
+                  return _AuthorBookTile(
+                    book: book,
+                    durationLabel: book.duration > Duration.zero
+                        ? _formatDuration(book.duration)
+                        : null,
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AuthorBookTile extends ConsumerWidget {
+  const _AuthorBookTile({
+    required this.book,
+    this.durationLabel,
+  });
+
+  final AlbumItem book;
+  final String? durationLabel;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDownloaded = ref.watch(
+      downloadsProvider.select(
+        (s) => s.items.values.any(
+          (d) =>
+              d.kind == MediaKind.audiobook &&
+              (d.albumId == book.id || d.trackId == book.id),
+        ),
+      ),
+    );
+    final savedPos =
+        ref.read(audioHandlerProvider).getSavedResumePosition(book.id);
+    final effectivePos =
+        savedPos > Duration.zero ? savedPos : book.resumePosition;
+    final totalMs = book.duration.inMilliseconds;
+    final progress = (totalMs > 0 && effectivePos.inMilliseconds > 0)
+        ? (effectivePos.inMilliseconds / totalMs).clamp(0.0, 1.0)
+        : 0.0;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.push(
+          context,
+          buildZoomFadeRoute(
+            AlbumDetailScreen(album: book, heroTag: 'author_book_${book.id}'),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Hero(
+                tag: 'author_book_${book.id}',
+                child: ArtworkImage(
+                  url: book.artworkUrl,
+                  size: 72,
+                  kind: MediaKind.audiobook,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      book.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        if (book.year != null)
+                          Text(
+                            '${book.year}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        if (book.year != null && durationLabel != null)
+                          Text(
+                            ' • ',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        if (durationLabel != null)
+                          Text(
+                            durationLabel!,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        if (isDownloaded) ...[
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.download_done_rounded,
+                            size: 15,
+                            color: scheme.primary,
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (progress > 0) ...[
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 4,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

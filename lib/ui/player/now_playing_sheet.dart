@@ -230,6 +230,53 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     );
   }
 
+  void _navigateToBook(AudioTrack track) {
+    final targetId = (track.albumId != null && track.albumId!.isNotEmpty)
+        ? track.albumId!
+        : track.id;
+    _collapse();
+    final ownedBooks =
+        ref.read(audiobooksProvider).value ?? const <AlbumItem>[];
+    final match = ownedBooks.cast<AlbumItem?>().firstWhere(
+          (b) =>
+              b!.id == targetId ||
+              (track.album != null &&
+                  track.album!.isNotEmpty &&
+                  b.title.toLowerCase() == track.album!.toLowerCase()),
+          orElse: () => null,
+        );
+    widget.onOpenAlbum(
+      match ??
+          AlbumItem(
+            id: targetId,
+            title: (track.album != null && track.album!.isNotEmpty)
+                ? track.album!
+                : track.title,
+            artist: track.artist,
+            artistId: track.artistId,
+            artworkUrl: track.artworkUrl,
+            kind: MediaKind.audiobook,
+            source: track.source,
+            duration: track.duration,
+            resumePosition: track.resumePosition,
+          ),
+    );
+  }
+
+  void _navigateToAuthor(AudioTrack track) {
+    final authorName = track.artist.trim();
+    if (authorName.isEmpty) return;
+    _collapse();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AuthorDetailScreen(
+          authorName: authorName,
+          authorId: track.artistId,
+        ),
+      ),
+    );
+  }
+
   void _navigateToPodcast(BuildContext context, AudioTrack track) {
     final shows = ref.read(podcastsProvider);
     final match = shows.cast<PodcastShow?>().firstWhere(
@@ -1475,14 +1522,20 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          track.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: fg,
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: track.kind == MediaKind.audiobook
+                              ? () => _navigateToBook(track)
+                              : null,
+                          child: Text(
+                            track.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: fg,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -1490,9 +1543,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                           borderRadius: BorderRadius.circular(6),
                           onTap: track.kind == MediaKind.podcast
                               ? () => _navigateToPodcast(context, track)
-                              : (track.albumId != null
-                                  ? () => _navigateToAlbum(track)
-                                  : null),
+                              : (track.kind == MediaKind.audiobook
+                                  ? () => _navigateToAuthor(track)
+                                  : (track.albumId != null
+                                      ? () => _navigateToAlbum(track)
+                                      : null)),
                           child: Text(
                             track.kind == MediaKind.audiobook &&
                                     track.album != null &&

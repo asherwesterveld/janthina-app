@@ -5,7 +5,8 @@ import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/artwork_image.dart';
-import 'artist_detail_screen.dart';
+import '../../widgets/external_links.dart';
+import 'author_detail_screen.dart';
 
 class AudiobookDetailView extends ConsumerStatefulWidget {
   const AudiobookDetailView({
@@ -24,6 +25,7 @@ class AudiobookDetailView extends ConsumerStatefulWidget {
 
 class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
   AudiobookDetails? _details;
+  List<Map<String, dynamic>> _bookmarks = const [];
   bool _loading = true;
   bool _overviewExpanded = false;
 
@@ -31,6 +33,15 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
   void initState() {
     super.initState();
     unawaited(_loadDetails());
+    unawaited(_loadBookmarks());
+  }
+
+  Future<void> _loadBookmarks() async {
+    try {
+      final rows =
+          await ref.read(libraryDbProvider).getBookmarks(widget.book.id);
+      if (mounted) setState(() => _bookmarks = rows);
+    } catch (_) {}
   }
 
   Future<void> _loadDetails() async {
@@ -196,17 +207,38 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
             actions: [
               if (tracks.isNotEmpty)
                 IconButton(
-                  icon: Icon(
-                    allDownloaded
-                        ? Icons.download_done_rounded
-                        : Icons.download_for_offline_outlined,
-                    color: allDownloaded ? scheme.primary : null,
-                  ),
+                  icon: anyDownloading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          allDownloaded
+                              ? Icons.download_done_rounded
+                              : Icons.download_for_offline_outlined,
+                          color: allDownloaded ? scheme.primary : null,
+                        ),
+                  style: allDownloaded
+                      ? IconButton.styleFrom(
+                          backgroundColor:
+                              scheme.primary.withValues(alpha: 0.18),
+                        )
+                      : null,
                   tooltip: allDownloaded ? 'Downloaded' : 'Download book',
                   onPressed: allDownloaded || anyDownloading
                       ? null
                       : startDownload,
                 ),
+              IconButton(
+                icon: const Icon(Icons.open_in_new_rounded),
+                tooltip: 'Open in another app',
+                onPressed: () => showOpenInAnotherAppSheet(
+                  context,
+                  '${book.title} ${book.artist}',
+                  kind: MediaKind.audiobook,
+                ),
+              ),
             ],
             flexibleSpace: FlexibleSpaceBar(
               background: Container(
@@ -248,15 +280,13 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                         const SizedBox(height: 2),
                         InkWell(
                           borderRadius: BorderRadius.circular(6),
-                          onTap: book.artistId != null
+                          onTap: book.artist.trim().isNotEmpty
                               ? () => Navigator.push(
                                     context,
                                     MaterialPageRoute<void>(
-                                      builder: (_) => ArtistDetailScreen(
-                                        artist: ArtistItem(
-                                          id: book.artistId!,
-                                          name: book.artist,
-                                        ),
+                                      builder: (_) => AuthorDetailScreen(
+                                        authorName: book.artist,
+                                        authorId: book.artistId,
                                       ),
                                     ),
                                   )
@@ -271,8 +301,8 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: scheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w500,
+                                color: scheme.primary,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -338,29 +368,56 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                         onPressed:
                             tracks.isEmpty ? null : () => _playBook(tracks),
                         icon: const Icon(Icons.play_arrow_rounded),
-                        label: Text(hasProgress ? 'Resume' : 'Listen'),
+                        label: Text(
+                          hasProgress
+                              ? (remaining > Duration.zero
+                                  ? 'Resume • ${_formatHumanDuration(remaining)}'
+                                  : 'Resume')
+                              : 'Listen',
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
-                    IconButton.filledTonal(
-                      icon: anyDownloading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(
-                              allDownloaded
-                                  ? Icons.download_done_rounded
-                                  : Icons.download_rounded,
-                            ),
-                      tooltip:
-                          allDownloaded ? 'Downloaded' : 'Download audiobook',
-                      onPressed: tracks.isEmpty ||
-                              allDownloaded ||
-                              anyDownloading
-                          ? null
-                          : startDownload,
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        final targetPos =
+                            hasProgress ? Duration.zero : details.totalDuration;
+                        final targetId =
+                            tracks.isNotEmpty ? tracks.first.id : book.id;
+                        await ref
+                            .read(libraryDbProvider)
+                            .saveResumePosition(targetId, targetPos);
+                        if (targetId != book.id) {
+                          await ref
+                              .read(libraryDbProvider)
+                              .saveResumePosition(book.id, targetPos);
+                        }
+                        if (mounted) {
+                          setState(() {
+                            _details = AudiobookDetails(
+                              book: book,
+                              tracks: tracks,
+                              chapters: details.chapters,
+                              overview: details.overview,
+                              narrators: details.narrators,
+                              publisher: details.publisher,
+                              genres: details.genres,
+                              tags: details.tags,
+                              language: details.language,
+                              sizeBytes: details.sizeBytes,
+                              resumePosition: targetPos,
+                              totalDuration: details.totalDuration,
+                            );
+                          });
+                        }
+                      },
+                      icon: Icon(
+                        hasProgress
+                            ? Icons.restart_alt_rounded
+                            : Icons.check_rounded,
+                        size: 18,
+                      ),
+                      label: Text(hasProgress ? 'Reset' : 'Finished'),
                     ),
                   ],
                 ),
@@ -510,6 +567,85 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                                   : null,
                               onTap: () =>
                                   _playChapter(tracks, details.chapters[i]),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (_bookmarks.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Card(
+                      margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      child: ExpansionTile(
+                        title: Row(
+                          children: [
+                            const Text(
+                              'Bookmarks',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '${_bookmarks.length}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        children: [
+                          for (final bm in _bookmarks)
+                            ListTile(
+                              dense: true,
+                              leading: Icon(
+                                Icons.bookmark_rounded,
+                                size: 18,
+                                color: scheme.primary,
+                              ),
+                              title: Text(
+                                (bm['note'] as String?)?.isNotEmpty == true
+                                    ? bm['note'] as String
+                                    : 'Bookmark',
+                              ),
+                              trailing: Text(
+                                formatDuration(
+                                  Duration(
+                                    milliseconds:
+                                        (bm['positionMs'] as int?) ?? 0,
+                                  ),
+                                ),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                              onTap: tracks.isEmpty
+                                  ? null
+                                  : () async {
+                                      final pos = Duration(
+                                        milliseconds:
+                                            (bm['positionMs'] as int?) ?? 0,
+                                      );
+                                      final handler =
+                                          ref.read(audioHandlerProvider);
+                                      await handler.playQueue(tracks);
+                                      await handler.seek(pos);
+                                    },
                             ),
                         ],
                       ),
