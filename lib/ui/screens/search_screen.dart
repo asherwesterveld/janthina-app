@@ -229,6 +229,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _onQueryChanged(String value) {
     _debounce?.cancel();
     if (value.trim().isEmpty) {
+      _searchGen++;
       setState(() {
         _loading = false;
         _results = const SearchResults();
