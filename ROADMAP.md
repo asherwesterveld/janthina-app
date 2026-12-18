@@ -120,12 +120,13 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [x] Batch/stream `AppLogger` writes with one `IOSink` (defer log preload & read 64 KB tail only when Logs opens)
 - [x] Throttle `DownloadManager` progress updates (~4/s)
 - [x] Faster launch (Wave 1): parallelize `SharedPreferences`, `LibraryDb`, `PackageInfo`, `DeviceInfo`, and dynamic color before `runApp`; move startup download file verification off UI isolate; stale-while-revalidate `HomeFeedData` cache + cached library IDs; defer & throttle `warmSync` (2s delay, 2h cooldown); lazy-mount Search/Library tabs; defer Cast scan; match `LaunchTheme` dark background color (`#121212`)
-- [ ] Isolate `DownloadManager` progress into its own provider and use `.select((s) => s.items.containsKey(id))` per row
-- [ ] Keyset-page large Drift library queries, batch background upserts, and make `warmSync` incremental (`MinDateLastSaved`); split `HomeScreen` into per-section `ConsumerWidget`s
+- [x] Isolate `DownloadManager` progress into its own provider and use `.select((s) => s.items.containsKey(id))` per row
+- [ ] Keyset-page large Drift library queries and batch background upserts *(optional if libraries grow large)*
+- [x] Incremental `warmSync` (`DateCreated` recent fetch every 2h, full sweep every 24h); split `HomeScreen` into per-section `ConsumerWidget`s
 - [ ] Add FTS5 search if libraries grow large
-- [ ] Manage `NowPlayingSheet` `PageController`s outside `build()`
-- [ ] Plugin `GetMixCatalog` per-user caching (5–15 min), batched artist lookups, library-query Christmas mix, and async controller actions with `HttpContext.RequestAborted`
-- [ ] Remaining launch polish: gate `_syncCompanionPlugin` & smart-download background sync (metered/low-battery); profile release build + R8
+- [x] Manage `NowPlayingSheet` `PageController`s outside `build()`
+- [x] Plugin `GetMixCatalog` per-user caching (10 min), batched artist lookups, library-query Christmas mix, and async controller actions with `HttpContext.RequestAborted`
+- [x] Android R8 minification & resource shrinking + ProGuard keep rules; skip smart-download background sync in offline mode (remaining: metered/low-battery gating)
 
 ---
 
