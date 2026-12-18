@@ -31,6 +31,146 @@ class _ExternalService {
   final String Function(String encodedQuery, String rawQuery) buildUrl;
 }
 
+final List<_ExternalService> _podcastExternalServices = [
+  _ExternalService(
+    name: 'Apple Podcasts',
+    color: const Color(0xFF9933CC),
+    icon: Icons.podcasts_rounded,
+    buildUrl: (q, _) => 'https://podcasts.apple.com/search?term=$q',
+  ),
+  _ExternalService(
+    name: 'Castbox',
+    color: const Color(0xFFF55B23),
+    icon: Icons.podcasts_rounded,
+    badgeText: 'CB',
+    buildUrl: (q, _) => 'https://castbox.fm/search/$q',
+  ),
+  _ExternalService(
+    name: 'Fountain',
+    color: const Color(0xFF21242D),
+    icon: Icons.bolt_rounded,
+    badgeText: 'F',
+    buildUrl: (q, _) => 'https://fountain.fm/search?q=$q',
+  ),
+  _ExternalService(
+    name: 'Google Search',
+    color: const Color(0xFF4285F4),
+    icon: Icons.travel_explore_rounded,
+    badgeText: 'G',
+    buildUrl: (q, _) => 'https://www.google.com/search?q=$q',
+  ),
+  _ExternalService(
+    name: 'Overcast',
+    color: const Color(0xFFFC7E0F),
+    icon: Icons.radio_rounded,
+    buildUrl: (q, _) => 'https://www.google.com/search?q=site:overcast.fm+$q',
+  ),
+  _ExternalService(
+    name: 'Pocket Casts',
+    color: const Color(0xFFF43E37),
+    icon: Icons.podcasts_rounded,
+    badgeText: 'PC',
+    buildUrl: (q, _) => 'https://pocketcasts.com/search/?q=$q',
+  ),
+  _ExternalService(
+    name: 'Podcast Addict',
+    color: const Color(0xFFF48225),
+    icon: Icons.podcasts_rounded,
+    badgeText: 'PA',
+    buildUrl: (q, _) => 'https://podcastaddict.com/?q=$q',
+  ),
+  _ExternalService(
+    name: 'Podcast Index',
+    color: const Color(0xFF1F2937),
+    icon: Icons.rss_feed_rounded,
+    buildUrl: (q, _) => 'https://podcastindex.org/search?q=$q',
+  ),
+  _ExternalService(
+    name: 'Spotify',
+    color: const Color(0xFF1DB954),
+    icon: Icons.graphic_eq_rounded,
+    buildUrl: (_, raw) =>
+        'https://open.spotify.com/search/${Uri.encodeComponent(raw)}/shows',
+  ),
+  _ExternalService(
+    name: 'YouTube',
+    color: const Color(0xFFFF0000),
+    icon: Icons.smart_display_rounded,
+    buildUrl: (q, _) => 'https://www.youtube.com/results?search_query=$q',
+  ),
+  _ExternalService(
+    name: 'YouTube Music',
+    color: const Color(0xFFFF0000),
+    icon: Icons.play_circle_filled_rounded,
+    buildUrl: (q, _) => 'https://music.youtube.com/search?q=$q',
+  ),
+];
+
+final List<_ExternalService> _audiobookExternalServices = [
+  _ExternalService(
+    name: 'Amazon',
+    color: const Color(0xFFFF9900),
+    icon: Icons.shopping_bag_rounded,
+    badgeText: 'a',
+    buildUrl: (q, _) => 'https://www.amazon.com/s?k=$q&i=stripbooks',
+  ),
+  _ExternalService(
+    name: 'Audible',
+    color: const Color(0xFFF7991C),
+    icon: Icons.headphones_rounded,
+    badgeText: 'Au',
+    buildUrl: (q, _) => 'https://www.audible.com/search?keywords=$q',
+  ),
+  _ExternalService(
+    name: 'Goodreads',
+    color: const Color(0xFF553B08),
+    icon: Icons.menu_book_rounded,
+    badgeText: 'g',
+    buildUrl: (q, _) => 'https://www.goodreads.com/search?q=$q',
+  ),
+  _ExternalService(
+    name: 'Google Books',
+    color: const Color(0xFF4285F4),
+    icon: Icons.menu_book_rounded,
+    badgeText: 'GB',
+    buildUrl: (q, _) => 'https://www.google.com/search?tbm=bks&q=$q',
+  ),
+  _ExternalService(
+    name: 'Google Search',
+    color: const Color(0xFF4285F4),
+    icon: Icons.travel_explore_rounded,
+    badgeText: 'G',
+    buildUrl: (q, _) => 'https://www.google.com/search?q=$q',
+  ),
+  _ExternalService(
+    name: 'Libby',
+    color: const Color(0xFF00829B),
+    icon: Icons.local_library_rounded,
+    badgeText: 'L',
+    buildUrl: (q, _) => 'https://libbyapp.com/search/query-$q/page-1',
+  ),
+  _ExternalService(
+    name: 'Libro.fm',
+    color: const Color(0xFF1A1A1A),
+    icon: Icons.headphones_rounded,
+    badgeText: 'Lf',
+    buildUrl: (q, _) => 'https://libro.fm/search?q=$q',
+  ),
+  _ExternalService(
+    name: 'StoryGraph',
+    color: const Color(0xFF1E3A5F),
+    icon: Icons.auto_stories_rounded,
+    badgeText: 'SG',
+    buildUrl: (q, _) => 'https://app.thestorygraph.com/browse?search_term=$q',
+  ),
+  _ExternalService(
+    name: 'YouTube',
+    color: const Color(0xFFFF0000),
+    icon: Icons.smart_display_rounded,
+    buildUrl: (q, _) => 'https://www.youtube.com/results?search_query=$q',
+  ),
+];
+
 final List<_ExternalService> _externalServices = [
   _ExternalService(
     name: 'Amazon Music',
@@ -282,7 +422,16 @@ Future<void> showAddToPlaylistSheet(
   );
 }
 
-void showOpenInAnotherAppSheet(BuildContext context, String query) {
+void showOpenInAnotherAppSheet(
+  BuildContext context,
+  String query, {
+  MediaKind kind = MediaKind.music,
+}) {
+  final services = switch (kind) {
+    MediaKind.podcast => _podcastExternalServices,
+    MediaKind.audiobook => _audiobookExternalServices,
+    MediaKind.music => _externalServices,
+  };
   final encodedQuery = Uri.encodeQueryComponent(query);
   showModalBottomSheet<void>(
     context: context,
@@ -312,9 +461,9 @@ void showOpenInAnotherAppSheet(BuildContext context, String query) {
               child: ListView.builder(
                 shrinkWrap: true,
                 padding: const EdgeInsets.only(bottom: 12),
-                itemCount: _externalServices.length,
+                itemCount: services.length,
                 itemBuilder: (_, i) {
-                  final svc = _externalServices[i];
+                  final svc = services[i];
                   return ListTile(
                     leading: Container(
                       width: 30,
@@ -565,7 +714,7 @@ void showTrackOptionsSheet(
                   title: const Text('Open in another app'),
                   onTap: () {
                     Navigator.pop(ctx);
-                    showOpenInAnotherAppSheet(context, query);
+                    showOpenInAnotherAppSheet(context, query, kind: track.kind);
                   },
                 ),
               ] else ...[
@@ -697,7 +846,7 @@ void showTrackOptionsSheet(
                   title: const Text('Open in another app'),
                   onTap: () {
                     Navigator.pop(ctx);
-                    showOpenInAnotherAppSheet(context, query);
+                    showOpenInAnotherAppSheet(context, query, kind: track.kind);
                   },
                 ),
               ],

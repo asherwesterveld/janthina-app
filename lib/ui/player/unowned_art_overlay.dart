@@ -51,6 +51,7 @@ class UnownedArtOverlay extends ConsumerWidget {
                 onPressed: () => showOpenInAnotherAppSheet(
                   context,
                   '${track.title} ${track.artist}',
+                  kind: track.kind,
                 ),
                 icon: const Icon(Icons.open_in_new_rounded, size: 18),
                 label: const Text('Open in app'),

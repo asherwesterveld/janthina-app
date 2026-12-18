@@ -273,6 +273,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                             onPressed: () => showOpenInAnotherAppSheet(
                               context,
                               '${widget.album.title} ${widget.album.artist}',
+                              kind: widget.album.kind,
                             ),
                             icon: const Icon(Icons.open_in_new_rounded),
                             label: const Text('Open in app'),

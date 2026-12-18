@@ -741,25 +741,42 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                       ),
                     ),
             ),
-            IconButton(
-              constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
-              padding: EdgeInsets.zero,
-              icon: Icon(
-                track.isFavorite
-                    ? Icons.favorite_rounded
-                    : Icons.favorite_border_rounded,
-                size: 23,
-                color: track.isFavorite ? accent : fg,
+            if (track.kind.isLongForm)
+              IconButton(
+                constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  Icons.replay_10_rounded,
+                  size: 26,
+                  color: fg,
+                ),
+                tooltip: 'Back 10s',
+                onPressed: () {
+                  final cur = ref.read(playbackPositionProvider);
+                  final target = cur - const Duration(seconds: 10);
+                  handler.seek(target.isNegative ? Duration.zero : target);
+                },
+              )
+            else
+              IconButton(
+                constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  track.isFavorite
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  size: 23,
+                  color: track.isFavorite ? accent : fg,
+                ),
+                tooltip: 'Favorite',
+                onPressed: () async {
+                  final wasFav = track.isFavorite;
+                  await handler.toggleCurrentTrackFavorite();
+                  ref.read(favoritesProvider.notifier).toggleOptimistic(
+                        track.copyWith(isFavorite: !wasFav),
+                      );
+                },
               ),
-              tooltip: 'Favorite',
-              onPressed: () async {
-                final wasFav = track.isFavorite;
-                await handler.toggleCurrentTrackFavorite();
-                ref.read(favoritesProvider.notifier).toggleOptimistic(
-                      track.copyWith(isFavorite: !wasFav),
-                    );
-              },
-            ),
             if (playback.isBuffering)
               const Padding(
                 padding: EdgeInsets.all(12),
@@ -1061,8 +1078,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                       ),
                       const SizedBox(width: 8),
                       FilledButton.tonalIcon(
-                        onPressed: () =>
-                            showOpenInAnotherAppSheet(context, query),
+                        onPressed: () => showOpenInAnotherAppSheet(
+                          context,
+                          query,
+                          kind: track.kind,
+                        ),
                         icon: const Icon(Icons.open_in_new_rounded, size: 17),
                         label: const Text(
                           'Open',
@@ -1098,6 +1118,12 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                     : Icons.download_for_offline_outlined,
                                 color: isDownloaded ? accent : fg,
                               ),
+                        style: isDownloaded
+                            ? IconButton.styleFrom(
+                                backgroundColor:
+                                    accent.withValues(alpha: 0.18),
+                              )
+                            : null,
                         tooltip:
                             isDownloaded ? 'Remove download' : 'Download',
                         onPressed: () async {
@@ -1113,8 +1139,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                       IconButton(
                         icon: Icon(Icons.open_in_new_rounded, color: fg),
                         tooltip: 'Open in another app',
-                        onPressed: () =>
-                            showOpenInAnotherAppSheet(context, query),
+                        onPressed: () => showOpenInAnotherAppSheet(
+                          context,
+                          query,
+                          kind: track.kind,
+                        ),
                       ),
                     ],
                     const SizedBox(width: 4),
@@ -1485,17 +1514,29 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   if (track.kind == MediaKind.podcast)
                     Builder(
                       builder: (context) {
-                        final inInbox = ref
-                                .watch(episodeStatesProvider)
-                                .value?[track.id]
-                                ?.inboxState ==
-                            1;
+                        final epState =
+                            ref.watch(episodeStatesProvider).value?[track.id];
+                        final inInboxList = ref.watch(
+                          podcastInboxProvider.select(
+                            (async) =>
+                                async.value?.any((e) => e.id == track.id) ??
+                                false,
+                          ),
+                        );
+                        final inInbox = epState?.inboxState == 1 ||
+                            ((epState?.inboxState ?? 0) != -1 && inInboxList);
                         return IconButton(
                           iconSize: 26,
                           constraints: const BoxConstraints(
                             minWidth: 44,
                             minHeight: 44,
                           ),
+                          style: inInbox
+                              ? IconButton.styleFrom(
+                                  backgroundColor:
+                                      accent.withValues(alpha: 0.18),
+                                )
+                              : null,
                           icon: Icon(
                             inInbox
                                 ? Icons.inbox_rounded

@@ -280,17 +280,20 @@ class _ChaptersTranscriptPanelState
               ),
               if (!_syncToAudio)
                 Positioned(
-                  right: 8,
+                  left: 0,
+                  right: 0,
                   bottom: 8,
-                  child: FilledButton.tonalIcon(
-                    onPressed: () {
-                      setState(() {
-                        _syncToAudio = true;
-                        _lastSyncedCue = -1;
-                      });
-                    },
-                    icon: const Icon(Icons.my_location_rounded, size: 16),
-                    label: const Text('Sync'),
+                  child: Center(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        setState(() {
+                          _syncToAudio = true;
+                          _lastSyncedCue = -1;
+                        });
+                      },
+                      icon: const Icon(Icons.my_location_rounded, size: 16),
+                      label: const Text('Sync'),
+                    ),
                   ),
                 ),
             ],
@@ -321,7 +324,10 @@ class _ChaptersTranscriptPanelState
           }
         }
 
-        final headerBg = Theme.of(context).colorScheme.surface;
+        final headerBg = Color.alphaBlend(
+          widget.accent.withValues(alpha: 0.22),
+          Theme.of(context).colorScheme.surfaceContainerHigh,
+        );
 
         return Stack(
           children: [
@@ -348,8 +354,10 @@ class _ChaptersTranscriptPanelState
                         final isCurrentChapter = i == activeChapter;
                         final headerWidget = Material(
                           color: isExpanded
-                              ? headerBg.withValues(alpha: 0.96)
-                              : Colors.transparent,
+                              ? headerBg
+                              : (isCurrentChapter
+                                  ? widget.accent.withValues(alpha: 0.10)
+                                  : Colors.transparent),
                           child: InkWell(
                             onTap: () {
                               if (chCues.isEmpty) {
@@ -462,19 +470,22 @@ class _ChaptersTranscriptPanelState
             ),
             if (!_syncToAudio)
               Positioned(
-                right: 8,
+                left: 0,
+                right: 0,
                 bottom: 8,
-                child: FilledButton.tonalIcon(
-                  onPressed: () {
-                    setState(() {
-                      _syncToAudio = true;
-                      _manualExpandedChapter = null;
-                      _lastSyncedChapter = -1;
-                      _lastSyncedCue = -1;
-                    });
-                  },
-                  icon: const Icon(Icons.my_location_rounded, size: 16),
-                  label: const Text('Sync'),
+                child: Center(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () {
+                      setState(() {
+                        _syncToAudio = true;
+                        _manualExpandedChapter = null;
+                        _lastSyncedChapter = -1;
+                        _lastSyncedCue = -1;
+                      });
+                    },
+                    icon: const Icon(Icons.my_location_rounded, size: 16),
+                    label: const Text('Sync'),
+                  ),
                 ),
               ),
           ],
