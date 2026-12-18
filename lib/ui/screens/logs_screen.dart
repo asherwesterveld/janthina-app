@@ -17,6 +17,12 @@ class _LogsScreenState extends State<LogsScreen> {
   String _category = 'all';
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(AppLogger.instance.ensureDiskTailLoaded());
+  }
+
+  @override
   void dispose() {
     _searchCtrl.dispose();
     _scrollCtrl.dispose();

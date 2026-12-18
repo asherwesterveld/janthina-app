@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -33,53 +34,26 @@ class AppLogger {
   static const int maxEntries = 2000;
   static const int _maxFileBytes = 2 * 1024 * 1024;
   static const int _preloadLines = 400;
+  static const int _tailReadBytes = 64 * 1024;
 
   final List<LogEntry> _entries = [];
+  final List<String> _pendingLines = [];
   final ValueNotifier<int> revisionNotifier = ValueNotifier<int>(0);
 
   File? _logFile;
+  IOSink? _sink;
+  Timer? _flushTimer;
   bool _initialized = false;
+  bool _tailLoaded = false;
   DebugPrintCallback? _originalDebugPrint;
   FlutterExceptionHandler? _originalOnError;
   bool Function(Object, StackTrace)? _originalPlatformOnError;
-  Future<void> _writeChain = Future<void>.value();
 
   List<LogEntry> get entries => List.unmodifiable(_entries);
 
   Future<void> init({bool hookGlobals = true}) async {
     if (_initialized) return;
     _initialized = true;
-
-    try {
-      final docs = await getApplicationDocumentsDirectory();
-      final logsDir = Directory(p.join(docs.path, 'logs'));
-      if (!logsDir.existsSync()) {
-        await logsDir.create(recursive: true);
-      }
-      final file = File(p.join(logsDir.path, 'janthina.log'));
-      if (file.existsSync()) {
-        final stat = await file.stat();
-        if (stat.size > _maxFileBytes) {
-          await file.writeAsString('', flush: true);
-        } else {
-          final lines = await file.readAsLines();
-          final tail = lines.length > _preloadLines
-              ? lines.sublist(lines.length - _preloadLines)
-              : lines;
-          final now = DateTime.now();
-          for (final line in tail) {
-            if (line.trim().isEmpty) continue;
-            _entries.add(LogEntry(timestamp: now, level: 'I', message: line));
-          }
-          _notify();
-        }
-      } else {
-        await file.create(recursive: true);
-      }
-      _logFile = file;
-    } catch (_) {
-      // Keep running with in-memory ring buffer if filesystem is unavailable.
-    }
 
     if (hookGlobals) {
       _originalDebugPrint = debugPrint;
@@ -105,6 +79,84 @@ class AppLogger {
         return _originalPlatformOnError?.call(error, stack) ?? false;
       };
     }
+
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final logsDir = Directory(p.join(docs.path, 'logs'));
+      if (!await logsDir.exists()) {
+        await logsDir.create(recursive: true);
+      }
+      final file = File(p.join(logsDir.path, 'janthina.log'));
+      if (await file.exists()) {
+        final stat = await file.stat();
+        if (stat.size > _maxFileBytes) {
+          await file.writeAsString('', flush: true);
+        }
+      } else {
+        await file.create(recursive: true);
+      }
+      _logFile = file;
+      _sink = file.openWrite(mode: FileMode.append);
+      if (_pendingLines.isNotEmpty) {
+        for (final line in _pendingLines) {
+          _sink?.writeln(line);
+        }
+        _pendingLines.clear();
+        _scheduleFlush();
+      }
+    } catch (_) {
+      // Keep running with in-memory ring buffer if filesystem is unavailable.
+    }
+  }
+
+  /// Lazily reads only the last ~64 KB of the persisted log file once,
+  /// avoiding a 2 MB main-isolate read during app startup.
+  Future<void> ensureDiskTailLoaded() async {
+    if (_tailLoaded) return;
+    _tailLoaded = true;
+    final file = _logFile;
+    if (file == null) return;
+    try {
+      await _sink?.flush();
+      if (!await file.exists()) return;
+      final len = await file.length();
+      if (len <= 0) return;
+      final start = len > _tailReadBytes ? len - _tailReadBytes : 0;
+      final raf = await file.open();
+      final List<int> bytes;
+      try {
+        await raf.setPosition(start);
+        bytes = await raf.read(len - start);
+      } finally {
+        await raf.close();
+      }
+      var text = utf8.decode(bytes, allowMalformed: true);
+      if (start > 0) {
+        final firstNl = text.indexOf('\n');
+        if (firstNl >= 0) {
+          text = text.substring(firstNl + 1);
+        }
+      }
+      final lines = text
+          .split('\n')
+          .map((l) => l.trimRight())
+          .where((l) => l.isNotEmpty)
+          .toList();
+      final tail = lines.length > _preloadLines
+          ? lines.sublist(lines.length - _preloadLines)
+          : lines;
+      if (tail.isEmpty) return;
+      final now = DateTime.now();
+      final historical = [
+        for (final line in tail)
+          LogEntry(timestamp: now, level: _inferLevel(line), message: line),
+      ];
+      _entries.insertAll(0, historical);
+      if (_entries.length > maxEntries) {
+        _entries.removeRange(0, _entries.length - maxEntries);
+      }
+      _notify();
+    } catch (_) {}
   }
 
   static String _inferLevel(String message) {
@@ -157,12 +209,24 @@ class AppLogger {
   }
 
   void _appendLineAsync(String line) {
-    final file = _logFile;
-    if (file == null) return;
-    _writeChain = _writeChain.then((_) async {
-      try {
-        await file.writeAsString('$line\n', mode: FileMode.append);
-      } catch (_) {}
+    final sink = _sink;
+    if (sink == null) {
+      if (_logFile == null) {
+        _pendingLines.add(line);
+        if (_pendingLines.length > maxEntries) {
+          _pendingLines.removeAt(0);
+        }
+      }
+      return;
+    }
+    sink.writeln(line);
+    _scheduleFlush();
+  }
+
+  void _scheduleFlush() {
+    _flushTimer ??= Timer(const Duration(seconds: 1), () {
+      _flushTimer = null;
+      unawaited(_sink?.flush().catchError((_) {}) ?? Future<void>.value());
     });
   }
 
@@ -238,15 +302,19 @@ class AppLogger {
 
   Future<void> clear() async {
     _entries.clear();
+    _pendingLines.clear();
     _notify();
     final file = _logFile;
     if (file != null) {
-      _writeChain = _writeChain.then((_) async {
-        try {
-          await file.writeAsString('', flush: true);
-        } catch (_) {}
-      });
-      await _writeChain;
+      try {
+        _flushTimer?.cancel();
+        _flushTimer = null;
+        await _sink?.flush();
+        await _sink?.close();
+        _sink = null;
+        await file.writeAsString('', flush: true);
+        _sink = file.openWrite(mode: FileMode.append);
+      } catch (_) {}
     }
   }
 

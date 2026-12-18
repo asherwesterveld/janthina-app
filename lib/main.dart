@@ -24,7 +24,7 @@ import 'ui/theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await AppLogger.instance.init();
+  unawaited(AppLogger.instance.init());
   AppLogger.instance.log('Janthina starting');
 
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
