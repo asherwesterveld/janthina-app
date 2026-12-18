@@ -352,7 +352,7 @@ Future<void> playTrackWithRadio(
   final handler = ref.read(audioHandlerProvider);
 
   // Start the tapped song immediately with 0ms delay.
-  await handler.playSingle(seed);
+  await handler.playSingle(seed, suppressAutoplayPrefetch: true);
 
   if (seed.kind != MediaKind.music ||
       seed.isUnowned ||
@@ -383,9 +383,10 @@ Future<void> playTrackWithRadio(
   }
 
   final disliked = ref.read(dislikedTracksProvider);
+  final seenIds = <String>{seed.id};
   final radioQueue = [
     for (final t in mixTracks)
-      if (t.id != seed.id && !disliked.contains(t.id)) t,
+      if (!disliked.contains(t.id) && seenIds.add(t.id)) t,
   ];
   if (radioQueue.isEmpty) return;
 

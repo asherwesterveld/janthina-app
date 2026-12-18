@@ -125,6 +125,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   /// (with repeat off & no sleep timer) to append radio autoplay tracks.
   Future<List<AudioTrack>> Function(AudioTrack seed)? onFetchAutoplayRadio;
   String? _autoplayFetchedForTrackId;
+  bool _isFetchingAutoplay = false;
 
   /// Suppresses local player events while handing off to Cast (replaces fixed
   /// timer). Cleared when Cast connects, fails connecting, or user plays locally.
@@ -230,7 +231,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _cast?.stateNotifier.addListener(_onCastStateChanged);
     _cast?.onTrackFinished = () {
       if (_isCasting) {
-        unawaited(skipToNext());
+        if (_snapshot.repeatMode == LoopMode.one) {
+          unawaited(seek(Duration.zero).then((_) => play()));
+        } else {
+          unawaited(skipToNext());
+        }
       }
     };
     _cast?.onAdoptedRemoteMedia = _adoptCastSession;
@@ -586,7 +591,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         _downloads?.getLocalPath(track.id) == null;
   }
 
-  Future<void> playQueue(List<AudioTrack> tracks, {int initialIndex = 0}) async {
+  Future<void> playQueue(
+    List<AudioTrack> tracks, {
+    int initialIndex = 0,
+    bool suppressAutoplayPrefetch = false,
+  }) async {
     if (tracks.isEmpty) return;
     _localSuppressedForCast = false;
     await _saveCurrentProgress();
@@ -660,7 +669,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       _reportStartIfJellyfin(firstTrack, resumeAt);
       await _applyReplayGain(firstTrack);
       _autoplayFetchedForTrackId = null;
-      _maybePrefetchAutoplayRadio();
+      if (!suppressAutoplayPrefetch) {
+        _maybePrefetchAutoplayRadio();
+      }
     } catch (err) {
       await _localEngine.stop();
       _emit(_snapshot.copyWith(
@@ -671,7 +682,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     }
   }
 
-  Future<void> playSingle(AudioTrack track) => playQueue([track]);
+  Future<void> playSingle(
+    AudioTrack track, {
+    bool suppressAutoplayPrefetch = false,
+  }) =>
+      playQueue([track], suppressAutoplayPrefetch: suppressAutoplayPrefetch);
 
   Future<void> enqueueNext(AudioTrack track) async {
     if (_queueCtrl.isEmpty) {
@@ -703,13 +718,26 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       await playQueue(tracks);
       return;
     }
+    final existingIds = _queueCtrl.queue.map((t) => t.id).toSet();
+    final unique = <AudioTrack>[];
     for (final t in tracks) {
+      if (existingIds.add(t.id)) {
+        unique.add(t);
+      }
+    }
+    if (unique.isEmpty) return;
+
+    for (final t in unique) {
       _queueCtrl.enqueueLast(t);
-      await _engine.appendTrack(t);
     }
     final nextQueue = _queueCtrl.queue;
     queue.add(nextQueue.map(_toMediaItem).toList());
     _emit(_snapshot.copyWith(queue: nextQueue));
+
+    for (final t in unique) {
+      await _engine.appendTrack(t);
+    }
+    unawaited(_engine.setLoopMode(_snapshot.repeatMode));
   }
 
   Future<void> reorderQueue(int oldIndex, int newIndex) async {
@@ -777,9 +805,16 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   Future<void> replaceUpcomingQueue(List<AudioTrack> upcoming) async {
-    if (_isCasting && _cast != null && _queueCtrl.currentTrack != null) {
-      final current = _queueCtrl.currentTrack!;
-      _queueCtrl.setQueue([current, ...upcoming]);
+    final current = _queueCtrl.currentTrack;
+    final seen = <String>{if (current != null) current.id};
+    final deduped = <AudioTrack>[];
+    for (final t in upcoming) {
+      if (seen.add(t.id)) {
+        deduped.add(t);
+      }
+    }
+    if (_isCasting && _cast != null && current != null) {
+      _queueCtrl.setQueue([current, ...deduped]);
       final nextQueue = _queueCtrl.queue;
       queue.add(nextQueue.map(_toMediaItem).toList());
       _emit(_snapshot.copyWith(
@@ -787,13 +822,15 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         currentIndex: 0,
         currentTrack: current,
       ));
-      await _cast.replaceUpcoming(current, upcoming);
+      await _cast.replaceUpcoming(current, deduped);
+      unawaited(_engine.setLoopMode(_snapshot.repeatMode));
       return;
     }
     await clearQueueKeepCurrent();
-    if (upcoming.isNotEmpty) {
-      await enqueueAllLast(upcoming);
+    if (deduped.isNotEmpty) {
+      await enqueueAllLast(deduped);
     }
+    unawaited(_engine.setLoopMode(_snapshot.repeatMode));
   }
 
   Future<void> jumpToQueueIndex(int index) async {
@@ -851,7 +888,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   void _maybePrefetchAutoplayRadio() {
     final fetcher = onFetchAutoplayRadio;
     final current = _snapshot.currentTrack;
-    if (fetcher == null ||
+    if (_isFetchingAutoplay ||
+        fetcher == null ||
         current == null ||
         _settings.offlineMode ||
         _snapshot.repeatMode != LoopMode.off ||
@@ -865,13 +903,14 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     }
 
     _autoplayFetchedForTrackId = current.id;
+    _isFetchingAutoplay = true;
     unawaited(() async {
       try {
         final fetched = await fetcher(current);
         final existingIds = _snapshot.queue.map((t) => t.id).toSet();
         final fresh = [
           for (final t in fetched)
-            if (!existingIds.contains(t.id)) t,
+            if (existingIds.add(t.id)) t,
         ];
         if (fresh.isEmpty) return;
         if (_snapshot.currentTrack?.id == current.id) {
@@ -879,6 +918,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         }
       } catch (e) {
         debugPrint('Autoplay radio prefetch failed: $e');
+      } finally {
+        _isFetchingAutoplay = false;
       }
     }());
   }

@@ -85,9 +85,10 @@ class UpNextPanel extends ConsumerWidget {
     }
 
     final disliked = ref.read(dislikedTracksProvider);
+    final seenIds = <String>{current.id};
     final radioQueue = [
       for (final t in mixTracks)
-        if (t.id != current.id && !disliked.contains(t.id)) t,
+        if (!disliked.contains(t.id) && seenIds.add(t.id)) t,
     ];
     if (radioQueue.isEmpty) return;
 

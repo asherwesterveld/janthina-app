@@ -74,6 +74,9 @@ class CastAudioEngine implements PlaybackEngine {
       startIndex: initialIndex,
       position: initialPosition,
     );
+    if (loopMode != LoopMode.off) {
+      await setLoopMode(loopMode);
+    }
   }
 
   @override
