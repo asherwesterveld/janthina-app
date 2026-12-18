@@ -21,6 +21,7 @@ class _AppShellState extends ConsumerState<AppShell>
   int _tabIndex = 0;
   bool _skippedLogin = false;
   bool _warmedUp = false;
+  bool _playerExpanded = false;
   late final AnimationController _playerController;
   final ValueNotifier<int> _tabIndexNotifier = ValueNotifier<int>(0);
   final ValueNotifier<int> _searchFocusTickNotifier = ValueNotifier<int>(0);
@@ -30,6 +31,11 @@ class _AppShellState extends ConsumerState<AppShell>
     GlobalKey<NavigatorState>(),
     GlobalKey<NavigatorState>(),
   ];
+  final List<bool> _tabCanPop = [false, false, false];
+  late final List<_TabNavObserver> _tabObservers = List.generate(
+    3,
+    (i) => _TabNavObserver(() => _syncTabCanPop(i)),
+  );
 
   static const double _navHeight = 54;
   static const double _miniPlayerHeight = 68;
@@ -40,11 +46,29 @@ class _AppShellState extends ConsumerState<AppShell>
     _playerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 300),
-    );
+    )..addListener(_onPlayerControllerTick);
+  }
+
+  void _onPlayerControllerTick() {
+    final expanded = _playerController.value >= 0.1;
+    if (expanded != _playerExpanded && mounted) {
+      setState(() => _playerExpanded = expanded);
+    }
+  }
+
+  void _syncTabCanPop(int index) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final canPop = _tabNavKeys[index].currentState?.canPop() ?? false;
+      if (canPop != _tabCanPop[index]) {
+        setState(() => _tabCanPop[index] = canPop);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _playerController.removeListener(_onPlayerControllerTick);
     _playerController.dispose();
     _tabIndexNotifier.dispose();
     _searchFocusTickNotifier.dispose();
@@ -100,6 +124,7 @@ class _AppShellState extends ConsumerState<AppShell>
   Widget _buildTabNavigator(int index, Widget root) {
     return Navigator(
       key: _tabNavKeys[index],
+      observers: [_tabObservers[index]],
       onGenerateRoute: (_) => MaterialPageRoute<void>(
         builder: (_) => root,
       ),
@@ -165,8 +190,11 @@ class _AppShellState extends ConsumerState<AppShell>
 
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
+    final canSystemPop =
+        _tabIndex == 0 && !_playerExpanded && !_tabCanPop[0];
+
     return PopScope(
-      canPop: false,
+      canPop: canSystemPop,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         if (_playerController.value >= 0.1) {
@@ -350,4 +378,26 @@ class _YtmBottomBar extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _TabNavObserver extends NavigatorObserver {
+  _TabNavObserver(this._onChanged);
+
+  final VoidCallback _onChanged;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _onChanged();
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _onChanged();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _onChanged();
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      _onChanged();
 }
