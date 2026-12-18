@@ -7,7 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
-import androidx.media.VolumeProviderCompat
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import androidx.mediarouter.media.MediaRouterParams
@@ -29,7 +28,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.util.concurrent.Executors
-import kotlin.math.roundToInt
 
 object CastBridge {
     private const val CHANNEL_NAME = "app.janthina.player/cast"
@@ -47,7 +45,6 @@ object CastBridge {
     private var pendingQueueLoadRunnable: Runnable? = null
     private var awaitingInitialStatus = false
     private var lastPlayerState: Int = MediaStatus.PLAYER_STATE_UNKNOWN
-    private var castVolumeProvider: VolumeProviderCompat? = null
 
     private val routeCallback = object : MediaRouter.Callback() {
         override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) = emitDevices()
@@ -59,11 +56,6 @@ object CastBridge {
 
     private val castVolumeListener = object : Cast.Listener() {
         override fun onVolumeChanged() {
-            val s = activeSession
-            if (s != null) {
-                castVolumeProvider?.currentVolume =
-                    (s.volume * 20.0).roundToInt().coerceIn(0, 20)
-            }
             emitSessionState()
         }
     }
@@ -251,44 +243,7 @@ object CastBridge {
             session.addCastListener(castVolumeListener)
         } catch (_: Throwable) {
         }
-        try {
-            val initialStep = (session.volume * 20.0).roundToInt().coerceIn(0, 20)
-            val provider = object : VolumeProviderCompat(
-                VOLUME_CONTROL_ABSOLUTE,
-                20,
-                initialStep
-            ) {
-                override fun onSetVolumeTo(volume: Int) {
-                    val clamped = volume.coerceIn(0, 20)
-                    try {
-                        activeSession?.volume = clamped / 20.0
-                        currentVolume = clamped
-                        emitSessionState()
-                    } catch (_: Throwable) {
-                    }
-                }
-
-                override fun onAdjustVolume(direction: Int) {
-                    val delta = when (direction) {
-                        AudioManager.ADJUST_RAISE -> 1
-                        AudioManager.ADJUST_LOWER -> -1
-                        else -> 0
-                    }
-                    if (delta == 0) return
-                    val nextStep = (currentVolume + delta).coerceIn(0, 20)
-                    try {
-                        activeSession?.volume = nextStep / 20.0
-                        currentVolume = nextStep
-                        emitSessionState()
-                    } catch (_: Throwable) {
-                    }
-                }
-            }
-            castVolumeProvider = provider
-            com.ryanheise.audioservice.AudioServiceRebinder.setRemoteVolumeProvider(provider)
-            syncMediaRouterSession()
-        } catch (_: Throwable) {
-        }
+        syncMediaRouterSession()
         val client = session.remoteMediaClient
         attachedClient = client
         if (client != null) {
@@ -332,8 +287,6 @@ object CastBridge {
         pendingQueueLoadRunnable = null
         awaitingInitialStatus = false
         lastPlayerState = MediaStatus.PLAYER_STATE_UNKNOWN
-        castVolumeProvider = null
-        com.ryanheise.audioservice.AudioServiceRebinder.setLocalPlayback()
         com.ryanheise.audioservice.AudioServiceRebinder.rebindListener()
         syncMediaRouterSession()
     }
@@ -497,9 +450,6 @@ object CastBridge {
         overridePosMs: Long? = null,
         overrideDurMs: Long? = null
     ) {
-        if (activeSession?.isConnected == true) {
-            syncMediaRouterSession()
-        }
         invokeDart("onSessionStateChanged", buildSessionStateMap(overridePosMs, overrideDurMs))
     }
 

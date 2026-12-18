@@ -99,6 +99,7 @@ class CastManager {
       ValueNotifier<CastState>(const CastState());
 
   VoidCallback? onTrackFinished;
+  VoidCallback? onSpeakerIdle;
   void Function(
     AudioTrack track,
     List<AudioTrack> adoptedQueue,
@@ -262,12 +263,16 @@ class CastManager {
   }
 
   void _handleSpeakerIdle() {
-    if (_pendingQueue.isEmpty || !state.isConnected) return;
-    final q = _pendingQueue;
-    final idx = _pendingIndex;
-    final pos = _pendingPosition;
-    _pendingQueue = const [];
-    unawaited(loadQueue(q, startIndex: idx, position: pos));
+    if (!state.isConnected) return;
+    if (_pendingQueue.isNotEmpty) {
+      final q = _pendingQueue;
+      final idx = _pendingIndex;
+      final pos = _pendingPosition;
+      _pendingQueue = const [];
+      unawaited(loadQueue(q, startIndex: idx, position: pos));
+      return;
+    }
+    onSpeakerIdle?.call();
   }
 
   Future<void> syncMediaRouterSession() async {

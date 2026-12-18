@@ -233,6 +233,19 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       }
     };
     _cast?.onAdoptedRemoteMedia = _adoptCastSession;
+    _cast?.onSpeakerIdle = () {
+      if (!_isCasting) return;
+      final q = _snapshot.queue;
+      final idx = _snapshot.currentIndex;
+      if (q.isEmpty || idx < 0 || idx >= q.length) return;
+      unawaited(
+        _cast.loadQueue(
+          q,
+          startIndex: idx,
+          position: positionNotifier.value,
+        ),
+      );
+    };
 
     _persistTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       _saveCurrentProgress();
