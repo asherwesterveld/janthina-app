@@ -12,11 +12,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/api/jellyfin_client.dart';
 import 'core/api/stream_resolver.dart';
 import 'core/audio/app_audio_handler.dart';
+import 'core/audio/radio_service.dart';
 import 'core/cast/cast_manager.dart';
 import 'core/downloads/download_manager.dart';
 import 'core/logging/app_logger.dart';
 import 'core/plugin/janthina_plugin_client.dart';
 import 'core/providers/app_providers.dart';
+import 'core/services/widget_sync_service.dart';
 import 'core/storage/app_storage.dart';
 import 'core/storage/library_db.dart';
 import 'ui/shell/app_shell.dart';
@@ -129,65 +131,15 @@ Future<void> main() async {
     db: libraryDb,
     storage: storage,
   );
-  audioHandler.onFetchAutoplayRadio = (seed) async {
-    if (!jellyfin.isAuthenticated || storage.loadSettings().offlineMode) {
-      return const [];
-    }
-    final disliked = storage.loadDislikedTrackIds();
-    try {
-      final res = await pluginClient.getInstantMix(seed.id);
-      if (res != null && res.tracks.isNotEmpty) {
-        return res.tracks.where((t) => !disliked.contains(t.id)).toList();
-      }
-    } catch (_) {}
-    try {
-      final tracks = await jellyfin.getInstantMix(seed.id);
-      return tracks.where((t) => !disliked.contains(t.id)).toList();
-    } catch (_) {
-      return const [];
-    }
-  };
+  final radioService = RadioService(
+    jellyfin: jellyfin,
+    pluginClient: pluginClient,
+    libraryDb: libraryDb,
+    storage: storage,
+  );
+  audioHandler.onFetchAutoplayRadio = radioService.fetchAutoplayTracks;
 
-  // Listen for Android Home Screen Widget button taps & sync state updates
-  const widgetChannel = MethodChannel('app.janthina.player/widget');
-  widgetChannel.setMethodCallHandler((call) async {
-    if (call.method == 'togglePlayPause') {
-      if (audioHandler.snapshot.isPlaying) {
-        await audioHandler.pause();
-      } else {
-        await audioHandler.play();
-      }
-    } else if (call.method == 'toggleFavorite') {
-      await audioHandler.toggleCurrentTrackFavorite();
-    } else if (call.method == 'skipNext') {
-      await audioHandler.skipToNext();
-    }
-  });
-
-  String? lastWidgetTrackId;
-  bool? lastWidgetPlaying;
-  bool? lastWidgetFavorite;
-  audioHandler.snapshotNotifier.addListener(() {
-    final snap = audioHandler.snapshotNotifier.value;
-    final t = snap.currentTrack;
-    if (t?.id == lastWidgetTrackId &&
-        snap.isPlaying == lastWidgetPlaying &&
-        (t?.isFavorite ?? false) == lastWidgetFavorite) {
-      return;
-    }
-    lastWidgetTrackId = t?.id;
-    lastWidgetPlaying = snap.isPlaying;
-    lastWidgetFavorite = t?.isFavorite ?? false;
-    unawaited(
-      widgetChannel.invokeMethod<void>('updateWidget', {
-        'title': t?.title ?? 'Janthina',
-        'artist': t?.artist ?? 'Nothing playing',
-        'artworkUrl': t?.artworkUrl ?? '',
-        'isPlaying': snap.isPlaying,
-        'isFavorite': t?.isFavorite ?? false,
-      }).catchError((_) {}),
-    );
-  });
+  WidgetSyncService(audioHandler).start();
 
   final dynamicSeed = await dynamicSeedFuture;
 

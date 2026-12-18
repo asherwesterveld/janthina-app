@@ -60,7 +60,20 @@ final discoveryServiceProvider = Provider<DiscoveryService>((ref) {
 class FollowedArtistsNotifier extends Notifier<List<String>> {
   @override
   List<String> build() {
-    return ref.watch(appStorageProvider).loadFollowedArtists();
+    final storage = ref.watch(appStorageProvider);
+    final db = ref.watch(libraryDbProvider);
+    final legacy = storage.loadFollowedArtists();
+    Future.microtask(() async {
+      final rows = await db.getFollowedArtists(includeDeleted: true);
+      if (rows.isEmpty && legacy.isNotEmpty) {
+        await db.replaceFollowedArtists(legacy);
+        state = legacy;
+      } else {
+        final active = await db.getFollowedArtists();
+        state = active;
+      }
+    });
+    return legacy;
   }
 
   bool isFollowing(String artistName) {
@@ -68,14 +81,18 @@ class FollowedArtistsNotifier extends Notifier<List<String>> {
     return state.any((a) => a.trim().toLowerCase() == lower);
   }
 
-  Future<void> toggle(String artistName) async {
+  Future<void> toggle(String artistName, {String? artistId}) async {
     final trimmed = artistName.trim();
     if (trimmed.isEmpty) return;
     final lower = trimmed.toLowerCase();
-    final next = isFollowing(trimmed)
+    final willFollow = !isFollowing(trimmed);
+    final next = !willFollow
         ? state.where((a) => a.trim().toLowerCase() != lower).toList()
         : [trimmed, ...state];
     state = next;
+    await ref
+        .read(libraryDbProvider)
+        .setArtistFollowed(trimmed, willFollow, artistId: artistId);
     await ref.read(appStorageProvider).saveFollowedArtists(next);
     if (!ref.read(settingsProvider).offlineMode &&
         ref.read(pluginCapabilitiesProvider).value != null) {
@@ -98,6 +115,7 @@ class FollowedArtistsNotifier extends Notifier<List<String>> {
         .syncFollowedArtists(state);
     if (synced != null) {
       state = synced;
+      await ref.read(libraryDbProvider).replaceFollowedArtists(synced);
     }
   }
 }
@@ -111,24 +129,33 @@ class DislikedTracksNotifier extends Notifier<Set<String>> {
   @override
   Set<String> build() {
     final storage = ref.watch(appStorageProvider);
-    final local = storage.loadDislikedTrackIds();
+    final db = ref.watch(libraryDbProvider);
+    final legacy = storage.loadDislikedTrackIds();
     Future.microtask(() async {
+      final existingAll = await db.getDislikedTrackIds(includeDeleted: true);
+      if (existingAll.isEmpty && legacy.isNotEmpty) {
+        await db.upsertDislikedTrackIds(legacy);
+      }
+      var current = await db.getDislikedTrackIds();
+      state = current;
       final caps = ref.read(pluginCapabilitiesProvider).value;
       if (caps != null) {
         final remote =
             await ref.read(janthinaPluginClientProvider).getDislikedTrackIds();
         if (remote.isNotEmpty) {
-          final merged = {...local, ...remote};
+          final merged = {...current, ...remote};
+          await db.upsertDislikedTrackIds(remote);
           state = merged;
           await storage.saveDislikedTrackIds(merged);
         }
       }
     });
-    return local;
+    return legacy;
   }
 
   Future<void> toggle(String itemId) async {
     final storage = ref.read(appStorageProvider);
+    final db = ref.read(libraryDbProvider);
     final next = Set<String>.from(state);
     final disliked = !next.contains(itemId);
     if (disliked) {
@@ -137,6 +164,7 @@ class DislikedTracksNotifier extends Notifier<Set<String>> {
       next.remove(itemId);
     }
     state = next;
+    await db.setTrackDisliked(itemId, disliked);
     await storage.saveDislikedTrackIds(next);
     await ref.read(janthinaPluginClientProvider).setTrackDisliked(
           itemId,
@@ -260,7 +288,21 @@ final mediaRequestsProvider =
 class PinnedItemsNotifier extends Notifier<List<PinnedItem>> {
   @override
   List<PinnedItem> build() {
-    return ref.watch(appStorageProvider).loadPinnedItems();
+    final storage = ref.watch(appStorageProvider);
+    final db = ref.watch(libraryDbProvider);
+    final legacy = storage.loadPinnedItems();
+    Future.microtask(() async {
+      final current = await db.getPinnedItems();
+      if (current.isEmpty && legacy.isNotEmpty) {
+        for (final item in legacy.reversed) {
+          await db.setPinnedItem(item, true);
+        }
+        state = await db.getPinnedItems();
+      } else {
+        state = current;
+      }
+    });
+    return legacy;
   }
 
   bool isPinned(String id, PinnedItemKind kind) {
@@ -273,6 +315,7 @@ class PinnedItemsNotifier extends Notifier<List<PinnedItem>> {
         ? state.where((e) => !(e.id == item.id && e.kind == item.kind)).toList()
         : [item, ...state];
     state = next;
+    await ref.read(libraryDbProvider).setPinnedItem(item, !exists);
     await ref.read(appStorageProvider).savePinnedItems(next);
     return !exists;
   }

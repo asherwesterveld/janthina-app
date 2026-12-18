@@ -6137,6 +6137,1257 @@ class EpisodeStatesCompanion extends UpdateCompanion<EpisodeState> {
   }
 }
 
+class $DislikedTracksTable extends DislikedTracks
+    with TableInfo<$DislikedTracksTable, DislikedTrack> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DislikedTracksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _trackIdMeta = const VerificationMeta(
+    'trackId',
+  );
+  @override
+  late final GeneratedColumn<String> trackId = GeneratedColumn<String>(
+    'track_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [trackId, deleted, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'disliked_tracks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DislikedTrack> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('track_id')) {
+      context.handle(
+        _trackIdMeta,
+        trackId.isAcceptableOrUnknown(data['track_id']!, _trackIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_trackIdMeta);
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {trackId};
+  @override
+  DislikedTrack map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DislikedTrack(
+      trackId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}track_id'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $DislikedTracksTable createAlias(String alias) {
+    return $DislikedTracksTable(attachedDatabase, alias);
+  }
+}
+
+class DislikedTrack extends DataClass implements Insertable<DislikedTrack> {
+  final String trackId;
+  final bool deleted;
+  final int updatedAt;
+  const DislikedTrack({
+    required this.trackId,
+    required this.deleted,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['track_id'] = Variable<String>(trackId);
+    map['deleted'] = Variable<bool>(deleted);
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  DislikedTracksCompanion toCompanion(bool nullToAbsent) {
+    return DislikedTracksCompanion(
+      trackId: Value(trackId),
+      deleted: Value(deleted),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory DislikedTrack.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DislikedTrack(
+      trackId: serializer.fromJson<String>(json['trackId']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'trackId': serializer.toJson<String>(trackId),
+      'deleted': serializer.toJson<bool>(deleted),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  DislikedTrack copyWith({String? trackId, bool? deleted, int? updatedAt}) =>
+      DislikedTrack(
+        trackId: trackId ?? this.trackId,
+        deleted: deleted ?? this.deleted,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  DislikedTrack copyWithCompanion(DislikedTracksCompanion data) {
+    return DislikedTrack(
+      trackId: data.trackId.present ? data.trackId.value : this.trackId,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DislikedTrack(')
+          ..write('trackId: $trackId, ')
+          ..write('deleted: $deleted, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(trackId, deleted, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DislikedTrack &&
+          other.trackId == this.trackId &&
+          other.deleted == this.deleted &&
+          other.updatedAt == this.updatedAt);
+}
+
+class DislikedTracksCompanion extends UpdateCompanion<DislikedTrack> {
+  final Value<String> trackId;
+  final Value<bool> deleted;
+  final Value<int> updatedAt;
+  final Value<int> rowid;
+  const DislikedTracksCompanion({
+    this.trackId = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DislikedTracksCompanion.insert({
+    required String trackId,
+    this.deleted = const Value.absent(),
+    required int updatedAt,
+    this.rowid = const Value.absent(),
+  }) : trackId = Value(trackId),
+       updatedAt = Value(updatedAt);
+  static Insertable<DislikedTrack> custom({
+    Expression<String>? trackId,
+    Expression<bool>? deleted,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (trackId != null) 'track_id': trackId,
+      if (deleted != null) 'deleted': deleted,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DislikedTracksCompanion copyWith({
+    Value<String>? trackId,
+    Value<bool>? deleted,
+    Value<int>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return DislikedTracksCompanion(
+      trackId: trackId ?? this.trackId,
+      deleted: deleted ?? this.deleted,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (trackId.present) {
+      map['track_id'] = Variable<String>(trackId.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DislikedTracksCompanion(')
+          ..write('trackId: $trackId, ')
+          ..write('deleted: $deleted, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $FollowedArtistsTable extends FollowedArtists
+    with TableInfo<$FollowedArtistsTable, FollowedArtist> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FollowedArtistsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _artistKeyMeta = const VerificationMeta(
+    'artistKey',
+  );
+  @override
+  late final GeneratedColumn<String> artistKey = GeneratedColumn<String>(
+    'artist_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _artistNameMeta = const VerificationMeta(
+    'artistName',
+  );
+  @override
+  late final GeneratedColumn<String> artistName = GeneratedColumn<String>(
+    'artist_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _artistIdMeta = const VerificationMeta(
+    'artistId',
+  );
+  @override
+  late final GeneratedColumn<String> artistId = GeneratedColumn<String>(
+    'artist_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    artistKey,
+    artistName,
+    artistId,
+    deleted,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'followed_artists';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FollowedArtist> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('artist_key')) {
+      context.handle(
+        _artistKeyMeta,
+        artistKey.isAcceptableOrUnknown(data['artist_key']!, _artistKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_artistKeyMeta);
+    }
+    if (data.containsKey('artist_name')) {
+      context.handle(
+        _artistNameMeta,
+        artistName.isAcceptableOrUnknown(data['artist_name']!, _artistNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_artistNameMeta);
+    }
+    if (data.containsKey('artist_id')) {
+      context.handle(
+        _artistIdMeta,
+        artistId.isAcceptableOrUnknown(data['artist_id']!, _artistIdMeta),
+      );
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {artistKey};
+  @override
+  FollowedArtist map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FollowedArtist(
+      artistKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}artist_key'],
+      )!,
+      artistName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}artist_name'],
+      )!,
+      artistId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}artist_id'],
+      ),
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $FollowedArtistsTable createAlias(String alias) {
+    return $FollowedArtistsTable(attachedDatabase, alias);
+  }
+}
+
+class FollowedArtist extends DataClass implements Insertable<FollowedArtist> {
+  final String artistKey;
+  final String artistName;
+  final String? artistId;
+  final bool deleted;
+  final int updatedAt;
+  const FollowedArtist({
+    required this.artistKey,
+    required this.artistName,
+    this.artistId,
+    required this.deleted,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['artist_key'] = Variable<String>(artistKey);
+    map['artist_name'] = Variable<String>(artistName);
+    if (!nullToAbsent || artistId != null) {
+      map['artist_id'] = Variable<String>(artistId);
+    }
+    map['deleted'] = Variable<bool>(deleted);
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  FollowedArtistsCompanion toCompanion(bool nullToAbsent) {
+    return FollowedArtistsCompanion(
+      artistKey: Value(artistKey),
+      artistName: Value(artistName),
+      artistId: artistId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(artistId),
+      deleted: Value(deleted),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory FollowedArtist.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FollowedArtist(
+      artistKey: serializer.fromJson<String>(json['artistKey']),
+      artistName: serializer.fromJson<String>(json['artistName']),
+      artistId: serializer.fromJson<String?>(json['artistId']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'artistKey': serializer.toJson<String>(artistKey),
+      'artistName': serializer.toJson<String>(artistName),
+      'artistId': serializer.toJson<String?>(artistId),
+      'deleted': serializer.toJson<bool>(deleted),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  FollowedArtist copyWith({
+    String? artistKey,
+    String? artistName,
+    Value<String?> artistId = const Value.absent(),
+    bool? deleted,
+    int? updatedAt,
+  }) => FollowedArtist(
+    artistKey: artistKey ?? this.artistKey,
+    artistName: artistName ?? this.artistName,
+    artistId: artistId.present ? artistId.value : this.artistId,
+    deleted: deleted ?? this.deleted,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  FollowedArtist copyWithCompanion(FollowedArtistsCompanion data) {
+    return FollowedArtist(
+      artistKey: data.artistKey.present ? data.artistKey.value : this.artistKey,
+      artistName: data.artistName.present
+          ? data.artistName.value
+          : this.artistName,
+      artistId: data.artistId.present ? data.artistId.value : this.artistId,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FollowedArtist(')
+          ..write('artistKey: $artistKey, ')
+          ..write('artistName: $artistName, ')
+          ..write('artistId: $artistId, ')
+          ..write('deleted: $deleted, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(artistKey, artistName, artistId, deleted, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FollowedArtist &&
+          other.artistKey == this.artistKey &&
+          other.artistName == this.artistName &&
+          other.artistId == this.artistId &&
+          other.deleted == this.deleted &&
+          other.updatedAt == this.updatedAt);
+}
+
+class FollowedArtistsCompanion extends UpdateCompanion<FollowedArtist> {
+  final Value<String> artistKey;
+  final Value<String> artistName;
+  final Value<String?> artistId;
+  final Value<bool> deleted;
+  final Value<int> updatedAt;
+  final Value<int> rowid;
+  const FollowedArtistsCompanion({
+    this.artistKey = const Value.absent(),
+    this.artistName = const Value.absent(),
+    this.artistId = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FollowedArtistsCompanion.insert({
+    required String artistKey,
+    required String artistName,
+    this.artistId = const Value.absent(),
+    this.deleted = const Value.absent(),
+    required int updatedAt,
+    this.rowid = const Value.absent(),
+  }) : artistKey = Value(artistKey),
+       artistName = Value(artistName),
+       updatedAt = Value(updatedAt);
+  static Insertable<FollowedArtist> custom({
+    Expression<String>? artistKey,
+    Expression<String>? artistName,
+    Expression<String>? artistId,
+    Expression<bool>? deleted,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (artistKey != null) 'artist_key': artistKey,
+      if (artistName != null) 'artist_name': artistName,
+      if (artistId != null) 'artist_id': artistId,
+      if (deleted != null) 'deleted': deleted,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FollowedArtistsCompanion copyWith({
+    Value<String>? artistKey,
+    Value<String>? artistName,
+    Value<String?>? artistId,
+    Value<bool>? deleted,
+    Value<int>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return FollowedArtistsCompanion(
+      artistKey: artistKey ?? this.artistKey,
+      artistName: artistName ?? this.artistName,
+      artistId: artistId ?? this.artistId,
+      deleted: deleted ?? this.deleted,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (artistKey.present) {
+      map['artist_key'] = Variable<String>(artistKey.value);
+    }
+    if (artistName.present) {
+      map['artist_name'] = Variable<String>(artistName.value);
+    }
+    if (artistId.present) {
+      map['artist_id'] = Variable<String>(artistId.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FollowedArtistsCompanion(')
+          ..write('artistKey: $artistKey, ')
+          ..write('artistName: $artistName, ')
+          ..write('artistId: $artistId, ')
+          ..write('deleted: $deleted, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PinnedItemsTableTable extends PinnedItemsTable
+    with TableInfo<$PinnedItemsTableTable, PinnedItemsTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PinnedItemsTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemIdMeta = const VerificationMeta('itemId');
+  @override
+  late final GeneratedColumn<String> itemId = GeneratedColumn<String>(
+    'item_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _subtitleMeta = const VerificationMeta(
+    'subtitle',
+  );
+  @override
+  late final GeneratedColumn<String> subtitle = GeneratedColumn<String>(
+    'subtitle',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _artworkUrlMeta = const VerificationMeta(
+    'artworkUrl',
+  );
+  @override
+  late final GeneratedColumn<String> artworkUrl = GeneratedColumn<String>(
+    'artwork_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _artistIdMeta = const VerificationMeta(
+    'artistId',
+  );
+  @override
+  late final GeneratedColumn<String> artistId = GeneratedColumn<String>(
+    'artist_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _albumIdMeta = const VerificationMeta(
+    'albumId',
+  );
+  @override
+  late final GeneratedColumn<String> albumId = GeneratedColumn<String>(
+    'album_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    key,
+    itemId,
+    kind,
+    title,
+    subtitle,
+    artworkUrl,
+    artistId,
+    albumId,
+    feedUrl,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'pinned_items_table';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PinnedItemsTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('item_id')) {
+      context.handle(
+        _itemIdMeta,
+        itemId.isAcceptableOrUnknown(data['item_id']!, _itemIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemIdMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('subtitle')) {
+      context.handle(
+        _subtitleMeta,
+        subtitle.isAcceptableOrUnknown(data['subtitle']!, _subtitleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_subtitleMeta);
+    }
+    if (data.containsKey('artwork_url')) {
+      context.handle(
+        _artworkUrlMeta,
+        artworkUrl.isAcceptableOrUnknown(data['artwork_url']!, _artworkUrlMeta),
+      );
+    }
+    if (data.containsKey('artist_id')) {
+      context.handle(
+        _artistIdMeta,
+        artistId.isAcceptableOrUnknown(data['artist_id']!, _artistIdMeta),
+      );
+    }
+    if (data.containsKey('album_id')) {
+      context.handle(
+        _albumIdMeta,
+        albumId.isAcceptableOrUnknown(data['album_id']!, _albumIdMeta),
+      );
+    }
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  PinnedItemsTableData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PinnedItemsTableData(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      itemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_id'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      subtitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}subtitle'],
+      )!,
+      artworkUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}artwork_url'],
+      ),
+      artistId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}artist_id'],
+      ),
+      albumId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}album_id'],
+      ),
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PinnedItemsTableTable createAlias(String alias) {
+    return $PinnedItemsTableTable(attachedDatabase, alias);
+  }
+}
+
+class PinnedItemsTableData extends DataClass
+    implements Insertable<PinnedItemsTableData> {
+  final String key;
+  final String itemId;
+  final String kind;
+  final String title;
+  final String subtitle;
+  final String? artworkUrl;
+  final String? artistId;
+  final String? albumId;
+  final String? feedUrl;
+  final int updatedAt;
+  const PinnedItemsTableData({
+    required this.key,
+    required this.itemId,
+    required this.kind,
+    required this.title,
+    required this.subtitle,
+    this.artworkUrl,
+    this.artistId,
+    this.albumId,
+    this.feedUrl,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['item_id'] = Variable<String>(itemId);
+    map['kind'] = Variable<String>(kind);
+    map['title'] = Variable<String>(title);
+    map['subtitle'] = Variable<String>(subtitle);
+    if (!nullToAbsent || artworkUrl != null) {
+      map['artwork_url'] = Variable<String>(artworkUrl);
+    }
+    if (!nullToAbsent || artistId != null) {
+      map['artist_id'] = Variable<String>(artistId);
+    }
+    if (!nullToAbsent || albumId != null) {
+      map['album_id'] = Variable<String>(albumId);
+    }
+    if (!nullToAbsent || feedUrl != null) {
+      map['feed_url'] = Variable<String>(feedUrl);
+    }
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  PinnedItemsTableCompanion toCompanion(bool nullToAbsent) {
+    return PinnedItemsTableCompanion(
+      key: Value(key),
+      itemId: Value(itemId),
+      kind: Value(kind),
+      title: Value(title),
+      subtitle: Value(subtitle),
+      artworkUrl: artworkUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(artworkUrl),
+      artistId: artistId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(artistId),
+      albumId: albumId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(albumId),
+      feedUrl: feedUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(feedUrl),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory PinnedItemsTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PinnedItemsTableData(
+      key: serializer.fromJson<String>(json['key']),
+      itemId: serializer.fromJson<String>(json['itemId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      title: serializer.fromJson<String>(json['title']),
+      subtitle: serializer.fromJson<String>(json['subtitle']),
+      artworkUrl: serializer.fromJson<String?>(json['artworkUrl']),
+      artistId: serializer.fromJson<String?>(json['artistId']),
+      albumId: serializer.fromJson<String?>(json['albumId']),
+      feedUrl: serializer.fromJson<String?>(json['feedUrl']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'itemId': serializer.toJson<String>(itemId),
+      'kind': serializer.toJson<String>(kind),
+      'title': serializer.toJson<String>(title),
+      'subtitle': serializer.toJson<String>(subtitle),
+      'artworkUrl': serializer.toJson<String?>(artworkUrl),
+      'artistId': serializer.toJson<String?>(artistId),
+      'albumId': serializer.toJson<String?>(albumId),
+      'feedUrl': serializer.toJson<String?>(feedUrl),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  PinnedItemsTableData copyWith({
+    String? key,
+    String? itemId,
+    String? kind,
+    String? title,
+    String? subtitle,
+    Value<String?> artworkUrl = const Value.absent(),
+    Value<String?> artistId = const Value.absent(),
+    Value<String?> albumId = const Value.absent(),
+    Value<String?> feedUrl = const Value.absent(),
+    int? updatedAt,
+  }) => PinnedItemsTableData(
+    key: key ?? this.key,
+    itemId: itemId ?? this.itemId,
+    kind: kind ?? this.kind,
+    title: title ?? this.title,
+    subtitle: subtitle ?? this.subtitle,
+    artworkUrl: artworkUrl.present ? artworkUrl.value : this.artworkUrl,
+    artistId: artistId.present ? artistId.value : this.artistId,
+    albumId: albumId.present ? albumId.value : this.albumId,
+    feedUrl: feedUrl.present ? feedUrl.value : this.feedUrl,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  PinnedItemsTableData copyWithCompanion(PinnedItemsTableCompanion data) {
+    return PinnedItemsTableData(
+      key: data.key.present ? data.key.value : this.key,
+      itemId: data.itemId.present ? data.itemId.value : this.itemId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      title: data.title.present ? data.title.value : this.title,
+      subtitle: data.subtitle.present ? data.subtitle.value : this.subtitle,
+      artworkUrl: data.artworkUrl.present
+          ? data.artworkUrl.value
+          : this.artworkUrl,
+      artistId: data.artistId.present ? data.artistId.value : this.artistId,
+      albumId: data.albumId.present ? data.albumId.value : this.albumId,
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PinnedItemsTableData(')
+          ..write('key: $key, ')
+          ..write('itemId: $itemId, ')
+          ..write('kind: $kind, ')
+          ..write('title: $title, ')
+          ..write('subtitle: $subtitle, ')
+          ..write('artworkUrl: $artworkUrl, ')
+          ..write('artistId: $artistId, ')
+          ..write('albumId: $albumId, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    key,
+    itemId,
+    kind,
+    title,
+    subtitle,
+    artworkUrl,
+    artistId,
+    albumId,
+    feedUrl,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PinnedItemsTableData &&
+          other.key == this.key &&
+          other.itemId == this.itemId &&
+          other.kind == this.kind &&
+          other.title == this.title &&
+          other.subtitle == this.subtitle &&
+          other.artworkUrl == this.artworkUrl &&
+          other.artistId == this.artistId &&
+          other.albumId == this.albumId &&
+          other.feedUrl == this.feedUrl &&
+          other.updatedAt == this.updatedAt);
+}
+
+class PinnedItemsTableCompanion extends UpdateCompanion<PinnedItemsTableData> {
+  final Value<String> key;
+  final Value<String> itemId;
+  final Value<String> kind;
+  final Value<String> title;
+  final Value<String> subtitle;
+  final Value<String?> artworkUrl;
+  final Value<String?> artistId;
+  final Value<String?> albumId;
+  final Value<String?> feedUrl;
+  final Value<int> updatedAt;
+  final Value<int> rowid;
+  const PinnedItemsTableCompanion({
+    this.key = const Value.absent(),
+    this.itemId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.title = const Value.absent(),
+    this.subtitle = const Value.absent(),
+    this.artworkUrl = const Value.absent(),
+    this.artistId = const Value.absent(),
+    this.albumId = const Value.absent(),
+    this.feedUrl = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PinnedItemsTableCompanion.insert({
+    required String key,
+    required String itemId,
+    required String kind,
+    required String title,
+    required String subtitle,
+    this.artworkUrl = const Value.absent(),
+    this.artistId = const Value.absent(),
+    this.albumId = const Value.absent(),
+    this.feedUrl = const Value.absent(),
+    required int updatedAt,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       itemId = Value(itemId),
+       kind = Value(kind),
+       title = Value(title),
+       subtitle = Value(subtitle),
+       updatedAt = Value(updatedAt);
+  static Insertable<PinnedItemsTableData> custom({
+    Expression<String>? key,
+    Expression<String>? itemId,
+    Expression<String>? kind,
+    Expression<String>? title,
+    Expression<String>? subtitle,
+    Expression<String>? artworkUrl,
+    Expression<String>? artistId,
+    Expression<String>? albumId,
+    Expression<String>? feedUrl,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (itemId != null) 'item_id': itemId,
+      if (kind != null) 'kind': kind,
+      if (title != null) 'title': title,
+      if (subtitle != null) 'subtitle': subtitle,
+      if (artworkUrl != null) 'artwork_url': artworkUrl,
+      if (artistId != null) 'artist_id': artistId,
+      if (albumId != null) 'album_id': albumId,
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PinnedItemsTableCompanion copyWith({
+    Value<String>? key,
+    Value<String>? itemId,
+    Value<String>? kind,
+    Value<String>? title,
+    Value<String>? subtitle,
+    Value<String?>? artworkUrl,
+    Value<String?>? artistId,
+    Value<String?>? albumId,
+    Value<String?>? feedUrl,
+    Value<int>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return PinnedItemsTableCompanion(
+      key: key ?? this.key,
+      itemId: itemId ?? this.itemId,
+      kind: kind ?? this.kind,
+      title: title ?? this.title,
+      subtitle: subtitle ?? this.subtitle,
+      artworkUrl: artworkUrl ?? this.artworkUrl,
+      artistId: artistId ?? this.artistId,
+      albumId: albumId ?? this.albumId,
+      feedUrl: feedUrl ?? this.feedUrl,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (itemId.present) {
+      map['item_id'] = Variable<String>(itemId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (subtitle.present) {
+      map['subtitle'] = Variable<String>(subtitle.value);
+    }
+    if (artworkUrl.present) {
+      map['artwork_url'] = Variable<String>(artworkUrl.value);
+    }
+    if (artistId.present) {
+      map['artist_id'] = Variable<String>(artistId.value);
+    }
+    if (albumId.present) {
+      map['album_id'] = Variable<String>(albumId.value);
+    }
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PinnedItemsTableCompanion(')
+          ..write('key: $key, ')
+          ..write('itemId: $itemId, ')
+          ..write('kind: $kind, ')
+          ..write('title: $title, ')
+          ..write('subtitle: $subtitle, ')
+          ..write('artworkUrl: $artworkUrl, ')
+          ..write('artistId: $artistId, ')
+          ..write('albumId: $albumId, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -6154,6 +7405,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BookmarksTable bookmarks = $BookmarksTable(this);
   late final $DownloadsTable downloads = $DownloadsTable(this);
   late final $EpisodeStatesTable episodeStates = $EpisodeStatesTable(this);
+  late final $DislikedTracksTable dislikedTracks = $DislikedTracksTable(this);
+  late final $FollowedArtistsTable followedArtists = $FollowedArtistsTable(
+    this,
+  );
+  late final $PinnedItemsTableTable pinnedItemsTable = $PinnedItemsTableTable(
+    this,
+  );
   late final Index idxAlbumsKindTitle = Index(
     'idx_albums_kind_title',
     'CREATE INDEX idx_albums_kind_title ON albums (kind, title)',
@@ -6189,6 +7447,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     bookmarks,
     downloads,
     episodeStates,
+    dislikedTracks,
+    followedArtists,
+    pinnedItemsTable,
     idxAlbumsKindTitle,
     idxTracksAlbum,
     idxTracksKindTitle,
@@ -9267,6 +10528,714 @@ typedef $$EpisodeStatesTableProcessedTableManager =
       EpisodeState,
       PrefetchHooks Function()
     >;
+typedef $$DislikedTracksTableCreateCompanionBuilder =
+    DislikedTracksCompanion Function({
+      required String trackId,
+      Value<bool> deleted,
+      required int updatedAt,
+      Value<int> rowid,
+    });
+typedef $$DislikedTracksTableUpdateCompanionBuilder =
+    DislikedTracksCompanion Function({
+      Value<String> trackId,
+      Value<bool> deleted,
+      Value<int> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$DislikedTracksTableFilterComposer
+    extends Composer<_$AppDatabase, $DislikedTracksTable> {
+  $$DislikedTracksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get trackId => $composableBuilder(
+    column: $table.trackId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DislikedTracksTableOrderingComposer
+    extends Composer<_$AppDatabase, $DislikedTracksTable> {
+  $$DislikedTracksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get trackId => $composableBuilder(
+    column: $table.trackId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DislikedTracksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DislikedTracksTable> {
+  $$DislikedTracksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get trackId =>
+      $composableBuilder(column: $table.trackId, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$DislikedTracksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DislikedTracksTable,
+          DislikedTrack,
+          $$DislikedTracksTableFilterComposer,
+          $$DislikedTracksTableOrderingComposer,
+          $$DislikedTracksTableAnnotationComposer,
+          $$DislikedTracksTableCreateCompanionBuilder,
+          $$DislikedTracksTableUpdateCompanionBuilder,
+          (
+            DislikedTrack,
+            BaseReferences<_$AppDatabase, $DislikedTracksTable, DislikedTrack>,
+          ),
+          DislikedTrack,
+          PrefetchHooks Function()
+        > {
+  $$DislikedTracksTableTableManager(
+    _$AppDatabase db,
+    $DislikedTracksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DislikedTracksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DislikedTracksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DislikedTracksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> trackId = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DislikedTracksCompanion(
+                trackId: trackId,
+                deleted: deleted,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String trackId,
+                Value<bool> deleted = const Value.absent(),
+                required int updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => DislikedTracksCompanion.insert(
+                trackId: trackId,
+                deleted: deleted,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DislikedTracksTable, DislikedTrack>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $DislikedTracksTable,
+                    DislikedTrack
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DislikedTracksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DislikedTracksTable,
+      DislikedTrack,
+      $$DislikedTracksTableFilterComposer,
+      $$DislikedTracksTableOrderingComposer,
+      $$DislikedTracksTableAnnotationComposer,
+      $$DislikedTracksTableCreateCompanionBuilder,
+      $$DislikedTracksTableUpdateCompanionBuilder,
+      (
+        DislikedTrack,
+        BaseReferences<_$AppDatabase, $DislikedTracksTable, DislikedTrack>,
+      ),
+      DislikedTrack,
+      PrefetchHooks Function()
+    >;
+typedef $$FollowedArtistsTableCreateCompanionBuilder =
+    FollowedArtistsCompanion Function({
+      required String artistKey,
+      required String artistName,
+      Value<String?> artistId,
+      Value<bool> deleted,
+      required int updatedAt,
+      Value<int> rowid,
+    });
+typedef $$FollowedArtistsTableUpdateCompanionBuilder =
+    FollowedArtistsCompanion Function({
+      Value<String> artistKey,
+      Value<String> artistName,
+      Value<String?> artistId,
+      Value<bool> deleted,
+      Value<int> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$FollowedArtistsTableFilterComposer
+    extends Composer<_$AppDatabase, $FollowedArtistsTable> {
+  $$FollowedArtistsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get artistKey => $composableBuilder(
+    column: $table.artistKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get artistName => $composableBuilder(
+    column: $table.artistName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get artistId => $composableBuilder(
+    column: $table.artistId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$FollowedArtistsTableOrderingComposer
+    extends Composer<_$AppDatabase, $FollowedArtistsTable> {
+  $$FollowedArtistsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get artistKey => $composableBuilder(
+    column: $table.artistKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get artistName => $composableBuilder(
+    column: $table.artistName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get artistId => $composableBuilder(
+    column: $table.artistId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$FollowedArtistsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FollowedArtistsTable> {
+  $$FollowedArtistsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get artistKey =>
+      $composableBuilder(column: $table.artistKey, builder: (column) => column);
+
+  GeneratedColumn<String> get artistName => $composableBuilder(
+    column: $table.artistName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get artistId =>
+      $composableBuilder(column: $table.artistId, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$FollowedArtistsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $FollowedArtistsTable,
+          FollowedArtist,
+          $$FollowedArtistsTableFilterComposer,
+          $$FollowedArtistsTableOrderingComposer,
+          $$FollowedArtistsTableAnnotationComposer,
+          $$FollowedArtistsTableCreateCompanionBuilder,
+          $$FollowedArtistsTableUpdateCompanionBuilder,
+          (
+            FollowedArtist,
+            BaseReferences<
+              _$AppDatabase,
+              $FollowedArtistsTable,
+              FollowedArtist
+            >,
+          ),
+          FollowedArtist,
+          PrefetchHooks Function()
+        > {
+  $$FollowedArtistsTableTableManager(
+    _$AppDatabase db,
+    $FollowedArtistsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FollowedArtistsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FollowedArtistsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FollowedArtistsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> artistKey = const Value.absent(),
+                Value<String> artistName = const Value.absent(),
+                Value<String?> artistId = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FollowedArtistsCompanion(
+                artistKey: artistKey,
+                artistName: artistName,
+                artistId: artistId,
+                deleted: deleted,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String artistKey,
+                required String artistName,
+                Value<String?> artistId = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                required int updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => FollowedArtistsCompanion.insert(
+                artistKey: artistKey,
+                artistName: artistName,
+                artistId: artistId,
+                deleted: deleted,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$FollowedArtistsTable, FollowedArtist>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $FollowedArtistsTable,
+                    FollowedArtist
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$FollowedArtistsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $FollowedArtistsTable,
+      FollowedArtist,
+      $$FollowedArtistsTableFilterComposer,
+      $$FollowedArtistsTableOrderingComposer,
+      $$FollowedArtistsTableAnnotationComposer,
+      $$FollowedArtistsTableCreateCompanionBuilder,
+      $$FollowedArtistsTableUpdateCompanionBuilder,
+      (
+        FollowedArtist,
+        BaseReferences<_$AppDatabase, $FollowedArtistsTable, FollowedArtist>,
+      ),
+      FollowedArtist,
+      PrefetchHooks Function()
+    >;
+typedef $$PinnedItemsTableTableCreateCompanionBuilder =
+    PinnedItemsTableCompanion Function({
+      required String key,
+      required String itemId,
+      required String kind,
+      required String title,
+      required String subtitle,
+      Value<String?> artworkUrl,
+      Value<String?> artistId,
+      Value<String?> albumId,
+      Value<String?> feedUrl,
+      required int updatedAt,
+      Value<int> rowid,
+    });
+typedef $$PinnedItemsTableTableUpdateCompanionBuilder =
+    PinnedItemsTableCompanion Function({
+      Value<String> key,
+      Value<String> itemId,
+      Value<String> kind,
+      Value<String> title,
+      Value<String> subtitle,
+      Value<String?> artworkUrl,
+      Value<String?> artistId,
+      Value<String?> albumId,
+      Value<String?> feedUrl,
+      Value<int> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$PinnedItemsTableTableFilterComposer
+    extends Composer<_$AppDatabase, $PinnedItemsTableTable> {
+  $$PinnedItemsTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemId => $composableBuilder(
+    column: $table.itemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get subtitle => $composableBuilder(
+    column: $table.subtitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get artworkUrl => $composableBuilder(
+    column: $table.artworkUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get artistId => $composableBuilder(
+    column: $table.artistId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get albumId => $composableBuilder(
+    column: $table.albumId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PinnedItemsTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $PinnedItemsTableTable> {
+  $$PinnedItemsTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemId => $composableBuilder(
+    column: $table.itemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get subtitle => $composableBuilder(
+    column: $table.subtitle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get artworkUrl => $composableBuilder(
+    column: $table.artworkUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get artistId => $composableBuilder(
+    column: $table.artistId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get albumId => $composableBuilder(
+    column: $table.albumId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PinnedItemsTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PinnedItemsTableTable> {
+  $$PinnedItemsTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get itemId =>
+      $composableBuilder(column: $table.itemId, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get subtitle =>
+      $composableBuilder(column: $table.subtitle, builder: (column) => column);
+
+  GeneratedColumn<String> get artworkUrl => $composableBuilder(
+    column: $table.artworkUrl,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get artistId =>
+      $composableBuilder(column: $table.artistId, builder: (column) => column);
+
+  GeneratedColumn<String> get albumId =>
+      $composableBuilder(column: $table.albumId, builder: (column) => column);
+
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$PinnedItemsTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PinnedItemsTableTable,
+          PinnedItemsTableData,
+          $$PinnedItemsTableTableFilterComposer,
+          $$PinnedItemsTableTableOrderingComposer,
+          $$PinnedItemsTableTableAnnotationComposer,
+          $$PinnedItemsTableTableCreateCompanionBuilder,
+          $$PinnedItemsTableTableUpdateCompanionBuilder,
+          (
+            PinnedItemsTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $PinnedItemsTableTable,
+              PinnedItemsTableData
+            >,
+          ),
+          PinnedItemsTableData,
+          PrefetchHooks Function()
+        > {
+  $$PinnedItemsTableTableTableManager(
+    _$AppDatabase db,
+    $PinnedItemsTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PinnedItemsTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PinnedItemsTableTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PinnedItemsTableTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> key = const Value.absent(),
+                Value<String> itemId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> subtitle = const Value.absent(),
+                Value<String?> artworkUrl = const Value.absent(),
+                Value<String?> artistId = const Value.absent(),
+                Value<String?> albumId = const Value.absent(),
+                Value<String?> feedUrl = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PinnedItemsTableCompanion(
+                key: key,
+                itemId: itemId,
+                kind: kind,
+                title: title,
+                subtitle: subtitle,
+                artworkUrl: artworkUrl,
+                artistId: artistId,
+                albumId: albumId,
+                feedUrl: feedUrl,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String key,
+                required String itemId,
+                required String kind,
+                required String title,
+                required String subtitle,
+                Value<String?> artworkUrl = const Value.absent(),
+                Value<String?> artistId = const Value.absent(),
+                Value<String?> albumId = const Value.absent(),
+                Value<String?> feedUrl = const Value.absent(),
+                required int updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PinnedItemsTableCompanion.insert(
+                key: key,
+                itemId: itemId,
+                kind: kind,
+                title: title,
+                subtitle: subtitle,
+                artworkUrl: artworkUrl,
+                artistId: artistId,
+                albumId: albumId,
+                feedUrl: feedUrl,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PinnedItemsTableTable, PinnedItemsTableData>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PinnedItemsTableTable,
+                    PinnedItemsTableData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PinnedItemsTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PinnedItemsTableTable,
+      PinnedItemsTableData,
+      $$PinnedItemsTableTableFilterComposer,
+      $$PinnedItemsTableTableOrderingComposer,
+      $$PinnedItemsTableTableAnnotationComposer,
+      $$PinnedItemsTableTableCreateCompanionBuilder,
+      $$PinnedItemsTableTableUpdateCompanionBuilder,
+      (
+        PinnedItemsTableData,
+        BaseReferences<
+          _$AppDatabase,
+          $PinnedItemsTableTable,
+          PinnedItemsTableData
+        >,
+      ),
+      PinnedItemsTableData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -9291,4 +11260,10 @@ class $AppDatabaseManager {
       $$DownloadsTableTableManager(_db, _db.downloads);
   $$EpisodeStatesTableTableManager get episodeStates =>
       $$EpisodeStatesTableTableManager(_db, _db.episodeStates);
+  $$DislikedTracksTableTableManager get dislikedTracks =>
+      $$DislikedTracksTableTableManager(_db, _db.dislikedTracks);
+  $$FollowedArtistsTableTableManager get followedArtists =>
+      $$FollowedArtistsTableTableManager(_db, _db.followedArtists);
+  $$PinnedItemsTableTableTableManager get pinnedItemsTable =>
+      $$PinnedItemsTableTableTableManager(_db, _db.pinnedItemsTable);
 }

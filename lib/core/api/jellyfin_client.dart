@@ -434,6 +434,24 @@ class JellyfinClient {
     return '${s.serverUrl}/Items/$itemId/Images/Primary?fillWidth=$maxWidth&quality=85$tagPart';
   }
 
+  /// Rewrites a cached Jellyfin `/Items/` image URL to [currentServerUrl] when
+  /// the server origin changes, leaving external (Deezer/iTunes/RSS) URLs untouched.
+  static String? rewriteServerOrigin(String? url, String? currentServerUrl) {
+    if (url == null || url.isEmpty) return url;
+    if (currentServerUrl == null || currentServerUrl.isEmpty) return url;
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        !uri.path.contains('/Items/')) {
+      return url;
+    }
+    final cleanOrigin = currentServerUrl.replaceAll(RegExp(r'/+$'), '');
+    final targetBase = Uri.tryParse(cleanOrigin);
+    if (targetBase == null || !targetBase.hasScheme) return url;
+    final pathAndQuery = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+    return '$cleanOrigin$pathAndQuery';
+  }
+
   static Duration _ticksToDuration(dynamic ticks) {
     if (ticks is int) {
       return Duration(microseconds: ticks ~/ 10);

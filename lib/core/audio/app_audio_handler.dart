@@ -457,8 +457,23 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   void _emit(PlaybackSnapshot next) {
-    _snapshot = next;
-    snapshotNotifier.value = next;
+    _publish(next);
+  }
+
+  /// Single snapshot publisher keeping queue, index, track, shuffle, and
+  /// repeat mode synchronized with [_queueCtrl] when active.
+  void _publish(PlaybackSnapshot next) {
+    final synced = _queueCtrl.isEmpty
+        ? next
+        : next.copyWith(
+            queue: _queueCtrl.queue,
+            currentIndex: _queueCtrl.currentIndex,
+            currentTrack: _queueCtrl.currentTrack,
+            shuffleEnabled: _queueCtrl.shuffleEnabled,
+            repeatMode: _queueCtrl.repeatMode,
+          );
+    _snapshot = synced;
+    snapshotNotifier.value = synced;
   }
 
   Future<void> _applyReplayGain(AudioTrack track) async {

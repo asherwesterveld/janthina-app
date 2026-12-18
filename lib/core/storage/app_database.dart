@@ -168,6 +168,42 @@ class EpisodeStates extends Table {
   Set<Column> get primaryKey => {episodeId};
 }
 
+class DislikedTracks extends Table {
+  TextColumn get trackId => text()();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {trackId};
+}
+
+class FollowedArtists extends Table {
+  TextColumn get artistKey => text()();
+  TextColumn get artistName => text()();
+  TextColumn get artistId => text().nullable()();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {artistKey};
+}
+
+class PinnedItemsTable extends Table {
+  TextColumn get key => text()();
+  TextColumn get itemId => text()();
+  TextColumn get kind => text()();
+  TextColumn get title => text()();
+  TextColumn get subtitle => text()();
+  TextColumn get artworkUrl => text().nullable()();
+  TextColumn get artistId => text().nullable()();
+  TextColumn get albumId => text().nullable()();
+  TextColumn get feedUrl => text().nullable()();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
 @DriftDatabase(
   tables: [
     Albums,
@@ -180,6 +216,9 @@ class EpisodeStates extends Table {
     Bookmarks,
     Downloads,
     EpisodeStates,
+    DislikedTracks,
+    FollowedArtists,
+    PinnedItemsTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -187,7 +226,7 @@ class AppDatabase extends _$AppDatabase {
       : super(executor ?? driftDatabase(name: 'janthina_library'));
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -215,6 +254,11 @@ class AppDatabase extends _$AppDatabase {
             await m.createIndex(idxTracksKindTitle);
             await m.createIndex(idxPodEpFeedPub);
             await m.createIndex(idxBookmarksTrack);
+          }
+          if (from < 5) {
+            await m.createTable(dislikedTracks);
+            await m.createTable(followedArtists);
+            await m.createTable(pinnedItemsTable);
           }
         },
       );

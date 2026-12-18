@@ -124,84 +124,83 @@ void showFullScreenArtwork(
   MediaKind kind = MediaKind.music,
 }) {
   if (url == null || url.isEmpty) return;
-  Navigator.of(context, rootNavigator: true).push(
-    PageRouteBuilder<void>(
-      opaque: false,
-      barrierColor: Colors.black.withValues(alpha: 0.92),
-      transitionDuration: const Duration(milliseconds: 220),
-      reverseTransitionDuration: const Duration(milliseconds: 180),
-      pageBuilder: (ctx, _, _) {
-        final size = MediaQuery.sizeOf(ctx).shortestSide - 32;
-        return Scaffold(
-          backgroundColor: Colors.transparent,
-          body: SafeArea(
-            child: Stack(
-              children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => Navigator.of(ctx).pop(),
-                  child: InteractiveViewer(
-                    minScale: 1.0,
-                    maxScale: 5.0,
-                    clipBehavior: Clip.none,
-                    child: SizedBox.expand(
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: GestureDetector(
-                            onTap: () {},
-                            child: ArtworkImage(
-                              url: highResArtworkUrl(url),
-                              size: size,
-                              radius: 12,
-                              kind: kind,
-                              cacheWidth: 1600,
-                            ),
+  showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Close artwork',
+    barrierColor: Colors.black.withValues(alpha: 0.92),
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (ctx, _, _) {
+      final size = MediaQuery.sizeOf(ctx).shortestSide - 32;
+      return Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          child: Stack(
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(ctx).pop(),
+                child: InteractiveViewer(
+                  minScale: 1.0,
+                  maxScale: 5.0,
+                  clipBehavior: Clip.none,
+                  child: SizedBox.expand(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: GestureDetector(
+                          onTap: () {},
+                          child: ArtworkImage(
+                            url: highResArtworkUrl(url),
+                            size: size,
+                            radius: 12,
+                            kind: kind,
+                            cacheWidth: 1600,
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: IconButton(
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(ctx).pop(),
+              ),
+              Positioned(
+                top: 8,
+                right: 8,
+                child: IconButton(
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: Colors.white,
+                    size: 28,
                   ),
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.of(ctx).pop(),
                 ),
-                if (title != null && title.trim().isNotEmpty)
-                  Positioned(
-                    left: 24,
-                    right: 24,
-                    bottom: 20,
-                    child: IgnorePointer(
-                      child: Text(
-                        title,
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
+              ),
+              if (title != null && title.trim().isNotEmpty)
+                Positioned(
+                  left: 24,
+                  right: 24,
+                  bottom: 20,
+                  child: IgnorePointer(
+                    child: Text(
+                      title,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
-        );
-      },
-      transitionsBuilder: (_, anim, _, child) =>
-          FadeTransition(opacity: anim, child: child),
-    ),
+        ),
+      );
+    },
+    transitionBuilder: (_, anim, _, child) =>
+        FadeTransition(opacity: anim, child: child),
   );
 }

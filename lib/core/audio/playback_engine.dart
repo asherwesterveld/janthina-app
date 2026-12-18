@@ -1,9 +1,30 @@
 import 'package:just_audio/just_audio.dart' show LoopMode;
 import '../models/media_models.dart';
 
+class EngineState {
+  const EngineState({
+    required this.isPlaying,
+    required this.isBuffering,
+    required this.position,
+    this.duration,
+    this.currentIndex,
+    this.currentTrackId,
+    this.completed = false,
+  });
+
+  final bool isPlaying;
+  final bool isBuffering;
+  final Duration position;
+  final Duration? duration;
+  final int? currentIndex;
+  final String? currentTrackId;
+  final bool completed;
+}
+
 /// Platform-agnostic engine contract for local playback (`just_audio` /
 /// `media_kit`), Android/iOS Cast, and AirPlay.
 abstract interface class PlaybackEngine {
+  Stream<EngineState> get stateStream;
   bool get isActive;
   Duration get position;
   Duration? get duration;

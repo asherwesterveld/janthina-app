@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:just_audio/just_audio.dart' show LoopMode;
 import '../cast/cast_manager.dart';
 import '../models/media_models.dart';
@@ -5,9 +6,30 @@ import 'playback_engine.dart';
 
 /// Remote Cast playback engine wrapping [CastManager].
 class CastAudioEngine implements PlaybackEngine {
-  CastAudioEngine(this._cast);
+  CastAudioEngine(this._cast) {
+    _cast.stateNotifier.addListener(_emitState);
+  }
 
   final CastManager _cast;
+  final StreamController<EngineState> _stateCtrl =
+      StreamController<EngineState>.broadcast();
+
+  @override
+  Stream<EngineState> get stateStream => _stateCtrl.stream;
+
+  void _emitState() {
+    if (_stateCtrl.isClosed) return;
+    final cs = _cast.state;
+    _stateCtrl.add(
+      EngineState(
+        isPlaying: cs.isPlaying,
+        isBuffering: cs.isConnecting,
+        position: cs.position,
+        duration: cs.duration,
+        currentTrackId: cs.currentTrackId,
+      ),
+    );
+  }
 
   @override
   bool get isActive => _cast.state.isConnected;
@@ -134,5 +156,8 @@ class CastAudioEngine implements PlaybackEngine {
   }
 
   @override
-  Future<void> dispose() async {}
+  Future<void> dispose() async {
+    _cast.stateNotifier.removeListener(_emitState);
+    await _stateCtrl.close();
+  }
 }

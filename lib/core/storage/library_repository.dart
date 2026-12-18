@@ -30,36 +30,116 @@ class LibraryRepository {
     }
   }
 
-  Stream<List<AlbumItem>> watchAlbums() => db.watchAlbums();
-  Stream<List<ArtistItem>> watchArtists() => db.watchArtists();
-  Stream<List<AudioTrack>> watchSongs() => db.watchTracks();
-  Stream<List<PlaylistItem>> watchPlaylists() => db.watchPlaylists();
+  String get _serverId => jellyfin.session?.serverUrl ?? '';
+
+  String? _rewrite(String? url) =>
+      JellyfinClient.rewriteServerOrigin(url, jellyfin.session?.serverUrl);
+
+  List<AlbumItem> _rewriteAlbums(List<AlbumItem> list) => list
+      .map(
+        (a) => AlbumItem(
+          id: a.id,
+          title: a.title,
+          artist: a.artist,
+          source: a.source,
+          artistId: a.artistId,
+          artworkUrl: _rewrite(a.artworkUrl),
+          year: a.year,
+          kind: a.kind,
+          trackCount: a.trackCount,
+          duration: a.duration,
+          resumePosition: a.resumePosition,
+          recordType: a.recordType,
+          overview: a.overview,
+        ),
+      )
+      .toList();
+
+  List<ArtistItem> _rewriteArtists(List<ArtistItem> list) => list
+      .map(
+        (a) => ArtistItem(
+          id: a.id,
+          name: a.name,
+          source: a.source,
+          artworkUrl: _rewrite(a.artworkUrl),
+          albumCount: a.albumCount,
+        ),
+      )
+      .toList();
+
+  List<PlaylistItem> _rewritePlaylists(List<PlaylistItem> list) => list
+      .map(
+        (p) => PlaylistItem(
+          id: p.id,
+          name: p.name,
+          artworkUrl: _rewrite(p.artworkUrl),
+          trackCount: p.trackCount,
+          duration: p.duration,
+        ),
+      )
+      .toList();
+
+  List<AudioTrack> _rewriteTracks(List<AudioTrack> list) => list
+      .map(
+        (t) => AudioTrack(
+          id: t.id,
+          title: t.title,
+          artist: t.artist,
+          album: t.album,
+          albumId: t.albumId,
+          artistId: t.artistId,
+          source: t.source,
+          externalUrl: t.externalUrl,
+          artworkUrl: _rewrite(t.artworkUrl),
+          duration: t.duration,
+          resumePosition: t.resumePosition,
+          kind: t.kind,
+          isFavorite: t.isFavorite,
+          description: t.description,
+          publishedAt: t.publishedAt,
+          trackNumber: t.trackNumber,
+          normalizationGain: t.normalizationGain,
+        ),
+      )
+      .toList();
+
+  Stream<List<AlbumItem>> watchAlbums() =>
+      db.watchAlbums().map(_rewriteAlbums);
+  Stream<List<ArtistItem>> watchArtists() =>
+      db.watchArtists().map(_rewriteArtists);
+  Stream<List<AudioTrack>> watchSongs() =>
+      db.watchTracks().map(_rewriteTracks);
+  Stream<List<PlaylistItem>> watchPlaylists() =>
+      db.watchPlaylists().map(_rewritePlaylists);
   Stream<List<AlbumItem>> watchAudiobooks() =>
-      db.watchAlbums(kind: MediaKind.audiobook);
+      db.watchAlbums(kind: MediaKind.audiobook).map(_rewriteAlbums);
 
   Future<List<AudioTrack>> getAlbumTracks(
     String albumId, {
     MediaKind kind = MediaKind.music,
   }) async {
     final fresh = await jellyfin.getAlbumTracks(albumId, kind: kind);
-    unawaited(db.upsertTracks(fresh));
+    unawaited(db.upsertTracks(fresh, serverId: _serverId));
     return fresh;
   }
 
-  Future<List<AudioTrack>> getCachedAlbumTracks(String albumId) {
-    return db.getAlbumTracks(albumId);
+  Future<List<AudioTrack>> getCachedAlbumTracks(String albumId) async {
+    return _rewriteTracks(await db.getAlbumTracks(albumId));
   }
 
   Future<List<AlbumItem>> getAlbums({int limit = 500}) async {
     final cached = await db.getAlbums();
     if (cached.isNotEmpty) {
       unawaited(
-        jellyfin.getAlbums(limit: limit).then(db.upsertAlbums).catchError((_) {}),
+        jellyfin
+            .getAlbums(limit: limit)
+            .then((b) => db.upsertAlbums(b, serverId: _serverId))
+            .catchError((_) {}),
       );
-      return cached;
+      return _rewriteAlbums(cached);
     }
     final fresh = await jellyfin.getAlbums(limit: limit);
-    unawaited(db.upsertAlbums(fresh));
+    unawaited(db.upsertAlbums(fresh, serverId: _serverId));
     return fresh;
   }
 
@@ -69,13 +149,13 @@ class LibraryRepository {
       unawaited(
         jellyfin
             .getArtists(limit: limit)
-            .then(db.upsertArtists)
+            .then((b) => db.upsertArtists(b, serverId: _serverId))
             .catchError((_) {}),
       );
-      return cached;
+      return _rewriteArtists(cached);
     }
     final fresh = await jellyfin.getArtists(limit: limit);
-    unawaited(db.upsertArtists(fresh));
+    unawaited(db.upsertArtists(fresh, serverId: _serverId));
     return fresh;
   }
 
@@ -83,12 +163,15 @@ class LibraryRepository {
     final cached = await db.getTracks(limit: 10000);
     if (cached.isNotEmpty) {
       unawaited(
-        jellyfin.getSongs(limit: limit).then(db.upsertTracks).catchError((_) {}),
+        jellyfin
+            .getSongs(limit: limit)
+            .then((b) => db.upsertTracks(b, serverId: _serverId))
+            .catchError((_) {}),
       );
-      return cached;
+      return _rewriteTracks(cached);
     }
     final fresh = await jellyfin.getSongs(limit: 120);
-    unawaited(db.upsertTracks(fresh));
+    unawaited(db.upsertTracks(fresh, serverId: _serverId));
     return fresh;
   }
 
@@ -98,18 +181,18 @@ class LibraryRepository {
       unawaited(
         jellyfin
             .getPlaylists(limit: limit)
-            .then(db.upsertPlaylists)
+            .then((b) => db.upsertPlaylists(b, serverId: _serverId))
             .catchError((_) {}),
       );
-      return cached;
+      return _rewritePlaylists(cached);
     }
     final fresh = await jellyfin.getPlaylists(limit: limit);
-    unawaited(db.upsertPlaylists(fresh));
+    unawaited(db.upsertPlaylists(fresh, serverId: _serverId));
     return fresh;
   }
 
   Future<void> _syncAudiobooks(List<AlbumItem> books, int gen) async {
-    await db.upsertAlbums(books, syncGeneration: gen);
+    await db.upsertAlbums(books, syncGeneration: gen, serverId: _serverId);
     await db.pruneStaleAlbums(gen, kind: MediaKind.audiobook);
   }
 
@@ -123,7 +206,7 @@ class LibraryRepository {
             .then((books) => _syncAudiobooks(books, gen))
             .catchError((_) {}),
       );
-      return cached;
+      return _rewriteAlbums(cached);
     }
     final gen = DateTime.now().millisecondsSinceEpoch;
     final fresh = await jellyfin.getAudiobooks(limit: limit);

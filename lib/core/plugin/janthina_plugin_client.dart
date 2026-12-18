@@ -52,17 +52,21 @@ class PluginFeatures {
 class PluginCapabilities {
   const PluginCapabilities({
     required this.version,
+    this.apiVersion = 1,
     required this.serverTimeMs,
     required this.features,
   });
 
   final String version;
+  final int apiVersion;
   final int serverTimeMs;
   final PluginFeatures features;
 
   factory PluginCapabilities.fromJson(Map<String, dynamic> json) {
     return PluginCapabilities(
       version: _jsonVal<String>(json, 'version', 'Version') ?? '0.0.0',
+      apiVersion:
+          _jsonVal<num>(json, 'apiVersion', 'ApiVersion')?.toInt() ?? 1,
       serverTimeMs:
           _jsonVal<num>(json, 'serverTimeMs', 'ServerTimeMs')?.toInt() ?? 0,
       features: PluginFeatures.fromJson(
@@ -401,9 +405,7 @@ class JanthinaPluginClient {
       if (serverTs > localTs && serverJson.isNotEmpty && serverJson != '{}') {
         final decoded = jsonDecode(serverJson);
         if (decoded is Map<String, dynamic> && decoded.isNotEmpty) {
-          final merged = AppSettings.fromJson(decoded).copyWith(
-            offlineMode: localSettings.offlineMode,
-          );
+          final merged = localSettings.mergeSyncedJson(decoded);
           await storage.saveSettings(merged, updatedAtMs: serverTs);
           return merged;
         }
@@ -414,7 +416,7 @@ class JanthinaPluginClient {
       await jellyfin.dio.put<Map<String, dynamic>>(
         '$url/Janthina/preferences',
         data: {
-          'json': jsonEncode(localSettings.toJson()),
+          'json': jsonEncode(localSettings.toSyncedJson()),
           'updatedAt': pushTs,
         },
         options: _options(),

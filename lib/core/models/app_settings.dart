@@ -82,6 +82,25 @@ class AppSettings {
     );
   }
 
+  Map<String, dynamic> toSyncedJson() => {
+        'themePreset': themePreset.name,
+        'autoRewindSeconds': autoRewindSeconds,
+        'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
+      };
+
+  AppSettings mergeSyncedJson(Map<String, dynamic> json) {
+    return copyWith(
+      themePreset: json['themePreset'] != null
+          ? AppThemePreset.values.firstWhere(
+              (e) => e.name == json['themePreset'],
+              orElse: () => themePreset,
+            )
+          : null,
+      autoRewindSeconds: (json['autoRewindSeconds'] as int?),
+      autoDeletePlayedPodcasts: (json['autoDeletePlayedPodcasts'] as bool?),
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'themePreset': themePreset.name,
         'streamingQuality': streamingQuality.name,

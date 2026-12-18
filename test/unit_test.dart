@@ -10,6 +10,7 @@ import 'package:janthina/core/api/jellyfin_client.dart';
 import 'package:janthina/core/api/stream_resolver.dart';
 import 'package:janthina/core/audio/app_audio_handler.dart';
 import 'package:janthina/core/audio/queue_controller.dart';
+import 'package:janthina/core/audio/radio_service.dart';
 import 'package:janthina/core/cast/cast_manager.dart';
 import 'package:janthina/core/downloads/download_manager.dart';
 import 'package:janthina/core/logging/app_logger.dart';
@@ -1674,6 +1675,133 @@ Invalid line without timestamp
       expect(statesAfterKeep3['pod:test|5']?.inboxState, 0);
       expect(statesAfterKeep3['pod:test|4']?.inboxState, 0);
       expect(statesAfterKeep3['pod:test|3']?.inboxState, -1);
+    });
+  });
+
+  group('Architecture follow-ups (#7-#11)', () {
+    test('AppSettings.mergeSyncedJson updates synced prefs without overwriting device prefs', () {
+      const local = AppSettings(
+        replayGainEnabled: false,
+        offlineMode: true,
+        smartDownloadsEnabled: false,
+        smartDownloadCapMb: 512,
+      );
+
+      final merged = local.mergeSyncedJson({
+        'themePreset': 'amoled',
+        'autoRewindSeconds': 15,
+        'autoDeletePlayedPodcasts': false,
+        // Even if server JSON has device-local keys, they must be ignored:
+        'offlineMode': false,
+        'streamingQuality': 'original',
+        'smartDownloadCapMb': 4096,
+        'replayGainEnabled': true,
+      });
+
+      expect(merged.themePreset, AppThemePreset.amoled);
+      expect(merged.autoRewindSeconds, 15);
+      expect(merged.autoDeletePlayedPodcasts, isFalse);
+      expect(merged.offlineMode, isTrue);
+      expect(merged.streamingQuality, StreamingQuality.original);
+      expect(merged.smartDownloadCapMb, 512);
+      expect(merged.replayGainEnabled, isFalse);
+    });
+
+    test('JellyfinClient.rewriteServerOrigin rewrites Jellyfin URLs and preserves external URLs', () {
+      expect(
+        JellyfinClient.rewriteServerOrigin(
+          'http://old-host:8096/Items/abc/Images/Primary?fillWidth=600&tag=xyz',
+          'https://jf.example.com/',
+        ),
+        'https://jf.example.com/Items/abc/Images/Primary?fillWidth=600&tag=xyz',
+      );
+      expect(
+        JellyfinClient.rewriteServerOrigin(
+          'https://cdn-images.dzcdn.net/images/cover/123.jpg',
+          'https://jf.example.com',
+        ),
+        'https://cdn-images.dzcdn.net/images/cover/123.jpg',
+      );
+    });
+
+    test('Drift v5 stores dislikes, followed artists, and pinned items', () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      await db.setTrackDisliked('t1', true);
+      await db.setTrackDisliked('t2', true);
+      await db.setTrackDisliked('t1', false);
+      expect(await db.getDislikedTrackIds(), {'t2'});
+      expect(await db.getDislikedTrackIds(includeDeleted: true), {'t1', 't2'});
+
+      await db.setArtistFollowed('Epica', true, artistId: 'art1');
+      await db.setArtistFollowed('Kamelot', true, artistId: 'art2');
+      await db.setArtistFollowed('Epica', false);
+      expect(await db.getFollowedArtists(), ['Kamelot']);
+
+      const pin = PinnedItem(
+        id: 'alb1',
+        kind: PinnedItemKind.album,
+        title: 'The Black Halo',
+        subtitle: 'Kamelot',
+      );
+      await db.setPinnedItem(pin, true);
+      expect(await db.getPinnedItems(), [pin]);
+      await db.setPinnedItem(pin, false);
+      expect(await db.getPinnedItems(), isEmpty);
+    });
+
+    test('RadioService filters disliked tracks from LibraryDb', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storage = AppStorage(prefs);
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      await db.setTrackDisliked('bad_track', true);
+      final jf = JellyfinClient()
+        ..setSession(const JellyfinSession(
+          serverUrl: 'https://jf.test',
+          userId: 'u1',
+          accessToken: 'tok',
+          deviceId: 'dev1',
+          username: 'user',
+        ));
+      jf.dio.httpClientAdapter = _JsonAdapter({
+        'Items': [
+          {'Id': 'good_track', 'Name': 'Good', 'Artists': ['A'], 'MediaType': 'Audio'},
+          {'Id': 'bad_track', 'Name': 'Bad', 'Artists': ['A'], 'MediaType': 'Audio'},
+        ],
+      });
+      final plugin = JanthinaPluginClient(jellyfin: jf, db: db, storage: storage);
+      final radio = RadioService(
+        jellyfin: jf,
+        pluginClient: plugin,
+        libraryDb: db,
+        storage: storage,
+      );
+
+      final tracks = await radio.fetchAutoplayTracks(
+        const AudioTrack(id: 'seed', title: 'Seed', artist: 'A', kind: MediaKind.music),
+      );
+      expect(tracks.map((t) => t.id).toList(), ['good_track']);
+    });
+
+    test('PluginCapabilities parses apiVersion with default 1', () {
+      final capDefault = PluginCapabilities.fromJson({
+        'version': '0.1.3',
+        'serverTimeMs': 123,
+        'features': <String, dynamic>{},
+      });
+      expect(capDefault.apiVersion, 1);
+
+      final capExplicit = PluginCapabilities.fromJson({
+        'version': '0.2.0',
+        'apiVersion': 2,
+        'serverTimeMs': 123,
+        'features': <String, dynamic>{},
+      });
+      expect(capExplicit.apiVersion, 2);
     });
   });
 }

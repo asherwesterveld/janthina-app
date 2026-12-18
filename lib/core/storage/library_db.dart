@@ -1004,4 +1004,145 @@ class LibraryDb {
       audiobooks: bookRows.map(_albumFromRow).toList(),
     );
   }
+
+  // --- Disliked Tracks (Drift v5) ---
+
+  Future<Set<String>> getDislikedTrackIds({bool includeDeleted = false}) async {
+    final q = _db.select(_db.dislikedTracks);
+    if (!includeDeleted) {
+      q.where((t) => t.deleted.equals(false));
+    }
+    final rows = await q.get();
+    return rows.map((r) => r.trackId).toSet();
+  }
+
+  Future<void> setTrackDisliked(String trackId, bool disliked) async {
+    await _db.into(_db.dislikedTracks).insertOnConflictUpdate(
+          DislikedTracksCompanion(
+            trackId: Value(trackId),
+            deleted: Value(!disliked),
+            updatedAt: Value(_nowMs()),
+          ),
+        );
+  }
+
+  Future<void> upsertDislikedTrackIds(Iterable<String> ids) async {
+    final now = _nowMs();
+    await _db.batch((b) {
+      for (final id in ids) {
+        if (id.isEmpty) continue;
+        b.insert(
+          _db.dislikedTracks,
+          DislikedTracksCompanion(
+            trackId: Value(id),
+            deleted: const Value(false),
+            updatedAt: Value(now),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+      }
+    });
+  }
+
+  // --- Followed Artists (Drift v5) ---
+
+  Future<List<String>> getFollowedArtists({bool includeDeleted = false}) async {
+    final q = _db.select(_db.followedArtists)
+      ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]);
+    if (!includeDeleted) {
+      q.where((t) => t.deleted.equals(false));
+    }
+    final rows = await q.get();
+    return rows.map((r) => r.artistName).toList();
+  }
+
+  Future<void> setArtistFollowed(
+    String artistName,
+    bool followed, {
+    String? artistId,
+  }) async {
+    final trimmed = artistName.trim();
+    if (trimmed.isEmpty) return;
+    final key = trimmed.toLowerCase();
+    await _db.into(_db.followedArtists).insertOnConflictUpdate(
+          FollowedArtistsCompanion(
+            artistKey: Value(key),
+            artistName: Value(trimmed),
+            artistId: Value(artistId),
+            deleted: Value(!followed),
+            updatedAt: Value(_nowMs()),
+          ),
+        );
+  }
+
+  Future<void> replaceFollowedArtists(Iterable<String> names) async {
+    final now = _nowMs();
+    await _db.transaction(() async {
+      await _db.delete(_db.followedArtists).go();
+      await _db.batch((b) {
+        for (final raw in names) {
+          final trimmed = raw.trim();
+          if (trimmed.isEmpty) continue;
+          b.insert(
+            _db.followedArtists,
+            FollowedArtistsCompanion(
+              artistKey: Value(trimmed.toLowerCase()),
+              artistName: Value(trimmed),
+              deleted: const Value(false),
+              updatedAt: Value(now),
+            ),
+            mode: InsertMode.insertOrReplace,
+          );
+        }
+      });
+    });
+  }
+
+  // --- Pinned Items (Drift v5) ---
+
+  Future<List<PinnedItem>> getPinnedItems() async {
+    final rows = await (_db.select(_db.pinnedItemsTable)
+          ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
+        .get();
+    return rows.map((r) {
+      final kind = PinnedItemKind.values.firstWhere(
+        (k) => k.name == r.kind,
+        orElse: () => PinnedItemKind.song,
+      );
+      return PinnedItem(
+        id: r.itemId,
+        kind: kind,
+        title: r.title,
+        subtitle: r.subtitle,
+        artworkUrl: r.artworkUrl,
+        artistId: r.artistId,
+        albumId: r.albumId,
+        feedUrl: r.feedUrl,
+      );
+    }).toList();
+  }
+
+  Future<void> setPinnedItem(PinnedItem item, bool pinned) async {
+    final key = '${item.kind.name}:${item.id}';
+    if (!pinned) {
+      await (_db.delete(_db.pinnedItemsTable)
+            ..where((t) => t.key.equals(key)))
+          .go();
+      return;
+    }
+    await _db.into(_db.pinnedItemsTable).insertOnConflictUpdate(
+          PinnedItemsTableCompanion(
+            key: Value(key),
+            itemId: Value(item.id),
+            kind: Value(item.kind.name),
+            title: Value(item.title),
+            subtitle: Value(item.subtitle),
+            artworkUrl: Value(item.artworkUrl),
+            artistId: Value(item.artistId),
+            albumId: Value(item.albumId),
+            feedUrl: Value(item.feedUrl),
+            updatedAt: Value(_nowMs()),
+          ),
+        );
+  }
 }

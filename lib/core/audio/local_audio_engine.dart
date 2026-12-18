@@ -15,11 +15,41 @@ class LocalAudioEngine implements PlaybackEngine {
     required this.streamResolver,
     required this.mediaItemMapper,
     AudioPlayer? player,
-  }) : _player = player ?? AudioPlayer();
+  }) : _player = player ?? AudioPlayer() {
+    _stateSubs = [
+      _player.playerStateStream.listen((_) => _emitState()),
+      _player.positionStream.listen((_) => _emitState()),
+      _player.durationStream.listen((_) => _emitState()),
+      _player.currentIndexStream.listen((_) => _emitState()),
+    ];
+  }
 
   final StreamResolver streamResolver;
   final MediaItem Function(AudioTrack) mediaItemMapper;
   final AudioPlayer _player;
+  final StreamController<EngineState> _stateCtrl =
+      StreamController<EngineState>.broadcast();
+  late final List<StreamSubscription<dynamic>> _stateSubs;
+
+  @override
+  Stream<EngineState> get stateStream => _stateCtrl.stream;
+
+  void _emitState() {
+    if (_stateCtrl.isClosed || _isLoadingSource) return;
+    final st = _player.playerState;
+    _stateCtrl.add(
+      EngineState(
+        isPlaying: st.playing,
+        isBuffering: st.processingState == ProcessingState.loading ||
+            st.processingState == ProcessingState.buffering,
+        position: _player.position,
+        duration: _player.duration,
+        currentIndex: _player.currentIndex,
+        currentTrackId: currentSourceTagId,
+        completed: st.processingState == ProcessingState.completed,
+      ),
+    );
+  }
 
   int _loadGeneration = 0;
   bool _isLoadingSource = false;
@@ -296,5 +326,11 @@ class LocalAudioEngine implements PlaybackEngine {
   }
 
   @override
-  Future<void> dispose() => _player.dispose();
+  Future<void> dispose() async {
+    for (final s in _stateSubs) {
+      await s.cancel();
+    }
+    await _stateCtrl.close();
+    await _player.dispose();
+  }
 }
