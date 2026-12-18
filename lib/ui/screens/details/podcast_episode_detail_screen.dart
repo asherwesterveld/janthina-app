@@ -1,0 +1,508 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import '../../../core/models/media_models.dart';
+import '../../../core/podcasts/podcast_service.dart';
+import '../../../core/providers/app_providers.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/app_routes.dart';
+import '../../widgets/artwork_image.dart';
+import '../../widgets/external_links.dart';
+import '../../widgets/linkified_text.dart';
+import 'podcast_detail_screen.dart';
+
+class PodcastEpisodeDetailScreen extends ConsumerStatefulWidget {
+  const PodcastEpisodeDetailScreen({
+    super.key,
+    required this.episode,
+    this.show,
+    this.allEpisodes,
+  });
+
+  final AudioTrack episode;
+  final PodcastShow? show;
+  final List<AudioTrack>? allEpisodes;
+
+  @override
+  ConsumerState<PodcastEpisodeDetailScreen> createState() =>
+      _PodcastEpisodeDetailScreenState();
+}
+
+class _PodcastEpisodeDetailScreenState
+    extends ConsumerState<PodcastEpisodeDetailScreen> {
+  Podcast20Extras? _extras;
+  List<PodcastChapter> _chapters = const [];
+  List<Map<String, dynamic>> _bookmarks = const [];
+  bool _loadingExtras = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadExtras());
+    unawaited(_loadBookmarks());
+  }
+
+  PodcastShow? _resolveShow() {
+    if (widget.show != null) return widget.show;
+    final shows = ref.read(podcastsProvider);
+    return shows.cast<PodcastShow?>().firstWhere(
+          (s) => s!.title.toLowerCase() == widget.episode.artist.toLowerCase(),
+          orElse: () => null,
+        );
+  }
+
+  Future<void> _loadExtras() async {
+    final svc = ref.read(podcastServiceProvider);
+    var extras = svc.extrasForEpisode(widget.episode.id);
+    if (extras == null) {
+      final show = _resolveShow();
+      if (show != null) {
+        extras = await svc.fetchEpisodeExtras(show, widget.episode.id);
+      }
+    }
+    List<PodcastChapter> chapters = const [];
+    if (extras?.chaptersUrl != null) {
+      chapters = await svc.fetchChapters(widget.episode, extras);
+    }
+    if (mounted) {
+      setState(() {
+        _extras = extras;
+        _chapters = chapters;
+        _loadingExtras = false;
+      });
+    }
+  }
+
+  Future<void> _loadBookmarks() async {
+    try {
+      final rows =
+          await ref.read(libraryDbProvider).getBookmarks(widget.episode.id);
+      if (mounted) setState(() => _bookmarks = rows);
+    } catch (_) {}
+  }
+
+  Future<void> _playEpisode({Duration? seekTo}) async {
+    final handler = ref.read(audioHandlerProvider);
+    final queue = widget.allEpisodes;
+    if (queue != null && queue.isNotEmpty) {
+      final idx = queue.indexWhere((e) => e.id == widget.episode.id);
+      if (idx >= 0) {
+        await handler.playQueue(queue, initialIndex: idx);
+      } else {
+        await handler.playSingle(widget.episode);
+      }
+    } else {
+      await handler.playSingle(widget.episode);
+    }
+    if (seekTo != null && seekTo > Duration.zero) {
+      await handler.seek(seekTo);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ep = widget.episode;
+    final scheme = Theme.of(context).colorScheme;
+    final artScheme = ref.watch(albumArtSchemeProvider(ep.artworkUrl)).value;
+    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+        scheme.primaryContainer.withValues(alpha: 0.35);
+
+    final isDownloaded = ref.watch(
+      downloadsProvider.select((s) => s.isDownloaded(ep.id)),
+    );
+    final dlProgress = ref.watch(
+      downloadProgressProvider.select((m) => m[ep.id]),
+    );
+    final epState = ref.watch(episodeStatesProvider).value?[ep.id];
+    final inInboxList = ref.watch(
+      podcastInboxProvider.select(
+        (async) => async.value?.any((e) => e.id == ep.id) ?? false,
+      ),
+    );
+    final isPlayed = epState?.played ?? false;
+    final inInbox = epState?.inboxState == 1 ||
+        ((epState?.inboxState ?? 0) != -1 && inInboxList);
+
+    final savedPos =
+        ref.read(audioHandlerProvider).getSavedResumePosition(ep.id);
+    final totalMs = ep.duration.inMilliseconds;
+    final resumeMs = savedPos.inMilliseconds;
+    final hasProgress = totalMs > 0 && resumeMs > 5000 && !isPlayed;
+    final progress = hasProgress ? (resumeMs / totalMs).clamp(0.0, 1.0) : 0.0;
+    final remaining = ep.duration - savedPos;
+
+    final show = _resolveShow();
+    final dateText = ep.publishedAt != null
+        ? DateFormat.yMMMd().format(ep.publishedAt!.toLocal())
+        : null;
+    final notes = (_extras?.formattedDescription?.isNotEmpty == true)
+        ? _extras!.formattedDescription!
+        : (ep.description != null && ep.description!.isNotEmpty)
+            ? ep.description!
+            : 'No show notes available for this episode.';
+
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            expandedHeight: 280,
+            pinned: true,
+            actions: [
+              IconButton(
+                icon: dlProgress != null
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          value: dlProgress,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : Icon(
+                        isDownloaded
+                            ? Icons.download_done_rounded
+                            : Icons.download_for_offline_outlined,
+                        color: isDownloaded ? scheme.primary : null,
+                      ),
+                style: isDownloaded
+                    ? IconButton.styleFrom(
+                        backgroundColor: scheme.primary.withValues(alpha: 0.18),
+                      )
+                    : null,
+                tooltip: isDownloaded ? 'Remove download' : 'Download episode',
+                onPressed: () {
+                  final mgr = ref.read(downloadManagerProvider);
+                  if (isDownloaded) {
+                    unawaited(mgr.deleteDownload(ep.id));
+                  } else {
+                    unawaited(
+                      mgr.downloadTrack(
+                        ep,
+                        maxCapMb: ref.read(settingsProvider).smartDownloadCapMb,
+                      ),
+                    );
+                  }
+                },
+              ),
+              IconButton(
+                icon: Icon(
+                  inInbox ? Icons.inbox_rounded : Icons.inbox_outlined,
+                  color: inInbox ? scheme.primary : null,
+                ),
+                style: inInbox
+                    ? IconButton.styleFrom(
+                        backgroundColor: scheme.primary.withValues(alpha: 0.18),
+                      )
+                    : null,
+                tooltip: inInbox ? 'Remove from Inbox' : 'Add to Inbox',
+                onPressed: () async {
+                  await ref
+                      .read(libraryDbProvider)
+                      .setEpisodeInInbox(ep.id, !inInbox);
+                  ref.invalidate(podcastInboxProvider);
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.open_in_new_rounded),
+                tooltip: 'Open in another app',
+                onPressed: () => showOpenInAnotherAppSheet(
+                  context,
+                  '${ep.title} ${ep.artist}',
+                  kind: MediaKind.podcast,
+                ),
+              ),
+            ],
+            flexibleSpace: FlexibleSpaceBar(
+              background: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [headerTint, scheme.surface],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 44, 20, 14),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ArtworkImage(
+                          url: highResArtworkUrl(ep.artworkUrl),
+                          size: 120,
+                          radius: 14,
+                          kind: MediaKind.podcast,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          ep.title,
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: show != null
+                              ? () => Navigator.push(
+                                    context,
+                                    buildZoomFadeRoute(
+                                      PodcastDetailScreen(show: show),
+                                    ),
+                                  )
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              [
+                                ep.artist,
+                                ?dateText,
+                                if (ep.duration > Duration.zero)
+                                  formatDuration(ep.duration),
+                              ].join(' • '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: show != null
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 150),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                if (hasProgress) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 5,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => unawaited(_playEpisode()),
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: Text(
+                          hasProgress && remaining > Duration.zero
+                              ? 'Resume • ${formatDuration(remaining)} left'
+                              : 'Play Episode',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        await ref
+                            .read(libraryDbProvider)
+                            .setEpisodePlayed(ep.id, !isPlayed);
+                        ref.invalidate(podcastInboxProvider);
+                      },
+                      icon: Icon(
+                        isPlayed
+                            ? Icons.check_circle_rounded
+                            : Icons.check_circle_outline_rounded,
+                        size: 18,
+                      ),
+                      label: Text(isPlayed ? 'Played' : 'Mark Played'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'Show Notes',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (_loadingExtras && _extras == null)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: LinearProgressIndicator(),
+                  ),
+                LinkifiedText(
+                  text: notes,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.5,
+                    color: scheme.onSurface.withValues(alpha: 0.9),
+                  ),
+                  linkColor: scheme.primary,
+                  onTimestampTap: (dur) => unawaited(_playEpisode(seekTo: dur)),
+                ),
+                if (_chapters.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Card(
+                    margin: EdgeInsets.zero,
+                    clipBehavior: Clip.antiAlias,
+                    child: ExpansionTile(
+                      initiallyExpanded: true,
+                      title: Row(
+                        children: [
+                          const Text(
+                            'Chapters',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${_chapters.length}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      children: [
+                        for (final ch in _chapters)
+                          ListTile(
+                            dense: true,
+                            leading: Icon(
+                              Icons.play_arrow_rounded,
+                              size: 18,
+                              color: scheme.primary,
+                            ),
+                            title: Text(
+                              ch.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: Text(
+                              formatDuration(ch.startTime),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            onTap: () => unawaited(
+                              _playEpisode(seekTo: ch.startTime),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (_bookmarks.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Card(
+                    margin: EdgeInsets.zero,
+                    clipBehavior: Clip.antiAlias,
+                    child: ExpansionTile(
+                      title: Row(
+                        children: [
+                          const Text(
+                            'Bookmarks',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${_bookmarks.length}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      children: [
+                        for (final bm in _bookmarks)
+                          ListTile(
+                            dense: true,
+                            leading: Icon(
+                              Icons.bookmark_rounded,
+                              size: 18,
+                              color: scheme.primary,
+                            ),
+                            title: Text(
+                              (bm['note'] as String?)?.isNotEmpty == true
+                                  ? bm['note'] as String
+                                  : 'Bookmark',
+                            ),
+                            trailing: Text(
+                              formatDuration(
+                                Duration(
+                                  milliseconds: (bm['positionMs'] as int?) ?? 0,
+                                ),
+                              ),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            onTap: () => unawaited(
+                              _playEpisode(
+                                seekTo: Duration(
+                                  milliseconds: (bm['positionMs'] as int?) ?? 0,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ]),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -4,7 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
+import '../../widgets/external_links.dart';
+import 'podcast_episode_detail_screen.dart';
+
+enum _EpisodeFilter { all, unplayed, downloaded }
 
 class PodcastDetailScreen extends ConsumerStatefulWidget {
   const PodcastDetailScreen({super.key, required this.show});
@@ -20,6 +25,8 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
   PodcastShow? _showMeta;
   List<AudioTrack> _episodes = const [];
   bool _loading = true;
+  bool _descExpanded = false;
+  _EpisodeFilter _filter = _EpisodeFilter.all;
   Object? _error;
 
   @override
@@ -107,237 +114,404 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
     final subs = ref.watch(podcastsProvider);
     final isSubscribed = subs.any((s) => s.feedUrl == widget.show.feedUrl);
     final db = ref.watch(libraryDbProvider);
-    final dlState = ref.watch(downloadsProvider);
     final episodeStates = ref.watch(episodeStatesProvider).value ?? const {};
     final displayShow = _showMeta ?? widget.show;
-    final episodes = _episodes;
+    final artUrl = displayShow.artworkUrl ?? widget.show.artworkUrl;
+    final scheme = Theme.of(context).colorScheme;
+    final artScheme = ref.watch(albumArtSchemeProvider(artUrl)).value;
+    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+        scheme.primaryContainer.withValues(alpha: 0.35);
+
+    final filteredEpisodes = switch (_filter) {
+      _EpisodeFilter.all => _episodes,
+      _EpisodeFilter.unplayed => _episodes
+          .where((e) => !(episodeStates[e.id]?.played ?? false))
+          .toList(),
+      _EpisodeFilter.downloaded => _episodes
+          .where(
+            (e) => ref.watch(
+              downloadsProvider.select((s) => s.isDownloaded(e.id)),
+            ),
+          )
+          .toList(),
+    };
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.show.title),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.tune_rounded),
-            tooltip: 'Podcast settings',
-            onPressed: _showPodcastSettings,
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: SizedBox(
-              width: 118,
-              height: 36,
-              child: isSubscribed
-                  ? FilledButton.tonal(
-                      onPressed: () => ref
-                          .read(podcastsProvider.notifier)
-                          .unsubscribe(widget.show.feedUrl),
-                      style: FilledButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                      ),
-                      child: const Text('Subscribed'),
-                    )
-                  : FilledButton(
-                      onPressed: () async {
-                        await ref
-                            .read(podcastsProvider.notifier)
-                            .subscribe(displayShow);
-                        if (_episodes.isNotEmpty) {
-                          await db.replacePodcastEpisodes(
-                            displayShow.feedUrl,
-                            _episodes,
-                          );
-                        }
-                      },
-                      style: FilledButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                      ),
-                      child: const Text('Subscribe'),
-                    ),
-            ),
-          ),
-        ],
-      ),
-      body: Builder(
-        builder: (context) {
-          if (_loading && episodes.isEmpty) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (_error != null && episodes.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('Could not load RSS feed:\n$_error'),
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            expandedHeight: 288,
+            pinned: true,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.tune_rounded),
+                tooltip: 'Podcast settings',
+                onPressed: _showPodcastSettings,
               ),
-            );
-          }
-
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 150),
-            itemCount: episodes.length + 1,
-            separatorBuilder: (_, _) => const Divider(height: 20),
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ArtworkImage(
-                      url: displayShow.artworkUrl ?? widget.show.artworkUrl,
-                      size: 96,
-                      radius: 14,
-                      kind: MediaKind.podcast,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            displayShow.title,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          if (displayShow.author.isNotEmpty)
-                            Text(
-                              displayShow.author,
-                              style: const TextStyle(color: Colors.white70),
-                            ),
-                          if (displayShow.description != null &&
-                              displayShow.description!.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              displayShow.description!,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Colors.white60,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              }
-
-              final ep = episodes[index - 1];
-              final isHidden = episodeStates[ep.id]?.inboxState == -1;
-              final savedPos =
-                  ref.read(audioHandlerProvider).getSavedResumePosition(ep.id);
-              return InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => ref
-                    .read(audioHandlerProvider)
-                    .playQueue(episodes, initialIndex: index - 1),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ep.title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
+              IconButton(
+                icon: const Icon(Icons.open_in_new_rounded),
+                tooltip: 'Open in another app',
+                onPressed: () => showOpenInAnotherAppSheet(
+                  context,
+                  '${displayShow.title} ${displayShow.author}',
+                  kind: MediaKind.podcast,
+                ),
+              ),
+            ],
+            flexibleSpace: FlexibleSpaceBar(
+              background: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [headerTint, scheme.surface],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 44, 20, 14),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ArtworkImage(
+                          url: highResArtworkUrl(artUrl),
+                          size: 132,
+                          radius: 16,
+                          kind: MediaKind.podcast,
                         ),
-                      ),
-                      if (ep.description != null &&
-                          ep.description!.isNotEmpty) ...[
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 12),
                         Text(
-                          ep.description!,
+                          displayShow.title,
                           maxLines: 2,
+                          textAlign: TextAlign.center,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.white60,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.play_circle_filled_rounded,
-                            size: 22,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              savedPos > const Duration(seconds: 5)
-                                  ? 'Resume ${formatDuration(savedPos)} / ${formatDuration(ep.duration)}'
-                                  : (ep.duration > Duration.zero
-                                      ? formatDuration(ep.duration)
-                                      : 'Play episode'),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        if (displayShow.author.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            displayShow.author,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w500,
                             ),
-                          ),
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            icon: Icon(
-                              dlState.isDownloaded(ep.id)
-                                  ? Icons.download_done_rounded
-                                  : Icons.download_outlined,
-                              size: 20,
-                            ),
-                            tooltip: dlState.isDownloaded(ep.id)
-                                ? 'Remove download'
-                                : 'Download episode',
-                            onPressed: () {
-                              final mgr = ref.read(downloadManagerProvider);
-                              if (dlState.isDownloaded(ep.id)) {
-                                unawaited(mgr.deleteDownload(ep.id));
-                              } else {
-                                unawaited(
-                                  mgr.downloadTrack(
-                                    ep,
-                                    maxCapMb: ref
-                                        .read(settingsProvider)
-                                        .smartDownloadCapMb,
-                                  ),
-                                );
-                              }
-                            },
-                          ),
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            icon: Icon(
-                              isHidden
-                                  ? Icons.inbox_outlined
-                                  : Icons.inbox_rounded,
-                              size: 20,
-                              color: isHidden
-                                  ? Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant
-                                  : Theme.of(context).colorScheme.primary,
-                            ),
-                            tooltip: isHidden
-                                ? 'Add to Inbox'
-                                : 'Remove from Inbox',
-                            onPressed: () async {
-                              await db.setEpisodeInInbox(
-                                ep.id,
-                                isHidden,
-                              );
-                            },
                           ),
                         ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                Row(
+                  children: [
+                    Expanded(
+                      child: isSubscribed
+                          ? FilledButton.tonalIcon(
+                              onPressed: () => ref
+                                  .read(podcastsProvider.notifier)
+                                  .unsubscribe(widget.show.feedUrl),
+                              icon: const Icon(Icons.check_rounded, size: 18),
+                              label: const Text('Subscribed'),
+                            )
+                          : FilledButton.icon(
+                              onPressed: () async {
+                                await ref
+                                    .read(podcastsProvider.notifier)
+                                    .subscribe(displayShow);
+                                if (_episodes.isNotEmpty) {
+                                  await db.replacePodcastEpisodes(
+                                    displayShow.feedUrl,
+                                    _episodes,
+                                  );
+                                }
+                              },
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              label: const Text('Subscribe'),
+                            ),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton.tonalIcon(
+                      onPressed: _episodes.isEmpty
+                          ? null
+                          : () => ref
+                              .read(audioHandlerProvider)
+                              .playQueue(_episodes),
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text('Latest'),
+                    ),
+                  ],
+                ),
+                if (displayShow.description != null &&
+                    displayShow.description!.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () =>
+                        setState(() => _descExpanded = !_descExpanded),
+                    child: Text(
+                      displayShow.description!,
+                      maxLines: _descExpanded ? null : 3,
+                      overflow: _descExpanded
+                          ? TextOverflow.visible
+                          : TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: scheme.onSurfaceVariant,
                       ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final (f, label) in [
+                        (_EpisodeFilter.all, 'All (${_episodes.length})'),
+                        (_EpisodeFilter.unplayed, 'Unplayed'),
+                        (_EpisodeFilter.downloaded, 'Downloaded'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(label),
+                            selected: _filter == f,
+                            onSelected: (_) => setState(() => _filter = f),
+                          ),
+                        ),
                     ],
                   ),
                 ),
-              );
-            },
-          );
-        },
+                const SizedBox(height: 6),
+              ]),
+            ),
+          ),
+          if (_loading && _episodes.isEmpty)
+            const SliverFillRemaining(
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_error != null && _episodes.isEmpty)
+            SliverFillRemaining(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text('Could not load RSS feed:\n$_error'),
+                ),
+              ),
+            )
+          else if (filteredEpisodes.isEmpty)
+            SliverFillRemaining(
+              child: Center(
+                child: Text(
+                  'No matching episodes.',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 150),
+              sliver: SliverList.separated(
+                itemCount: filteredEpisodes.length,
+                separatorBuilder: (_, _) => const Divider(height: 16),
+                itemBuilder: (context, index) {
+                  final ep = filteredEpisodes[index];
+                  final fullIdx = _episodes.indexWhere((e) => e.id == ep.id);
+                  return _PodcastEpisodeRow(
+                    episode: ep,
+                    show: displayShow,
+                    allEpisodes: _episodes,
+                    playIndex: fullIdx >= 0 ? fullIdx : 0,
+                    isHiddenFromInbox: episodeStates[ep.id]?.inboxState == -1,
+                    isPlayed: episodeStates[ep.id]?.played ?? false,
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PodcastEpisodeRow extends ConsumerWidget {
+  const _PodcastEpisodeRow({
+    required this.episode,
+    required this.show,
+    required this.allEpisodes,
+    required this.playIndex,
+    required this.isHiddenFromInbox,
+    required this.isPlayed,
+  });
+
+  final AudioTrack episode;
+  final PodcastShow show;
+  final List<AudioTrack> allEpisodes;
+  final int playIndex;
+  final bool isHiddenFromInbox;
+  final bool isPlayed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final db = ref.read(libraryDbProvider);
+    final isDownloaded = ref.watch(
+      downloadsProvider.select((s) => s.isDownloaded(episode.id)),
+    );
+    final dlProgress = ref.watch(
+      downloadProgressProvider.select((m) => m[episode.id]),
+    );
+    final savedPos =
+        ref.read(audioHandlerProvider).getSavedResumePosition(episode.id);
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => Navigator.push(
+        context,
+        buildZoomFadeRoute(
+          PodcastEpisodeDetailScreen(
+            episode: episode,
+            show: show,
+            allEpisodes: allEpisodes,
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              episode.title,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 15,
+                color: isPlayed ? scheme.onSurfaceVariant : scheme.onSurface,
+              ),
+            ),
+            if (episode.description != null &&
+                episode.description!.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                episode.description!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  icon: Icon(
+                    Icons.play_circle_filled_rounded,
+                    size: 26,
+                    color: scheme.primary,
+                  ),
+                  tooltip: 'Play episode',
+                  onPressed: () => ref
+                      .read(audioHandlerProvider)
+                      .playQueue(allEpisodes, initialIndex: playIndex),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    isPlayed
+                        ? 'Played'
+                        : (savedPos > const Duration(seconds: 5)
+                            ? 'Resume ${formatDuration(savedPos)} / ${formatDuration(episode.duration)}'
+                            : (episode.duration > Duration.zero
+                                ? formatDuration(episode.duration)
+                                : 'Play episode')),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: isPlayed
+                          ? scheme.onSurfaceVariant
+                          : scheme.onSurface,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: dlProgress != null
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            value: dlProgress,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : Icon(
+                          isDownloaded
+                              ? Icons.download_done_rounded
+                              : Icons.download_outlined,
+                          size: 20,
+                          color: isDownloaded ? scheme.primary : null,
+                        ),
+                  tooltip: isDownloaded ? 'Remove download' : 'Download episode',
+                  onPressed: () {
+                    final mgr = ref.read(downloadManagerProvider);
+                    if (isDownloaded) {
+                      unawaited(mgr.deleteDownload(episode.id));
+                    } else {
+                      unawaited(
+                        mgr.downloadTrack(
+                          episode,
+                          maxCapMb:
+                              ref.read(settingsProvider).smartDownloadCapMb,
+                        ),
+                      );
+                    }
+                  },
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    isHiddenFromInbox
+                        ? Icons.inbox_outlined
+                        : Icons.inbox_rounded,
+                    size: 20,
+                    color: isHiddenFromInbox
+                        ? scheme.onSurfaceVariant
+                        : scheme.primary,
+                  ),
+                  tooltip:
+                      isHiddenFromInbox ? 'Add to Inbox' : 'Remove from Inbox',
+                  onPressed: () async {
+                    await db.setEpisodeInInbox(episode.id, isHiddenFromInbox);
+                    ref.invalidate(podcastInboxProvider);
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
