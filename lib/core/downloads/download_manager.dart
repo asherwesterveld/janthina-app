@@ -139,10 +139,13 @@ class DownloadManager {
 
   final ValueNotifier<DownloadsState> stateNotifier =
       ValueNotifier<DownloadsState>(const DownloadsState());
+  final ValueNotifier<Map<String, double>> progressNotifier =
+      ValueNotifier<Map<String, double>>(const {});
   final Map<String, Completer<void>> _inFlight = {};
   final Map<String, DateTime> _lastProgressEmit = {};
 
   DownloadsState get state => stateNotifier.value;
+  Map<String, double> get progress => progressNotifier.value;
 
   @visibleForTesting
   DownloadManager.forTesting(
@@ -418,16 +421,18 @@ class DownloadManager {
 
     final nextItems = Map<String, DownloadedItem>.from(state.items)
       ..[trackId] = record;
-    final nextProg = Map<String, double>.from(state.progress)..remove(trackId);
-    stateNotifier.value = DownloadsState(items: nextItems, progress: nextProg);
+    _clearProgress(trackId);
+    stateNotifier.value = DownloadsState(items: nextItems);
     final maxCapMb = (meta['maxCapMb'] as num?)?.toInt() ?? 2048;
     await _enforceCap(maxCapMb);
   }
 
   void _clearProgress(String trackId) {
-    if (!state.progress.containsKey(trackId)) return;
-    final nextProg = Map<String, double>.from(state.progress)..remove(trackId);
-    stateNotifier.value = DownloadsState(items: state.items, progress: nextProg);
+    _lastProgressEmit.remove(trackId);
+    if (!progressNotifier.value.containsKey(trackId)) return;
+    final nextProg = Map<String, double>.from(progressNotifier.value)
+      ..remove(trackId);
+    progressNotifier.value = nextProg;
   }
 
   /// Fast in-memory lookup (file existence is verified once during [open]).
@@ -449,7 +454,10 @@ class DownloadManager {
     int maxCapMb = 2048,
     bool isSmart = false,
   }) async {
-    if (state.isDownloaded(track.id) || state.isDownloading(track.id)) return;
+    if (state.isDownloaded(track.id) ||
+        progressNotifier.value.containsKey(track.id)) {
+      return;
+    }
 
     final resolved = streamResolver?.resolve(
           track,
@@ -536,10 +544,7 @@ class DownloadManager {
     await _db.deleteDownloadRecord(trackId);
     final nextItems = Map<String, DownloadedItem>.from(state.items)
       ..remove(trackId);
-    stateNotifier.value = DownloadsState(
-      items: nextItems,
-      progress: state.progress,
-    );
+    stateNotifier.value = DownloadsState(items: nextItems);
   }
 
   /// Deletes only Jellyfin downloads (music/audiobooks), preserving podcasts.
@@ -561,6 +566,8 @@ class DownloadManager {
       }
     }
     await _db.clearDownloadRecords();
+    _lastProgressEmit.clear();
+    progressNotifier.value = const {};
     stateNotifier.value = const DownloadsState();
   }
 
@@ -583,7 +590,7 @@ class DownloadManager {
   void _setProgress(String trackId, double value) {
     final now = DateTime.now();
     final prevAt = _lastProgressEmit[trackId];
-    final prevVal = state.progress[trackId];
+    final prevVal = progressNotifier.value[trackId];
     if (prevAt != null &&
         prevVal != null &&
         value < 0.99 &&
@@ -592,7 +599,8 @@ class DownloadManager {
       return;
     }
     _lastProgressEmit[trackId] = now;
-    final nextProg = Map<String, double>.from(state.progress)..[trackId] = value;
-    stateNotifier.value = DownloadsState(items: state.items, progress: nextProg);
+    final nextProg = Map<String, double>.from(progressNotifier.value)
+      ..[trackId] = value;
+    progressNotifier.value = nextProg;
   }
 }

@@ -143,10 +143,17 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
         );
     final book = details.book;
     final tracks = details.tracks;
-    final dlState = ref.watch(downloadsProvider);
-    final allDownloaded =
-        tracks.isNotEmpty && tracks.every((t) => dlState.isDownloaded(t.id));
-    final anyDownloading = tracks.any((t) => dlState.isDownloading(t.id));
+    final allDownloaded = tracks.isNotEmpty &&
+        ref.watch(
+          downloadsProvider.select(
+            (s) => tracks.every((t) => s.isDownloaded(t.id)),
+          ),
+        );
+    final anyDownloading = ref.watch(
+      downloadProgressProvider.select(
+        (m) => tracks.any((t) => m.containsKey(t.id)),
+      ),
+    );
 
     final totalMs = details.totalDuration.inMilliseconds;
     final resumeMs = details.resumePosition.inMilliseconds;

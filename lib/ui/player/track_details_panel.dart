@@ -55,7 +55,9 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final dl = ref.watch(downloadsProvider).items[widget.track.id];
+    final dl = ref.watch(
+      downloadsProvider.select((s) => s.items[widget.track.id]),
+    );
     final rows = <(String, String)>[
       ('Title', widget.track.title),
       ('Artist', widget.track.artist),

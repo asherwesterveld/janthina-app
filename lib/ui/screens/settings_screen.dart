@@ -217,7 +217,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             subtitle: Text(
               settings.smartDownloadCapMb == 0
                   ? 'Unlimited'
-                  : '${(settings.smartDownloadCapMb / 1024).toStringAsFixed(1)} GB (${ref.watch(downloadsProvider).formattedTotalSize} used)',
+                  : '${(settings.smartDownloadCapMb / 1024).toStringAsFixed(1)} GB (${ref.watch(downloadsProvider.select((s) => s.formattedTotalSize))} used)',
             ),
             onTap: () => _pickStorageCap(context, settings, notifier),
           ),
@@ -232,7 +232,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ListTile(
             leading: const Icon(Icons.delete_sweep_outlined),
             title: const Text('Clear all downloads'),
-            subtitle: Text('${ref.watch(downloadsProvider).items.length} files • ${ref.watch(downloadsProvider).formattedTotalSize}'),
+            subtitle: Text(
+              '${ref.watch(downloadsProvider.select((s) => s.items.length))} files • ${ref.watch(downloadsProvider.select((s) => s.formattedTotalSize))}',
+            ),
             onTap: () async {
               await ref.read(downloadManagerProvider).clearAll();
               if (context.mounted) {

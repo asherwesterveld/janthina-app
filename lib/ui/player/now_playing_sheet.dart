@@ -1002,9 +1002,12 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     double maxTravel,
   ) {
     final handler = ref.read(audioHandlerProvider);
-    final dlState = ref.watch(downloadsProvider);
-    final isDownloaded = dlState.isDownloaded(track.id);
-    final dlProgress = dlState.progress[track.id];
+    final isDownloaded = ref.watch(
+      downloadsProvider.select((s) => s.isDownloaded(track.id)),
+    );
+    final dlProgress = ref.watch(
+      downloadProgressProvider.select((m) => m[track.id]),
+    );
     final disliked = ref.watch(dislikedTracksProvider).contains(track.id);
     final query = '${track.title.replaceAll(' (Preview)', '')} ${track.artist}';
     final isLongForm = track.kind.isLongForm;

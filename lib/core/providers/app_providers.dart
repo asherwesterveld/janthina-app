@@ -285,6 +285,22 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
 final downloadsProvider =
     NotifierProvider<DownloadsNotifier, DownloadsState>(DownloadsNotifier.new);
 
+class DownloadProgressNotifier extends Notifier<Map<String, double>> {
+  @override
+  Map<String, double> build() {
+    final mgr = ref.watch(downloadManagerProvider);
+    void listener() => state = mgr.progressNotifier.value;
+    mgr.progressNotifier.addListener(listener);
+    ref.onDispose(() => mgr.progressNotifier.removeListener(listener));
+    return mgr.progressNotifier.value;
+  }
+}
+
+final downloadProgressProvider =
+    NotifierProvider<DownloadProgressNotifier, Map<String, double>>(
+  DownloadProgressNotifier.new,
+);
+
 class CastStateNotifier extends Notifier<CastState> {
   @override
   CastState build() {
