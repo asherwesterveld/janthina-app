@@ -260,6 +260,9 @@ object CastBridge {
     private fun attachSession(session: CastSession) {
         detachSession()
         activeSession = session
+        appContext?.let {
+            com.ryanheise.audioservice.AudioServiceRebinder.dismissLocalNotification(it)
+        }
         try {
             session.addCastListener(castVolumeListener)
         } catch (_: Throwable) {
@@ -520,17 +523,20 @@ object CastBridge {
             if (!kind.isNullOrEmpty()) put("kind", kind)
         }
         val lowerUrl = url.lowercase()
-        val contentType = when {
+        val contentType: String? = when {
+            lowerUrl.contains(".mp3") -> "audio/mpeg"
             lowerUrl.contains(".m4a") || lowerUrl.contains(".m4b") || lowerUrl.contains(".mp4") -> "audio/mp4"
             lowerUrl.contains(".ogg") || lowerUrl.contains(".opus") -> "audio/ogg"
             lowerUrl.contains(".flac") -> "audio/flac"
-            else -> "audio/mpeg"
+            else -> null
         }
         val builder = MediaInfo.Builder(url)
             .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-            .setContentType(contentType)
             .setMetadata(meta)
             .setCustomData(custom)
+        if (contentType != null) {
+            builder.setContentType(contentType)
+        }
         if (durationMs > 0L) {
             builder.setStreamDuration(durationMs)
         }

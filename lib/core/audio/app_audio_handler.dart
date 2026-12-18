@@ -294,7 +294,19 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       }
       if (_wasCasting) {
         _wasCasting = false;
-        _emit(_snapshot.copyWith(isPlaying: false, isBuffering: false));
+        final handoffQueue = _snapshot.queue;
+        final handoffIdx = _snapshot.currentIndex;
+        final handoffPos = positionNotifier.value;
+        _emit(_snapshot.copyWith(
+          isPlaying: false,
+          isBuffering: false,
+          position: handoffPos,
+        ));
+        if (handoffQueue.isNotEmpty &&
+            handoffIdx >= 0 &&
+            handoffIdx < handoffQueue.length) {
+          unawaited(_handoffCastToLocal(handoffQueue, handoffIdx, handoffPos));
+        }
       }
       return;
     }
@@ -353,6 +365,29 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         _maybePrefetchAutoplayRadio();
       }
     }
+  }
+
+  Future<void> _handoffCastToLocal(
+    List<AudioTrack> tracks,
+    int index,
+    Duration position,
+  ) async {
+    try {
+      await _localEngine.loadQueue(
+        tracks,
+        initialIndex: index,
+        initialPosition: position,
+        speed: _snapshot.speed,
+        loopMode: _snapshot.repeatMode,
+        autoPlay: false,
+      );
+      if (_isCasting) return;
+      final track = tracks[index];
+      positionNotifier.value = position;
+      queue.add(tracks.map(_toMediaItem).toList());
+      mediaItem.add(_toMediaItem(track));
+      _broadcastPlaybackState(_localEngine.playbackEvent);
+    } catch (_) {}
   }
 
   Future<void> _dismissLocalNotificationForCast() async {
@@ -892,6 +927,20 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   @override
   Future<void> play() async {
     final track = _snapshot.currentTrack;
+    if (!_isCasting &&
+        _localEngine.processingState == ProcessingState.idle &&
+        _snapshot.queue.isNotEmpty &&
+        _snapshot.currentIndex >= 0 &&
+        _snapshot.currentIndex < _snapshot.queue.length) {
+      await _localEngine.loadQueue(
+        _snapshot.queue,
+        initialIndex: _snapshot.currentIndex,
+        initialPosition: positionNotifier.value,
+        speed: _snapshot.speed,
+        loopMode: _snapshot.repeatMode,
+      );
+      return;
+    }
     if (!_isCasting &&
         track != null &&
         track.kind.isLongForm &&

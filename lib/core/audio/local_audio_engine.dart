@@ -108,6 +108,7 @@ class LocalAudioEngine implements PlaybackEngine {
     required Duration initialPosition,
     double speed = 1.0,
     LoopMode loopMode = LoopMode.off,
+    bool autoPlay = true,
   }) async {
     if (tracks.isEmpty) return;
     final generation = ++_loadGeneration;
@@ -132,7 +133,9 @@ class LocalAudioEngine implements PlaybackEngine {
       if (generation == _loadGeneration) {
         _isLoadingSource = false;
       }
-      unawaited(_player.play());
+      if (autoPlay) {
+        unawaited(_player.play());
+      }
     } on PlayerInterruptedException {
       if (generation == _loadGeneration) {
         _isLoadingSource = false;
@@ -166,7 +169,9 @@ class LocalAudioEngine implements PlaybackEngine {
           if (generation == _loadGeneration) {
             _isLoadingSource = false;
           }
-          unawaited(_player.play());
+          if (autoPlay) {
+            unawaited(_player.play());
+          }
           return;
         } on PlayerInterruptedException {
           if (generation == _loadGeneration) {
