@@ -136,8 +136,30 @@ void showFullScreenArtwork(
   fullScreenArtworkNotifier.value = (url: url, title: title, kind: kind);
 }
 
-class FullScreenArtworkOverlay extends StatelessWidget {
+class FullScreenArtworkOverlay extends StatefulWidget {
   const FullScreenArtworkOverlay({super.key});
+
+  @override
+  State<FullScreenArtworkOverlay> createState() =>
+      _FullScreenArtworkOverlayState();
+}
+
+class _FullScreenArtworkOverlayState extends State<FullScreenArtworkOverlay>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPopRoute() async => dismissFullScreenArtworkIfOpen();
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +168,7 @@ class FullScreenArtworkOverlay extends StatelessWidget {
       builder: (ctx, payload, _) {
         if (payload == null) return const SizedBox.shrink();
         final size = MediaQuery.sizeOf(ctx).shortestSide - 32;
-        return Positioned.fill(
+        return SizedBox.expand(
           child: Material(
             color: Colors.black.withValues(alpha: 0.94),
             child: SafeArea(
