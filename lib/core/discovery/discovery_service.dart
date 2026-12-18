@@ -258,6 +258,21 @@ class DiscoveryService {
     }
   }
 
+  static String _stripHtml(String? raw) {
+    if (raw == null || raw.isEmpty) return '';
+    return raw
+        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n\n')
+        .replaceAll(RegExp(r'<[^>]*>'), '')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&nbsp;', ' ')
+        .trim();
+  }
+
   Future<List<AlbumItem>> searchAudiobooks(String query) async {
     try {
       final res = await _dio.get<String>(
@@ -278,6 +293,7 @@ class DiscoveryService {
         final m = e as Map<String, dynamic>;
         final art = (m['artworkUrl100'] as String?)
             ?.replaceAll('100x100', '600x600');
+        final desc = _stripHtml(m['description'] as String?);
         return AlbumItem(
           id: 'unowned_book:${m['collectionId'] ?? m['collectionName'].hashCode}',
           title: (m['collectionName'] as String?) ?? 'Audiobook',
@@ -285,6 +301,7 @@ class DiscoveryService {
           source: MediaSource.discovery,
           artworkUrl: art,
           kind: MediaKind.audiobook,
+          overview: desc.isEmpty ? null : desc,
         );
       }).toList();
     } catch (_) {
@@ -597,16 +614,50 @@ class DiscoveryService {
   }
 
   Future<List<AlbumItem>> searchAudiobooksForAuthor(String authorName) async {
-    final target = authorName.trim().toLowerCase();
-    if (target.isEmpty) return const [];
-    try {
+    String norm(String s) =>
+        s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final targetNorm = norm(authorName);
+    if (targetNorm.isEmpty) return const [];
+    final tokens = authorName
+        .trim()
+        .toLowerCase()
+        .split(RegExp(r'[\s.]+'))
+        .where((t) => t.isNotEmpty)
+        .toList();
+    final lastToken = tokens.isNotEmpty ? tokens.last : '';
+    final firstInitial = tokens.isNotEmpty ? tokens.first[0] : '';
+
+    bool matchesAuthor(String artist) {
+      final artistNorm = norm(artist);
+      if (artistNorm.isEmpty) return false;
+      if (artistNorm.contains(targetNorm) || targetNorm.contains(artistNorm)) {
+        return true;
+      }
+      if (lastToken.length >= 3) {
+        final artistTokens = artist
+            .trim()
+            .toLowerCase()
+            .split(RegExp(r'[\s.]+'))
+            .where((t) => t.isNotEmpty)
+            .toList();
+        if (artistTokens.isNotEmpty &&
+            artistTokens.last == lastToken &&
+            artistTokens.first.startsWith(firstInitial)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    Future<List<AlbumItem>> query({String? attribute}) async {
       final res = await _dio.get<String>(
         'https://itunes.apple.com/search',
         queryParameters: {
           'term': authorName,
           'media': 'audiobook',
           'entity': 'audiobook',
-          'limit': 25,
+          'limit': 50,
+          'attribute': ?attribute,
         },
         options: Options(responseType: ResponseType.plain),
       );
@@ -618,10 +669,7 @@ class DiscoveryService {
       final out = <AlbumItem>[];
       for (final item in list.whereType<Map<String, dynamic>>()) {
         final artist = (item['artistName'] as String?) ?? '';
-        final artistLower = artist.toLowerCase();
-        if (!artistLower.contains(target) && !target.contains(artistLower)) {
-          continue;
-        }
+        if (!matchesAuthor(artist)) continue;
         final title = ((item['collectionName'] as String?) ?? '').trim();
         if (title.isEmpty || !seenTitles.add(title.toLowerCase())) continue;
         final art = (item['artworkUrl100'] as String?)
@@ -630,6 +678,7 @@ class DiscoveryService {
         final year = releaseStr != null
             ? DateTime.tryParse(releaseStr)?.year
             : null;
+        final desc = _stripHtml(item['description'] as String?);
         out.add(
           AlbumItem(
             id: 'unowned_book:${item['collectionId'] ?? title.hashCode}',
@@ -639,10 +688,17 @@ class DiscoveryService {
             artworkUrl: art,
             year: year,
             kind: MediaKind.audiobook,
+            overview: desc.isEmpty ? null : desc,
           ),
         );
       }
       return out;
+    }
+
+    try {
+      final firstPass = await query(attribute: 'authorTerm');
+      if (firstPass.isNotEmpty) return firstPass;
+      return await query();
     } catch (_) {
       return const [];
     }
@@ -652,10 +708,14 @@ class DiscoveryService {
     final trimmed = artistName.trim();
     if (trimmed.isEmpty) return const [];
     try {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final todayIso =
+          '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
       final res = await _dio.get<Map<String, dynamic>>(
         'https://musicbrainz.org/ws/2/event',
         queryParameters: {
-          'query': 'artist:"$trimmed"',
+          'query': 'artist:"$trimmed" AND begin:[$todayIso TO *]',
           'fmt': 'json',
           'limit': 25,
         },
@@ -666,8 +726,6 @@ class DiscoveryService {
         ),
       );
       final events = (res.data?['events'] as List<dynamic>?) ?? const [];
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
       final out = <ConcertEvent>[];
 
       for (final raw in events.whereType<Map<String, dynamic>>()) {

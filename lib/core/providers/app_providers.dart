@@ -197,6 +197,7 @@ class MediaRequestsNotifier extends Notifier<List<MediaRequestItem>> {
     String kind = 'music',
     String? externalId,
     String? sourceUrl,
+    String? notes,
   }) async {
     final existing = findMatch(
       externalId: externalId,
@@ -223,6 +224,7 @@ class MediaRequestsNotifier extends Notifier<List<MediaRequestItem>> {
         kind: kind,
         externalId: externalId,
         sourceUrl: sourceUrl,
+        notes: notes,
       );
       if (created != null) {
         state = [created, ...state];
@@ -240,6 +242,7 @@ class MediaRequestsNotifier extends Notifier<List<MediaRequestItem>> {
         kind: kind,
         externalId: externalId,
         sourceUrl: sourceUrl,
+        notes: notes,
         status: 'pending',
         createdAt: now,
       ),
@@ -253,6 +256,41 @@ final mediaRequestsProvider =
     NotifierProvider<MediaRequestsNotifier, List<MediaRequestItem>>(
   MediaRequestsNotifier.new,
 );
+
+class PinnedItemsNotifier extends Notifier<List<PinnedItem>> {
+  @override
+  List<PinnedItem> build() {
+    return ref.watch(appStorageProvider).loadPinnedItems();
+  }
+
+  bool isPinned(String id, PinnedItemKind kind) {
+    return state.any((e) => e.id == id && e.kind == kind);
+  }
+
+  Future<bool> togglePin(PinnedItem item) async {
+    final exists = isPinned(item.id, item.kind);
+    final next = exists
+        ? state.where((e) => !(e.id == item.id && e.kind == item.kind)).toList()
+        : [item, ...state];
+    state = next;
+    await ref.read(appStorageProvider).savePinnedItems(next);
+    return !exists;
+  }
+}
+
+final pinnedItemsProvider =
+    NotifierProvider<PinnedItemsNotifier, List<PinnedItem>>(
+  PinnedItemsNotifier.new,
+);
+
+final authorPhotoProvider =
+    FutureProvider.family<String?, ({String name, String? id})>((ref, key) async {
+  if (ref.watch(settingsProvider.select((s) => s.offlineMode))) return null;
+  if (ref.watch(authProvider) == null) return null;
+  return ref
+      .read(jellyfinClientProvider)
+      .getAuthorPhotoUrl(key.name, authorId: key.id);
+});
 
 final newReleasesProvider = FutureProvider<List<NewReleaseItem>>((ref) async {
   if (ref.watch(settingsProvider.select((s) => s.offlineMode))) {
@@ -371,7 +409,7 @@ final mixCatalogProvider = FutureProvider<List<MixCardItem>>((ref) async {
     MixCardItem(
       id: 'supermix',
       endpoint: 'supermix',
-      title: 'My Supermix',
+      title: 'My Mix',
       subtitle: 'Favorites, top plays & discovery',
       category: 'core',
       accentHex: '#5B4B8A',
@@ -790,10 +828,12 @@ final podcastInboxProvider = StreamProvider<List<AudioTrack>>((ref) async* {
   }
 
   final feedUrls = enabledShows.map((s) => s.feedUrl).toList();
-  yield* db.watchCachedInboxEpisodes(feedUrls).map(
+  yield* db
+      .watchCachedInboxEpisodes(feedUrls, episodeStates: episodeStates)
+      .map(
         (episodes) => episodes.where((ep) {
           final st = episodeStates[ep.id];
-          return st == null || st.inboxState == 1 || st.inboxState != -1;
+          return st == null || st.inboxState != -1;
         }).toList(),
       );
 });

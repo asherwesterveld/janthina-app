@@ -577,6 +577,23 @@ class DownloadManager {
     stateNotifier.value = DownloadsState(items: nextItems);
   }
 
+  Future<void> cancelDownload(String trackId) async {
+    try {
+      await FileDownloader().cancelTaskWithId(trackId);
+    } catch (_) {}
+    _clearProgress(trackId);
+    _inFlight.remove(trackId)?.complete();
+    try {
+      await FileDownloader().database.deleteRecordWithId(trackId);
+    } catch (_) {}
+  }
+
+  Future<void> cancelDownloads(Iterable<String> trackIds) async {
+    for (final id in trackIds) {
+      await cancelDownload(id);
+    }
+  }
+
   /// Deletes only Jellyfin downloads (music/audiobooks), preserving podcasts.
   Future<void> clearJellyfinDownloads() async {
     final ids = state.items.values

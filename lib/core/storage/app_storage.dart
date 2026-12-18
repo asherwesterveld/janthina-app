@@ -47,6 +47,27 @@ class AppStorage {
   static const _dislikedTrackIdsKey = 'disliked_track_ids_v1';
   static const _recentSearchQueriesKey = 'recent_search_queries_v1';
   static const _recentSearchSelectionsKey = 'recent_search_selections_v1';
+  static const _pinnedItemsKey = 'pinned_items_v1';
+
+  List<PinnedItem> loadPinnedItems() {
+    final raw = _prefs.getStringList(_pinnedItemsKey) ?? const [];
+    final out = <PinnedItem>[];
+    for (final s in raw) {
+      try {
+        final decoded = jsonDecode(s);
+        if (decoded is Map<String, dynamic>) {
+          final item = PinnedItem.fromJson(decoded);
+          if (item.id.isNotEmpty) out.add(item);
+        }
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  Future<void> savePinnedItems(List<PinnedItem> items) async {
+    final encoded = items.map((e) => jsonEncode(e.toJson())).toList();
+    await _prefs.setStringList(_pinnedItemsKey, encoded);
+  }
 
   Set<String> loadDislikedTrackIds() =>
       (_prefs.getStringList(_dislikedTrackIdsKey) ?? const []).toSet();

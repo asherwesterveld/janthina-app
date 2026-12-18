@@ -1540,6 +1540,74 @@ class JellyfinClient {
     );
   }
 
+  Future<String?> getAuthorPhotoUrl(
+    String authorName, {
+    String? authorId,
+  }) async {
+    final s = _session;
+    if (s == null) return null;
+    try {
+      if (authorId != null && authorId.isNotEmpty) {
+        final res = await _dio.get<Map<String, dynamic>>(
+          '${s.serverUrl}/Users/${s.userId}/Items/$authorId',
+          options: _authedOptions(),
+        );
+        final tags = res.data?['ImageTags'] as Map<String, dynamic>?;
+        final primary = tags?['Primary'] as String?;
+        if (primary != null && primary.isNotEmpty) {
+          return artworkUrl(authorId, tag: primary);
+        }
+      }
+    } catch (_) {}
+
+    final trimmed = authorName.trim();
+    if (trimmed.isEmpty) return null;
+
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '${s.serverUrl}/Persons/${Uri.encodeComponent(trimmed)}',
+        queryParameters: {'UserId': s.userId},
+        options: _authedOptions(),
+      );
+      final id = res.data?['Id'] as String?;
+      final tags = res.data?['ImageTags'] as Map<String, dynamic>?;
+      final primary = tags?['Primary'] as String?;
+      if (id != null && id.isNotEmpty && primary != null && primary.isNotEmpty) {
+        return artworkUrl(id, tag: primary);
+      }
+    } catch (_) {}
+
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '${s.serverUrl}/Users/${s.userId}/Items',
+        queryParameters: {
+          'SearchTerm': trimmed,
+          'IncludeItemTypes': 'MusicArtist,Person,Folder',
+          'Recursive': true,
+          'Limit': 10,
+          'Fields': 'PrimaryImageAspectRatio',
+        },
+        options: _authedOptions(),
+      );
+      final items = (res.data?['Items'] as List<dynamic>?) ?? const [];
+      final lower = trimmed.toLowerCase();
+      for (final raw in items.whereType<Map<String, dynamic>>()) {
+        final name = ((raw['Name'] as String?) ?? '').trim().toLowerCase();
+        if (name != lower) continue;
+        final id = raw['Id'] as String?;
+        final tags = raw['ImageTags'] as Map<String, dynamic>?;
+        final primary = tags?['Primary'] as String?;
+        if (id != null &&
+            id.isNotEmpty &&
+            primary != null &&
+            primary.isNotEmpty) {
+          return artworkUrl(id, tag: primary);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<void> deleteItem(String itemId) async {
     final s = _session;
     if (s == null) return;

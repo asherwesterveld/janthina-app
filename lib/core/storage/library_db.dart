@@ -428,6 +428,7 @@ class LibraryDb {
   Stream<List<AudioTrack>> watchCachedInboxEpisodes(
     List<String> feedUrls, {
     int perShowLimit = 5,
+    Map<String, EpisodeStateRecord>? episodeStates,
   }) {
     if (feedUrls.isEmpty) return Stream.value(const []);
     return (_db.select(_db.podcastEpisodes)
@@ -438,9 +439,14 @@ class LibraryDb {
       final counts = <String, int>{};
       final result = <AudioTrack>[];
       for (final r in rows) {
-        final seen = counts[r.feedUrl] ?? 0;
-        if (seen >= perShowLimit) continue;
-        counts[r.feedUrl] = seen + 1;
+        final st = episodeStates?[r.id];
+        if (st?.inboxState == -1) continue;
+        final isPinned = st?.inboxState == 1;
+        if (!isPinned) {
+          final seen = counts[r.feedUrl] ?? 0;
+          if (seen >= perShowLimit) continue;
+          counts[r.feedUrl] = seen + 1;
+        }
         result.add(_episodeFromRow(r));
       }
       return result;

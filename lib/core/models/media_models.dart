@@ -260,6 +260,7 @@ class AlbumItem {
     this.duration = Duration.zero,
     this.resumePosition = Duration.zero,
     this.recordType,
+    this.overview,
   });
 
   final String id;
@@ -274,6 +275,7 @@ class AlbumItem {
   final Duration duration;
   final Duration resumePosition;
   final String? recordType;
+  final String? overview;
 
   bool get isUnowned => source == MediaSource.discovery;
   bool get isUnownedAlbum => isUnowned && kind == MediaKind.music;
@@ -293,6 +295,7 @@ class AlbumItem {
         'durationMs': duration.inMilliseconds,
         'resumeMs': resumePosition.inMilliseconds,
         'recordType': recordType,
+        'overview': overview,
       };
 
   factory AlbumItem.fromJson(Map<String, dynamic> json) {
@@ -316,6 +319,7 @@ class AlbumItem {
       resumePosition:
           Duration(milliseconds: (json['resumeMs'] as num?)?.toInt() ?? 0),
       recordType: json['recordType'] as String?,
+      overview: json['overview'] as String?,
     );
   }
   bool get isSingleOrEp => recordType == 'single' || recordType == 'ep';
@@ -328,6 +332,7 @@ class AlbumItem {
 
   AlbumItem copyWith({
     String? recordType,
+    String? overview,
   }) {
     return AlbumItem(
       id: id,
@@ -342,6 +347,7 @@ class AlbumItem {
       duration: duration,
       resumePosition: resumePosition,
       recordType: recordType ?? this.recordType,
+      overview: overview ?? this.overview,
     );
   }
 
@@ -679,6 +685,67 @@ class RecentSearchSelection {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is RecentSearchSelection && kind == other.kind && id == other.id;
+
+  @override
+  int get hashCode => Object.hash(kind, id);
+}
+
+enum PinnedItemKind { song, album, artist, playlist, podcast }
+
+class PinnedItem {
+  const PinnedItem({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.subtitle,
+    this.artworkUrl,
+    this.artistId,
+    this.albumId,
+    this.feedUrl,
+  });
+
+  final String id;
+  final PinnedItemKind kind;
+  final String title;
+  final String subtitle;
+  final String? artworkUrl;
+  final String? artistId;
+  final String? albumId;
+  final String? feedUrl;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'kind': kind.name,
+        'title': title,
+        'subtitle': subtitle,
+        'artworkUrl': artworkUrl,
+        'artistId': artistId,
+        'albumId': albumId,
+        'feedUrl': feedUrl,
+      };
+
+  factory PinnedItem.fromJson(Map<String, dynamic> json) {
+    final kindStr = (json['kind'] as String?) ?? 'song';
+    final kind = PinnedItemKind.values.firstWhere(
+      (e) => e.name == kindStr,
+      orElse: () => PinnedItemKind.song,
+    );
+    return PinnedItem(
+      id: (json['id'] as String?) ?? '',
+      kind: kind,
+      title: (json['title'] as String?) ?? '',
+      subtitle: (json['subtitle'] as String?) ?? '',
+      artworkUrl: json['artworkUrl'] as String?,
+      artistId: json['artistId'] as String?,
+      albumId: json['albumId'] as String?,
+      feedUrl: json['feedUrl'] as String?,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PinnedItem && kind == other.kind && id == other.id;
 
   @override
   int get hashCode => Object.hash(kind, id);
