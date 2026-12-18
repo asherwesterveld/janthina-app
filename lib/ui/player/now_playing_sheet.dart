@@ -7,6 +7,7 @@ import '../../core/audio/app_audio_handler.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../screens/detail_screens.dart';
+import '../screens/dislikes_screen.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/cast_sheet.dart';
 import '../widgets/external_links.dart';
@@ -78,6 +79,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
   int? _pendingCoverJumpIndex;
   int? _pendingMiniJumpIndex;
   Timer? _pendingJumpClearTimer;
+  String? _playerToastText;
+  String? _playerToastActionLabel;
+  VoidCallback? _playerToastAction;
+  Timer? _playerToastTimer;
 
   @override
   void initState() {
@@ -109,9 +114,34 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     widget.controller.removeListener(_onSheetAnimTick);
     _drawerCtrl.dispose();
     _pendingJumpClearTimer?.cancel();
+    _playerToastTimer?.cancel();
     _coverPageCtrl?.dispose();
     _miniPageCtrl?.dispose();
     super.dispose();
+  }
+
+  void _showPlayerToast(
+    String text, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    _playerToastTimer?.cancel();
+    setState(() {
+      _playerToastText = text;
+      _playerToastActionLabel = actionLabel;
+      _playerToastAction = onAction;
+    });
+    _playerToastTimer = Timer(const Duration(seconds: 3), _dismissPlayerToast);
+  }
+
+  void _dismissPlayerToast() {
+    _playerToastTimer?.cancel();
+    if (!mounted || _playerToastText == null) return;
+    setState(() {
+      _playerToastText = null;
+      _playerToastActionLabel = null;
+      _playerToastAction = null;
+    });
   }
 
   void _markPendingJump({int? cover, int? mini}) {
@@ -167,7 +197,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted ||
             !(_coverPageCtrl?.hasClients ?? false) ||
-            _pendingCoverJumpIndex != null) {
+            _pendingCoverJumpIndex != null ||
+            _coverPageCtrl!.position.isScrollingNotifier.value) {
           return;
         }
         final currentPage = _coverPageCtrl!.page?.round() ?? -1;
@@ -198,7 +229,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted ||
             !(_miniPageCtrl?.hasClients ?? false) ||
-            _pendingMiniJumpIndex != null) {
+            _pendingMiniJumpIndex != null ||
+            _miniPageCtrl!.position.isScrollingNotifier.value) {
           return;
         }
         final currentPage = _miniPageCtrl!.page?.round() ?? -1;
@@ -580,20 +612,29 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             width: d <= 0.52 ? null : drawerArtSize,
                             top: drawerArtTop,
                             height: drawerArtSize,
-                            child: PageView.builder(
+                            child: NotificationListener<ScrollEndNotification>(
+                              onNotification: (n) {
+                                if (_isProgrammaticJump ||
+                                    !(_coverPageCtrl?.hasClients ?? false)) {
+                                  return false;
+                                }
+                                final settled =
+                                    _coverPageCtrl!.page?.round() ?? -1;
+                                if (settled >= 0 &&
+                                    settled < playback.queue.length &&
+                                    settled != playback.currentIndex) {
+                                  _markPendingJump(cover: settled);
+                                  handler.jumpToQueueIndex(settled);
+                                }
+                                return false;
+                              },
+                              child: PageView.builder(
                                   key: ValueKey('pv_$_syncedQueueKey'),
                                   controller: _coverPageCtrl,
                                   physics: d > 0.52
                                       ? const NeverScrollableScrollPhysics()
                                       : null,
                                   itemCount: playback.queue.length,
-                                  onPageChanged: (idx) {
-                                    if (_isProgrammaticJump) return;
-                                    if (idx != playback.currentIndex) {
-                                      _markPendingJump(cover: idx);
-                                      handler.jumpToQueueIndex(idx);
-                                    }
-                                  },
                                   itemBuilder: (context, idx) {
                                     final qTrack = playback.queue[idx];
                                     final isUnowned = qTrack.isUnowned;
@@ -655,6 +696,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                     );
                                   },
                                 ),
+                            ),
                           )
                         else if (showMorphArt)
                           Positioned(
@@ -1326,6 +1368,65 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 180),
+              child: _playerToastText == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      key: ValueKey(_playerToastText),
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Material(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHigh
+                            .withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(12),
+                        elevation: 2,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _playerToastText!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: fg,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              if (_playerToastActionLabel != null &&
+                                  _playerToastAction != null)
+                                TextButton(
+                                  onPressed: _playerToastAction,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: accent,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    minimumSize: const Size(0, 30),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: Text(
+                                    _playerToastActionLabel!,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
 
             // Metadata + inline actions on title row, full-width Artist • Album below
             if (track.kind == MediaKind.music) ...[
@@ -1379,19 +1480,28 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                           await ref
                               .read(dislikedTracksProvider.notifier)
                               .toggle(track.id);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context)
-                              ..hideCurrentSnackBar()
-                              ..showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    !disliked
-                                        ? 'Excluded from auto-generated mixes'
-                                        : 'Removed dislike',
-                                  ),
-                                  duration: const Duration(seconds: 2),
-                                ),
-                              );
+                          if (mounted) {
+                            _showPlayerToast(
+                              !disliked
+                                  ? 'Excluded from auto-mixes'
+                                  : 'Removed dislike',
+                              actionLabel: !disliked ? 'Dislikes' : null,
+                              onAction: !disliked
+                                  ? () {
+                                      _dismissPlayerToast();
+                                      _collapse();
+                                      Navigator.of(
+                                        context,
+                                        rootNavigator: true,
+                                      ).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              const DislikesScreen(),
+                                        ),
+                                      );
+                                    }
+                                  : null,
+                            );
                           }
                         },
                       ),
@@ -1418,22 +1528,20 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               .toggleOptimistic(
                                 track.copyWith(isFavorite: !wasFav),
                               );
-                          if (!wasFav && context.mounted) {
-                            ScaffoldMessenger.of(context)
-                              ..hideCurrentSnackBar()
-                              ..showSnackBar(
-                                SnackBar(
-                                  content: const Text('Added to Favorites'),
-                                  duration: const Duration(seconds: 3),
-                                  action: SnackBarAction(
-                                    label: 'View',
-                                    onPressed: () {
+                          if (mounted) {
+                            _showPlayerToast(
+                              !wasFav
+                                  ? 'Added to Favorites'
+                                  : 'Removed from Favorites',
+                              actionLabel: !wasFav ? 'View' : null,
+                              onAction: !wasFav
+                                  ? () {
+                                      _dismissPlayerToast();
                                       _collapse();
                                       widget.onOpenFavorites();
-                                    },
-                                  ),
-                                ),
-                              );
+                                    }
+                                  : null,
+                            );
                           }
                         },
                       ),
@@ -1690,6 +1798,14 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               track: track,
                               fg: fg,
                               fgMuted: fgMuted,
+                              accent: accent,
+                              onOpenArtist: track.artist.trim().isNotEmpty
+                                  ? () => _navigateToArtist(track)
+                                  : null,
+                              onOpenAlbum: (track.album != null &&
+                                      track.album!.isNotEmpty)
+                                  ? () => _navigateToAlbum(track)
+                                  : null,
                             ),
                           _PlayerPanel.queue => UpNextPanel(
                               key: const ValueKey('queue_panel'),

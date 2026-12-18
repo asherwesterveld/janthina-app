@@ -10,11 +10,17 @@ class TrackDetailsPanel extends ConsumerStatefulWidget {
     required this.track,
     required this.fg,
     required this.fgMuted,
+    this.accent,
+    this.onOpenArtist,
+    this.onOpenAlbum,
   });
 
   final AudioTrack track;
   final Color fg;
   final Color fgMuted;
+  final Color? accent;
+  final VoidCallback? onOpenArtist;
+  final VoidCallback? onOpenAlbum;
 
   @override
   ConsumerState<TrackDetailsPanel> createState() => _TrackDetailsPanelState();
@@ -131,14 +137,31 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
                     ),
                   ),
                   Expanded(
-                    child: SelectableText(
-                      value,
-                      style: TextStyle(
-                        color: widget.fg,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    child: (label == 'Artist' && widget.onOpenArtist != null) ||
+                            (label == 'Album' && widget.onOpenAlbum != null)
+                        ? InkWell(
+                            borderRadius: BorderRadius.circular(4),
+                            onTap: label == 'Artist'
+                                ? widget.onOpenArtist
+                                : widget.onOpenAlbum,
+                            child: Text(
+                              value,
+                              style: TextStyle(
+                                color: widget.accent ?? widget.fg,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                decoration: TextDecoration.underline,
+                              ),
+                            ),
+                          )
+                        : SelectableText(
+                            value,
+                            style: TextStyle(
+                              color: widget.fg,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                   ),
                 ],
               ),
