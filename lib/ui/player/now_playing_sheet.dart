@@ -79,8 +79,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
   String? _playerToastActionLabel;
   VoidCallback? _playerToastAction;
   Timer? _playerToastTimer;
-  String? _skipOverlayLabel;
-  Timer? _skipOverlayTimer;
 
   @override
   void initState() {
@@ -103,16 +101,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     widget.controller.removeListener(_onSheetAnimTick);
     _drawerCtrl.dispose();
     _playerToastTimer?.cancel();
-    _skipOverlayTimer?.cancel();
     super.dispose();
-  }
-
-  void _showSkipBadge(String label) {
-    _skipOverlayTimer?.cancel();
-    setState(() => _skipOverlayLabel = label);
-    _skipOverlayTimer = Timer(const Duration(milliseconds: 650), () {
-      if (mounted) setState(() => _skipOverlayLabel = null);
-    });
   }
 
   AudioTrack? _resolveSuggestedNextLongForm(AudioTrack completed) {
@@ -663,120 +652,90 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             height: artSize,
                             child: IgnorePointer(
                               ignoring: t > 0.5 && d > 0.52,
-                              child: GestureDetector(
-                                onTap: t < 0.5 ? _expand : null,
-                                onHorizontalDragEnd:
-                                    t > 0.9 && track.kind.isLongForm
-                                        ? (details) {
-                                            final v =
-                                                details.primaryVelocity ?? 0;
-                                            if (v < -250) {
-                                              HapticFeedback.lightImpact();
-                                              final cur = handler.currentPosition;
-                                              final target = cur -
-                                                  const Duration(seconds: 10);
-                                              handler.seek(
-                                                target < Duration.zero
-                                                    ? Duration.zero
-                                                    : target,
-                                              );
-                                              _showSkipBadge('-10s');
-                                            } else if (v > 250) {
-                                              HapticFeedback.lightImpact();
-                                              final cur = handler.currentPosition;
-                                              final target = cur +
-                                                  const Duration(seconds: 30);
-                                              final dur = playback.duration;
-                                              handler.seek(
-                                                dur > Duration.zero &&
-                                                        target > dur
-                                                    ? dur
-                                                    : target,
-                                              );
-                                              _showSkipBadge('+30s');
-                                            }
-                                          }
-                                        : null,
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(
+                              child: _SpokenWordSwipeWrapper(
+                                enabled: t > 0.9 && track.kind.isLongForm,
+                                accent: accent,
+                                fg: fg,
+                                onBack10: () {
+                                  final cur = handler.currentPosition;
+                                  final target =
+                                      cur - const Duration(seconds: 10);
+                                  handler.seek(
+                                    target < Duration.zero
+                                        ? Duration.zero
+                                        : target,
+                                  );
+                                },
+                                onForward30: () {
+                                  final cur = handler.currentPosition;
+                                  final target =
+                                      cur + const Duration(seconds: 30);
+                                  final dur = playback.duration;
+                                  handler.seek(
+                                    dur > Duration.zero && target > dur
+                                        ? dur
+                                        : target,
+                                  );
+                                },
+                                child: GestureDetector(
+                                  onTap: t < 0.5 ? _expand : null,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            artRadius,
+                                          ),
+                                          boxShadow: t > 0.25 &&
+                                                  midProgress < 0.95
+                                              ? [
+                                                  BoxShadow(
+                                                    color: Colors.black
+                                                        .withValues(
+                                                      alpha: 0.35 *
+                                                          t *
+                                                          (1.0 - midProgress),
+                                                    ),
+                                                    blurRadius: 28 *
+                                                        t *
+                                                        (1.0 - midProgress),
+                                                    offset: Offset(
+                                                      0,
+                                                      14 *
+                                                          t *
+                                                          (1.0 - midProgress),
+                                                    ),
+                                                  ),
+                                                ]
+                                              : null,
+                                        ),
+                                        child: GrayscaleIf(
+                                          enabled: track.isUnowned,
+                                          child: ArtworkImage(
+                                            key: ValueKey('morph_${track.id}'),
+                                            url: highResArtworkUrl(
+                                              track.artworkUrl,
+                                            ),
+                                            size: artSize,
+                                            radius: artRadius,
+                                            kind: track.kind,
+                                            fadeInDuration: Duration.zero,
+                                            cacheWidth: 1024,
+                                          ),
+                                        ),
+                                      ),
+                                      if (t > 0.85 &&
+                                          track.kind.isLongForm &&
+                                          playback.completedLongFormTrack?.id ==
+                                              track.id)
+                                        _buildSuggestedNextOverlay(
+                                          context,
+                                          track,
                                           artRadius,
                                         ),
-                                        boxShadow: t > 0.25 && midProgress < 0.95
-                                            ? [
-                                                BoxShadow(
-                                                  color: Colors.black.withValues(
-                                                    alpha: 0.35 *
-                                                        t *
-                                                        (1.0 - midProgress),
-                                                  ),
-                                                  blurRadius: 28 *
-                                                      t *
-                                                      (1.0 - midProgress),
-                                                  offset: Offset(
-                                                    0,
-                                                    14 *
-                                                        t *
-                                                        (1.0 - midProgress),
-                                                  ),
-                                                ),
-                                              ]
-                                            : null,
-                                      ),
-                                      child: GrayscaleIf(
-                                        enabled: track.isUnowned,
-                                        child: ArtworkImage(
-                                          key: ValueKey('morph_${track.id}'),
-                                          url: highResArtworkUrl(
-                                            track.artworkUrl,
-                                          ),
-                                          size: artSize,
-                                          radius: artRadius,
-                                          kind: track.kind,
-                                          fadeInDuration: Duration.zero,
-                                          cacheWidth: 1024,
-                                        ),
-                                      ),
-                                    ),
-                                    if (t > 0.85 && _skipOverlayLabel != null)
-                                      Center(
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 18,
-                                            vertical: 10,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.black
-                                                .withValues(alpha: 0.72),
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                          ),
-                                          child: Text(
-                                            _skipOverlayLabel!,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 20,
-                                              fontWeight: FontWeight.w800,
-                                              fontFeatures: [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    if (t > 0.85 &&
-                                        track.kind.isLongForm &&
-                                        playback.completedLongFormTrack?.id ==
-                                            track.id)
-                                      _buildSuggestedNextOverlay(
-                                        context,
-                                        track,
-                                        artRadius,
-                                      ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -855,26 +814,22 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
           ],
         );
 
-    return GestureDetector(
-      onHorizontalDragEnd: track.kind.isLongForm
-          ? (details) {
-              final v = details.primaryVelocity ?? 0;
-              if (v < -250) {
-                unawaited(HapticFeedback.lightImpact());
-                final cur = handler.currentPosition;
-                final target = cur - const Duration(seconds: 10);
-                handler.seek(target < Duration.zero ? Duration.zero : target);
-              } else if (v > 250) {
-                unawaited(HapticFeedback.lightImpact());
-                final cur = handler.currentPosition;
-                final target = cur + const Duration(seconds: 30);
-                final dur = playback.duration;
-                handler.seek(
-                  dur > Duration.zero && target > dur ? dur : target,
-                );
-              }
-            }
-          : null,
+    return _SpokenWordSwipeWrapper(
+      enabled: track.kind.isLongForm,
+      accent: accent,
+      fg: fg,
+      compact: true,
+      onBack10: () {
+        final cur = handler.currentPosition;
+        final target = cur - const Duration(seconds: 10);
+        handler.seek(target < Duration.zero ? Duration.zero : target);
+      },
+      onForward30: () {
+        final cur = handler.currentPosition;
+        final target = cur + const Duration(seconds: 30);
+        final dur = playback.duration;
+        handler.seek(dur > Duration.zero && target > dur ? dur : target);
+      },
       child: InkWell(
         onTap: onTap,
       child: Padding(
@@ -2523,6 +2478,201 @@ class _SyncedQueuePagerState extends State<_SyncedQueuePager> {
         physics: widget.physics,
         itemCount: widget.itemCount,
         itemBuilder: widget.itemBuilder,
+      ),
+    );
+  }
+}
+
+/// Interactive list-style swipe wrapper for spoken-word artwork & mini-player:
+/// - Swipe LEFT (`dx < 0`): shifts content left, reveals `+30s` on right, seeks forward 30s.
+/// - Swipe RIGHT (`dx > 0`): shifts content right, reveals `-10s` on left, seeks back 10s.
+class _SpokenWordSwipeWrapper extends StatefulWidget {
+  const _SpokenWordSwipeWrapper({
+    required this.enabled,
+    required this.accent,
+    required this.fg,
+    required this.onBack10,
+    required this.onForward30,
+    required this.child,
+    this.compact = false,
+  });
+
+  final bool enabled;
+  final Color accent;
+  final Color fg;
+  final VoidCallback onBack10;
+  final VoidCallback onForward30;
+  final Widget child;
+  final bool compact;
+
+  @override
+  State<_SpokenWordSwipeWrapper> createState() =>
+      _SpokenWordSwipeWrapperState();
+}
+
+class _SpokenWordSwipeWrapperState extends State<_SpokenWordSwipeWrapper>
+    with SingleTickerProviderStateMixin {
+  static const double _maxOffset = 88.0;
+  static const double _threshold = 52.0;
+
+  double _offset = 0.0;
+  bool _passedThreshold = false;
+  late final AnimationController _bounceCtrl;
+  double _bounceStart = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _bounceCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    )..addListener(() {
+        final v = Curves.easeOutCubic.transform(_bounceCtrl.value);
+        setState(() => _offset = lerpDouble(_bounceStart, 0.0, v)!);
+      });
+  }
+
+  @override
+  void dispose() {
+    _bounceCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    _bounceCtrl.stop();
+    final delta = details.primaryDelta ?? 0.0;
+    // Slight rubber-band resistance once past the trigger threshold.
+    final resistance = _offset.abs() >= _threshold ? 0.45 : 1.0;
+    final next = (_offset + delta * resistance).clamp(-_maxOffset, _maxOffset);
+    final crossed = next.abs() >= _threshold;
+    if (crossed && !_passedThreshold) {
+      unawaited(HapticFeedback.lightImpact());
+    }
+    setState(() {
+      _offset = next;
+      _passedThreshold = crossed;
+    });
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    final v = details.primaryVelocity ?? 0.0;
+    final shouldForward30 = _offset <= -_threshold || v < -300;
+    final shouldBack10 = _offset >= _threshold || v > 300;
+
+    if (shouldForward30) {
+      if (!_passedThreshold) unawaited(HapticFeedback.lightImpact());
+      widget.onForward30();
+    } else if (shouldBack10) {
+      if (!_passedThreshold) unawaited(HapticFeedback.lightImpact());
+      widget.onBack10();
+    }
+
+    _bounceStart = _offset;
+    _passedThreshold = false;
+    _bounceCtrl.forward(from: 0.0);
+  }
+
+  void _onDragCancel() {
+    _bounceStart = _offset;
+    _passedThreshold = false;
+    _bounceCtrl.forward(from: 0.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) return widget.child;
+
+    final progress = (_offset.abs() / _threshold).clamp(0.0, 1.0);
+    final active = _offset.abs() >= _threshold;
+    final iconColor = active ? widget.accent : widget.fg.withValues(alpha: 0.72);
+    final iconSize = widget.compact ? 22.0 : 30.0;
+    final labelSize = widget.compact ? 11.0 : 13.0;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragUpdate: _onDragUpdate,
+      onHorizontalDragEnd: _onDragEnd,
+      onHorizontalDragCancel: _onDragCancel,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (_offset > 2)
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 16),
+                  child: Opacity(
+                    opacity: progress,
+                    child: Transform.scale(
+                      scale: 0.75 + 0.25 * progress,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.replay_10_rounded,
+                            size: iconSize,
+                            color: iconColor,
+                          ),
+                          Text(
+                            '-10s',
+                            style: TextStyle(
+                              fontSize: labelSize,
+                              fontWeight: FontWeight.w700,
+                              color: iconColor,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (_offset < -2)
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 16),
+                  child: Opacity(
+                    opacity: progress,
+                    child: Transform.scale(
+                      scale: 0.75 + 0.25 * progress,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.forward_30_rounded,
+                            size: iconSize,
+                            color: iconColor,
+                          ),
+                          Text(
+                            '+30s',
+                            style: TextStyle(
+                              fontSize: labelSize,
+                              fontWeight: FontWeight.w700,
+                              color: iconColor,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Transform.translate(
+            offset: Offset(_offset, 0),
+            child: widget.child,
+          ),
+        ],
       ),
     );
   }
