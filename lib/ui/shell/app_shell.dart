@@ -380,29 +380,16 @@ class _YtmBottomBar extends ConsumerWidget {
                       color: selectedIndex == i ? activeColor : inactiveColor,
                     ),
                     const SizedBox(height: 3),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          items[i].$3,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: selectedIndex == i
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                            color:
-                                selectedIndex == i ? activeColor : inactiveColor,
-                          ),
-                        ),
-                        if (offlineMode && i == 2) ...[
-                          const SizedBox(width: 3),
-                          Icon(
-                            Icons.cloud_off_rounded,
-                            size: 11,
-                            color: scheme.primary,
-                          ),
-                        ],
-                      ],
+                    Text(
+                      items[i].$3,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: selectedIndex == i
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color:
+                            selectedIndex == i ? activeColor : inactiveColor,
+                      ),
                     ),
                   ],
                 ),
