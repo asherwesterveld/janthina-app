@@ -452,9 +452,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ListView.separated(
                       scrollDirection: Axis.horizontal,
                       padding: EdgeInsets.fromLTRB(
-                        _category != null ? 54 : 16,
-                        2,
                         16,
+                        2,
+                        _category != null ? 54 : 16,
                         4,
                       ),
                       itemCount: categories.length,
@@ -465,6 +465,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         return FilterChip(
                           label: Text(_categoryLabel(cat)),
                           selected: selected,
+                          showCheckmark: false,
+                          selectedColor: scheme.primary,
+                          labelStyle: TextStyle(
+                            color: selected ? Colors.black : scheme.onSurface,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                          ),
                           visualDensity: VisualDensity.compact,
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
@@ -476,14 +483,25 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ),
                     if (_category != null)
                       Positioned(
-                        left: 0,
+                        right: 0,
                         top: 0,
                         bottom: 0,
                         child: Row(
                           children: [
                             Container(
+                              width: 14,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    scaffoldBg.withValues(alpha: 0),
+                                    scaffoldBg,
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Container(
                               color: scaffoldBg,
-                              padding: const EdgeInsets.only(left: 16, right: 4),
+                              padding: const EdgeInsets.only(left: 4, right: 16),
                               alignment: Alignment.center,
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(999),
@@ -497,17 +515,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                     size: 16,
                                     color: scheme.onSurface,
                                   ),
-                                ),
-                              ),
-                            ),
-                            Container(
-                              width: 14,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    scaffoldBg,
-                                    scaffoldBg.withValues(alpha: 0),
-                                  ],
                                 ),
                               ),
                             ),

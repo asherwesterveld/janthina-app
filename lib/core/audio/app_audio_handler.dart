@@ -192,6 +192,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       );
     }
 
+    _restoreLastSession();
+
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
 
@@ -656,6 +658,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
     var effectiveTracks = tracks;
     var effectiveInitialIndex = initialIndex.clamp(0, tracks.length - 1);
+    if (effectiveTracks[effectiveInitialIndex].kind.isLongForm) {
+      effectiveTracks = [effectiveTracks[effectiveInitialIndex]];
+      effectiveInitialIndex = 0;
+    }
     if (!_isCasting && _settings.offlineMode) {
       final requestedId = tracks[effectiveInitialIndex].id;
       final downloaded = [
@@ -712,6 +718,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       clearCompletedLongForm: true,
       clearError: true,
     ));
+    _persistLastPlaybackState(positionOverride: resumeAt);
 
     try {
       await _engine.loadQueue(
@@ -756,6 +763,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final nextQueue = _queueCtrl.queue;
     queue.add(nextQueue.map(_toMediaItem).toList());
     _emit(_snapshot.copyWith(queue: nextQueue));
+    _persistLastPlaybackState();
     await _engine.insertTrack(insertAt, track);
   }
 
@@ -772,6 +780,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final nextQueue = _queueCtrl.queue;
     queue.add(nextQueue.map(_toMediaItem).toList());
     _emit(_snapshot.copyWith(queue: nextQueue));
+    _persistLastPlaybackState();
     await _engine.appendTrack(track);
   }
 
@@ -800,6 +809,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final nextQueue = _queueCtrl.queue;
     queue.add(nextQueue.map(_toMediaItem).toList());
     _emit(_snapshot.copyWith(queue: nextQueue));
+    _persistLastPlaybackState();
 
     for (final t in unique) {
       await _engine.appendTrack(t);
@@ -815,6 +825,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       queue: nextQueue,
       currentIndex: _queueCtrl.currentIndex,
     ));
+    _persistLastPlaybackState();
     await _engine.moveTrack(oldIndex, newIndex);
   }
 
@@ -830,6 +841,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       currentIndex: res.newIndex,
       currentTrack: nextTrack,
     ));
+    _persistLastPlaybackState();
 
     if (res.removedCurrent) {
       await _engine.removeTrackAt(index);
@@ -1070,6 +1082,47 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     );
   }
 
+  void _restoreLastSession() {
+    if (_snapshot.currentTrack != null || !_queueCtrl.isEmpty) return;
+    final saved = _storage.loadLastPlaybackState();
+    if (saved == null || saved.queue.isEmpty) return;
+    final current = saved.queue[saved.currentIndex];
+    final safeQueue = current.kind.isLongForm ? [current] : saved.queue;
+    final safeIdx = current.kind.isLongForm ? 0 : saved.currentIndex;
+    _queueCtrl.setQueue(safeQueue, initialIndex: safeIdx);
+    final resumePos = current.kind.isLongForm
+        ? (_resumeCache[current.id] ?? saved.position)
+        : saved.position;
+    final speed = _storage.getSpeed(current.kind);
+    positionNotifier.value = resumePos;
+    queue.add(safeQueue.map(_toMediaItem).toList());
+    mediaItem.add(_toMediaItem(current));
+    _emit(_snapshot.copyWith(
+      queue: safeQueue,
+      currentIndex: safeIdx,
+      currentTrack: current,
+      position: resumePos,
+      duration: current.duration,
+      speed: speed,
+      isPlaying: false,
+      isBuffering: false,
+    ));
+  }
+
+  void _persistLastPlaybackState({Duration? positionOverride}) {
+    final q = _snapshot.queue;
+    final idx = _snapshot.currentIndex;
+    if (q.isEmpty || idx < 0 || idx >= q.length) return;
+    final pos = positionOverride ?? positionNotifier.value;
+    unawaited(
+      _storage.saveLastPlaybackState(
+        queue: q,
+        currentIndex: idx,
+        positionMs: pos.inMilliseconds,
+      ),
+    );
+  }
+
   Future<void> _saveCurrentProgress({bool force = false}) async {
     final track = _snapshot.currentTrack;
     if (track == null) return;
@@ -1079,6 +1132,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (track.kind.isLongForm && pos.inSeconds > 2) {
       await _saveResumePos(track.id, pos);
     }
+    _persistLastPlaybackState(positionOverride: pos);
     if (track.source == MediaSource.jellyfin &&
         track.kind != MediaKind.podcast &&
         _jellyfin.isAuthenticated &&
@@ -1169,6 +1223,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   @override
   Future<void> seek(Duration position) async {
     positionNotifier.value = position;
+    if (!_isCasting && _localEngine.processingState == ProcessingState.idle) {
+      _persistLastPlaybackState(positionOverride: position);
+      return;
+    }
     await _engine.seek(position);
     if (_isCasting && _cast != null) {
       _emit(_snapshot.copyWith(position: position));

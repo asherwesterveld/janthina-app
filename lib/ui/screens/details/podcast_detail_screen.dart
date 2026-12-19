@@ -268,7 +268,7 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                           ? null
                           : () => ref
                               .read(audioHandlerProvider)
-                              .playQueue(_episodes),
+                              .playSingle(_episodes.first),
                       icon: const Icon(Icons.play_arrow_rounded),
                       label: const Text('Latest'),
                     ),
@@ -536,7 +536,7 @@ class _PodcastEpisodeRow extends ConsumerWidget {
                     tooltip: 'Play episode',
                     onPressed: () => ref
                         .read(audioHandlerProvider)
-                        .playQueue(allEpisodes, initialIndex: playIndex),
+                        .playSingle(episode),
                   ),
                   const SizedBox(width: 6),
                   Expanded(

@@ -28,6 +28,7 @@ class _AppShellState extends ConsumerState<AppShell>
   late final AnimationController _playerController;
   final ValueNotifier<int> _tabIndexNotifier = ValueNotifier<int>(0);
   final ValueNotifier<int> _searchFocusTickNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<int> _homeResetTickNotifier = ValueNotifier<int>(0);
 
   final List<GlobalKey<NavigatorState>> _tabNavKeys = [
     GlobalKey<NavigatorState>(),
@@ -75,6 +76,7 @@ class _AppShellState extends ConsumerState<AppShell>
     _playerController.dispose();
     _tabIndexNotifier.dispose();
     _searchFocusTickNotifier.dispose();
+    _homeResetTickNotifier.dispose();
     super.dispose();
   }
 
@@ -140,7 +142,9 @@ class _AppShellState extends ConsumerState<AppShell>
   void _onTabSelected(int index) {
     if (index == _tabIndex) {
       _tabNavKeys[index].currentState?.popUntil((r) => r.isFirst);
-      if (index == 1) {
+      if (index == 0) {
+        _homeResetTickNotifier.value++;
+      } else if (index == 1) {
         _searchFocusTickNotifier.value++;
       }
     } else {
@@ -248,6 +252,7 @@ class _AppShellState extends ConsumerState<AppShell>
                   0,
                   HomeScreen(
                     onOpenLogin: () => setState(() => _skippedLogin = false),
+                    resetTickListenable: _homeResetTickNotifier,
                   ),
                 ),
                 if (_builtTabs.contains(1))

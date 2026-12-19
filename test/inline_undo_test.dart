@@ -1,9 +1,12 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:janthina/core/models/media_models.dart';
 import 'package:janthina/core/storage/app_database.dart';
+import 'package:janthina/core/storage/app_storage.dart';
 import 'package:janthina/core/storage/library_db.dart';
 import 'package:janthina/ui/widgets/inline_undo_row.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('LibraryDb whole-item bookmarks', () {
@@ -141,6 +144,46 @@ void main() {
       // Navigate away / unmount widget before 5 seconds elapse.
       await tester.pumpWidget(const MaterialApp(home: Scaffold()));
       expect(committed, 1);
+    });
+  });
+
+  group('AppStorage last playback state persistence', () {
+    test('saveLastPlaybackState and loadLastPlaybackState round-trip', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storage = AppStorage(prefs);
+
+      expect(storage.loadLastPlaybackState(), isNull);
+
+      const tracks = [
+        AudioTrack(
+          id: 't1',
+          title: 'Track One',
+          artist: 'Artist A',
+          duration: Duration(seconds: 180),
+          kind: MediaKind.music,
+        ),
+        AudioTrack(
+          id: 't2',
+          title: 'Track Two',
+          artist: 'Artist B',
+          duration: Duration(seconds: 210),
+          kind: MediaKind.music,
+        ),
+      ];
+
+      await storage.saveLastPlaybackState(
+        queue: tracks,
+        currentIndex: 1,
+        positionMs: 45000,
+      );
+
+      final restored = storage.loadLastPlaybackState();
+      expect(restored, isNotNull);
+      expect(restored!.queue, hasLength(2));
+      expect(restored.queue[1].id, 't2');
+      expect(restored.currentIndex, 1);
+      expect(restored.position, const Duration(seconds: 45));
     });
   });
 }

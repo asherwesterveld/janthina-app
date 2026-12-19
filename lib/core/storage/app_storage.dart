@@ -48,6 +48,7 @@ class AppStorage {
   static const _recentSearchQueriesKey = 'recent_search_queries_v1';
   static const _recentSearchSelectionsKey = 'recent_search_selections_v1';
   static const _pinnedItemsKey = 'pinned_items_v1';
+  static const _lastPlaybackStateKey = 'last_playback_state_v1';
 
   List<PinnedItem> loadPinnedItems() {
     final raw = _prefs.getStringList(_pinnedItemsKey) ?? const [];
@@ -358,5 +359,58 @@ class AppStorage {
 
   Future<void> clearRecentSearchSelections() async {
     await _prefs.remove(_recentSearchSelectionsKey);
+  }
+
+  Future<void> saveLastPlaybackState({
+    required List<AudioTrack> queue,
+    required int currentIndex,
+    required int positionMs,
+  }) async {
+    if (queue.isEmpty || currentIndex < 0 || currentIndex >= queue.length) {
+      await _prefs.remove(_lastPlaybackStateKey);
+      return;
+    }
+    var trimmedQueue = queue;
+    var trimmedIndex = currentIndex;
+    if (queue.length > 100) {
+      final start = (currentIndex - 20).clamp(0, queue.length - 100);
+      trimmedQueue = queue.sublist(start, start + 100);
+      trimmedIndex = currentIndex - start;
+    }
+    final payload = {
+      'queue': trimmedQueue.map((t) => t.toJson()).toList(),
+      'currentIndex': trimmedIndex,
+      'positionMs': positionMs < 0 ? 0 : positionMs,
+    };
+    await _prefs.setString(_lastPlaybackStateKey, jsonEncode(payload));
+  }
+
+  ({List<AudioTrack> queue, int currentIndex, Duration position})?
+      loadLastPlaybackState() {
+    final raw = _prefs.getString(_lastPlaybackStateKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      final qRaw = decoded['queue'];
+      if (qRaw is! List || qRaw.isEmpty) return null;
+      final parsed = <AudioTrack>[];
+      for (final item in qRaw) {
+        if (item is Map<String, dynamic>) {
+          parsed.add(AudioTrack.fromJson(item));
+        }
+      }
+      if (parsed.isEmpty) return null;
+      final idx =
+          ((decoded['currentIndex'] as num?)?.toInt() ?? 0).clamp(0, parsed.length - 1);
+      final posMs = (decoded['positionMs'] as num?)?.toInt() ?? 0;
+      return (
+        queue: parsed,
+        currentIndex: idx,
+        position: Duration(milliseconds: posMs < 0 ? 0 : posMs),
+      );
+    } catch (_) {
+      return null;
+    }
   }
 }

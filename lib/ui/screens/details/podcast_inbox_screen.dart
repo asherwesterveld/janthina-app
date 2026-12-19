@@ -45,7 +45,7 @@ class PodcastInboxScreen extends ConsumerWidget {
                 ),
                 onTap: () => ref
                     .read(audioHandlerProvider)
-                    .playQueue(episodes, initialIndex: i),
+                    .playSingle(ep),
               );
             },
           );

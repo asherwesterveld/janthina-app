@@ -461,9 +461,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final artLeft = lerpDouble(miniArtLeft, drawerArtLeft, t)!;
         final artTop = lerpDouble(miniArtTop, drawerArtTop, t)!;
         final artRadius = lerpDouble(4.0, drawerArtRadius, t)!;
-        final miniUsesPager = t <= 0.001 && playback.queue.length > 1;
-        final useFullPager =
-            !miniUsesPager && t >= 0.999 && d < 0.995 && playback.queue.length > 1;
+        final miniUsesPager =
+            t <= 0.001 && !track.kind.isLongForm && playback.queue.length > 1;
+        final useFullPager = !miniUsesPager &&
+            !track.kind.isLongForm &&
+            t >= 0.999 &&
+            d < 0.995 &&
+            playback.queue.length > 1;
         final showMorphArt = !miniUsesPager && !useFullPager && (t < 0.99 || d < 0.995);
 
         // Faster dim for non-cover full-player UI when minimizing
@@ -658,7 +662,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             width: artSize,
                             height: artSize,
                             child: IgnorePointer(
-                              ignoring: t > 0.5 && d > 0.05,
+                              ignoring: t > 0.5 && d > 0.52,
                               child: GestureDetector(
                                 onTap: t < 0.5 ? _expand : null,
                                 onHorizontalDragEnd:
@@ -851,8 +855,28 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
           ],
         );
 
-    return InkWell(
-      onTap: onTap,
+    return GestureDetector(
+      onHorizontalDragEnd: track.kind.isLongForm
+          ? (details) {
+              final v = details.primaryVelocity ?? 0;
+              if (v < -250) {
+                unawaited(HapticFeedback.lightImpact());
+                final cur = handler.currentPosition;
+                final target = cur - const Duration(seconds: 10);
+                handler.seek(target < Duration.zero ? Duration.zero : target);
+              } else if (v > 250) {
+                unawaited(HapticFeedback.lightImpact());
+                final cur = handler.currentPosition;
+                final target = cur + const Duration(seconds: 30);
+                final dur = playback.duration;
+                handler.seek(
+                  dur > Duration.zero && target > dur ? dur : target,
+                );
+              }
+            }
+          : null,
+      child: InkWell(
+        onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.only(right: 4),
         child: Row(
@@ -991,6 +1015,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
           ],
         ),
       ),
+    ),
     );
   }
 

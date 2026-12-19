@@ -23,9 +23,14 @@ double _shelfItemWidth(BuildContext context) {
 }
 
 class HomeScreen extends ConsumerStatefulWidget {
-  const HomeScreen({super.key, required this.onOpenLogin});
+  const HomeScreen({
+    super.key,
+    required this.onOpenLogin,
+    this.resetTickListenable,
+  });
 
   final VoidCallback onOpenLogin;
+  final Listenable? resetTickListenable;
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -33,6 +38,43 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   _HomeFilter _filter = _HomeFilter.all;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.resetTickListenable?.addListener(_onHomeReset);
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.resetTickListenable != widget.resetTickListenable) {
+      oldWidget.resetTickListenable?.removeListener(_onHomeReset);
+      widget.resetTickListenable?.addListener(_onHomeReset);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.resetTickListenable?.removeListener(_onHomeReset);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onHomeReset() {
+    if (!mounted) return;
+    if (_filter != _HomeFilter.all) {
+      setState(() => _filter = _HomeFilter.all);
+    }
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
 
   Future<void> _shuffleAllMusic(HomeFeedData data) async {
     var songs = ref.read(songsProvider).value ?? const <AudioTrack>[];
@@ -88,6 +130,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ref.invalidate(newReleasesProvider);
       },
       child: CustomScrollView(
+        controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverAppBar(
@@ -1668,7 +1711,7 @@ class _PodcastInboxRow extends ConsumerWidget {
         ),
         onTap: () => ref
             .read(audioHandlerProvider)
-            .playQueue(allEpisodes, initialIndex: index),
+            .playSingle(episode),
       ),
     );
   }
