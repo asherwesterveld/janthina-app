@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Default Media Receiver; switch back to 788D3B5E once Cast devices are registered in Google Cast Console -->
-    <string name="cast_receiver_app_id" translatable="false">CC1AD845</string>
+    <!-- Published custom Cast Receiver App ID for Janthina -->
+    <string name="cast_receiver_app_id" translatable="false">788D3B5E</string>
 </resources>
