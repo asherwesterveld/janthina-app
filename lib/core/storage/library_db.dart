@@ -425,6 +425,13 @@ class LibraryDb {
     return rows.map(_episodeFromRow).toList();
   }
 
+  Future<List<AudioTrack>> getAllCachedPodcastEpisodes() async {
+    final rows = await (_db.select(_db.podcastEpisodes)
+          ..orderBy([(t) => OrderingTerm.desc(t.publishedAtMs)]))
+        .get();
+    return rows.map(_episodeFromRow).toList();
+  }
+
   Stream<List<AudioTrack>> watchCachedInboxEpisodes(
     List<String> feedUrls, {
     int perShowLimit = 3,
@@ -575,6 +582,22 @@ class LibraryDb {
         );
   }
 
+  Future<List<({String trackId, Duration position, int updatedAt})>>
+      getResumeHistoryEntries() async {
+    final rows = await (_db.select(_db.resumePositions)
+          ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
+        .get();
+    return rows
+        .map(
+          (r) => (
+            trackId: r.trackId,
+            position: Duration(milliseconds: r.positionMs),
+            updatedAt: r.updatedAt,
+          ),
+        )
+        .toList();
+  }
+
   Future<void> saveBookmark({
     required String id,
     required String trackId,
@@ -592,6 +615,57 @@ class LibraryDb {
             createdAt: _nowMs(),
           ),
         );
+  }
+
+  /// Sentinel `positionMs == -1` represents a whole-item bookmark (saved for later).
+  static const int wholeItemPositionMs = -1;
+
+  Future<List<Bookmark>> getAllBookmarks() async {
+    return (_db.select(_db.bookmarks)
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+        .get();
+  }
+
+  Future<bool> hasWholeItemBookmark(String trackId) async {
+    final row = await (_db.select(_db.bookmarks)
+          ..where(
+            (t) =>
+                t.trackId.equals(trackId) &
+                t.positionMs.equals(wholeItemPositionMs),
+          )
+          ..limit(1))
+        .getSingleOrNull();
+    return row != null;
+  }
+
+  Future<bool> toggleWholeItemBookmark(
+    String trackId, {
+    String serverId = '',
+  }) async {
+    final existing = await (_db.select(_db.bookmarks)
+          ..where(
+            (t) =>
+                t.trackId.equals(trackId) &
+                t.positionMs.equals(wholeItemPositionMs),
+          )
+          ..limit(1))
+        .getSingleOrNull();
+    if (existing != null) {
+      await (_db.delete(_db.bookmarks)..where((t) => t.id.equals(existing.id)))
+          .go();
+      return false;
+    }
+    await _db.into(_db.bookmarks).insertOnConflictUpdate(
+          BookmarksCompanion.insert(
+            id: 'whole_$trackId',
+            trackId: trackId,
+            serverId: Value(serverId),
+            positionMs: wholeItemPositionMs,
+            note: '',
+            createdAt: _nowMs(),
+          ),
+        );
+    return true;
   }
 
   Future<List<Map<String, dynamic>>> getBookmarks(String trackId) async {

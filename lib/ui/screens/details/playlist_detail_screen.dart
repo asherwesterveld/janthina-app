@@ -6,6 +6,7 @@ import '../../../core/providers/app_providers.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/edge_safe_dismissible.dart';
 import '../../widgets/external_links.dart';
+import '../../widgets/inline_undo_row.dart';
 import '../../widgets/media_track_tile.dart';
 
 enum _PlaylistSort {
@@ -643,79 +644,88 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                 itemBuilder: (context, i) {
                   final entry = displayedEntries[i];
                   final track = entry.track;
-                  return EdgeSafeDismissible(
-                    key: ValueKey('pl_${entry.entryId}_$i'),
-                    background: Container(
-                      alignment: Alignment.centerLeft,
-                      padding: const EdgeInsets.only(left: 16),
-                      color: scheme.primary.withValues(alpha: 0.22),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.queue_play_next_rounded,
+                  final trackTile = MediaTrackTile(
+                    track: track,
+                    isCurrent: currentTrackId == track.id,
+                    isPlaying: isPlaying,
+                    enableSwipeActions: false,
+                    onRemoveFromPlaylist:
+                        widget.isFavorites ? null : () => _removeEntry(i, entry),
+                    onTap: () => ref
+                        .read(audioHandlerProvider)
+                        .playQueue(tracks, initialIndex: i),
+                  );
+                  final playNextBg = Container(
+                    alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.only(left: 16),
+                    color: scheme.primary.withValues(alpha: 0.22),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.queue_play_next_rounded, color: scheme.primary),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Play next',
+                          style: TextStyle(
                             color: scheme.primary,
+                            fontWeight: FontWeight.w600,
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Play next',
-                            style: TextStyle(
-                              color: scheme.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    secondaryBackground: Container(
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 16),
-                      color: Colors.redAccent.withValues(alpha: 0.3),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Remove',
-                            style: TextStyle(
-                              color: Colors.redAccent,
-                              fontWeight: FontWeight.w600,
+                  );
+                  if (widget.isFavorites) {
+                    return EdgeSafeDismissible(
+                      key: ValueKey('pl_${entry.entryId}_$i'),
+                      background: playNextBg,
+                      secondaryBackground: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 16),
+                        color: scheme.secondary.withValues(alpha: 0.25),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Add to queue',
+                              style: TextStyle(
+                                color: scheme.secondary,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                          SizedBox(width: 8),
-                          Icon(
-                            Icons.delete_outline_rounded,
-                            color: Colors.redAccent,
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            Icon(Icons.add_to_queue_rounded, color: scheme.secondary),
+                          ],
+                        ),
                       ),
-                    ),
-                    confirmDismiss: (direction) async {
-                      if (direction == DismissDirection.startToEnd) {
-                        await ref
-                            .read(audioHandlerProvider)
-                            .enqueueNext(track);
-                        if (context.mounted) {
-                          showAppToast(
-                            context,
-                            ref,
-                            'Playing "${track.title}" next',
-                          );
+                      confirmDismiss: (direction) async {
+                        if (direction == DismissDirection.startToEnd) {
+                          await ref.read(audioHandlerProvider).enqueueNext(track);
+                          if (context.mounted) {
+                            showAppToast(context, ref, 'Playing "${track.title}" next');
+                          }
+                        } else {
+                          await ref.read(audioHandlerProvider).enqueueLast(track);
+                          if (context.mounted) {
+                            showAppToast(context, ref, 'Added "${track.title}" to queue');
+                          }
                         }
                         return false;
+                      },
+                      child: trackTile,
+                    );
+                  }
+                  return SwipeWithInlineUndo(
+                    key: ValueKey('pl_${entry.entryId}_$i'),
+                    undoLabel: 'Removed from playlist',
+                    rightBackground: playNextBg,
+                    onSwipeRight: () async {
+                      await ref.read(audioHandlerProvider).enqueueNext(track);
+                      if (context.mounted) {
+                        showAppToast(context, ref, 'Playing "${track.title}" next');
                       }
-                      return true;
                     },
-                    onDismissed: (_) => _removeEntry(i, entry),
-                    child: MediaTrackTile(
-                      track: track,
-                      isCurrent: currentTrackId == track.id,
-                      isPlaying: isPlaying,
-                      enableSwipeActions: false,
-                      onRemoveFromPlaylist: () => _removeEntry(i, entry),
-                      onTap: () => ref
-                          .read(audioHandlerProvider)
-                          .playQueue(tracks, initialIndex: i),
-                    ),
+                    onCommit: () => _removeEntry(i, entry),
+                    child: trackTile,
                   );
                 },
               ),

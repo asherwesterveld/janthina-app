@@ -1,10 +1,15 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../core/storage/library_db.dart' show EpisodeStateRecord;
 import 'artwork_image.dart';
 import 'edge_safe_dismissible.dart';
 import 'external_links.dart';
+import 'inline_undo_row.dart';
+import 'media_context_menu.dart';
 import 'playing_indicator.dart';
 
 class MediaTrackTile extends ConsumerWidget {
@@ -80,24 +85,134 @@ class MediaTrackTile extends ConsumerWidget {
       ),
       trailing: IconButton(
         icon: const Icon(Icons.more_vert_rounded, size: 20),
-        onPressed: () => showTrackOptionsSheet(
+        onPressed: () => showMediaContextMenu(
           context,
           ref,
-          track,
-          isPodcastInbox: isPodcastInbox,
+          MediaMenuTarget.track(track),
           onOpenAlbum: onOpenAlbum,
           onOpenArtist: onOpenArtist,
           onRemoveFromPlaylist: onRemoveFromPlaylist,
         ),
       ),
       onTap: onTap,
+      onLongPress: () => showMediaContextMenu(
+        context,
+        ref,
+        MediaMenuTarget.track(track),
+        onOpenAlbum: onOpenAlbum,
+        onOpenArtist: onOpenArtist,
+        onRemoveFromPlaylist: onRemoveFromPlaylist,
+      ),
     );
 
     final wrapped = GrayscaleIf(enabled: track.isUnowned, child: tile);
     if (!enableSwipeActions || track.isUnowned) return wrapped;
 
+    if (track.kind == MediaKind.podcast) {
+      final epStates =
+          ref.watch(episodeStatesProvider).value ?? const <String, EpisodeStateRecord>{};
+      final isPlayed = epStates[track.id]?.played ?? false;
+      final rightBg = Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 16),
+        color: const Color(0xFF10B981).withValues(alpha: 0.22),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.check_circle_outline_rounded,
+              color: Color(0xFF10B981),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              isPlayed ? 'Unplayed' : 'Played',
+              style: const TextStyle(
+                color: Color(0xFF10B981),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+      if (isPodcastInbox) {
+        return SwipeWithInlineUndo(
+          key: ValueKey('mtt_pod_inbox_${track.id}'),
+          undoLabel: 'Removed from inbox',
+          swipeLeftIcon: Icons.inbox_outlined,
+          rightBackground: rightBg,
+          onSwipeRight: () {
+            unawaited(
+              ref.read(libraryDbProvider).setEpisodePlayed(track.id, !isPlayed),
+            );
+          },
+          onCommit: () {
+            unawaited(
+              ref.read(libraryDbProvider).setEpisodeInInbox(track.id, false),
+            );
+            ref.invalidate(podcastInboxProvider);
+          },
+          child: wrapped,
+        );
+      }
+      return EdgeSafeDismissible(
+        key: ValueKey('mtt_pod_${track.id}'),
+        direction: DismissDirection.startToEnd,
+        background: rightBg,
+        confirmDismiss: (_) async {
+          unawaited(HapticFeedback.lightImpact());
+          await ref
+              .read(libraryDbProvider)
+              .setEpisodePlayed(track.id, !isPlayed);
+          return false;
+        },
+        child: wrapped,
+      );
+    }
+
+    if (track.kind == MediaKind.audiobook) {
+      final dur = track.duration;
+      final isPlayed = dur > Duration.zero &&
+          track.resumePosition.inMilliseconds >= (dur.inMilliseconds * 0.95);
+      return EdgeSafeDismissible(
+        key: ValueKey('mtt_book_${track.id}'),
+        direction: DismissDirection.startToEnd,
+        background: Container(
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.only(left: 16),
+          color: const Color(0xFF10B981).withValues(alpha: 0.22),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.check_circle_outline_rounded,
+                color: Color(0xFF10B981),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                isPlayed ? 'Unplayed' : 'Played',
+                style: const TextStyle(
+                  color: Color(0xFF10B981),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        confirmDismiss: (_) async {
+          unawaited(HapticFeedback.lightImpact());
+          await ref.read(libraryDbProvider).saveResumePosition(
+                track.id,
+                isPlayed ? Duration.zero : dur,
+              );
+          ref.invalidate(audiobooksProvider);
+          return false;
+        },
+        child: wrapped,
+      );
+    }
+
     return EdgeSafeDismissible(
-      key: ValueKey('mtt_${track.id}_${isPodcastInbox ? 'inbox' : 'std'}'),
+      key: ValueKey('mtt_${track.id}_std'),
       background: Container(
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 16),
@@ -120,29 +235,24 @@ class MediaTrackTile extends ConsumerWidget {
       secondaryBackground: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 16),
-        color: (isPodcastInbox ? Colors.redAccent : scheme.secondary)
-            .withValues(alpha: 0.25),
+        color: scheme.secondary.withValues(alpha: 0.25),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              isPodcastInbox ? 'Remove' : 'Add to queue',
+              'Add to queue',
               style: TextStyle(
-                color: isPodcastInbox ? Colors.redAccent : scheme.secondary,
+                color: scheme.secondary,
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(width: 8),
-            Icon(
-              isPodcastInbox
-                  ? Icons.inbox_outlined
-                  : Icons.add_to_queue_rounded,
-              color: isPodcastInbox ? Colors.redAccent : scheme.secondary,
-            ),
+            Icon(Icons.add_to_queue_rounded, color: scheme.secondary),
           ],
         ),
       ),
       confirmDismiss: (direction) async {
+        unawaited(HapticFeedback.lightImpact());
         if (direction == DismissDirection.startToEnd) {
           await ref.read(audioHandlerProvider).enqueueNext(track);
           if (context.mounted) {
@@ -150,25 +260,9 @@ class MediaTrackTile extends ConsumerWidget {
           }
           return false;
         }
-        if (isPodcastInbox) {
-          await ref.read(libraryDbProvider).setEpisodeInInbox(track.id, false);
-          ref.invalidate(podcastInboxProvider);
-          if (context.mounted) {
-            showAppToast(
-              context,
-              ref,
-              'Removed "${track.title}" from Inbox',
-            );
-          }
-        } else {
-          await ref.read(audioHandlerProvider).enqueueLast(track);
-          if (context.mounted) {
-            showAppToast(
-              context,
-              ref,
-              'Added "${track.title}" to queue',
-            );
-          }
+        await ref.read(audioHandlerProvider).enqueueLast(track);
+        if (context.mounted) {
+          showAppToast(context, ref, 'Added "${track.title}" to queue');
         }
         return false;
       },

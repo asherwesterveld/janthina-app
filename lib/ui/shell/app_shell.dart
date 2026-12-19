@@ -261,7 +261,12 @@ class _AppShellState extends ConsumerState<AppShell>
                 else
                   const SizedBox.shrink(),
                 if (_builtTabs.contains(2))
-                  _buildTabNavigator(2, const LibraryScreen())
+                  _buildTabNavigator(
+                    2,
+                    LibraryScreen(
+                      onOpenLogin: () => setState(() => _skippedLogin = false),
+                    ),
+                  )
                 else
                   const SizedBox.shrink(),
               ],

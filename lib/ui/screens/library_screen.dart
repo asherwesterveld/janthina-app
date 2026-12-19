@@ -1,48 +1,212 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
-import '../widgets/app_routes.dart';
+import '../../core/storage/app_database.dart' show Bookmark;
+import '../../core/storage/library_db.dart' show EpisodeStateRecord, LibraryDb;
+import '../widgets/account_sheet.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/edge_safe_dismissible.dart';
 import '../widgets/external_links.dart';
+import '../widgets/inline_undo_row.dart';
+import '../widgets/media_context_menu.dart';
 import '../widgets/media_track_tile.dart';
 import '../widgets/simple_input_dialog.dart';
 import 'detail_screens.dart';
+
+enum _LibraryScope { all, downloads, favorites, bookmarks, requests, dislikes }
 
 enum _LibraryCategory {
   playlists,
   songs,
   albums,
   artists,
-  audiobooks,
+  books,
   authors,
   podcasts,
   episodes,
 }
 
-enum _LibrarySort { recent, aToZ, zToA }
+enum _LibrarySort { recentActivity, recentlyAdded, recentlyPlayed, aToZ }
 
 class LibraryScreen extends ConsumerStatefulWidget {
-  const LibraryScreen({super.key});
+  const LibraryScreen({super.key, required this.onOpenLogin});
+
+  final VoidCallback onOpenLogin;
 
   @override
   ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  final ScrollController _scrollController = ScrollController();
+  _LibraryScope _scope = _LibraryScope.all;
   _LibraryCategory? _category;
-  _LibrarySort _sort = _LibrarySort.recent;
+  _LibrarySort _sort = _LibrarySort.recentActivity;
+  bool _isGridView = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (ref.read(settingsProvider).offlineMode) {
+      _scope = _LibraryScope.downloads;
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _selectScope(_LibraryScope next) {
+    final offlineMode = ref.read(settingsProvider).offlineMode;
+    if (offlineMode &&
+        (next == _LibraryScope.all || next == _LibraryScope.requests)) {
+      _promptGoOnline(next);
+      return;
+    }
+    setState(() {
+      _scope = next;
+      _category = null;
+    });
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+  }
+
+  Future<void> _promptGoOnline(_LibraryScope targetScope) async {
+    final desc = targetScope == _LibraryScope.requests
+        ? 'view and manage media requests?'
+        : 'browse your full library?';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: const Text('Offline Mode Active'),
+        content: Text("You're in Offline Mode — Disable Offline Mode to $desc"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dCtx, true),
+            child: const Text('Go Online'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      final settings = ref.read(settingsProvider);
+      await ref
+          .read(settingsProvider.notifier)
+          .update(settings.copyWith(offlineMode: false));
+      setState(() {
+        _scope = targetScope;
+        _category = null;
+      });
+    }
+  }
+
+  List<_LibraryCategory> _categoriesForScope(_LibraryScope scope) {
+    return switch (scope) {
+      _LibraryScope.all || _LibraryScope.downloads => const [
+          _LibraryCategory.playlists,
+          _LibraryCategory.songs,
+          _LibraryCategory.albums,
+          _LibraryCategory.artists,
+          _LibraryCategory.books,
+          _LibraryCategory.authors,
+          _LibraryCategory.podcasts,
+          _LibraryCategory.episodes,
+        ],
+      _LibraryScope.favorites => const [
+          _LibraryCategory.songs,
+          _LibraryCategory.albums,
+          _LibraryCategory.artists,
+        ],
+      _LibraryScope.bookmarks => const [
+          _LibraryCategory.books,
+          _LibraryCategory.podcasts,
+        ],
+      _LibraryScope.requests => const [
+          _LibraryCategory.songs,
+          _LibraryCategory.albums,
+          _LibraryCategory.books,
+        ],
+      _LibraryScope.dislikes => const [],
+    };
+  }
+
+  String _categoryLabel(_LibraryCategory c) => switch (c) {
+        _LibraryCategory.playlists => 'Playlists',
+        _LibraryCategory.songs => 'Songs',
+        _LibraryCategory.albums => 'Albums',
+        _LibraryCategory.artists => 'Artists',
+        _LibraryCategory.books => 'Books',
+        _LibraryCategory.authors => 'Authors',
+        _LibraryCategory.podcasts => 'Podcasts',
+        _LibraryCategory.episodes => 'Episodes',
+      };
+
+  String _sortLabel(_LibrarySort s) => switch (s) {
+        _LibrarySort.recentActivity => 'Recent activity',
+        _LibrarySort.recentlyAdded => 'Recently added',
+        _LibrarySort.recentlyPlayed => 'Recently played',
+        _LibrarySort.aToZ => 'A–Z',
+      };
 
   List<T> _applySort<T>(List<T> list, String Function(T) keyOf) {
-    if (_sort == _LibrarySort.recent) return list;
-    final copy = List<T>.from(list);
-    copy.sort((a, b) {
-      final cmp = keyOf(a).toLowerCase().compareTo(keyOf(b).toLowerCase());
-      return _sort == _LibrarySort.aToZ ? cmp : -cmp;
-    });
-    return copy;
+    if (_sort == _LibrarySort.aToZ) {
+      final copy = List<T>.from(list);
+      copy.sort(
+        (a, b) => keyOf(a).toLowerCase().compareTo(keyOf(b).toLowerCase()),
+      );
+      return copy;
+    }
+    return list;
+  }
+
+  void _showSortSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text(
+                  'Sort by',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              for (final s in _LibrarySort.values)
+                ListTile(
+                  leading: Icon(
+                    _sort == s ? Icons.check_rounded : Icons.sort_rounded,
+                    color: _sort == s
+                        ? Theme.of(ctx).colorScheme.primary
+                        : null,
+                  ),
+                  title: Text(_sortLabel(s)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    setState(() => _sort = s);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showNewMenu() {
@@ -99,15 +263,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           .createPlaylist(name: name, itemIds: const []);
       ref.invalidate(playlistsProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Created playlist "$name"')),
-        );
+        showAppToast(context, ref, 'Created playlist "$name"');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not create playlist: $e')),
-        );
+        showAppToast(context, ref, 'Could not create playlist: $e');
       }
     }
   }
@@ -122,1203 +282,688 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         isUrl: true,
       ),
     );
-
     if (url != null && url.isNotEmpty && mounted) {
       try {
         await ref.read(podcastsProvider.notifier).subscribeByUrl(url);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Subscribed to podcast!')),
-          );
+          showAppToast(context, ref, 'Subscribed to podcast!');
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed to parse RSS: $e')),
-          );
+          showAppToast(context, ref, 'Failed to parse RSS: $e');
         }
+      }
+    }
+  }
+
+  Future<void> _showNewRequestDialog() async {
+    final titleCtrl = TextEditingController();
+    final artistCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+    var kind = 'album';
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (dCtx, setLocal) => AlertDialog(
+          title: const Text('New Request'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'music', label: Text('Song')),
+                    ButtonSegment(value: 'album', label: Text('Album')),
+                    ButtonSegment(value: 'audiobook', label: Text('Book')),
+                  ],
+                  selected: {kind},
+                  onSelectionChanged: (s) => setLocal(() => kind = s.first),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: titleCtrl,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'Title'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: artistCtrl,
+                  decoration: InputDecoration(
+                    labelText: kind == 'audiobook' ? 'Author' : 'Artist',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notesCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Notes (optional)',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dCtx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dCtx, true),
+              child: const Text('Submit'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && titleCtrl.text.trim().isNotEmpty && mounted) {
+      await ref.read(mediaRequestsProvider.notifier).toggleRequest(
+            title: titleCtrl.text.trim(),
+            artist: artistCtrl.text.trim(),
+            kind: kind,
+            notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
+          );
+      if (mounted) {
+        showAppToast(context, ref, 'Request submitted');
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final hasTrack = ref.watch(playbackProvider.select((s) => s.currentTrack != null));
-    final settings = ref.watch(settingsProvider);
-    final downloadedOnly = settings.offlineMode;
+    ref.listen(settingsProvider.select((s) => s.offlineMode), (prev, next) {
+      if (next && prev != true && mounted) {
+        setState(() {
+          _scope = _LibraryScope.downloads;
+          _category = null;
+        });
+      }
+    });
 
-    void toggleDownloadsOnly() {
-      final next = !downloadedOnly;
-      ref
-          .read(settingsProvider.notifier)
-          .update(settings.copyWith(offlineMode: next));
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 2),
-            content: Text(
-              next
-                  ? 'Offline mode enabled'
-                  : 'Offline mode disabled',
-            ),
-          ),
-        );
-    }
+    final scheme = Theme.of(context).colorScheme;
+    final scaffoldBg = Theme.of(context).scaffoldBackgroundColor;
+    final hasTrack =
+        ref.watch(playbackProvider.select((s) => s.currentTrack != null));
+    final offlineMode =
+        ref.watch(settingsProvider.select((s) => s.offlineMode));
+
+    final categories = _categoriesForScope(_scope);
+    final forceList = _scope == _LibraryScope.dislikes ||
+        _category == _LibraryCategory.songs ||
+        _category == _LibraryCategory.episodes;
+    final effectiveGrid = !forceList &&
+        (_scope == _LibraryScope.bookmarks ? false : _isGridView);
 
     return Scaffold(
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: hasTrack ? 124 : 64),
+        child: FloatingActionButton(
+          heroTag: 'library_add_fab',
+          onPressed: _showNewMenu,
+          tooltip: 'New Playlist or Podcast RSS',
+          child: const Icon(Icons.add_rounded),
+        ),
+      ),
       body: SafeArea(
+        bottom: false,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Row 1 — Scope Bar (Pinned)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
               child: Row(
                 children: [
-                  const Text(
-                    'Library',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
-                  ),
-                  const SizedBox(width: 8),
-                  // System-wide Offline mode toggle right next to Library title
-                  IconButton(
-                    tooltip: downloadedOnly
-                        ? 'Offline mode ON'
-                        : 'Enable offline mode',
-                    icon: Icon(
-                      downloadedOnly
-                          ? Icons.cloud_off_rounded
-                          : Icons.cloud_off_outlined,
-                      color: downloadedOnly
-                          ? scheme.primary
-                          : scheme.onSurfaceVariant,
+                  AccountAvatarButton(onOpenLogin: widget.onOpenLogin),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final entry in const [
+                            (_LibraryScope.all, 'All'),
+                            (_LibraryScope.downloads, 'Downloads'),
+                            (_LibraryScope.favorites, 'Favorites'),
+                            (_LibraryScope.bookmarks, 'Bookmarks'),
+                            (_LibraryScope.requests, 'Requests'),
+                            (_LibraryScope.dislikes, 'Dislikes'),
+                          ])
+                            _buildScopePill(
+                              context,
+                              scope: entry.$1,
+                              label: entry.$2,
+                              offlineMode: offlineMode,
+                              scheme: scheme,
+                            ),
+                        ],
+                      ),
                     ),
-                    onPressed: toggleDownloadsOnly,
-                  ),
-                  const Spacer(),
-                  PopupMenuButton<_LibrarySort>(
-                    tooltip: 'Sort',
-                    icon: Icon(
-                      Icons.sort_rounded,
-                      color: _sort != _LibrarySort.recent
-                          ? scheme.primary
-                          : null,
-                    ),
-                    initialValue: _sort,
-                    onSelected: (v) => setState(() => _sort = v),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: _LibrarySort.recent,
-                        child: Text('Recent'),
-                      ),
-                      PopupMenuItem(
-                        value: _LibrarySort.aToZ,
-                        child: Text('A – Z'),
-                      ),
-                      PopupMenuItem(
-                        value: _LibrarySort.zToA,
-                        child: Text('Z – A'),
-                      ),
-                    ],
                   ),
                 ],
               ),
             ),
 
-            // Clean category chips (no Downloads pill; separate Authors & Episodes)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-              child: Row(
-                children: [
-                  for (final entry in const [
-                    (_LibraryCategory.playlists, 'Playlists'),
-                    (_LibraryCategory.songs, 'Songs'),
-                    (_LibraryCategory.albums, 'Albums'),
-                    (_LibraryCategory.artists, 'Artists'),
-                    (_LibraryCategory.audiobooks, 'Books'),
-                    (_LibraryCategory.authors, 'Authors'),
-                    (_LibraryCategory.podcasts, 'Podcasts'),
-                    (_LibraryCategory.episodes, 'Episodes'),
-                  ]) ...[
-                    ChoiceChip(
-                      label: Text(entry.$2),
-                      selected: _category == entry.$1,
-                      showCheckmark: false,
-                      onSelected: (sel) => setState(
-                        () => _category = sel ? entry.$1 : null,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                ],
-              ),
-            ),
-
-            // Active sort strip
-            if (_sort != _LibrarySort.recent)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Row(
+            // Row 2 — Dynamic Category Filter Chips + Sticky × Clear
+            if (categories.isNotEmpty)
+              SizedBox(
+                height: 40,
+                child: Stack(
                   children: [
-                    InputChip(
-                      avatar: Icon(
-                        Icons.sort_rounded,
-                        size: 16,
-                        color: scheme.primary,
+                    ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.fromLTRB(
+                        _category != null ? 54 : 16,
+                        2,
+                        16,
+                        4,
                       ),
-                      label: Text(
-                        _sort == _LibrarySort.aToZ
-                            ? 'Sort: A – Z'
-                            : 'Sort: Z – A',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      onDeleted: () =>
-                          setState(() => _sort = _LibrarySort.recent),
+                      itemCount: categories.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, i) {
+                        final cat = categories[i];
+                        final selected = _category == cat;
+                        return FilterChip(
+                          label: Text(_categoryLabel(cat)),
+                          selected: selected,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          onSelected: (_) => setState(() {
+                            _category = selected ? null : cat;
+                          }),
+                        );
+                      },
                     ),
+                    if (_category != null)
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        bottom: 0,
+                        child: Row(
+                          children: [
+                            Container(
+                              color: scaffoldBg,
+                              padding: const EdgeInsets.only(left: 16, right: 4),
+                              alignment: Alignment.center,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () => setState(() => _category = null),
+                                child: CircleAvatar(
+                                  radius: 14,
+                                  backgroundColor:
+                                      scheme.surfaceContainerHighest,
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    size: 16,
+                                    color: scheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Container(
+                              width: 14,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    scaffoldBg,
+                                    scaffoldBg.withValues(alpha: 0),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
               ),
 
+            // Row 3 — Sort & View Bar
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+              child: Row(
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: _showSortSheet,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _sortLabel(_sort),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 18,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  if (_scope == _LibraryScope.dislikes)
+                    Text(
+                      'Songs only',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    )
+                  else ...[
+                    if (_scope == _LibraryScope.requests)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                          ),
+                          onPressed: _showNewRequestDialog,
+                          icon: const Icon(Icons.add_rounded, size: 16),
+                          label: const Text(
+                            'Request',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    if (!forceList && _scope != _LibraryScope.bookmarks)
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: _isGridView ? 'List view' : 'Grid view',
+                        icon: Icon(
+                          _isGridView
+                              ? Icons.view_list_rounded
+                              : Icons.grid_view_rounded,
+                          size: 20,
+                        ),
+                        onPressed: () =>
+                            setState(() => _isGridView = !_isGridView),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+
+            // Body
             Expanded(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                child: switch (_category) {
-                  null => _buildRecentActivity(ref, downloadedOnly),
-                  _LibraryCategory.playlists =>
-                    _buildPlaylists(ref, downloadedOnly),
-                  _LibraryCategory.songs => _buildSongs(ref, downloadedOnly),
-                  _LibraryCategory.albums => _buildAlbums(ref, downloadedOnly),
-                  _LibraryCategory.artists =>
-                    _buildArtists(ref, downloadedOnly),
-                  _LibraryCategory.audiobooks =>
-                    _buildAudiobooks(ref, downloadedOnly),
-                  _LibraryCategory.authors =>
-                    _buildAuthors(ref, downloadedOnly),
-                  _LibraryCategory.podcasts =>
-                    _buildPodcasts(ref, downloadedOnly),
-                  _LibraryCategory.episodes =>
-                    _buildEpisodes(ref, downloadedOnly),
-                },
+              child: _buildScopeBody(
+                context,
+                isGrid: effectiveGrid,
+                bottomPadding: hasTrack ? 140 : 80,
               ),
             ),
           ],
         ),
       ),
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: hasTrack ? 128 : 62),
-        child: FloatingActionButton.extended(
-          heroTag: 'library_new_fab',
-          onPressed: _showNewMenu,
-          icon: const Icon(Icons.add_rounded),
-          label: const Text(
-            'New',
-            style: TextStyle(fontWeight: FontWeight.w700),
+    );
+  }
+
+  Widget _buildScopePill(
+    BuildContext context, {
+    required _LibraryScope scope,
+    required String label,
+    required bool offlineMode,
+    required ColorScheme scheme,
+  }) {
+    final selected = _scope == scope;
+    final locked = offlineMode && scope == _LibraryScope.requests;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: GestureDetector(
+        onTap: () => _selectScope(scope),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected
+                ? scheme.primary
+                : scheme.surfaceContainerHigh.withValues(
+                    alpha: locked ? 0.45 : 0.9,
+                  ),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (locked) ...[
+                Icon(
+                  Icons.lock_outline_rounded,
+                  size: 13,
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                ),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected
+                      ? scheme.onPrimary
+                      : (locked
+                          ? scheme.onSurfaceVariant.withValues(alpha: 0.65)
+                          : scheme.onSurface),
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _buildRecentActivity(WidgetRef ref, bool downloadedOnly) {
-    final scheme = Theme.of(context).colorScheme;
-    final favs = ref.watch(favoritesProvider);
-    final podcasts = _applySort(ref.watch(podcastsProvider), (p) => p.title);
+  Widget _buildScopeBody(
+    BuildContext context, {
+    required bool isGrid,
+    required double bottomPadding,
+  }) {
+    switch (_scope) {
+      case _LibraryScope.bookmarks:
+        return _buildBookmarksScope(bottomPadding);
+      case _LibraryScope.requests:
+        return _buildRequestsScope(isGrid: isGrid, bottomPadding: bottomPadding);
+      case _LibraryScope.dislikes:
+        return _buildDislikesScope(bottomPadding);
+      case _LibraryScope.favorites:
+        return _buildFavoritesScope(
+          isGrid: isGrid,
+          bottomPadding: bottomPadding,
+        );
+      case _LibraryScope.all:
+      case _LibraryScope.downloads:
+        return _buildMainScope(
+          downloadsOnly: _scope == _LibraryScope.downloads,
+          isGrid: isGrid,
+          bottomPadding: bottomPadding,
+        );
+    }
+  }
+
+  // --- Scope: All & Downloads ---
+
+  Widget _buildMainScope({
+    required bool downloadsOnly,
+    required bool isGrid,
+    required double bottomPadding,
+  }) {
     final dlState = ref.watch(downloadsProvider);
+    final dlItems = dlState.items.values.toList();
+    final dlIds = dlState.items.keys.toSet();
+
     final playlists = _applySort(
-      ref.watch(playlistsProvider).value ?? const <PlaylistItem>[],
+      (ref.watch(playlistsProvider).value ?? const <PlaylistItem>[])
+          .where((p) => !downloadsOnly || dlIds.contains(p.id))
+          .toList(),
       (p) => p.name,
     );
+    final songs = _applySort(
+      downloadsOnly
+          ? dlItems
+              .where((t) => t.kind == MediaKind.music)
+              .map((d) => d.toAudioTrack())
+              .toList()
+          : (ref.watch(songsProvider).value ?? const <AudioTrack>[]),
+      (t) => t.title,
+    );
     final albums = _applySort(
-      ref.watch(albumsProvider).value ?? const <AlbumItem>[],
+      (ref.watch(albumsProvider).value ?? const <AlbumItem>[])
+          .where(
+            (a) =>
+                !downloadsOnly ||
+                dlItems.any((d) => d.albumId == a.id || d.trackId == a.id),
+          )
+          .toList(),
       (a) => a.title,
     );
     final artists = _applySort(
-      ref.watch(artistsProvider).value ?? const <ArtistItem>[],
+      (ref.watch(artistsProvider).value ?? const <ArtistItem>[])
+          .where(
+            (a) =>
+                !downloadsOnly ||
+                dlItems.any(
+                  (d) =>
+                      d.artistId == a.id ||
+                      d.artist.toLowerCase() == a.name.toLowerCase(),
+                ),
+          )
+          .toList(),
       (a) => a.name,
     );
+    final books = _applySort(
+      (ref.watch(audiobooksProvider).value ?? const <AlbumItem>[])
+          .where((b) => !downloadsOnly || dlIds.contains(b.id))
+          .toList(),
+      (b) => b.title,
+    );
+    final authors = _buildAuthorList(books);
+    final allPodcastEps =
+        ref.watch(allPodcastEpisodesProvider).value ?? const <AudioTrack>[];
+    final podcasts = _applySort(
+      ref.watch(podcastsProvider).where((p) {
+        if (!downloadsOnly) return true;
+        return allPodcastEps.any(
+          (e) =>
+              (e.album ?? '').toLowerCase() == p.title.toLowerCase() &&
+              dlIds.contains(e.id),
+        );
+      }).toList(),
+      (p) => p.title,
+    );
+    final episodes = _applySort(
+      allPodcastEps
+          .where((e) => !downloadsOnly || dlIds.contains(e.id))
+          .toList(),
+      (e) => e.title,
+    );
 
-    if (downloadedOnly) {
-      return _buildDownloadedList(ref);
-    }
-
-    return ListView(
-      key: const ValueKey('recent_activity'),
-      padding: const EdgeInsets.only(bottom: 180),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Text(
-            'Recent activity',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-
-        // Pinned Favorites auto-playlist
-        ListTile(
-          leading: Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [scheme.primary, scheme.secondary],
-              ),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(Icons.favorite_rounded, color: Colors.white),
-          ),
-          title: const Text(
-            'Liked Music',
-            style: TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text('Auto playlist • ${favs.length} tracks'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => const FavoritesDetailScreen(),
-            ),
-          ),
-        ),
-
-        // Pinned New Episodes auto-playlist
-        if (podcasts.isNotEmpty)
-          ListTile(
-            leading: Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: scheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                Icons.podcasts_rounded,
-                color: scheme.onSecondaryContainer,
-              ),
-            ),
-            title: const Text(
-              'New Episodes',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              'Auto playlist • ${ref.watch(podcastInboxProvider).value?.length ?? 0} episodes',
-            ),
+    final entries = <_LibEntry>[];
+    if (_category == null || _category == _LibraryCategory.playlists) {
+      entries.addAll(
+        playlists.map(
+          (p) => _LibEntry(
+            id: 'pl_${p.id}',
+            title: p.name,
+            subtitle: p.trackCount != null ? '${p.trackCount} songs' : 'Playlist',
+            artworkUrl: p.artworkUrl,
+            kind: MediaKind.music,
+            isDownloaded: dlIds.contains(p.id),
+            menuTarget: MediaMenuTarget.playlist(p),
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
-                builder: (_) => const PodcastInboxScreen(),
+                builder: (_) => PlaylistDetailScreen(playlist: p),
               ),
             ),
-          ),
-
-        // Playlists
-        for (final pl in playlists.take(5))
-          ListTile(
-            leading: ArtworkImage(url: pl.artworkUrl, size: 52),
-            title: Text(pl.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text(
-              'Playlist${pl.trackCount != null ? ' • ${pl.trackCount} tracks' : ''}',
-            ),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => PlaylistDetailScreen(playlist: pl),
-              ),
-            ),
-          ),
-
-        // Subscribed Podcasts
-        for (final show in podcasts.take(4))
-          ListTile(
-            leading: ArtworkImage(
-              url: show.artworkUrl,
-              size: 52,
-              kind: MediaKind.podcast,
-            ),
-            title: Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text('Podcast • ${show.author}', maxLines: 1),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => PodcastDetailScreen(show: show),
-              ),
-            ),
-          ),
-
-        // Recent Albums
-        for (final album in albums.take(8))
-          ListTile(
-            leading: Hero(
-              tag: 'recent_album_${album.id}',
-              child: ArtworkImage(url: album.artworkUrl, size: 52),
-            ),
-            title: Text(album.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text(
-              'Album • ${album.artist}${album.year != null ? ' • ${album.year}' : ''}',
-              maxLines: 1,
-            ),
-            onTap: () => Navigator.push(
-              context,
-              buildZoomFadeRoute(
-                AlbumDetailScreen(
-                  album: album,
-                  heroTag: 'recent_album_${album.id}',
-                ),
-              ),
-            ),
-          ),
-
-        // Artists
-        for (final artist in artists.take(6))
-          ListTile(
-            leading: ArtworkImage(
-              url: artist.artworkUrl,
-              size: 52,
-              circular: true,
-            ),
-            title: Text(artist.name),
-            subtitle: const Text('Artist'),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => ArtistDetailScreen(artist: artist),
-              ),
-            ),
-          ),
-
-        if (dlState.items.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Text(
-              '${dlState.items.length} downloaded (${dlState.formattedTotalSize})',
-              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildDownloadedList(WidgetRef ref) {
-    final dlState = ref.watch(downloadsProvider);
-    final raw = dlState.items.values.toList()
-      ..sort((a, b) => b.downloadedAt.compareTo(a.downloadedAt));
-    final items = _applySort(raw, (e) => e.title);
-
-    if (items.isEmpty) {
-      return Center(
-        child: Text(
-          'No downloaded items yet.',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      );
-    }
-
-    final tracks = items.map((e) => e.toAudioTrack()).toList();
-    return ListView.builder(
-      key: const ValueKey('downloads_filtered'),
-      padding: const EdgeInsets.only(bottom: 180),
-      itemCount: items.length,
-      itemBuilder: (context, i) {
-        final item = items[i];
-        return ListTile(
-          leading: ArtworkImage(
-            url: item.artworkUrl,
-            size: 48,
-            kind: item.kind,
-          ),
-          title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            '${item.artist} • ${(item.sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB',
-            maxLines: 1,
-          ),
-          trailing: IconButton(
-            icon: const Icon(Icons.delete_outline_rounded, size: 20),
-            onPressed: () =>
-                ref.read(downloadManagerProvider).deleteDownload(item.trackId),
-          ),
-          onTap: () => ref
-              .read(audioHandlerProvider)
-              .playQueue(tracks, initialIndex: i),
-        );
-      },
-    );
-  }
-
-  Widget _buildAlbums(WidgetRef ref, bool downloadedOnly) {
-    final dlState = ref.watch(downloadsProvider);
-    if (downloadedOnly) {
-      final map = <String, AlbumItem>{};
-      for (final d in dlState.items.values) {
-        if (d.kind != MediaKind.music) continue;
-        final title = (d.album != null && d.album!.isNotEmpty) ? d.album! : d.title;
-        final key = d.albumId ?? 'dl_album:$title:${d.artist}';
-        map.putIfAbsent(
-          key,
-          () => AlbumItem(
-            id: key,
-            title: title,
-            artist: d.artist,
-            artistId: d.artistId,
-            artworkUrl: d.artworkUrl,
-          ),
-        );
-      }
-      final albums = _applySort(map.values.toList(), (a) => a.title);
-      if (albums.isEmpty) {
-        return Center(
-          child: Text(
-            'No downloaded albums',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        );
-      }
-      return _albumsGridView(albums);
-    }
-    return ref.watch(albumsProvider).when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Error: $e')),
-          data: (allAlbums) {
-            final albums = _applySort(allAlbums, (a) => a.title);
-            return _albumsGridView(albums);
-          },
-        );
-  }
-
-  Widget _albumsGridView(List<AlbumItem> albums) {
-    final scheme = Theme.of(context).colorScheme;
-    if (albums.isEmpty) {
-      return Center(
-        child: Text(
-          'No albums found',
-          style: TextStyle(color: scheme.onSurfaceVariant),
-        ),
-      );
-    }
-    return ListView.builder(
-      key: const ValueKey('albums_list'),
-      padding: const EdgeInsets.only(bottom: 180),
-      itemCount: albums.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-            child: Text(
-              '${albums.length} ${albums.length == 1 ? 'album' : 'albums'}',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          );
-        }
-        final album = albums[i - 1];
-        final tag = 'lib_album_${album.id}';
-        final subtitle = [
-          album.artist,
-          if (album.year != null) '${album.year}',
-        ].join(' • ');
-        return ListTile(
-          leading: Hero(
-            tag: tag,
-            child: ArtworkImage(
-              url: album.artworkUrl,
-              size: 52,
-            ),
-          ),
-          title: Text(
-            album.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: IconButton(
-            icon: const Icon(Icons.more_vert_rounded, size: 20),
-            onPressed: () => showAlbumOptionsSheet(context, ref, album),
-          ),
-          onTap: () => Navigator.push(
-            context,
-            buildZoomFadeRoute(
-              AlbumDetailScreen(album: album, heroTag: tag),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildArtists(WidgetRef ref, bool downloadedOnly) {
-    final scheme = Theme.of(context).colorScheme;
-    final dlState = ref.watch(downloadsProvider);
-    final allSongs = ref.watch(songsProvider).value ?? const <AudioTrack>[];
-    final songCountsById = <String, int>{};
-    final songCountsByName = <String, int>{};
-    var totalSongs = 0;
-
-    if (downloadedOnly) {
-      for (final d in dlState.items.values) {
-        if (d.kind != MediaKind.music) continue;
-        totalSongs++;
-        if (d.artistId != null && d.artistId!.isNotEmpty) {
-          songCountsById[d.artistId!] = (songCountsById[d.artistId!] ?? 0) + 1;
-        }
-        final key = d.artist.trim().toLowerCase();
-        if (key.isNotEmpty) {
-          songCountsByName[key] = (songCountsByName[key] ?? 0) + 1;
-        }
-      }
-    } else {
-      for (final s in allSongs) {
-        if (s.kind != MediaKind.music) continue;
-        totalSongs++;
-        if (s.artistId != null && s.artistId!.isNotEmpty) {
-          songCountsById[s.artistId!] = (songCountsById[s.artistId!] ?? 0) + 1;
-        }
-        final key = s.artist.trim().toLowerCase();
-        if (key.isNotEmpty) {
-          songCountsByName[key] = (songCountsByName[key] ?? 0) + 1;
-        }
-      }
-    }
-
-    return ref.watch(artistsProvider).when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Error: $e')),
-          data: (allArtists) {
-            final filtered = downloadedOnly
-                ? allArtists
-                    .where((a) => dlState.items.values.any((d) => d.artistId == a.id))
-                    .toList()
-                : allArtists;
-            final artists = _applySort(filtered, (a) => a.name);
-            return ListView.builder(
-              key: const ValueKey('artists_list'),
-              padding: const EdgeInsets.only(bottom: 180),
-              itemCount: artists.length + 1,
-              itemBuilder: (context, i) {
-                if (i == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                    child: Text(
-                      totalSongs > 0
-                          ? '${artists.length} ${artists.length == 1 ? 'artist' : 'artists'} • $totalSongs songs'
-                          : '${artists.length} ${artists.length == 1 ? 'artist' : 'artists'}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  );
-                }
-                final artist = artists[i - 1];
-                final count = songCountsById[artist.id] ??
-                    songCountsByName[artist.name.trim().toLowerCase()];
-                return ListTile(
-                  leading: ArtworkImage(
-                    url: artist.artworkUrl,
-                    size: 48,
-                    circular: true,
-                  ),
-                  title: Text(artist.name),
-                  subtitle: count != null && count > 0
-                      ? Text('$count ${count == 1 ? 'song' : 'songs'}')
-                      : null,
-                  trailing: IconButton(
-                    icon: const Icon(Icons.more_vert_rounded, size: 20),
-                    onPressed: () =>
-                        showArtistOptionsSheet(context, ref, artist),
-                  ),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => ArtistDetailScreen(artist: artist),
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        );
-  }
-
-  Widget _buildSongs(WidgetRef ref, bool downloadedOnly) {
-    final dlState = ref.watch(downloadsProvider);
-    final currentTrackId =
-        ref.watch(playbackProvider.select((s) => s.currentTrack?.id));
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
-    if (downloadedOnly) {
-      final songs = _applySort(
-        dlState.items.values
-            .where((d) => d.kind == MediaKind.music)
-            .map((d) => d.toAudioTrack())
-            .toList(),
-        (s) => s.title,
-      );
-      return ListView.builder(
-        key: const ValueKey('songs_dl_list'),
-        padding: const EdgeInsets.only(bottom: 180),
-        itemCount: songs.length,
-        itemBuilder: (context, i) {
-          final song = songs[i];
-          return MediaTrackTile(
-            track: song,
-            isCurrent: currentTrackId == song.id,
-            isPlaying: isPlaying,
-            onTap: () => ref
-                .read(audioHandlerProvider)
-                .playQueue(songs, initialIndex: i),
-          );
-        },
-      );
-    }
-
-    return ref.watch(songsProvider).when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Error: $e')),
-          data: (rawSongs) {
-            final songs = _applySort(rawSongs, (s) => s.title);
-            return ListView.builder(
-              key: const ValueKey('songs_list'),
-              padding: const EdgeInsets.only(bottom: 180),
-              itemCount: songs.length,
-              itemBuilder: (context, i) {
-                final song = songs[i];
-                return MediaTrackTile(
-                  track: song,
-                  isCurrent: currentTrackId == song.id,
-                  isPlaying: isPlaying,
-                  onTap: () {
-                    if (ref.read(settingsProvider).offlineMode) {
-                      ref
-                          .read(audioHandlerProvider)
-                          .playQueue(songs, initialIndex: i);
-                    } else {
-                      unawaited(playTrackWithRadio(ref, song));
-                    }
-                  },
-                );
-              },
-            );
-          },
-        );
-  }
-
-  Widget _buildPlaylists(WidgetRef ref, bool downloadedOnly) {
-    final favs = ref.watch(favoritesProvider);
-    final dlState = ref.watch(downloadsProvider);
-    final likedCount = downloadedOnly
-        ? favs.where((t) => dlState.isDownloaded(t.id)).length
-        : favs.length;
-    return ref.watch(playlistsProvider).when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Error: $e')),
-          data: (rawPlaylists) {
-            final playlists = _applySort(rawPlaylists, (p) => p.name);
-            return ListView.builder(
-              key: const ValueKey('playlists_list'),
-              padding: const EdgeInsets.only(bottom: 180),
-              itemCount: playlists.length + 1,
-              itemBuilder: (context, i) {
-                if (i == 0) {
-                  return ListTile(
-                    leading: Container(
-                      width: 50,
-                      height: 50,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        Icons.favorite_rounded,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                    title: const Text(
-                      'Liked Music',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text('$likedCount liked songs'),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => const FavoritesDetailScreen(),
-                      ),
-                    ),
-                  );
-                }
-                final pl = playlists[i - 1];
-                return ListTile(
-                  leading: ArtworkImage(url: pl.artworkUrl, size: 50),
-                  title: Text(pl.name),
-                  subtitle: pl.trackCount != null
-                      ? Text('${pl.trackCount} tracks')
-                      : null,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => PlaylistDetailScreen(playlist: pl),
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        );
-  }
-
-  Widget _buildAudiobooks(WidgetRef ref, bool downloadedOnly) {
-    final dlState = ref.watch(downloadsProvider);
-    if (downloadedOnly) {
-      final map = <String, AlbumItem>{};
-      for (final d in dlState.items.values) {
-        if (d.kind != MediaKind.audiobook) continue;
-        final title = (d.album != null && d.album!.isNotEmpty) ? d.album! : d.title;
-        final key = d.albumId ?? d.album ?? d.trackId;
-        map.putIfAbsent(
-          key,
-          () => AlbumItem(
-            id: key,
-            title: title,
-            artist: d.artist,
-            artistId: d.artistId,
-            artworkUrl: d.artworkUrl,
-            kind: MediaKind.audiobook,
-          ),
-        );
-      }
-      final books = _applySort(map.values.toList(), (b) => b.title);
-      if (books.isEmpty) {
-        return Center(
-          child: Text(
-            'No downloaded audiobooks',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        );
-      }
-      return ListView.builder(
-        key: const ValueKey('audiobooks_list'),
-        padding: const EdgeInsets.only(bottom: 180),
-        itemCount: books.length,
-        itemBuilder: (context, i) {
-          final book = books[i];
-          return ListTile(
-            leading: ArtworkImage(
-              url: book.artworkUrl,
-              size: 52,
-              kind: MediaKind.audiobook,
-            ),
-            title: Text(book.title, maxLines: 1),
-            subtitle: Text(book.artist, maxLines: 1),
-            onTap: () => Navigator.push(
-              context,
-              buildZoomFadeRoute(AlbumDetailScreen(album: book)),
-            ),
-          );
-        },
-      );
-    }
-    return ref.watch(audiobooksProvider).when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Error: $e')),
-          data: (allBooks) {
-            final books = _applySort(allBooks, (b) => b.title);
-            if (books.isEmpty) {
-              return Center(
-                child: Text(
-                  downloadedOnly
-                      ? 'No downloaded audiobooks'
-                      : 'No Jellyfin audiobooks found',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              );
-            }
-            return ListView.builder(
-              key: const ValueKey('audiobooks_list'),
-              padding: const EdgeInsets.only(bottom: 180),
-              itemCount: books.length,
-              itemBuilder: (context, i) {
-                final book = books[i];
-                return ListTile(
-                  leading: ArtworkImage(
-                    url: book.artworkUrl,
-                    size: 52,
-                    kind: MediaKind.audiobook,
-                  ),
-                  title: Text(book.title, maxLines: 1),
-                  subtitle: Text(book.artist, maxLines: 1),
-                  onTap: () => Navigator.push(
-                    context,
-                    buildZoomFadeRoute(AlbumDetailScreen(album: book)),
-                  ),
-                );
-              },
-            );
-          },
-        );
-  }
-
-  Widget _buildAuthors(WidgetRef ref, bool downloadedOnly) {
-    final dlState = ref.watch(downloadsProvider);
-    return ref.watch(audiobooksProvider).when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Error: $e')),
-          data: (allBooks) {
-            final books = downloadedOnly
-                ? allBooks
-                    .where((b) => dlState.items.values.any((d) => d.albumId == b.id))
-                    .toList()
-                : allBooks;
-            final authorMap = <String, List<AlbumItem>>{};
-            for (final b in books) {
-              authorMap.putIfAbsent(b.artist, () => []).add(b);
-            }
-            final names = _applySort(authorMap.keys.toList(), (n) => n);
-            if (names.isEmpty) {
-              return Center(
-                child: Text(
-                  downloadedOnly
-                      ? 'No downloaded audiobook authors'
-                      : 'No audiobook authors found',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              );
-            }
-            return ListView.builder(
-              key: const ValueKey('authors_list'),
-              padding: const EdgeInsets.only(bottom: 180),
-              itemCount: names.length,
-              itemBuilder: (context, i) {
-                final name = names[i];
-                final authorBooks = authorMap[name]!;
-                final authorId = authorBooks.first.artistId;
-                final jfPhoto = ref
-                    .watch(authorPhotoProvider((name: name, id: authorId)))
-                    .value;
-                final artUrl = (jfPhoto != null && jfPhoto.isNotEmpty)
-                    ? jfPhoto
-                    : authorBooks.first.artworkUrl;
-                return ListTile(
-                  leading: ArtworkImage(
-                    url: artUrl,
-                    size: 48,
-                    circular: true,
-                    kind: MediaKind.audiobook,
-                  ),
-                  title: Text(name),
-                  subtitle: Text(
-                    '${authorBooks.length} book${authorBooks.length == 1 ? '' : 's'}',
-                  ),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => AuthorDetailScreen(
-                        authorName: name,
-                        authorId: authorId,
-                        artworkUrl: artUrl,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        );
-  }
-
-  Widget _buildEpisodeListTile(
-    BuildContext context,
-    WidgetRef ref,
-    AudioTrack ep,
-    List<AudioTrack> list,
-    int index,
-  ) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDownloaded = ref.watch(
-      downloadsProvider.select((s) => s.isDownloaded(ep.id)),
-    );
-    final dlProg = ref.watch(
-      downloadProgressProvider.select((m) => m[ep.id]),
-    );
-    final shows = ref.read(podcastsProvider);
-    final matchingShow = shows.cast<PodcastShow?>().firstWhere(
-          (s) => s!.title.toLowerCase() == ep.artist.toLowerCase(),
-          orElse: () => null,
-        );
-    final targetShow = matchingShow ??
-        PodcastShow(
-          feedUrl: ep.albumId ?? '',
-          title: ep.artist.isNotEmpty ? ep.artist : 'Podcast',
-          author: ep.artist,
-          artworkUrl: ep.artworkUrl,
-        );
-
-    return EdgeSafeDismissible(
-      key: ValueKey('lib_ep_${ep.id}_$index'),
-      background: Container(
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.only(left: 16),
-        color: scheme.primary.withValues(alpha: 0.22),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.queue_play_next_rounded, color: scheme.primary),
-            const SizedBox(width: 8),
-            Text(
-              'Play next',
-              style: TextStyle(
-                color: scheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-      secondaryBackground: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 16),
-        color: Colors.redAccent.withValues(alpha: 0.25),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Remove from Inbox',
-              style: TextStyle(
-                color: Colors.redAccent,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            SizedBox(width: 8),
-            Icon(Icons.inbox_outlined, color: Colors.redAccent),
-          ],
-        ),
-      ),
-      confirmDismiss: (direction) async {
-        if (direction == DismissDirection.startToEnd) {
-          await ref.read(audioHandlerProvider).enqueueNext(ep);
-          if (context.mounted) {
-            showAppToast(context, ref, 'Playing "${ep.title}" next');
-          }
-          return false;
-        }
-        await ref.read(libraryDbProvider).setEpisodeInInbox(ep.id, false);
-        ref.invalidate(podcastInboxProvider);
-        if (context.mounted) {
-          showAppToast(
-            context,
-            ref,
-            'Removed "${ep.title}" from Inbox',
-            actionLabel: 'Undo',
-            onAction: () async {
-              await ref.read(libraryDbProvider).setEpisodeInInbox(ep.id, true);
-              ref.invalidate(podcastInboxProvider);
+            onPlayNext: () async {
+              final tracks =
+                  await ref.read(jellyfinClientProvider).getPlaylistTracks(p.id);
+              for (final t in tracks.reversed) {
+                await ref.read(audioHandlerProvider).enqueueNext(t);
+              }
             },
-          );
-        }
-        return false;
-      },
-      child: ListTile(
-        leading: ArtworkImage(
-          url: ep.artworkUrl,
-          size: 48,
-          kind: MediaKind.podcast,
+            onAddToQueue: () async {
+              final tracks =
+                  await ref.read(jellyfinClientProvider).getPlaylistTracks(p.id);
+              await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
+            },
+          ),
         ),
-        title: Text(
-          ep.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(ep.artist, maxLines: 1),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: dlProg != null
-                  ? 'Cancel download'
-                  : (isDownloaded ? 'Downloaded' : 'Download'),
-              icon: dlProg != null
-                  ? Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            value: dlProg,
-                            strokeWidth: 2,
-                          ),
-                        ),
-                        const Icon(Icons.close_rounded, size: 11),
-                      ],
-                    )
-                  : Icon(
-                      isDownloaded
-                          ? Icons.download_done_rounded
-                          : Icons.download_outlined,
-                      size: 20,
-                      color: isDownloaded ? scheme.primary : null,
-                    ),
-              onPressed: () {
-                final mgr = ref.read(downloadManagerProvider);
-                if (dlProg != null) {
-                  unawaited(mgr.cancelDownload(ep.id));
-                  showAppToast(context, ref, 'Download cancelled');
-                } else if (isDownloaded) {
-                  unawaited(mgr.deleteDownload(ep.id));
-                } else {
-                  unawaited(
-                    mgr.downloadTrack(
-                      ep,
-                      maxCapMb: ref.read(settingsProvider).smartDownloadCapMb,
-                    ),
-                  );
-                }
-              },
+      );
+    }
+    if (_category == _LibraryCategory.songs) {
+      return _buildSongsListView(songs, dlIds, bottomPadding);
+    }
+    if (_category == null || _category == _LibraryCategory.albums) {
+      entries.addAll(
+        albums.map(
+          (a) => _LibEntry(
+            id: 'al_${a.id}',
+            title: a.title,
+            subtitle: a.artist,
+            artworkUrl: a.artworkUrl,
+            kind: MediaKind.music,
+            isDownloaded: dlItems.any((d) => d.albumId == a.id),
+            menuTarget: MediaMenuTarget.album(a),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => AlbumDetailScreen(album: a),
+              ),
             ),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: 'Episode info',
-              icon: const Icon(Icons.info_outline_rounded, size: 20),
-              onPressed: () => Navigator.push(
+            onPlayNext: () async {
+              final tracks =
+                  await ref.read(libraryRepositoryProvider).getAlbumTracks(a.id);
+              for (final t in tracks.reversed) {
+                await ref.read(audioHandlerProvider).enqueueNext(t);
+              }
+            },
+            onAddToQueue: () async {
+              final tracks =
+                  await ref.read(libraryRepositoryProvider).getAlbumTracks(a.id);
+              await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
+            },
+          ),
+        ),
+      );
+    }
+    if (_category == null || _category == _LibraryCategory.artists) {
+      entries.addAll(
+        artists.map(
+          (ar) => _LibEntry(
+            id: 'ar_${ar.id}',
+            title: ar.name,
+            subtitle:
+                ar.albumCount != null ? '${ar.albumCount} albums' : 'Artist',
+            artworkUrl: ar.artworkUrl,
+            kind: MediaKind.music,
+            isCircle: true,
+            menuTarget: MediaMenuTarget.artist(ar),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => ArtistDetailScreen(artist: ar),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (_category == null || _category == _LibraryCategory.books) {
+      entries.addAll(
+        books.map(
+          (b) {
+            final dur = b.duration;
+            final pos = b.resumePosition;
+            final progress = dur.inMilliseconds > 0
+                ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
+                : 0.0;
+            return _LibEntry(
+              id: 'bk_${b.id}',
+              title: b.title,
+              subtitle: b.artist,
+              artworkUrl: b.artworkUrl,
+              kind: MediaKind.audiobook,
+              isBook: true,
+              progress: progress,
+              isDownloaded: dlIds.contains(b.id),
+              menuTarget: MediaMenuTarget.album(b),
+              onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(
-                  builder: (_) => PodcastEpisodeDetailScreen(
-                    episode: ep,
-                    show: targetShow,
-                  ),
+                  builder: (_) => AlbumDetailScreen(album: b),
                 ),
               ),
-            ),
-          ],
-        ),
-        onTap: () => ref
-            .read(audioHandlerProvider)
-            .playQueue(list, initialIndex: index),
-      ),
-    );
-  }
-
-  Widget _buildEpisodes(WidgetRef ref, bool downloadedOnly) {
-    final dlState = ref.watch(downloadsProvider);
-    if (downloadedOnly) {
-      final raw = dlState.items.values
-          .where((d) => d.kind == MediaKind.podcast)
-          .toList()
-        ..sort((a, b) => b.downloadedAt.compareTo(a.downloadedAt));
-      final episodes = _applySort(
-        raw.map((d) => d.toAudioTrack()).toList(),
-        (e) => e.title,
-      );
-      if (episodes.isEmpty) {
-        return Center(
-          child: Text(
-            'No downloaded episodes',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        );
-      }
-      return ListView.builder(
-        key: const ValueKey('episodes_list'),
-        padding: const EdgeInsets.only(bottom: 180),
-        itemCount: episodes.length,
-        itemBuilder: (context, i) => _buildEpisodeListTile(
-          context,
-          ref,
-          episodes[i],
-          episodes,
-          i,
-        ),
-      );
-    }
-
-    return ref.watch(podcastInboxProvider).when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Error: $e')),
-          data: (allEpisodes) {
-            final episodes = _applySort(allEpisodes, (e) => e.title);
-            if (episodes.isEmpty) {
-              return Center(
-                child: Text(
-                  downloadedOnly
-                      ? 'No downloaded episodes'
-                      : 'No podcast episodes yet',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              );
-            }
-            return ListView.builder(
-              key: const ValueKey('episodes_list'),
-              padding: const EdgeInsets.only(bottom: 180),
-              itemCount: episodes.length,
-              itemBuilder: (context, i) => _buildEpisodeListTile(
-                context,
-                ref,
-                episodes[i],
-                episodes,
-                i,
-              ),
+              onTogglePlayed: () async {
+                final played = progress >= 0.95;
+                await ref.read(libraryDbProvider).saveResumePosition(
+                      b.id,
+                      played ? Duration.zero : dur,
+                    );
+                ref.invalidate(audiobooksProvider);
+              },
             );
           },
-        );
-  }
-
-  Widget _buildPodcasts(WidgetRef ref, bool downloadedOnly) {
-    final dlState = ref.watch(downloadsProvider);
-    final raw = ref.watch(podcastsProvider);
-    final inboxEpisodes =
-        ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[];
-    final inboxCounts = <String, int>{};
-    for (final ep in inboxEpisodes) {
-      final k = ep.artist.trim().toLowerCase();
-      if (k.isNotEmpty) inboxCounts[k] = (inboxCounts[k] ?? 0) + 1;
+        ),
+      );
+    }
+    if (_category == null || _category == _LibraryCategory.authors) {
+      entries.addAll(
+        authors.map(
+          (au) => _LibEntry(
+            id: 'au_${au.name}',
+            title: au.name,
+            subtitle: '${au.bookCount} ${au.bookCount == 1 ? 'book' : 'books'}',
+            artworkUrl: au.artworkUrl,
+            kind: MediaKind.audiobook,
+            isCircle: true,
+            menuTarget: MediaMenuTarget.author(
+              name: au.name,
+              id: au.id,
+              artworkUrl: au.artworkUrl,
+            ),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    AuthorDetailScreen(authorName: au.name, authorId: au.id),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (_category == null || _category == _LibraryCategory.podcasts) {
+      entries.addAll(
+        podcasts.map(
+          (p) => _LibEntry(
+            id: 'pod_${p.feedUrl}',
+            title: p.title,
+            subtitle: p.author.isNotEmpty ? p.author : 'Podcast',
+            artworkUrl: p.artworkUrl,
+            kind: MediaKind.podcast,
+            isDownloaded: allPodcastEps.any(
+              (e) =>
+                  (e.album ?? '').toLowerCase() == p.title.toLowerCase() &&
+                  dlIds.contains(e.id),
+            ),
+            menuTarget: MediaMenuTarget.podcastShow(p),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => PodcastDetailScreen(show: p),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (_category == _LibraryCategory.episodes) {
+      return _buildEpisodesListView(episodes, dlIds, bottomPadding);
     }
 
-    final filtered = downloadedOnly
-        ? raw
-            .where((s) => dlState.items.values.any(
-                  (d) =>
-                      d.kind == MediaKind.podcast &&
-                      (d.artist.toLowerCase() == s.title.toLowerCase() ||
-                          (d.album?.toLowerCase() == s.title.toLowerCase())),
-                ))
-            .toList()
-        : raw;
-    final podcasts = _applySort(filtered, (s) => s.title);
-    if (podcasts.isEmpty) {
+    if (entries.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            downloadedOnly
-                ? 'No podcasts with downloaded episodes.'
-                : 'No podcast subscriptions yet.\nSearch for a podcast in Search or tap + New to add an RSS feed.',
-            textAlign: TextAlign.center,
+            downloadsOnly
+                ? 'No downloaded items yet.'
+                : 'Nothing in your library yet.',
             style: TextStyle(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
@@ -1327,34 +972,1028 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       );
     }
 
+    if (isGrid) {
+      return _buildGrid(
+        entries,
+        bottomPadding: bottomPadding,
+        bookAspect: _category == _LibraryCategory.books,
+      );
+    }
+    return _buildEntryListView(entries, bottomPadding: bottomPadding);
+  }
+
+  Widget _buildSongsListView(
+    List<AudioTrack> songs,
+    Set<String> dlIds,
+    double bottomPadding,
+  ) {
+    if (songs.isEmpty) {
+      return const Center(child: Text('No songs found.'));
+    }
+    final currentId =
+        ref.watch(playbackProvider.select((s) => s.currentTrack?.id));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
     return ListView.builder(
-      key: const ValueKey('podcasts_list'),
-      padding: const EdgeInsets.only(bottom: 180),
-      itemCount: podcasts.length,
+      controller: _scrollController,
+      padding: EdgeInsets.only(bottom: bottomPadding),
+      itemCount: songs.length,
       itemBuilder: (context, i) {
-        final show = podcasts[i];
-        final inboxCount =
-            inboxCounts[show.title.trim().toLowerCase()] ?? 0;
-        return ListTile(
+        final track = songs[i];
+        return MediaTrackTile(
+          track: track,
+          subtitle: dlIds.contains(track.id)
+              ? '${track.artist} · Downloaded'
+              : track.artist,
+          isCurrent: track.id == currentId,
+          isPlaying: isPlaying && track.id == currentId,
+          onTap: () => ref.read(audioHandlerProvider).playQueue(
+                songs,
+                initialIndex: i,
+              ),
+        );
+      },
+    );
+  }
+
+  Widget _buildEpisodesListView(
+    List<AudioTrack> episodes,
+    Set<String> dlIds,
+    double bottomPadding,
+  ) {
+    if (episodes.isEmpty) {
+      return const Center(child: Text('No episodes in inbox.'));
+    }
+    final epStates =
+        ref.watch(episodeStatesProvider).value ?? const <String, EpisodeStateRecord>{};
+    final scheme = Theme.of(context).colorScheme;
+    return ListView.builder(
+      controller: _scrollController,
+      padding: EdgeInsets.only(bottom: bottomPadding),
+      itemCount: episodes.length,
+      itemBuilder: (context, i) {
+        final ep = episodes[i];
+        final st = epStates[ep.id];
+        final isPlayed = st?.played ?? false;
+        final inInbox = st == null || st.inboxState != -1;
+        final tile = ListTile(
           leading: ArtworkImage(
-            url: show.artworkUrl,
-            size: 52,
+            url: ep.artworkUrl,
+            size: 48,
             kind: MediaKind.podcast,
           ),
-          title: Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            '$inboxCount in inbox • ${show.author}',
+          title: Text(
+            ep.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: isPlayed ? scheme.onSurfaceVariant : null,
+            ),
           ),
-          onTap: () => Navigator.push(
+          subtitle: Row(
+            children: [
+              if (dlIds.contains(ep.id)) ...[
+                Icon(Icons.check_circle_rounded, size: 13, color: scheme.primary),
+                const SizedBox(width: 4),
+              ],
+              Expanded(
+                child: Text(
+                  ep.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          trailing: IconButton(
+            icon: const Icon(Icons.more_vert_rounded, size: 20),
+            onPressed: () => showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.track(ep),
+            ),
+          ),
+          onTap: () => ref.read(audioHandlerProvider).playSingle(ep),
+          onLongPress: () => showMediaContextMenu(
             context,
-            MaterialPageRoute<void>(
-              builder: (_) => PodcastDetailScreen(show: show),
+            ref,
+            MediaMenuTarget.track(ep),
+          ),
+        );
+
+        if (!inInbox) {
+          return EdgeSafeDismissible(
+            key: ValueKey('ep_ro_${ep.id}'),
+            direction: DismissDirection.startToEnd,
+            background: _swipeBg(
+              Icons.check_circle_outline_rounded,
+              isPlayed ? 'Unplayed' : 'Played',
+              const Color(0xFF10B981),
+              Alignment.centerLeft,
+            ),
+            confirmDismiss: (_) async {
+              unawaited(HapticFeedback.lightImpact());
+              await ref
+                  .read(libraryDbProvider)
+                  .setEpisodePlayed(ep.id, !isPlayed);
+              return false;
+            },
+            child: tile,
+          );
+        }
+
+        return SwipeWithInlineUndo(
+          key: ValueKey('ep_undo_${ep.id}'),
+          undoLabel: 'Removed from inbox',
+          swipeLeftIcon: Icons.inbox_rounded,
+          onCommit: () =>
+              ref.read(libraryDbProvider).setEpisodeInInbox(ep.id, false),
+          rightBackground: _swipeBg(
+            Icons.check_circle_outline_rounded,
+            isPlayed ? 'Unplayed' : 'Played',
+            const Color(0xFF10B981),
+            Alignment.centerLeft,
+          ),
+          onSwipeRight: () =>
+              ref.read(libraryDbProvider).setEpisodePlayed(ep.id, !isPlayed),
+          child: tile,
+        );
+      },
+    );
+  }
+
+  // --- Scope: Favorites ---
+
+  Widget _buildFavoritesScope({
+    required bool isGrid,
+    required double bottomPadding,
+  }) {
+    final favTracks = ref.watch(favoritesProvider);
+    final favIds = favTracks.map((t) => t.id).toSet();
+    final favAlbumIds = favTracks
+        .map((t) => t.albumId)
+        .whereType<String>()
+        .toSet();
+    final followedNames = ref.watch(followedArtistsProvider);
+    final songs = _applySort(favTracks, (s) => s.title);
+    final albums = _applySort(
+      (ref.watch(albumsProvider).value ?? const <AlbumItem>[])
+          .where((a) => favIds.contains(a.id) || favAlbumIds.contains(a.id))
+          .toList(),
+      (a) => a.title,
+    );
+
+    final ownedArtists = ref.watch(artistsProvider).value ?? const <ArtistItem>[];
+    final ownedByLower = {
+      for (final a in ownedArtists) a.name.trim().toLowerCase(): a,
+    };
+    final artistMap = <String, ArtistItem>{};
+    for (final a in ownedArtists) {
+      if (favIds.contains(a.id) ||
+          followedNames.any(
+            (f) => f.trim().toLowerCase() == a.name.trim().toLowerCase(),
+          )) {
+        artistMap[a.name.trim().toLowerCase()] = a;
+      }
+    }
+    for (final name in followedNames) {
+      final lower = name.trim().toLowerCase();
+      artistMap.putIfAbsent(
+        lower,
+        () => ownedByLower[lower] ?? ArtistItem(id: 'ext_$name', name: name),
+      );
+    }
+    final favArtists = _applySort(artistMap.values.toList(), (a) => a.name);
+
+    if (_category == _LibraryCategory.songs) {
+      final dlIds = ref.watch(downloadsProvider).items.keys.toSet();
+      return _buildSongsListView(songs, dlIds, bottomPadding);
+    }
+
+    final entries = <_LibEntry>[];
+    if (_category == null) {
+      entries.addAll(
+        songs.map(
+          (s) => _LibEntry(
+            id: 'fs_${s.id}',
+            title: s.title,
+            subtitle: s.artist,
+            artworkUrl: s.artworkUrl,
+            kind: MediaKind.music,
+            menuTarget: MediaMenuTarget.track(s),
+            onTap: () => ref.read(audioHandlerProvider).playSingle(s),
+            onPlayNext: () => ref.read(audioHandlerProvider).enqueueNext(s),
+            onAddToQueue: () => ref.read(audioHandlerProvider).enqueueLast(s),
+          ),
+        ),
+      );
+    }
+    if (_category == null || _category == _LibraryCategory.albums) {
+      entries.addAll(
+        albums.map(
+          (a) => _LibEntry(
+            id: 'fa_${a.id}',
+            title: a.title,
+            subtitle: a.artist,
+            artworkUrl: a.artworkUrl,
+            kind: MediaKind.music,
+            menuTarget: MediaMenuTarget.album(a),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => AlbumDetailScreen(album: a),
+              ),
+            ),
+            onPlayNext: () async {
+              final tracks =
+                  await ref.read(libraryRepositoryProvider).getAlbumTracks(a.id);
+              for (final t in tracks.reversed) {
+                await ref.read(audioHandlerProvider).enqueueNext(t);
+              }
+            },
+            onAddToQueue: () async {
+              final tracks =
+                  await ref.read(libraryRepositoryProvider).getAlbumTracks(a.id);
+              await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
+            },
+          ),
+        ),
+      );
+    }
+    if (_category == null || _category == _LibraryCategory.artists) {
+      entries.addAll(
+        favArtists.map((ar) {
+          final noLibraryMusic =
+              ar.id.startsWith('ext_') || ar.id.startsWith('mb_');
+          return _LibEntry(
+            id: 'far_${ar.name}',
+            title: ar.name,
+            subtitle: noLibraryMusic
+                ? 'No music in library'
+                : (ar.albumCount != null ? '${ar.albumCount} albums' : 'Artist'),
+            artworkUrl: ar.artworkUrl,
+            kind: MediaKind.music,
+            isCircle: true,
+            menuTarget: MediaMenuTarget.artist(ar),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => ArtistDetailScreen(artist: ar),
+              ),
+            ),
+          );
+        }),
+      );
+    }
+
+    if (entries.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('No favorites yet.'),
+        ),
+      );
+    }
+
+    return isGrid
+        ? _buildGrid(entries, bottomPadding: bottomPadding, bookAspect: false)
+        : _buildEntryListView(entries, bottomPadding: bottomPadding);
+  }
+
+  // --- Scope: Bookmarks (Books & Podcasts Only) ---
+
+  Widget _buildBookmarksScope(double bottomPadding) {
+    final bookmarksAsync = ref.watch(allBookmarksProvider);
+    final books = ref.watch(audiobooksProvider).value ?? const <AlbumItem>[];
+    final podcastEps =
+        ref.watch(allPodcastEpisodesProvider).value ?? const <AudioTrack>[];
+    final downloads = ref.watch(downloadsProvider).items.values;
+
+    final trackById = <String, AudioTrack>{};
+    for (final d in downloads) {
+      trackById[d.trackId] = d.toAudioTrack();
+    }
+    for (final ep in podcastEps) {
+      trackById.putIfAbsent(ep.id, () => ep);
+    }
+    for (final b in books) {
+      trackById.putIfAbsent(
+        b.id,
+        () => AudioTrack(
+          id: b.id,
+          title: b.title,
+          artist: b.artist,
+          album: b.title,
+          albumId: b.id,
+          artistId: b.artistId,
+          artworkUrl: b.artworkUrl,
+          duration: b.duration,
+          kind: MediaKind.audiobook,
+          resumePosition: b.resumePosition,
+        ),
+      );
+    }
+
+    return bookmarksAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(child: Text('Could not load bookmarks: $e')),
+      data: (marks) {
+        final filtered = <({Bookmark mark, AudioTrack? track})>[];
+        for (final m in marks) {
+          final tr = trackById[m.trackId];
+          if (_category == _LibraryCategory.books &&
+              tr?.kind != MediaKind.audiobook) {
+            continue;
+          }
+          if (_category == _LibraryCategory.podcasts &&
+              tr?.kind != MediaKind.podcast) {
+            continue;
+          }
+          filtered.add((mark: m, track: tr));
+        }
+
+        if (filtered.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'No bookmarks yet.\nBookmark Books or Podcast episodes from the player or menu.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
+
+        final scheme = Theme.of(context).colorScheme;
+        return ListView.builder(
+          controller: _scrollController,
+          padding: EdgeInsets.only(bottom: bottomPadding),
+          itemCount: filtered.length,
+          itemBuilder: (context, i) {
+            final item = filtered[i];
+            final m = item.mark;
+            final tr = item.track;
+            final isWhole = m.positionMs == LibraryDb.wholeItemPositionMs;
+            final pos = Duration(milliseconds: m.positionMs.clamp(0, 1 << 30));
+            final badgeText = isWhole ? 'Saved' : _formatTs(pos);
+
+            return SwipeWithInlineUndo(
+              key: ValueKey('bm_${m.id}'),
+              undoLabel: 'Bookmark removed',
+              onCommit: () async {
+                await ref.read(libraryDbProvider).deleteBookmark(m.id);
+                ref.invalidate(allBookmarksProvider);
+              },
+              child: ListTile(
+                leading: tr != null
+                    ? ArtworkImage(
+                        url: tr.artworkUrl,
+                        size: 48,
+                        kind: tr.kind,
+                      )
+                    : const CircleAvatar(
+                        child: Icon(Icons.bookmark_rounded),
+                      ),
+                title: Text(
+                  tr?.title ?? m.trackId,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  m.note.isNotEmpty ? m.note : (tr?.artist ?? 'Bookmark'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onPrimaryContainer,
+                      fontFeatures: isWhole
+                          ? null
+                          : const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                onTap: tr == null
+                    ? null
+                    : () async {
+                        final handler = ref.read(audioHandlerProvider);
+                        await handler.playSingle(tr);
+                        if (!isWhole) {
+                          await handler.seek(pos);
+                        }
+                      },
+                onLongPress: tr == null
+                    ? null
+                    : () => showMediaContextMenu(
+                          context,
+                          ref,
+                          MediaMenuTarget.track(tr),
+                        ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // --- Scope: Requests ---
+
+  Widget _buildRequestsScope({
+    required bool isGrid,
+    required double bottomPadding,
+  }) {
+    final allRequests = ref.watch(mediaRequestsProvider);
+    final filtered = _applySort(
+      allRequests.where((r) {
+        final k = r.kind.toLowerCase();
+        return switch (_category) {
+          _LibraryCategory.songs => k == 'music' || k == 'song',
+          _LibraryCategory.albums => k == 'album',
+          _LibraryCategory.books => k == 'audiobook' || k == 'book',
+          _ => true,
+        };
+      }).toList(),
+      (r) => r.title,
+    );
+
+    if (filtered.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'No requests yet.',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (isGrid) {
+      return GridView.builder(
+        controller: _scrollController,
+        padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPadding),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 12,
+          childAspectRatio: 0.72,
+        ),
+        itemCount: filtered.length,
+        itemBuilder: (context, i) {
+          final r = filtered[i];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      r.kind == 'audiobook'
+                          ? Icons.menu_book_rounded
+                          : Icons.album_rounded,
+                      size: 32,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                r.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              _buildStatusPill(r.status),
+            ],
+          );
+        },
+      );
+    }
+
+    return ListView.builder(
+      controller: _scrollController,
+      padding: EdgeInsets.only(bottom: bottomPadding),
+      itemCount: filtered.length,
+      itemBuilder: (context, i) {
+        final r = filtered[i];
+        return SwipeWithInlineUndo(
+          key: ValueKey('req_${r.id}'),
+          undoLabel: 'Request cancelled',
+          swipeLeftLabel: 'Cancel',
+          onCommit: () =>
+              ref.read(mediaRequestsProvider.notifier).deleteRequest(r.id),
+          child: ListTile(
+            leading: CircleAvatar(
+              child: Icon(
+                r.kind == 'audiobook'
+                    ? Icons.menu_book_rounded
+                    : Icons.music_note_rounded,
+              ),
+            ),
+            title: Text(
+              r.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              r.artist.isNotEmpty ? r.artist : r.kind,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: _buildStatusPill(r.status),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStatusPill(String status) {
+    final lower = status.toLowerCase();
+    final (Color bg, Color fg, String label) = switch (lower) {
+      'fulfilled' || 'available' => (
+          const Color(0xFF10B981).withValues(alpha: 0.18),
+          const Color(0xFF10B981),
+          'Available',
+        ),
+      'approved' => (
+          const Color(0xFF00A4DC).withValues(alpha: 0.18),
+          const Color(0xFF00A4DC),
+          'Approved',
+        ),
+      _ => (
+          const Color(0xFFF59E0B).withValues(alpha: 0.18),
+          const Color(0xFFF59E0B),
+          'Pending',
+        ),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg),
+      ),
+    );
+  }
+
+  // --- Scope: Dislikes (Songs Only) ---
+
+  Widget _buildDislikesScope(double bottomPadding) {
+    final dislikedIds = ref.watch(dislikedTracksProvider).toList();
+    if (dislikedIds.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'No disliked songs yet.\nTap thumbs down on any song to exclude it from mixes.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+
+    final songs = ref.watch(songsProvider).value ?? const <AudioTrack>[];
+    final byId = {for (final s in songs) s.id: s};
+    final downloads = ref.watch(downloadsProvider).items.values;
+    for (final d in downloads) {
+      byId.putIfAbsent(d.trackId, () => d.toAudioTrack());
+    }
+
+    return ListView.builder(
+      controller: _scrollController,
+      padding: EdgeInsets.only(bottom: bottomPadding),
+      itemCount: dislikedIds.length,
+      itemBuilder: (context, i) {
+        final id = dislikedIds[i];
+        final track = byId[id];
+        return SwipeWithInlineUndo(
+          key: ValueKey('dis_$id'),
+          undoLabel: 'Dislike removed',
+          onCommit: () =>
+              ref.read(dislikedTracksProvider.notifier).toggle(id),
+          child: ListTile(
+            leading: ArtworkImage(url: track?.artworkUrl, size: 48),
+            title: Text(
+              track?.title ?? 'Track ($id)',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              track?.artist ?? 'Disliked song',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              onPressed: () =>
+                  ref.read(dislikedTracksProvider.notifier).toggle(id),
+              icon: const Icon(Icons.thumb_down_rounded, size: 15),
+              label: const Text('Undo', style: TextStyle(fontSize: 12)),
             ),
           ),
         );
       },
     );
   }
+
+  // --- Shared Grid & List Builders ---
+
+  Widget _buildGrid(
+    List<_LibEntry> entries, {
+    required double bottomPadding,
+    required bool bookAspect,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return GridView.builder(
+      controller: _scrollController,
+      padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPadding),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 12,
+        childAspectRatio: bookAspect ? 0.56 : 0.72,
+      ),
+      itemCount: entries.length,
+      itemBuilder: (context, i) {
+        final e = entries[i];
+        return InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: e.onTap,
+          onLongPress: () =>
+              showMediaContextMenu(context, ref, e.menuTarget),
+          child: Column(
+            crossAxisAlignment: e.isCircle
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: (e.isBook && bookAspect) ? (2 / 3) : 1.0,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(
+                    e.isCircle ? 999 : ((e.isBook && bookAspect) ? 6 : 8),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ArtworkImage(
+                        url: e.artworkUrl,
+                        size: 120,
+                        radius: e.isCircle ? 60 : 8,
+                        kind: e.kind,
+                      ),
+                      if (e.isBook && e.progress > 0)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: LinearProgressIndicator(
+                            value: e.progress,
+                            minHeight: 3,
+                            backgroundColor: Colors.black45,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              scheme.primary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                e.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: e.isCircle ? TextAlign.center : TextAlign.start,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  height: 1.15,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Row(
+                mainAxisAlignment: e.isCircle
+                    ? MainAxisAlignment.center
+                    : MainAxisAlignment.start,
+                children: [
+                  if (e.isDownloaded) ...[
+                    Icon(
+                      Icons.check_circle_rounded,
+                      size: 12,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 3),
+                  ],
+                  Flexible(
+                    child: Text(
+                      e.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: e.isCircle ? TextAlign.center : TextAlign.start,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildEntryListView(
+    List<_LibEntry> entries, {
+    required double bottomPadding,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListView.builder(
+      controller: _scrollController,
+      padding: EdgeInsets.only(bottom: bottomPadding),
+      itemCount: entries.length,
+      itemBuilder: (context, i) {
+        final e = entries[i];
+        Widget leading;
+        if (e.isCircle) {
+          leading = ClipOval(
+            child: ArtworkImage(
+              url: e.artworkUrl,
+              size: 48,
+              radius: 24,
+              kind: e.kind,
+            ),
+          );
+        } else if (e.isBook) {
+          leading = ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: SizedBox(
+              width: 36,
+              height: 52,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ArtworkImage(
+                    url: e.artworkUrl,
+                    size: 52,
+                    radius: 5,
+                    kind: MediaKind.audiobook,
+                  ),
+                  if (e.progress > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: LinearProgressIndicator(
+                        value: e.progress,
+                        minHeight: 2.5,
+                        backgroundColor: Colors.black45,
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(scheme.primary),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        } else {
+          leading = ArtworkImage(
+            url: e.artworkUrl,
+            size: 48,
+            radius: 7,
+            kind: e.kind,
+          );
+        }
+
+        final tile = ListTile(
+          leading: leading,
+          title: Text(
+            e.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Row(
+            children: [
+              if (e.isDownloaded) ...[
+                Icon(
+                  Icons.check_circle_rounded,
+                  size: 13,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 4),
+              ],
+              Expanded(
+                child: Text(
+                  e.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          trailing: IconButton(
+            icon: const Icon(Icons.more_vert_rounded, size: 20),
+            onPressed: () =>
+                showMediaContextMenu(context, ref, e.menuTarget),
+          ),
+          onTap: e.onTap,
+          onLongPress: () =>
+              showMediaContextMenu(context, ref, e.menuTarget),
+        );
+
+        final canSwipeMusic = e.onPlayNext != null && e.onAddToQueue != null;
+        final canSwipeBook = e.isBook && e.onTogglePlayed != null;
+        if (!canSwipeMusic && !canSwipeBook) return tile;
+
+        return EdgeSafeDismissible(
+          key: ValueKey('lib_row_${e.id}'),
+          direction: canSwipeMusic
+              ? DismissDirection.horizontal
+              : DismissDirection.startToEnd,
+          background: canSwipeMusic
+              ? _swipeBg(
+                  Icons.playlist_play_rounded,
+                  'Play next',
+                  const Color(0xFFAA5CC3),
+                  Alignment.centerLeft,
+                )
+              : _swipeBg(
+                  Icons.check_circle_outline_rounded,
+                  e.progress >= 0.95 ? 'Unplayed' : 'Played',
+                  const Color(0xFF10B981),
+                  Alignment.centerLeft,
+                ),
+          secondaryBackground: canSwipeMusic
+              ? _swipeBg(
+                  Icons.queue_music_rounded,
+                  'Add to queue',
+                  const Color(0xFF00A4DC),
+                  Alignment.centerRight,
+                )
+              : const SizedBox.shrink(),
+          confirmDismiss: (dir) async {
+            unawaited(HapticFeedback.lightImpact());
+            if (dir == DismissDirection.startToEnd) {
+              if (canSwipeMusic) {
+                e.onPlayNext!();
+                showAppToast(context, ref, 'Added to Play next');
+              } else if (canSwipeBook) {
+                e.onTogglePlayed!();
+              }
+            } else if (dir == DismissDirection.endToStart && canSwipeMusic) {
+              e.onAddToQueue!();
+              showAppToast(context, ref, 'Added to queue');
+            }
+            return false;
+          },
+          child: tile,
+        );
+      },
+    );
+  }
+
+  Widget _swipeBg(
+    IconData icon,
+    String label,
+    Color color,
+    Alignment alignment,
+  ) {
+    final isLeft = alignment == Alignment.centerLeft;
+    return Container(
+      alignment: alignment,
+      padding: EdgeInsets.only(left: isLeft ? 16 : 0, right: isLeft ? 0 : 16),
+      color: color.withValues(alpha: 0.22),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isLeft) ...[
+            Icon(icon, color: color),
+            const SizedBox(width: 8),
+          ],
+          Text(
+            label,
+            style: TextStyle(color: color, fontWeight: FontWeight.w600),
+          ),
+          if (!isLeft) ...[
+            const SizedBox(width: 8),
+            Icon(icon, color: color),
+          ],
+        ],
+      ),
+    );
+  }
+
+  List<_AuthorGroup> _buildAuthorList(List<AlbumItem> books) {
+    final map = <String, _AuthorGroup>{};
+    for (final b in books) {
+      final name = b.artist.trim().isEmpty ? 'Unknown Author' : b.artist.trim();
+      final key = name.toLowerCase();
+      final prev = map[key];
+      if (prev == null) {
+        map[key] = _AuthorGroup(
+          name: name,
+          id: b.artistId,
+          artworkUrl: b.artworkUrl,
+          bookCount: 1,
+        );
+      } else {
+        map[key] = _AuthorGroup(
+          name: prev.name,
+          id: prev.id ?? b.artistId,
+          artworkUrl: prev.artworkUrl ?? b.artworkUrl,
+          bookCount: prev.bookCount + 1,
+        );
+      }
+    }
+    return _applySort(map.values.toList(), (a) => a.name);
+  }
+
+  String _formatTs(Duration d) {
+    final h = d.inHours;
+    final m = d.inMinutes.remainder(60);
+    final s = d.inSeconds.remainder(60);
+    if (h > 0) {
+      return '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+    }
+    return '$m:${s.toString().padLeft(2, '0')}';
+  }
+}
+
+class _LibEntry {
+  const _LibEntry({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.artworkUrl,
+    required this.kind,
+    required this.menuTarget,
+    required this.onTap,
+    this.isCircle = false,
+    this.isBook = false,
+    this.progress = 0.0,
+    this.isDownloaded = false,
+    this.onPlayNext,
+    this.onAddToQueue,
+    this.onTogglePlayed,
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final String? artworkUrl;
+  final MediaKind kind;
+  final MediaMenuTarget menuTarget;
+  final VoidCallback onTap;
+  final bool isCircle;
+  final bool isBook;
+  final double progress;
+  final bool isDownloaded;
+  final VoidCallback? onPlayNext;
+  final VoidCallback? onAddToQueue;
+  final VoidCallback? onTogglePlayed;
+}
+
+class _AuthorGroup {
+  const _AuthorGroup({
+    required this.name,
+    this.id,
+    this.artworkUrl,
+    required this.bookCount,
+  });
+
+  final String name;
+  final String? id;
+  final String? artworkUrl;
+  final int bookCount;
 }

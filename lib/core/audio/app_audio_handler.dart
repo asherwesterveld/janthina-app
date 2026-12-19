@@ -31,6 +31,7 @@ class PlaybackSnapshot {
     this.repeatMode = LoopMode.off,
     this.sleepTimerEndsAt,
     this.sleepAtEndOfTrack = false,
+    this.completedLongFormTrack,
     this.lastError,
   });
 
@@ -46,6 +47,7 @@ class PlaybackSnapshot {
   final LoopMode repeatMode;
   final DateTime? sleepTimerEndsAt;
   final bool sleepAtEndOfTrack;
+  final AudioTrack? completedLongFormTrack;
   final String? lastError;
 
   bool get hasSleepTimer => sleepTimerEndsAt != null || sleepAtEndOfTrack;
@@ -65,6 +67,8 @@ class PlaybackSnapshot {
     DateTime? sleepTimerEndsAt,
     bool clearSleepTimer = false,
     bool? sleepAtEndOfTrack,
+    AudioTrack? completedLongFormTrack,
+    bool clearCompletedLongForm = false,
     String? lastError,
     bool clearError = false,
   }) {
@@ -85,6 +89,9 @@ class PlaybackSnapshot {
           : (sleepTimerEndsAt ?? this.sleepTimerEndsAt),
       sleepAtEndOfTrack:
           clearSleepTimer ? false : (sleepAtEndOfTrack ?? this.sleepAtEndOfTrack),
+      completedLongFormTrack: clearCompletedLongForm
+          ? null
+          : (completedLongFormTrack ?? this.completedLongFormTrack),
       lastError: clearError ? null : (lastError ?? this.lastError),
     );
   }
@@ -632,6 +639,12 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         _downloads?.getLocalPath(track.id) == null;
   }
 
+  void dismissCompletedLongFormSuggestion() {
+    if (_snapshot.completedLongFormTrack != null) {
+      _emit(_snapshot.copyWith(clearCompletedLongForm: true));
+    }
+  }
+
   Future<void> playQueue(
     List<AudioTrack> tracks, {
     int initialIndex = 0,
@@ -696,6 +709,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       speed: speed,
       shuffleEnabled: false,
       isBuffering: !_isCasting,
+      clearCompletedLongForm: true,
       clearError: true,
     ));
 
@@ -730,6 +744,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       playQueue([track], suppressAutoplayPrefetch: suppressAutoplayPrefetch);
 
   Future<void> enqueueNext(AudioTrack track) async {
+    if (track.kind.isLongForm ||
+        (_snapshot.currentTrack?.kind.isLongForm ?? false)) {
+      return;
+    }
     if (_queueCtrl.isEmpty) {
       await playSingle(track);
       return;
@@ -742,6 +760,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   Future<void> enqueueLast(AudioTrack track) async {
+    if (track.kind.isLongForm ||
+        (_snapshot.currentTrack?.kind.isLongForm ?? false)) {
+      return;
+    }
     if (_queueCtrl.isEmpty) {
       await playSingle(track);
       return;
@@ -754,14 +776,18 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   Future<void> enqueueAllLast(List<AudioTrack> tracks) async {
-    if (tracks.isEmpty) return;
+    final musicTracks = tracks.where((t) => !t.kind.isLongForm).toList();
+    if (musicTracks.isEmpty ||
+        (_snapshot.currentTrack?.kind.isLongForm ?? false)) {
+      return;
+    }
     if (_queueCtrl.isEmpty) {
-      await playQueue(tracks);
+      await playQueue(musicTracks);
       return;
     }
     final existingIds = _queueCtrl.queue.map((t) => t.id).toSet();
     final unique = <AudioTrack>[];
-    for (final t in tracks) {
+    for (final t in musicTracks) {
       if (existingIds.add(t.id)) {
         unique.add(t);
       }
@@ -980,6 +1006,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           unawaited(_downloads?.deleteDownload(current.id));
         }
       }
+      _emit(_snapshot.copyWith(
+        completedLongFormTrack: current,
+        clearSleepTimer: _snapshot.sleepAtEndOfTrack,
+      ));
+      return;
     }
 
     if (_snapshot.sleepAtEndOfTrack) {

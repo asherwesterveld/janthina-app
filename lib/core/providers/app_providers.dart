@@ -15,6 +15,7 @@ import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../plugin/janthina_plugin_client.dart';
 import '../podcasts/podcast_service.dart';
+import '../storage/app_database.dart' show Bookmark;
 import '../storage/app_storage.dart';
 import '../storage/library_db.dart';
 import '../storage/library_repository.dart';
@@ -94,6 +95,19 @@ class FollowedArtistsNotifier extends Notifier<List<String>> {
         .read(libraryDbProvider)
         .setArtistFollowed(trimmed, willFollow, artistId: artistId);
     await ref.read(appStorageProvider).saveFollowedArtists(next);
+    if (artistId != null &&
+        artistId.isNotEmpty &&
+        !artistId.startsWith('mb_') &&
+        !artistId.startsWith('ext_') &&
+        !ref.read(settingsProvider).offlineMode &&
+        ref.read(authProvider) != null) {
+      unawaited(
+        ref
+            .read(jellyfinClientProvider)
+            .toggleFavorite(artistId, willFollow)
+            .catchError((_) {}),
+      );
+    }
     if (!ref.read(settingsProvider).offlineMode &&
         ref.read(pluginCapabilitiesProvider).value != null) {
       unawaited(
@@ -196,6 +210,14 @@ class MediaRequestsNotifier extends Notifier<List<MediaRequestItem>> {
           await ref.read(janthinaPluginClientProvider).getMediaRequests();
       state = list;
     } catch (_) {}
+  }
+
+  Future<void> deleteRequest(String id) async {
+    state = state.where((r) => r.id != id).toList();
+    final caps = ref.read(pluginCapabilitiesProvider).value;
+    if (caps?.features.mediaRequests == true && !id.startsWith('local_')) {
+      await ref.read(janthinaPluginClientProvider).deleteMediaRequest(id);
+    }
   }
 
   MediaRequestItem? findMatch({
@@ -955,3 +977,13 @@ final albumArtSchemeProvider =
     }
   },
 );
+
+/// All bookmarks (both whole-item `positionMs == -1` and timestamped `positionMs >= 0`).
+final allBookmarksProvider = FutureProvider<List<Bookmark>>((ref) async {
+  return ref.read(libraryDbProvider).getAllBookmarks();
+});
+
+final allPodcastEpisodesProvider = FutureProvider<List<AudioTrack>>((ref) async {
+  ref.watch(podcastsProvider);
+  return ref.read(libraryDbProvider).getAllCachedPodcastEpisodes();
+});

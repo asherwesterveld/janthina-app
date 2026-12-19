@@ -6,16 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/plugin/janthina_plugin_client.dart' show MixCardItem;
 import '../../core/providers/app_providers.dart';
+import '../../core/storage/library_db.dart' show EpisodeStateRecord;
+import '../widgets/account_sheet.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
-import '../widgets/edge_safe_dismissible.dart';
 import '../widgets/external_links.dart';
+import '../widgets/inline_undo_row.dart';
 import 'detail_screens.dart';
 import 'details/smart_mix_screen.dart';
-import 'dislikes_screen.dart';
-import 'logs_screen.dart';
-import 'media_requests_screen.dart';
-import 'settings_screen.dart';
 
 enum _HomeFilter { all, music, books, podcasts }
 
@@ -35,146 +33,6 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   _HomeFilter _filter = _HomeFilter.all;
-
-  void _showAccountSheet(BuildContext context) {
-    final session = ref.read(authProvider);
-    final caps = ref.read(pluginCapabilitiesProvider).value;
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => Consumer(
-        builder: (_, cRef, _) {
-          final settings = cRef.watch(settingsProvider);
-          final scheme = Theme.of(ctx).colorScheme;
-          return SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: scheme.primaryContainer,
-                      child: Text(
-                        session != null && session.username.isNotEmpty
-                            ? session.username[0].toUpperCase()
-                            : 'J',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                    title: Text(
-                      session != null
-                          ? '${session.username} @ ${session.serverName ?? 'Jellyfin'}'
-                          : 'Not connected',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(
-                      settings.offlineMode
-                          ? 'Offline mode active'
-                          : (session != null ? 'Connected' : 'Local podcasts only'),
-                    ),
-                  ),
-                  const Divider(height: 12),
-                  SwitchListTile(
-                    secondary: Icon(
-                      Icons.cloud_off_rounded,
-                      color: settings.offlineMode ? scheme.primary : null,
-                    ),
-                    title: const Text('Offline mode'),
-                    subtitle: const Text('Show downloaded items only'),
-                    value: settings.offlineMode,
-                    onChanged: (v) {
-                      cRef
-                          .read(settingsProvider.notifier)
-                          .update(settings.copyWith(offlineMode: v));
-                    },
-                  ),
-                  if (caps?.features.mediaRequests == true)
-                    ListTile(
-                      leading: const Icon(Icons.add_circle_outline_rounded),
-                      title: const Text('My requests'),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const MediaRequestsScreen(),
-                          ),
-                        );
-                      },
-                    ),
-                  ListTile(
-                    leading: const Icon(Icons.thumb_down_outlined),
-                    title: const Text('My dislikes'),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => const DislikesScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.settings_outlined),
-                    title: const Text('Settings'),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => const SettingsScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.article_outlined),
-                    title: const Text('App logs'),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => const LogsScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                  const Divider(height: 12),
-                  if (session != null)
-                    ListTile(
-                      leading: const Icon(Icons.logout_rounded),
-                      title: const Text('Sign out'),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        ref.read(authProvider.notifier).logout();
-                      },
-                    )
-                  else
-                    ListTile(
-                      leading: const Icon(Icons.dns_rounded),
-                      title: const Text('Connect Jellyfin server'),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        widget.onOpenLogin();
-                      },
-                    ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
 
   Future<void> _shuffleAllMusic(HomeFeedData data) async {
     var songs = ref.read(songsProvider).value ?? const <AudioTrack>[];
@@ -221,7 +79,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final offlineMode = ref.watch(
       settingsProvider.select((s) => s.offlineMode),
     );
-    final scheme = Theme.of(context).colorScheme;
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -240,60 +97,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             titleSpacing: 16,
             title: Row(
               children: [
-                GestureDetector(
-                  onTap: () => _showAccountSheet(context),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: offlineMode
-                                ? scheme.primary
-                                : Colors.transparent,
-                            width: 1.8,
-                          ),
-                        ),
-                        child: CircleAvatar(
-                          radius: 15,
-                          backgroundColor: scheme.primaryContainer,
-                          child: Text(
-                            session != null && session.username.isNotEmpty
-                                ? session.username[0].toUpperCase()
-                                : 'J',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: scheme.onPrimaryContainer,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (offlineMode)
-                        Positioned(
-                          right: -2,
-                          bottom: -2,
-                          child: Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              color: scheme.surface,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: scheme.primary,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.cloud_off_rounded,
-                              size: 10,
-                              color: scheme.primary,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+                AccountAvatarButton(onOpenLogin: widget.onOpenLogin),
                 const SizedBox(width: 10),
                 Expanded(
                   child: SingleChildScrollView(
@@ -1746,71 +1550,46 @@ class _PodcastInboxRow extends ConsumerWidget {
           artworkUrl: episode.artworkUrl,
         );
 
-    return EdgeSafeDismissible(
+    final epStates =
+        ref.watch(episodeStatesProvider).value ?? const <String, EpisodeStateRecord>{};
+    final isPlayed = epStates[episode.id]?.played ?? false;
+
+    return SwipeWithInlineUndo(
       key: ValueKey('home_pod_${episode.id}_$index'),
-      background: Container(
+      undoLabel: 'Removed from inbox',
+      swipeLeftIcon: Icons.inbox_outlined,
+      rightBackground: Container(
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 16),
-        color: scheme.primary.withValues(alpha: 0.22),
+        color: const Color(0xFF10B981).withValues(alpha: 0.22),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.queue_play_next_rounded, color: scheme.primary),
+            const Icon(
+              Icons.check_circle_outline_rounded,
+              color: Color(0xFF10B981),
+            ),
             const SizedBox(width: 8),
             Text(
-              'Play next',
-              style: TextStyle(
-                color: scheme.primary,
+              isPlayed ? 'Unplayed' : 'Played',
+              style: const TextStyle(
+                color: Color(0xFF10B981),
                 fontWeight: FontWeight.w600,
               ),
             ),
           ],
         ),
       ),
-      secondaryBackground: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 16),
-        color: Colors.redAccent.withValues(alpha: 0.25),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Remove from Inbox',
-              style: TextStyle(
-                color: Colors.redAccent,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            SizedBox(width: 8),
-            Icon(Icons.inbox_outlined, color: Colors.redAccent),
-          ],
-        ),
-      ),
-      confirmDismiss: (direction) async {
-        if (direction == DismissDirection.startToEnd) {
-          await ref.read(audioHandlerProvider).enqueueNext(episode);
-          if (context.mounted) {
-            showAppToast(context, ref, 'Playing "${episode.title}" next');
-          }
-          return false;
-        }
-        await ref.read(libraryDbProvider).setEpisodeInInbox(episode.id, false);
+      onSwipeRight: () {
+        unawaited(
+          ref.read(libraryDbProvider).setEpisodePlayed(episode.id, !isPlayed),
+        );
+      },
+      onCommit: () {
+        unawaited(
+          ref.read(libraryDbProvider).setEpisodeInInbox(episode.id, false),
+        );
         ref.invalidate(podcastInboxProvider);
-        if (context.mounted) {
-          showAppToast(
-            context,
-            ref,
-            'Removed "${episode.title}" from Inbox',
-            actionLabel: 'Undo',
-            onAction: () async {
-              await ref
-                  .read(libraryDbProvider)
-                  .setEpisodeInInbox(episode.id, true);
-              ref.invalidate(podcastInboxProvider);
-            },
-          );
-        }
-        return false;
       },
       child: ListTile(
         leading: ArtworkImage(

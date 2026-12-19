@@ -221,7 +221,10 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        _FollowArtistButton(artistName: widget.artist.name),
+                        _FollowArtistButton(
+                          artistName: widget.artist.name,
+                          artistId: _isUnowned ? null : widget.artist.id,
+                        ),
                         Builder(
                           builder: (context) {
                             ref.watch(mediaRequestsProvider);
@@ -277,7 +280,10 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        _FollowArtistButton(artistName: widget.artist.name),
+                        _FollowArtistButton(
+                          artistName: widget.artist.name,
+                          artistId: _isUnowned ? null : widget.artist.id,
+                        ),
                       ],
                     ),
             ),
@@ -522,8 +528,12 @@ class _ArtistReleaseCarousel extends StatelessWidget {
 }
 
 class _FollowArtistButton extends ConsumerWidget {
-  const _FollowArtistButton({required this.artistName});
+  const _FollowArtistButton({
+    required this.artistName,
+    this.artistId,
+  });
   final String artistName;
+  final String? artistId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -532,17 +542,19 @@ class _FollowArtistButton extends ConsumerWidget {
     final isFollowing = followed.any((a) => a.trim().toLowerCase() == lower);
     if (isFollowing) {
       return FilledButton.tonalIcon(
-        onPressed: () =>
-            ref.read(followedArtistsProvider.notifier).toggle(artistName),
-        icon: const Icon(Icons.notifications_active_rounded, size: 18),
-        label: const Text('Following'),
+        onPressed: () => ref
+            .read(followedArtistsProvider.notifier)
+            .toggle(artistName, artistId: artistId),
+        icon: const Icon(Icons.favorite_rounded, size: 18),
+        label: const Text('Favorited'),
       );
     }
     return OutlinedButton.icon(
-      onPressed: () =>
-          ref.read(followedArtistsProvider.notifier).toggle(artistName),
-      icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-      label: const Text('Follow'),
+      onPressed: () => ref
+          .read(followedArtistsProvider.notifier)
+          .toggle(artistName, artistId: artistId),
+      icon: const Icon(Icons.favorite_border_rounded, size: 18),
+      label: const Text('Favorite'),
     );
   }
 }

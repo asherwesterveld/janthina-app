@@ -846,6 +846,18 @@ class JellyfinClient {
     );
   }
 
+  /// Fetches recently played songs from Jellyfin ordered by most recent play date.
+  Future<List<AudioTrack>> getRecentlyPlayed({int limit = 50}) async {
+    await _ensureLibraryIds();
+    return _fetchTracks(
+      filters: 'IsPlayed',
+      sortBy: 'DatePlayed',
+      sortOrder: 'Descending',
+      limit: limit,
+      parentId: _musicLibraryId,
+    );
+  }
+
   Future<List<AudioTrack>> getSongs({
     int limit = 100,
     int startIndex = 0,

@@ -55,6 +55,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                       position: pos,
                       note: 'At ${formatDuration(pos)}',
                     );
+                    ref.invalidate(allBookmarksProvider);
                     if (mounted) setState(() {});
                   },
                   icon: const Icon(Icons.bookmark_add_outlined, size: 18),
@@ -90,7 +91,10 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                           ),
                           subtitle: Text(
                             formatDuration(pos),
-                            style: TextStyle(color: widget.fgMuted),
+                            style: TextStyle(
+                              color: widget.fgMuted,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
                           ),
                           trailing: id != null
                               ? IconButton(
@@ -101,6 +105,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                                   ),
                                   onPressed: () async {
                                     await db.deleteBookmark(id);
+                                    ref.invalidate(allBookmarksProvider);
                                     if (mounted) setState(() {});
                                   },
                                 )

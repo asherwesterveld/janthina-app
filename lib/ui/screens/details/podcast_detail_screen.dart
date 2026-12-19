@@ -409,21 +409,19 @@ class _PodcastEpisodeRow extends ConsumerWidget {
       background: Container(
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 16),
-        color: scheme.primary.withValues(alpha: 0.22),
+        color: const Color(0xFF10B981).withValues(alpha: 0.22),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              isHiddenFromInbox
-                  ? Icons.inbox_rounded
-                  : Icons.queue_play_next_rounded,
-              color: scheme.primary,
+            const Icon(
+              Icons.check_circle_outline_rounded,
+              color: Color(0xFF10B981),
             ),
             const SizedBox(width: 8),
             Text(
-              isHiddenFromInbox ? 'Add to Inbox' : 'Play next',
-              style: TextStyle(
-                color: scheme.primary,
+              isPlayed ? 'Unplayed' : 'Played',
+              style: const TextStyle(
+                color: Color(0xFF10B981),
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -433,83 +431,52 @@ class _PodcastEpisodeRow extends ConsumerWidget {
       secondaryBackground: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 16),
-        color: (!isHiddenFromInbox ? Colors.redAccent : scheme.secondary)
+        color: (!isHiddenFromInbox
+                ? const Color(0xFFF43F5E)
+                : const Color(0xFF00A4DC))
             .withValues(alpha: 0.25),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              !isHiddenFromInbox ? 'Remove from Inbox' : 'Add to queue',
+              !isHiddenFromInbox ? 'Remove from Inbox' : 'Add to Inbox',
               style: TextStyle(
-                color: !isHiddenFromInbox ? Colors.redAccent : scheme.secondary,
+                color: !isHiddenFromInbox
+                    ? const Color(0xFFF43F5E)
+                    : const Color(0xFF00A4DC),
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(width: 8),
             Icon(
-              !isHiddenFromInbox
-                  ? Icons.inbox_outlined
-                  : Icons.add_to_queue_rounded,
-              color: !isHiddenFromInbox ? Colors.redAccent : scheme.secondary,
+              !isHiddenFromInbox ? Icons.inbox_outlined : Icons.inbox_rounded,
+              color: !isHiddenFromInbox
+                  ? const Color(0xFFF43F5E)
+                  : const Color(0xFF00A4DC),
             ),
           ],
         ),
       ),
       confirmDismiss: (direction) async {
         if (direction == DismissDirection.startToEnd) {
-          if (isHiddenFromInbox) {
-            await db.setEpisodeInInbox(episode.id, true);
-            ref.invalidate(podcastInboxProvider);
-            if (context.mounted) {
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(
-                    content: Text('Added "${episode.title}" to Inbox'),
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-            }
-          } else {
-            await ref.read(audioHandlerProvider).enqueueNext(episode);
-            if (context.mounted) {
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(
-                    content: Text('Playing "${episode.title}" next'),
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-            }
-          }
-        } else {
-          if (!isHiddenFromInbox) {
-            await db.setEpisodeInInbox(episode.id, false);
-            ref.invalidate(podcastInboxProvider);
-            if (context.mounted) {
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(
-                    content: Text('Removed "${episode.title}" from Inbox'),
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-            }
-          } else {
-            await ref.read(audioHandlerProvider).enqueueLast(episode);
-            if (context.mounted) {
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(
-                    content: Text('Added "${episode.title}" to queue'),
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-            }
-          }
+          await db.setEpisodePlayed(episode.id, !isPlayed);
+          return false;
+        }
+        await db.setEpisodeInInbox(episode.id, isHiddenFromInbox);
+        ref.invalidate(podcastInboxProvider);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                  isHiddenFromInbox
+                      ? 'Added "${episode.title}" to Inbox'
+                      : 'Removed "${episode.title}" from Inbox',
+                ),
+                duration: const Duration(seconds: 2),
+              ),
+            );
         }
         return false;
       },

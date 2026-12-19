@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../core/audio/app_audio_handler.dart';
@@ -78,6 +79,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
   String? _playerToastActionLabel;
   VoidCallback? _playerToastAction;
   Timer? _playerToastTimer;
+  String? _skipOverlayLabel;
+  Timer? _skipOverlayTimer;
 
   @override
   void initState() {
@@ -100,7 +103,65 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     widget.controller.removeListener(_onSheetAnimTick);
     _drawerCtrl.dispose();
     _playerToastTimer?.cancel();
+    _skipOverlayTimer?.cancel();
     super.dispose();
+  }
+
+  void _showSkipBadge(String label) {
+    _skipOverlayTimer?.cancel();
+    setState(() => _skipOverlayLabel = label);
+    _skipOverlayTimer = Timer(const Duration(milliseconds: 650), () {
+      if (mounted) setState(() => _skipOverlayLabel = null);
+    });
+  }
+
+  AudioTrack? _resolveSuggestedNextLongForm(AudioTrack completed) {
+    if (completed.kind == MediaKind.podcast) {
+      final epStates =
+          ref.read(episodeStatesProvider).value ?? const <String, dynamic>{};
+      final allEps =
+          ref.read(allPodcastEpisodesProvider).value ?? const <AudioTrack>[];
+      final sameShow = allEps
+          .where((e) =>
+              e.id != completed.id &&
+              (e.album ?? '') == (completed.album ?? '') &&
+              epStates[e.id]?.played != true)
+          .toList();
+      if (sameShow.isNotEmpty) return sameShow.first;
+      final inbox = ref.read(podcastInboxProvider).value ?? const <AudioTrack>[];
+      for (final ep in inbox) {
+        if (ep.id != completed.id) return ep;
+      }
+      return null;
+    }
+    if (completed.kind == MediaKind.audiobook) {
+      final books = ref.read(audiobooksProvider).value ?? const <AlbumItem>[];
+      AlbumItem? sameAuthor;
+      AlbumItem? fallback;
+      for (final b in books) {
+        if (b.id == completed.id || b.id == completed.albumId) continue;
+        if (b.artist.toLowerCase() == completed.artist.toLowerCase() &&
+            sameAuthor == null) {
+          sameAuthor = b;
+        }
+        fallback ??= b;
+      }
+      final pick = sameAuthor ?? fallback;
+      if (pick == null) return null;
+      return AudioTrack(
+        id: pick.id,
+        title: pick.title,
+        artist: pick.artist,
+        album: pick.title,
+        albumId: pick.id,
+        artistId: pick.artistId,
+        artworkUrl: pick.artworkUrl,
+        duration: pick.duration,
+        kind: MediaKind.audiobook,
+        resumePosition: pick.resumePosition,
+      );
+    }
+    return null;
   }
 
   void _showPlayerToast(
@@ -600,43 +661,118 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               ignoring: t > 0.5 && d > 0.05,
                               child: GestureDetector(
                                 onTap: t < 0.5 ? _expand : null,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(
-                                      artRadius,
-                                    ),
-                                    boxShadow: t > 0.25 && midProgress < 0.95
-                                        ? [
-                                            BoxShadow(
-                                              color: Colors.black.withValues(
-                                                alpha: 0.35 *
-                                                    t *
-                                                    (1.0 - midProgress),
-                                              ),
-                                              blurRadius:
-                                                  28 * t * (1.0 - midProgress),
-                                              offset: Offset(
-                                                0,
-                                                14 * t * (1.0 - midProgress),
-                                              ),
-                                            ),
-                                          ]
+                                onHorizontalDragEnd:
+                                    t > 0.9 && track.kind.isLongForm
+                                        ? (details) {
+                                            final v =
+                                                details.primaryVelocity ?? 0;
+                                            if (v < -250) {
+                                              HapticFeedback.lightImpact();
+                                              final cur = handler.currentPosition;
+                                              final target = cur -
+                                                  const Duration(seconds: 10);
+                                              handler.seek(
+                                                target < Duration.zero
+                                                    ? Duration.zero
+                                                    : target,
+                                              );
+                                              _showSkipBadge('-10s');
+                                            } else if (v > 250) {
+                                              HapticFeedback.lightImpact();
+                                              final cur = handler.currentPosition;
+                                              final target = cur +
+                                                  const Duration(seconds: 30);
+                                              final dur = playback.duration;
+                                              handler.seek(
+                                                dur > Duration.zero &&
+                                                        target > dur
+                                                    ? dur
+                                                    : target,
+                                              );
+                                              _showSkipBadge('+30s');
+                                            }
+                                          }
                                         : null,
-                                  ),
-                                  child: GrayscaleIf(
-                                    enabled: track.isUnowned,
-                                    child: ArtworkImage(
-                                      key: ValueKey('morph_${track.id}'),
-                                      url: highResArtworkUrl(
-                                        track.artworkUrl,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(
+                                          artRadius,
+                                        ),
+                                        boxShadow: t > 0.25 && midProgress < 0.95
+                                            ? [
+                                                BoxShadow(
+                                                  color: Colors.black.withValues(
+                                                    alpha: 0.35 *
+                                                        t *
+                                                        (1.0 - midProgress),
+                                                  ),
+                                                  blurRadius: 28 *
+                                                      t *
+                                                      (1.0 - midProgress),
+                                                  offset: Offset(
+                                                    0,
+                                                    14 *
+                                                        t *
+                                                        (1.0 - midProgress),
+                                                  ),
+                                                ),
+                                              ]
+                                            : null,
                                       ),
-                                      size: artSize,
-                                      radius: artRadius,
-                                      kind: track.kind,
-                                      fadeInDuration: Duration.zero,
-                                      cacheWidth: 1024,
+                                      child: GrayscaleIf(
+                                        enabled: track.isUnowned,
+                                        child: ArtworkImage(
+                                          key: ValueKey('morph_${track.id}'),
+                                          url: highResArtworkUrl(
+                                            track.artworkUrl,
+                                          ),
+                                          size: artSize,
+                                          radius: artRadius,
+                                          kind: track.kind,
+                                          fadeInDuration: Duration.zero,
+                                          cacheWidth: 1024,
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                    if (t > 0.85 && _skipOverlayLabel != null)
+                                      Center(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 18,
+                                            vertical: 10,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.72),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                          ),
+                                          child: Text(
+                                            _skipOverlayLabel!,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.w800,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    if (t > 0.85 &&
+                                        track.kind.isLongForm &&
+                                        playback.completedLongFormTrack?.id ==
+                                            track.id)
+                                      _buildSuggestedNextOverlay(
+                                        context,
+                                        track,
+                                        artRadius,
+                                      ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -925,6 +1061,91 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     } else {
       setState(() => _activeTab = tab);
     }
+  }
+
+  Widget _buildSuggestedNextOverlay(
+    BuildContext context,
+    AudioTrack completed,
+    double radius,
+  ) {
+    final next = _resolveSuggestedNextLongForm(completed);
+    final handler = ref.read(audioHandlerProvider);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Container(
+        color: Colors.black.withValues(alpha: 0.78),
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              next != null
+                  ? Icons.auto_awesome_rounded
+                  : Icons.check_circle_outline_rounded,
+              color: Colors.white,
+              size: 32,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              next != null ? 'UP NEXT' : 'FINISHED',
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.1,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              next?.title ?? completed.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (next != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                next.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white38),
+                  ),
+                  onPressed: handler.dismissCompletedLongFormSuggestion,
+                  child: const Text('Dismiss'),
+                ),
+                if (next != null) ...[
+                  const SizedBox(width: 10),
+                  FilledButton.icon(
+                    onPressed: () {
+                      handler.dismissCompletedLongFormSuggestion();
+                      handler.playSingle(next);
+                    },
+                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                    label: const Text('Play Next'),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildFullPlayer(
