@@ -1525,7 +1525,7 @@ Invalid line without timestamp
       final tmpDir = await Directory.systemTemp.createTemp('janthina_dl_test_');
       addTearDown(() => tmpDir.delete(recursive: true));
 
-      final dlDir = Directory('${tmpDir.path}/downloads');
+      final dlDir = Directory('${tmpDir.path}/downloads/device');
       await dlDir.create(recursive: true);
       for (final id in ['manual1', 'smart_old', 'smart_new']) {
         await File('${dlDir.path}/$id.mp3').writeAsBytes(List.filled(600 * 1024, 1));
@@ -1536,7 +1536,7 @@ Invalid line without timestamp
         trackId: 'manual1',
         title: 'Manual',
         artist: 'A',
-        relativePath: 'downloads/manual1.mp3',
+        relativePath: 'downloads/device/manual1.mp3',
         sizeBytes: mb600 * 2,
         kind: MediaKind.music.name,
         isSmart: const Value(false),
@@ -1547,7 +1547,7 @@ Invalid line without timestamp
         trackId: 'smart_old',
         title: 'Smart Old',
         artist: 'A',
-        relativePath: 'downloads/smart_old.mp3',
+        relativePath: 'downloads/device/smart_old.mp3',
         sizeBytes: mb600,
         kind: MediaKind.music.name,
         isSmart: const Value(true),
@@ -1558,7 +1558,7 @@ Invalid line without timestamp
         trackId: 'smart_new',
         title: 'Smart New',
         artist: 'A',
-        relativePath: 'downloads/smart_new.mp3',
+        relativePath: 'downloads/device/smart_new.mp3',
         sizeBytes: mb600,
         kind: MediaKind.music.name,
         isSmart: const Value(true),

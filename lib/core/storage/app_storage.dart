@@ -4,10 +4,17 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
+import 'account_scope.dart';
 
 class AppStorage {
-  AppStorage(this._prefs, {FlutterSecureStorage? secureStorage})
-      : _secureStorage = secureStorage ?? const FlutterSecureStorage();
+  AppStorage(this._prefs, {FlutterSecureStorage? secureStorage, JellyfinSession? session})
+      : scope = AccountScope.of(session),
+        _credentials = _prefs.getString(_sessionKey),
+        _cachedSession = session,
+        _secureStorage = secureStorage ?? const FlutterSecureStorage();
+
+  // Never retarget an existing object: late writes must stay in the old profile.
+  final AccountScope scope;
 
   final SharedPreferences _prefs;
   final FlutterSecureStorage _secureStorage;
@@ -15,8 +22,19 @@ class AppStorage {
   static const _sessionKey = 'jf_session_v1';
   static const _accessTokenKey = 'jf_access_token_v1';
   static const _deviceIdKey = 'janthina_device_id_v1';
-  static const _lastFullWarmSyncKey = 'last_full_warm_sync_ms_v1';
+  String get _lastFullWarmSyncKey => scope.key('last_full_warm_sync_ms_v1');
 
+  // Serialize the shared login pointer and secure-token operations. A profile
+  // alone is not an ownership check: the same user can sign in again.
+  static Future<void> _pending = Future.value();
+  static Future<T> _credentialsOp<T>(Future<T> Function() action) {
+    final result = _pending.then((_) => action());
+    _pending = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  String? _credentials;
+  bool _revoked = false;
   JellyfinSession? _cachedSession;
   AppSettings? _cachedSettings;
 
@@ -32,23 +50,23 @@ class AppStorage {
     return id;
   }
 
-  static const _audiobookSpeedKey = 'speed_audiobook_v1';
-  static const _podcastSpeedKey = 'speed_podcast_v1';
-  static const _settingsKey = 'app_settings_v1';
-  static const _settingsUpdatedAtKey = 'app_settings_updated_at_v1';
-  static const _lastPodcastSyncKey = 'plugin_last_podcast_sync_v1';
-  static const _lastWarmSyncKey = 'last_warm_sync_ms_v1';
-  static const _musicLibIdKey = 'jf_music_lib_id_v1';
-  static const _audiobookLibIdKey = 'jf_books_lib_id_v1';
-  static const _homeFeedCacheKey = 'home_feed_cache_v1';
-  static const _deletedPodcastsKey = 'plugin_deleted_podcasts_v1';
-  static const _followedArtistsKey = 'followed_artists_v1';
-  static const _followedArtistsUpdatedAtKey = 'followed_artists_updated_at_v1';
-  static const _dislikedTrackIdsKey = 'disliked_track_ids_v1';
-  static const _recentSearchQueriesKey = 'recent_search_queries_v1';
-  static const _recentSearchSelectionsKey = 'recent_search_selections_v1';
-  static const _pinnedItemsKey = 'pinned_items_v1';
-  static const _lastPlaybackStateKey = 'last_playback_state_v1';
+  String get _audiobookSpeedKey => scope.key('speed_audiobook_v1');
+  String get _podcastSpeedKey => scope.key('speed_podcast_v1');
+  String get _settingsKey => scope.key('app_settings_v1');
+  String get _settingsUpdatedAtKey => scope.key('app_settings_updated_at_v1');
+  String get _lastPodcastSyncKey => scope.key('plugin_last_podcast_sync_v1');
+  String get _lastWarmSyncKey => scope.key('last_warm_sync_ms_v1');
+  String get _musicLibIdKey => scope.key('jf_music_lib_id_v1');
+  String get _audiobookLibIdKey => scope.key('jf_books_lib_id_v1');
+  String get _homeFeedCacheKey => scope.key('home_feed_cache_v1');
+  String get _deletedPodcastsKey => scope.key('plugin_deleted_podcasts_v1');
+  String get _followedArtistsKey => scope.key('followed_artists_v1');
+  String get _followedArtistsUpdatedAtKey => scope.key('followed_artists_updated_at_v1');
+  String get _dislikedTrackIdsKey => scope.key('disliked_track_ids_v1');
+  String get _recentSearchQueriesKey => scope.key('recent_search_queries_v1');
+  String get _recentSearchSelectionsKey => scope.key('recent_search_selections_v1');
+  String get _pinnedItemsKey => scope.key('pinned_items_v1');
+  String get _lastPlaybackStateKey => scope.key('last_playback_state_v1');
 
   List<PinnedItem> loadPinnedItems() {
     final raw = _prefs.getStringList(_pinnedItemsKey) ?? const [];
@@ -198,76 +216,95 @@ class AppStorage {
     await _prefs.remove(_lastPodcastSyncKey);
   }
 
-  Future<JellyfinSession?> loadSessionAsync() async {
-    final raw = _prefs.getString(_sessionKey);
-    if (raw == null || raw.isEmpty) {
-      _cachedSession = null;
-      return null;
-    }
+  /// Read credentials before opening *any* user database or starting background
+  /// work. Unowned pre-profile data is deliberately not claimed by this login.
+  static Future<AppStorage> restore(SharedPreferences prefs,
+          {FlutterSecureStorage? secureStorage}) =>
+      _credentialsOp(() => _restore(prefs, secureStorage));
+
+  static Future<AppStorage> _restore(
+      SharedPreferences prefs, FlutterSecureStorage? secureStorage) async {
+    final secure = secureStorage ?? const FlutterSecureStorage();
+    final guest = AppStorage(prefs, secureStorage: secure);
+    final raw = prefs.getString(_sessionKey);
+    if (raw == null || raw.isEmpty) return guest;
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
-      String? token;
-      try {
-        token = await _secureStorage.read(key: _accessTokenKey);
-      } catch (_) {
-        token = null;
-      }
-      final legacyToken = (map['accessToken'] as String?) ?? '';
-      if ((token == null || token.isEmpty) && legacyToken.isNotEmpty) {
-        token = legacyToken;
+      final identity = JellyfinSession.fromJson({...map, 'accessToken': ''});
+      final owner = AccountScope.of(identity);
+      final legacy = !map.containsKey('profile');
+      if (!legacy && map['profile'] != owner.id) return guest;
+      final key = legacy ? _accessTokenKey : owner.key(_accessTokenKey);
+      final token = await secure.read(key: key) ??
+          (legacy ? map['accessToken'] as String? : null);
+      if (token == null || token.isEmpty) return guest;
+      final session = JellyfinSession.fromJson({...map, 'accessToken': token});
+      final storage = AppStorage(prefs, secureStorage: secure, session: session);
+      if (legacy) {
+        await storage._saveSession(session);
         try {
-          await _secureStorage.write(key: _accessTokenKey, value: legacyToken);
+          await secure.delete(key: _accessTokenKey);
         } catch (_) {}
-        final scrubbed = Map<String, dynamic>.from(map)..['accessToken'] = '';
-        await _prefs.setString(_sessionKey, jsonEncode(scrubbed));
       }
-      if (token == null || token.isEmpty) {
-        _cachedSession = null;
-        return null;
-      }
-      final merged = Map<String, dynamic>.from(map)..['accessToken'] = token;
-      final session = JellyfinSession.fromJson(merged);
-      _cachedSession = session;
-      return session;
+      return storage;
     } catch (_) {
-      _cachedSession = null;
-      return null;
+      // Unavailable keychain or malformed metadata must not expose a profile.
+      return guest;
     }
   }
 
-  JellyfinSession? loadSession() {
-    if (_cachedSession != null) return _cachedSession;
-    final raw = _prefs.getString(_sessionKey);
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      final map = jsonDecode(raw) as Map<String, dynamic>;
-      final token = (map['accessToken'] as String?) ?? '';
-      if (token.isEmpty) return null;
-      final session = JellyfinSession.fromJson(map);
-      _cachedSession = session;
-      return session;
-    } catch (_) {
-      return null;
+  JellyfinSession? loadSession() => _cachedSession;
+
+  AppStorage forSession(JellyfinSession? session) {
+    // Authenticate may have taken minutes. Don't adopt a newer login pointer
+    // as the expected one when creating the replacement profile.
+    if (session != null &&
+        (_revoked || _credentials != _prefs.getString(_sessionKey))) {
+      throw StateError('This sign-in is no longer current');
     }
+    return AppStorage(_prefs, secureStorage: _secureStorage, session: session);
   }
 
-  Future<void> saveSession(JellyfinSession session) async {
-    _cachedSession = session;
+  Future<void> saveSession(JellyfinSession session) =>
+      _credentialsOp(() => _saveSession(session));
+
+  Future<void> _saveSession(JellyfinSession session) async {
+    if (_revoked || _credentials != _prefs.getString(_sessionKey) ||
+        scope.id != AccountScope.of(session).id || session.accessToken.isEmpty) {
+      throw StateError('Cannot bind credentials to a stale or different profile');
+    }
+    final rng = Random.secure();
+    final raw = jsonEncode({
+      ...session.toJson(),
+      'accessToken': '',
+      'profile': scope.id,
+      'login': base64Url.encode(List.generate(16, (_) => rng.nextInt(256))),
+    });
     await _secureStorage.write(
-      key: _accessTokenKey,
-      value: session.accessToken,
-    );
-    final scrubbed = Map<String, dynamic>.from(session.toJson())
-      ..['accessToken'] = '';
-    await _prefs.setString(_sessionKey, jsonEncode(scrubbed));
+        key: scope.key(_accessTokenKey), value: session.accessToken);
+    if (!await _prefs.setString(_sessionKey, raw)) {
+      throw StateError('Could not persist this login');
+    }
+    _credentials = raw;
+    _cachedSession = session;
   }
 
-  Future<void> clearSession() async {
+  Future<void> clearSession() {
     _cachedSession = null;
-    try {
-      await _secureStorage.delete(key: _accessTokenKey);
-    } catch (_) {}
-    await _prefs.remove(_sessionKey);
+    _revoked = true;
+    return _credentialsOp(() async {
+      final raw = _prefs.getString(_sessionKey);
+      if (scope == AccountScope.device || raw == null || raw != _credentials ||
+          (jsonDecode(raw) as Map)['profile'] != scope.id) {
+        return;
+      }
+      final cleared = await _prefs.remove(_sessionKey);
+      try {
+        await _secureStorage.delete(key: scope.key(_accessTokenKey));
+      } catch (_) {
+        if (!cleared) rethrow;
+      }
+    });
   }
 
   double getSpeed(MediaKind kind) {
@@ -361,8 +398,8 @@ class AppStorage {
     await _prefs.remove(_recentSearchSelectionsKey);
   }
 
-  static const _excludedRecsKey = 'excluded_recommendations_v1';
-  static const _telemetryQueueKey = 'telemetry_queue_v1';
+  String get _excludedRecsKey => scope.key('excluded_recommendations_v1');
+  String get _telemetryQueueKey => scope.key('telemetry_queue_v1');
 
   Set<String> loadExcludedRecommendationIds() =>
       (_prefs.getStringList(_excludedRecsKey) ?? const []).toSet();

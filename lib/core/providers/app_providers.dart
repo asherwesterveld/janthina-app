@@ -616,24 +616,59 @@ class SessionExpiredNotifier extends Notifier<bool> {
 final sessionExpiredProvider =
     NotifierProvider<SessionExpiredNotifier, bool>(SessionExpiredNotifier.new);
 
+// The host destroys the entire old provider tree, including any pushed routes.
+// Never publish a new identity into providers that own another profile's DB.
+typedef ReplaceRuntime = Future<void> Function(AppStorage next, bool expired);
+final replaceRuntimeProvider = Provider<ReplaceRuntime>((ref) => (_, _) async {});
+
 class AuthNotifier extends Notifier<JellyfinSession?> {
+  bool _changing = false;
+
   @override
   JellyfinSession? build() {
     final storage = ref.watch(appStorageProvider);
     final client = ref.read(jellyfinClientProvider);
-    client.onUnauthorized = () {
-      unawaited(handleUnauthorized());
-    };
+    client.onUnauthorized = () => unawaited(handleUnauthorized());
+    ref.onDispose(() => client.onUnauthorized = null);
     return storage.loadSession();
   }
 
-  Future<void> handleUnauthorized() async {
-    if (state == null) return;
-    await ref.read(appStorageProvider).clearPluginSyncState();
-    await ref.read(appStorageProvider).clearSession();
-    ref.read(jellyfinClientProvider).setSession(null);
-    ref.read(sessionExpiredProvider.notifier).markExpired();
+  Future<void> handleUnauthorized() => _leave(expired: true);
+  Future<void> logout() => _leave(expired: false);
+
+  Future<void> _leave({required bool expired}) async {
+    if (!ref.mounted || _changing || state == null) return;
+    _changing = true;
+    final storage = ref.read(appStorageProvider);
+    final replace = ref.read(replaceRuntimeProvider);
+    ref.read(jellyfinClientProvider).detach();
     state = null;
+    try {
+      await storage.clearSession();
+    } finally {
+      await replace(storage.forSession(null), expired);
+    }
+  }
+
+  Future<void> _login(
+    Future<JellyfinSession> Function(JellyfinClient) authenticate,
+  ) async {
+    if (!ref.mounted || _changing || state != null) return;
+    _changing = true;
+    final client = ref.read(jellyfinClientProvider);
+    final storage = ref.read(appStorageProvider);
+    final replace = ref.read(replaceRuntimeProvider);
+    try {
+      final session = await authenticate(client);
+      if (!ref.mounted) return;
+      final next = storage.forSession(session);
+      await next.saveSession(session);
+      client.detach();
+      await replace(next, false);
+    } catch (_) {
+      _changing = false;
+      rethrow;
+    }
   }
 
   Future<void> login({
@@ -641,50 +676,25 @@ class AuthNotifier extends Notifier<JellyfinSession?> {
     required String username,
     required String password,
     String? serverName,
-  }) async {
-    final client = ref.read(jellyfinClientProvider);
-    final storage = ref.read(appStorageProvider);
-    final deviceId = storage.getOrCreateDeviceId();
-    final session = await client.authenticate(
-      serverUrl: serverUrl,
-      username: username,
-      password: password,
-      deviceId: deviceId,
-      serverName: serverName,
-    );
-    await storage.saveSession(session);
-    ref.read(sessionExpiredProvider.notifier).clear();
-    state = session;
-  }
+  }) => _login((client) => client.authenticate(
+    serverUrl: serverUrl,
+    username: username,
+    password: password,
+    deviceId: ref.read(appStorageProvider).getOrCreateDeviceId(),
+    serverName: serverName,
+  ));
 
   Future<void> loginWithQuickConnect({
     required String serverUrl,
     required String secret,
     required String deviceId,
     String? serverName,
-  }) async {
-    final client = ref.read(jellyfinClientProvider);
-    final storage = ref.read(appStorageProvider);
-    final session = await client.authenticateWithQuickConnect(
-      serverUrl: serverUrl,
-      secret: secret,
-      deviceId: deviceId,
-      serverName: serverName,
-    );
-    await storage.saveSession(session);
-    state = session;
-  }
-
-  Future<void> logout() async {
-    await ref.read(audioHandlerProvider).stop();
-    await ref.read(libraryDbProvider).clearAll();
-    await ref.read(libraryDbProvider).clearJellyfinUserState();
-    await ref.read(downloadManagerProvider).clearJellyfinDownloads();
-    await ref.read(appStorageProvider).clearPluginSyncState();
-    await ref.read(appStorageProvider).clearSession();
-    ref.read(jellyfinClientProvider).setSession(null);
-    state = null;
-  }
+  }) => _login((client) => client.authenticateWithQuickConnect(
+    serverUrl: serverUrl,
+    secret: secret,
+    deviceId: deviceId,
+    serverName: serverName,
+  ));
 }
 
 final authProvider = NotifierProvider<AuthNotifier, JellyfinSession?>(

@@ -15,7 +15,7 @@ class MediaRequestsScreen extends ConsumerStatefulWidget {
 class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
   late Future<List<MediaRequestItem>> _future;
   String _filter = 'all';
-  bool _syncing = false;
+
 
   @override
   void initState() {
@@ -27,30 +27,6 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
     setState(() {
       _future = ref.read(janthinaPluginClientProvider).getMediaRequests();
     });
-  }
-
-  Future<void> _syncWithSheet() async {
-    setState(() => _syncing = true);
-    try {
-      final updated = await ref
-          .read(janthinaPluginClientProvider)
-          .syncMediaRequestsWithSheet();
-      if (!mounted) return;
-      setState(() {
-        _future = Future.value(updated);
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Synced requests with Google Sheet')),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Sheet sync failed: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _syncing = false);
-    }
   }
 
   Future<void> _openRequestDialog({MediaRequestItem? existing}) async {
@@ -147,15 +123,9 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
         title: const Text('Media Requests'),
         actions: [
           IconButton(
-            icon: _syncing
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.sync_rounded),
-            tooltip: 'Sync with Google Sheet',
-            onPressed: _syncing ? null : _syncWithSheet,
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Refresh requests',
+            onPressed: _reload,
           ),
         ],
       ),

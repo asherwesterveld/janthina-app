@@ -45,8 +45,10 @@ class LibraryDb {
 
   final AppDatabase _db;
 
-  static Future<LibraryDb> open() async {
-    return LibraryDb._(AppDatabase());
+  static Future<LibraryDb> open({String? databaseName}) async {
+    return LibraryDb._(databaseName == null
+        ? AppDatabase()
+        : AppDatabase.named(databaseName));
   }
 
   factory LibraryDb.forTesting(AppDatabase db) => LibraryDb._(db);
@@ -197,12 +199,43 @@ class LibraryDb {
     });
   }
 
+  Future<bool> deletePodcastFromSync(String feedUrl, int updatedAt) =>
+      _db.transaction(() async {
+        final row = await (_db.select(_db.podcasts)
+              ..where((t) => t.feedUrl.equals(feedUrl)))
+            .getSingleOrNull();
+        if (row != null && row.updatedAt > updatedAt) return false;
+        await deletePodcast(feedUrl);
+        return true;
+      });
+
   Future<List<PodcastShow>> getPodcasts() async {
     final rows = await (_db.select(_db.podcasts)
           ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
         .get();
     return rows.map(_podcastFromRow).toList();
   }
+
+  // Bind the preference to the actual account DB and protocol. A restored
+  // preference, legacy timestamp or interrupted checkpoint forces a full pull.
+  Future<int> podcastSyncCursor(int version, int saved) async {
+    await _db.customStatement('''
+      CREATE TABLE IF NOT EXISTS podcast_sync_cursor (
+        version INTEGER PRIMARY KEY, seq INTEGER NOT NULL
+      )
+    ''');
+    final row = await _db.customSelect(
+      'SELECT seq FROM podcast_sync_cursor WHERE version = ?',
+      variables: [Variable.withInt(version)],
+    ).getSingleOrNull();
+    return row?.read<int>('seq') == saved ? saved : 0;
+  }
+
+  Future<void> checkpointPodcastSync(int version, int seq) =>
+      _db.customStatement(
+        'INSERT OR REPLACE INTO podcast_sync_cursor(version, seq) VALUES (?, ?)',
+        [version, seq],
+      );
 
   Future<List<Podcast>> getPodcastRows() async {
     return (_db.select(_db.podcasts)
@@ -239,25 +272,83 @@ class LibraryDb {
         );
   }
 
+  // Keep independent clocks alongside the existing Drift UI projection.
+  // Before the first field-level edit, legacy rows share their old revision.
+  Future<void> _ensureEpisodeClocks() => _db.customStatement('''
+    CREATE TABLE IF NOT EXISTS podcast_episode_clocks (
+      episode_id TEXT PRIMARY KEY, played_at INTEGER NOT NULL,
+      inbox_at INTEGER NOT NULL
+    )
+  ''');
+
+  Future<(
+    Map<String, EpisodeStateRecord>,
+    Map<String, ({int played, int inbox})>,
+  )> getEpisodeSyncSnapshot() => _db.transaction(() async {
+        return (await getEpisodeStates(), await _getEpisodeClocks());
+      });
+
+  Future<Map<String, ({int played, int inbox})>> _getEpisodeClocks() async {
+    await _ensureEpisodeClocks();
+    final rows = await _db.customSelect('SELECT * FROM podcast_episode_clocks').get();
+    return {
+      for (final row in rows)
+        row.read<String>('episode_id'): (
+          played: row.read<int>('played_at'),
+          inbox: row.read<int>('inbox_at'),
+        ),
+    };
+  }
+
   Future<void> upsertEpisodeStateFromSync({
     required String episodeId,
-    required bool played,
-    required int inboxState,
+    bool? played,
+    int? inboxState,
+    int? playedUpdatedAt,
+    int? inboxUpdatedAt,
     required int updatedAt,
+    bool localEdit = false,
   }) async {
-    final existing = await (_db.select(_db.episodeStates)
-          ..where((t) => t.episodeId.equals(episodeId))
-          ..limit(1))
-        .getSingleOrNull();
-    if (existing != null && existing.updatedAt > updatedAt) return;
-    await _db.into(_db.episodeStates).insertOnConflictUpdate(
-          EpisodeStatesCompanion.insert(
-            episodeId: episodeId,
-            played: Value(played),
-            inboxState: Value(inboxState),
-            updatedAt: updatedAt,
-          ),
-        );
+    if (played == null && inboxState == null) return;
+    await _ensureEpisodeClocks();
+    await _db.transaction(() async {
+      final existing = await (_db.select(_db.episodeStates)
+            ..where((t) => t.episodeId.equals(episodeId)))
+          .getSingleOrNull();
+      final clock = await _db.customSelect(
+        'SELECT * FROM podcast_episode_clocks WHERE episode_id = ?',
+        variables: [Variable.withString(episodeId)],
+      ).getSingleOrNull();
+      final legacy = existing?.updatedAt ?? 0;
+      final oldPlayed = clock?.read<int>('played_at') ?? legacy;
+      final oldInbox = clock?.read<int>('inbox_at') ?? legacy;
+      int revision(int previous, int? remote) => localEdit && updatedAt <= previous
+          ? previous + 1
+          : remote ?? updatedAt;
+      final p = revision(oldPlayed, playedUpdatedAt);
+      final i = revision(oldInbox, inboxUpdatedAt);
+      final setPlayed = played != null && p > oldPlayed;
+      final setInbox = inboxState != null && i > oldInbox;
+      if (!setPlayed && !setInbox) return;
+      final playedAt = setPlayed ? p : oldPlayed;
+      final inboxAt = setInbox ? i : oldInbox;
+      await _db.into(_db.episodeStates).insertOnConflictUpdate(
+            EpisodeStatesCompanion.insert(
+              episodeId: episodeId,
+              played: Value(setPlayed ? played : existing?.played ?? false),
+              inboxState: Value(setInbox ? inboxState : existing?.inboxState ?? 0),
+              updatedAt: playedAt > inboxAt ? playedAt : inboxAt,
+            ),
+          );
+      if (localEdit && setPlayed && played) {
+        await saveResumePositionIfNewer(episodeId, Duration.zero, playedAt);
+      }
+      await _db.customStatement(
+        'INSERT OR REPLACE INTO podcast_episode_clocks '
+        '(episode_id, played_at, inbox_at) VALUES (?, ?, ?)',
+        [episodeId, playedAt, inboxAt],
+      );
+    });
   }
 
   Future<Map<String, ({Duration position, int updatedAt})>>
@@ -279,18 +370,24 @@ class LibraryDb {
     Duration position,
     int updatedAt,
   ) async {
-    final existing = await (_db.select(_db.resumePositions)
-          ..where((t) => t.trackId.equals(trackId))
-          ..limit(1))
-        .getSingleOrNull();
-    if (existing != null && existing.updatedAt > updatedAt) return;
-    await _db.into(_db.resumePositions).insertOnConflictUpdate(
-          ResumePositionsCompanion.insert(
-            trackId: trackId,
-            positionMs: position.inMilliseconds,
-            updatedAt: updatedAt,
-          ),
-        );
+    await _db.transaction(() async {
+      final existing = await (_db.select(_db.resumePositions)
+            ..where((t) => t.trackId.equals(trackId)))
+          .getSingleOrNull();
+      if (existing != null &&
+          (existing.updatedAt > updatedAt ||
+              (existing.updatedAt == updatedAt &&
+                  (existing.positionMs == 0 || position != Duration.zero)))) {
+        return;
+      }
+      await _db.into(_db.resumePositions).insertOnConflictUpdate(
+            ResumePositionsCompanion.insert(
+              trackId: trackId,
+              positionMs: position.inMilliseconds,
+              updatedAt: updatedAt,
+            ),
+          );
+    });
   }
 
   Stream<List<PodcastShow>> watchPodcasts() {
@@ -369,7 +466,6 @@ class LibraryDb {
         etag: etag != null ? Value(etag) : const Value.absent(),
         lastModified:
             lastModified != null ? Value(lastModified) : const Value.absent(),
-        updatedAt: Value(_nowMs()),
       ),
     );
   }
@@ -484,35 +580,21 @@ class LibraryDb {
         );
   }
 
-  Future<void> setEpisodePlayed(String episodeId, bool played) async {
-    final existing = await (_db.select(_db.episodeStates)
-          ..where((t) => t.episodeId.equals(episodeId))
-          ..limit(1))
-        .getSingleOrNull();
-    await _db.into(_db.episodeStates).insertOnConflictUpdate(
-          EpisodeStatesCompanion.insert(
-            episodeId: episodeId,
-            played: Value(played),
-            inboxState: Value(existing?.inboxState ?? 0),
-            updatedAt: _nowMs(),
-          ),
-        );
-  }
+  Future<void> setEpisodePlayed(String episodeId, bool played) =>
+      upsertEpisodeStateFromSync(
+        episodeId: episodeId,
+        played: played,
+        updatedAt: _nowMs(),
+        localEdit: true,
+      );
 
-  Future<void> setEpisodeInInbox(String episodeId, bool inInbox) async {
-    final existing = await (_db.select(_db.episodeStates)
-          ..where((t) => t.episodeId.equals(episodeId))
-          ..limit(1))
-        .getSingleOrNull();
-    await _db.into(_db.episodeStates).insertOnConflictUpdate(
-          EpisodeStatesCompanion.insert(
-            episodeId: episodeId,
-            played: Value(existing?.played ?? false),
-            inboxState: Value(inInbox ? 1 : -1),
-            updatedAt: _nowMs(),
-          ),
-        );
-  }
+  Future<void> setEpisodeInInbox(String episodeId, bool inInbox) =>
+      upsertEpisodeStateFromSync(
+        episodeId: episodeId,
+        inboxState: inInbox ? 1 : -1,
+        updatedAt: _nowMs(),
+        localEdit: true,
+      );
 
   Future<void> clearShowInbox(String feedUrl, {int keepLatest = 0}) async {
     final rows = await (_db.select(_db.podcastEpisodes)
@@ -521,21 +603,13 @@ class LibraryDb {
         .get();
     if (rows.isEmpty) return;
     final now = _nowMs();
-    final existingMap = await getEpisodeStates();
-    await _db.batch((b) {
+    await _db.transaction(() async {
       for (var i = 0; i < rows.length; i++) {
-        final epId = rows[i].id;
-        final existing = existingMap[epId];
-        final nextState = (keepLatest > 0 && i < keepLatest) ? 0 : -1;
-        b.insert(
-          _db.episodeStates,
-          EpisodeStatesCompanion(
-            episodeId: Value(epId),
-            played: Value(existing?.played ?? false),
-            inboxState: Value(nextState),
-            updatedAt: Value(now),
-          ),
-          mode: InsertMode.insertOrReplace,
+        await upsertEpisodeStateFromSync(
+          episodeId: rows[i].id,
+          inboxState: i < keepLatest ? 0 : -1,
+          updatedAt: now,
+          localEdit: true,
         );
       }
     });
@@ -741,6 +815,10 @@ class LibraryDb {
 
   // --- Albums & Audiobooks ---
 
+  // Screen writes must not reset an in-flight sweep's mark on conflict.
+  Value<int> _sweepMark(int generation) =>
+      generation == 0 ? const Value.absent() : Value(generation);
+
   Future<void> upsertAlbums(
     List<AlbumItem> items, {
     int syncGeneration = 0,
@@ -766,7 +844,7 @@ class LibraryDb {
               trackCount: Value(a.trackCount),
               durationMs: Value(a.duration.inMilliseconds),
               resumeMs: Value(a.resumePosition.inMilliseconds),
-              syncGeneration: Value(syncGeneration),
+              syncGeneration: _sweepMark(syncGeneration),
               updatedAt: Value(now),
             ),
         ],
@@ -869,7 +947,7 @@ class LibraryDb {
               artworkUrl: Value(a.artworkUrl),
               source: Value(a.source.name),
               albumCount: Value(a.albumCount),
-              syncGeneration: Value(syncGeneration),
+              syncGeneration: _sweepMark(syncGeneration),
               updatedAt: Value(now),
             ),
         ],
@@ -923,7 +1001,7 @@ class LibraryDb {
               artworkUrl: Value(p.artworkUrl),
               trackCount: Value(p.trackCount),
               durationMs: Value(p.duration.inMilliseconds),
-              syncGeneration: Value(syncGeneration),
+              syncGeneration: _sweepMark(syncGeneration),
               updatedAt: Value(now),
             ),
         ],
@@ -982,7 +1060,7 @@ class LibraryDb {
               isFavorite: Value(t.isFavorite),
               trackNumber: Value(t.trackNumber),
               normalizationGain: Value(t.normalizationGain),
-              syncGeneration: Value(syncGeneration),
+              syncGeneration: _sweepMark(syncGeneration),
               updatedAt: Value(now),
             ),
         ],

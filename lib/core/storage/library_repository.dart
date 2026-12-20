@@ -15,21 +15,6 @@ class LibraryRepository {
   final LibraryDb db;
   final AppStorage? storage;
 
-  Future<void> _fetchAllPages<T>(
-    Future<List<T>> Function(int startIndex, int limit) fetcher,
-    Future<void> Function(List<T> items) upsert, {
-    int pageSize = 250,
-  }) async {
-    var startIndex = 0;
-    while (true) {
-      final batch = await fetcher(startIndex, pageSize);
-      if (batch.isEmpty) break;
-      await upsert(batch);
-      if (batch.length < pageSize) break;
-      startIndex += pageSize;
-    }
-  }
-
   String get _serverId => jellyfin.session?.serverUrl ?? '';
 
   String? _rewrite(String? url) =>
@@ -191,31 +176,25 @@ class LibraryRepository {
     return fresh;
   }
 
-  Future<void> _syncAudiobooks(List<AlbumItem> books, int gen) async {
-    await db.upsertAlbums(books, syncGeneration: gen, serverId: _serverId);
-    await db.pruneStaleAlbums(gen, kind: MediaKind.audiobook);
-  }
-
   Future<List<AlbumItem>> getAudiobooks({int limit = 200}) async {
     final cached = await db.getAlbums(kind: MediaKind.audiobook, limit: 1000);
     if (cached.isNotEmpty) {
-      final gen = DateTime.now().millisecondsSinceEpoch;
       unawaited(
         jellyfin
             .getAudiobooks(limit: limit)
-            .then((books) => _syncAudiobooks(books, gen))
+            .then((books) => db.upsertAlbums(books, serverId: _serverId))
             .catchError((_) {}),
       );
       return _rewriteAlbums(cached);
     }
-    final gen = DateTime.now().millisecondsSinceEpoch;
     final fresh = await jellyfin.getAudiobooks(limit: limit);
-    await _syncAudiobooks(fresh, gen);
+    await db.upsertAlbums(fresh, serverId: _serverId);
     return fresh;
   }
 
   Future<void> warmSync({bool force = false}) async {
     if (!jellyfin.isAuthenticated) return;
+    final session = jellyfin.session;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     var hasCachedAlbums = false;
     if (!force && storage != null) {
@@ -260,30 +239,26 @@ class LibraryRepository {
         return;
       }
 
-      await _fetchAllPages<AlbumItem>(
-        (start, limit) => jellyfin.getAlbums(startIndex: start, limit: limit),
-        (batch) => db.upsertAlbums(batch, syncGeneration: gen),
-      );
+      await for (final page in jellyfin.catalogAlbums()) {
+        await db.upsertAlbums(page, syncGeneration: gen, serverId: _serverId);
+      }
+      await for (final page in jellyfin.catalogArtists()) {
+        await db.upsertArtists(page, syncGeneration: gen, serverId: _serverId);
+      }
+      await for (final page in jellyfin.catalogPlaylists()) {
+        await db.upsertPlaylists(page, syncGeneration: gen, serverId: _serverId);
+      }
+      await for (final page in jellyfin.catalogAudiobooks()) {
+        await db.upsertAlbums(page, syncGeneration: gen, serverId: _serverId);
+      }
+      await for (final page in jellyfin.catalogSongs()) {
+        await db.upsertTracks(page, syncGeneration: gen, serverId: _serverId);
+      }
+      if (!identical(session, jellyfin.session)) return;
       await db.pruneStaleAlbums(gen, kind: MediaKind.music);
-
-      await _fetchAllPages<ArtistItem>(
-        (start, limit) => jellyfin.getArtists(startIndex: start, limit: limit),
-        (batch) => db.upsertArtists(batch, syncGeneration: gen),
-      );
       await db.pruneStaleArtists(gen);
-
-      final playlists = await jellyfin.getPlaylists(limit: 200);
-      await db.upsertPlaylists(playlists, syncGeneration: gen);
       await db.pruneStalePlaylists(gen);
-
-      final books = await jellyfin.getAudiobooks(limit: 500);
-      await _syncAudiobooks(books, gen);
-
-      await _fetchAllPages<AudioTrack>(
-        (start, limit) => jellyfin.getSongs(startIndex: start, limit: limit),
-        (batch) => db.upsertTracks(batch, syncGeneration: gen),
-        pageSize: 300,
-      );
+      await db.pruneStaleAlbums(gen, kind: MediaKind.audiobook);
       await db.pruneStaleTracks(gen);
       final doneMs = DateTime.now().millisecondsSinceEpoch;
       await storage?.setLastWarmSyncMs(doneMs);

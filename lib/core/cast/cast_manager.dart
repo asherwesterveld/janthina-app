@@ -93,7 +93,19 @@ class CastManager {
   }
 
   static const _channel = MethodChannel('app.janthina.player/cast');
-  static bool get _isAndroid => !kIsWeb && Platform.isAndroid;
+  bool _detached = false;
+  bool get _isAndroid => !_detached && !kIsWeb && Platform.isAndroid;
+
+  Future<void> detach() async {
+    if (_detached) return;
+    onTrackFinished = null;
+    onSpeakerIdle = null;
+    onAdoptedRemoteMedia = null;
+    if (_isAndroid) _channel.setMethodCallHandler(null);
+    final done = disconnect();
+    _detached = true;
+    await done;
+  }
 
   final ValueNotifier<CastState> stateNotifier =
       ValueNotifier<CastState>(const CastState());
@@ -122,7 +134,7 @@ class CastManager {
     try {
       final rawState =
           await _channel.invokeMethod<Map<dynamic, dynamic>>('getState');
-      if (rawState != null) {
+      if (!_detached && rawState != null) {
         _applySessionState(rawState);
       }
       await scanDevices(silent: true);

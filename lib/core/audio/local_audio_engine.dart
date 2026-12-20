@@ -53,6 +53,12 @@ class LocalAudioEngine implements PlaybackEngine {
 
   int _loadGeneration = 0;
   bool _isLoadingSource = false;
+  bool _detached = false;
+
+  void detach() {
+    _detached = true;
+    _loadGeneration++;
+  }
 
   @override
   bool get isActive => true;
@@ -110,7 +116,7 @@ class LocalAudioEngine implements PlaybackEngine {
 
   @override
   Future<void> play() async {
-    unawaited(_player.play());
+    if (!_detached) unawaited(_player.play());
   }
 
   @override
@@ -140,7 +146,7 @@ class LocalAudioEngine implements PlaybackEngine {
     LoopMode loopMode = LoopMode.off,
     bool autoPlay = true,
   }) async {
-    if (tracks.isEmpty) return;
+    if (_detached || tracks.isEmpty) return;
     final generation = ++_loadGeneration;
     _isLoadingSource = true;
     final safeIndex = initialIndex.clamp(0, tracks.length - 1);
@@ -163,7 +169,7 @@ class LocalAudioEngine implements PlaybackEngine {
       if (generation == _loadGeneration) {
         _isLoadingSource = false;
       }
-      if (autoPlay) {
+      if (autoPlay && !_detached) {
         unawaited(_player.play());
       }
     } on PlayerInterruptedException {
@@ -199,7 +205,7 @@ class LocalAudioEngine implements PlaybackEngine {
           if (generation == _loadGeneration) {
             _isLoadingSource = false;
           }
-          if (autoPlay) {
+          if (autoPlay && !_detached) {
             unawaited(_player.play());
           }
           return;
@@ -241,7 +247,7 @@ class LocalAudioEngine implements PlaybackEngine {
     _isLoadingSource = true;
     try {
       await _player.seek(position, index: index);
-      unawaited(_player.play());
+      if (!_detached) unawaited(_player.play());
     } finally {
       if (generation == _loadGeneration) {
         _isLoadingSource = false;
@@ -291,7 +297,7 @@ class LocalAudioEngine implements PlaybackEngine {
     required int oldCurrentIndex,
     required int newCurrentIndex,
   }) async {
-    if (tracks.isEmpty) return;
+    if (_detached || tracks.isEmpty) return;
     _isLoadingSource = true;
     try {
       await _player.setShuffleModeEnabled(false);

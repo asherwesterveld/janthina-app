@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import 'legacy_podcast_migration.dart';
+
 part 'app_database.g.dart';
 
 @TableIndex(name: 'idx_albums_kind_title', columns: {#kind, #title})
@@ -225,13 +227,15 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
       : super(executor ?? driftDatabase(name: 'janthina_library'));
 
+  AppDatabase.named(String name) : super(driftDatabase(name: name));
+
   @override
   int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) => m.createAll(),
-        onUpgrade: (m, from, to) async {
+        onUpgrade: (m, from, to) => transaction(() async {
           if (from < 2) {
             await m.addColumn(podcasts, podcasts.etag);
             await m.addColumn(podcasts, podcasts.lastModified);
@@ -239,14 +243,7 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 3) {
             await m.addColumn(podcasts, podcasts.lastRefreshedAt);
-            // Reset legacy guid-only podcast episode caches/states for feedUrl|guid IDs
-            await delete(podcastEpisodes).go();
-            await delete(episodeStates).go();
-            await (delete(downloads)..where((t) => t.kind.equals('podcast')))
-                .go();
-            await (delete(resumePositions)
-                  ..where((t) => t.trackId.like('pod:%')))
-                .go();
+            await migrateLegacyPodcastIds(this);
           }
           if (from < 4) {
             await m.createIndex(idxAlbumsKindTitle);
@@ -260,6 +257,9 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(followedArtists);
             await m.createTable(pinnedItemsTable);
           }
-        },
+          // Commit the version alongside the data, even if the process exits
+          // before Drift records the successful upgrade after this callback.
+          await customStatement('PRAGMA user_version = $to');
+        }),
       );
 }

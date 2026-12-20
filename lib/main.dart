@@ -40,7 +40,6 @@ Future<void> main() async {
   );
 
   final prefsFuture = SharedPreferences.getInstance();
-  final dbFuture = LibraryDb.open();
   final pkgFuture = PackageInfo.fromPlatform().then<PackageInfo?>((v) => v).catchError((_) => null);
   final deviceNameFuture = () async {
     try {
@@ -67,19 +66,32 @@ Future<void> main() async {
     }
   }();
 
-  final prefs = await prefsFuture;
-  final storage = AppStorage(prefs);
-  final sessionFuture = storage.loadSessionAsync();
-  final libraryDb = await dbFuture;
-  final downloadsFuture = DownloadManager.open(libraryDb);
-  final castManager = CastManager();
-
+  final initial = await AppStorage.restore(await prefsFuture);
   final pkg = await pkgFuture;
   final appVersion = (pkg != null && pkg.version.isNotEmpty) ? pkg.version : '1.0.0';
   final deviceName = await deviceNameFuture;
-  final downloads = await downloadsFuture;
-  final existingSession = await sessionFuture;
+  final dynamicSeed = await dynamicSeedFuture;
+  final service = await AudioService.init(
+    builder: () => SwitchAudioHandler(BaseAudioHandler()),
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'app.janthina.player.audio',
+      androidNotificationChannelName: 'Janthina Playback',
+      androidNotificationIcon: 'mipmap/ic_launcher_monochrome',
+      androidStopForegroundOnPause: false,
+    ),
+  );
 
+  final host = _RuntimeHost(service, deviceName, appVersion, dynamicSeed);
+  await host.open(initial);
+  runApp(ValueListenableBuilder<Widget>(
+    valueListenable: host.root,
+    builder: (_, root, _) => root,
+  ));
+}
+
+JellyfinClient createSessionClient(
+    AppStorage storage, String deviceName, String appVersion) {
+  final existingSession = storage.loadSession();
   final jellyfin = JellyfinClient(
     deviceName: deviceName,
     appVersion: appVersion,
@@ -98,54 +110,85 @@ Future<void> main() async {
   };
   final initialSettings = storage.loadSettings();
   jellyfin.setStreamingQuality(initialSettings.streamingQuality);
+  return jellyfin;
+}
 
-  final streamResolver = StreamResolver(
-    jellyfin: jellyfin,
-    downloads: downloads,
-    qualityProvider: () => storage.loadSettings().streamingQuality,
-  );
-  downloads.setStreamResolver(streamResolver);
-  castManager.setStreamResolver(streamResolver);
+// AudioService is process-wide. Everything behind its switch belongs to just
+// one login, even when reauthenticating the same profile with a new token.
+class _RuntimeHost {
+  _RuntimeHost(this.service, this.deviceName, this.appVersion, this.dynamicSeed);
 
-  final audioHandler = await AudioService.init(
-    builder: () => AppAudioHandler(
+  final SwitchAudioHandler service;
+  final String deviceName;
+  final String appVersion;
+  final Color? dynamicSeed;
+  final root = ValueNotifier<Widget>(const SizedBox.shrink());
+
+  Future<void> open(AppStorage storage, {bool expired = false}) async {
+    final libraryDb = await LibraryDb.open(databaseName: storage.scope.databaseName);
+    final downloads = await DownloadManager.open(libraryDb, scope: storage.scope);
+    final castManager = CastManager();
+
+    final jellyfin = createSessionClient(storage, deviceName, appVersion);
+
+    final streamResolver = StreamResolver(
+      jellyfin: jellyfin,
+      downloads: downloads,
+      qualityProvider: () => storage.loadSettings().streamingQuality,
+    );
+    downloads.setStreamResolver(streamResolver);
+    castManager.setStreamResolver(streamResolver);
+
+    final audioHandler = AppAudioHandler(
       storage: storage,
       jellyfin: jellyfin,
       streamResolver: streamResolver,
       downloads: downloads,
       cast: castManager,
       libraryDb: libraryDb,
-    ),
-    config: const AudioServiceConfig(
-      androidNotificationChannelId: 'app.janthina.player.audio',
-      androidNotificationChannelName: 'Janthina Playback',
-      androidNotificationIcon: 'mipmap/ic_launcher_monochrome',
-      androidStopForegroundOnPause: false,
-    ),
-  );
-  downloads.setActiveTrackIdProvider(
-    () => audioHandler.snapshot.currentTrack?.id,
-  );
-  final pluginClient = JanthinaPluginClient(
-    jellyfin: jellyfin,
-    db: libraryDb,
-    storage: storage,
-  );
-  final radioService = RadioService(
-    jellyfin: jellyfin,
-    pluginClient: pluginClient,
-    libraryDb: libraryDb,
-    storage: storage,
-  );
-  audioHandler.onFetchAutoplayRadio = radioService.fetchAutoplayTracks;
+    );
+    service.inner = audioHandler;
+    downloads.setActiveTrackIdProvider(
+      () => audioHandler.snapshot.currentTrack?.id,
+    );
+    final pluginClient = JanthinaPluginClient(
+      jellyfin: jellyfin,
+      db: libraryDb,
+      storage: storage,
+    );
+    final radioService = RadioService(
+      jellyfin: jellyfin,
+      pluginClient: pluginClient,
+      libraryDb: libraryDb,
+      storage: storage,
+    );
+    audioHandler.onFetchAutoplayRadio = radioService.fetchAutoplayTracks;
 
-  WidgetSyncService(audioHandler).start();
+    final widgets = WidgetSyncService(audioHandler)..start();
 
-  final dynamicSeed = await dynamicSeedFuture;
+    Future<void> replace(AppStorage next, bool expired) async {
+      root.value = const SizedBox.shrink();
+      service.inner = BaseAudioHandler();
+      await Future.wait([
+        widgets.detach(),
+        castManager.detach(),
+        audioHandler.disposeHandler(),
+        downloads.detach(),
+      ]);
+      // Wait for provider disposal before closing Drift or publishing new routes.
+      await WidgetsBinding.instance.endOfFrame;
+      await libraryDb.close();
+      PaintingBinding.instance.imageCache
+        ..clear()
+        ..clearLiveImages();
+      await open(next, expired: expired);
+    }
 
-  runApp(
-    ProviderScope(
+    final appKey = GlobalKey();
+    root.value = ProviderScope(
+      key: UniqueKey(),
       overrides: [
+        replaceRuntimeProvider.overrideWithValue(replace),
         appStorageProvider.overrideWithValue(storage),
         downloadManagerProvider.overrideWithValue(downloads),
         castManagerProvider.overrideWithValue(castManager),
@@ -155,9 +198,18 @@ Future<void> main() async {
         streamResolverProvider.overrideWithValue(streamResolver),
         audioHandlerProvider.overrideWithValue(audioHandler),
       ],
-      child: JanthinaApp(dynamicSeed: dynamicSeed),
-    ),
-  );
+      child: JanthinaApp(key: appKey, dynamicSeed: dynamicSeed),
+    );
+    if (expired) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final context = appKey.currentContext;
+        if (context == null) return;
+        ProviderScope.containerOf(context, listen: false)
+            .read(sessionExpiredProvider.notifier)
+            .markExpired();
+      });
+    }
+  }
 }
 
 class JanthinaApp extends ConsumerWidget {

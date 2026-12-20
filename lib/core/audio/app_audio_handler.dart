@@ -154,6 +154,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   final Map<String, Duration> _resumeCache = {};
   String? _activeReportedTrackId;
   final List<StreamSubscription<dynamic>> _subs = [];
+  bool _disposed = false;
   Timer? _persistTimer;
   Timer? _sleepTimer;
   DateTime? _pausedAt;
@@ -183,6 +184,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         final saved = await _libraryDb.getAllResumePositions();
         _resumeCache.addAll(saved);
       } catch (_) {}
+      if (_disposed) return;
       _subs.add(
         _libraryDb.watchAllResumePositions().listen((positions) {
           _resumeCache
@@ -195,7 +197,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _restoreLastSession();
 
     final session = await AudioSession.instance;
+    if (_disposed) return;
     await session.configure(const AudioSessionConfiguration.music());
+    if (_disposed) return;
 
     _subs.add(_localEngine.playbackEventStream.listen(_broadcastPlaybackState));
 
@@ -452,6 +456,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       );
       if (_isCasting) return;
       final track = tracks[index];
+      if (_disposed) return;
       positionNotifier.value = position;
       queue.add(tracks.map(_toMediaItem).toList());
       mediaItem.add(_toMediaItem(track));
@@ -472,6 +477,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   /// Single snapshot publisher keeping queue, index, track, shuffle, and
   /// repeat mode synchronized with [_queueCtrl] when active.
   void _publish(PlaybackSnapshot next) {
+    if (_disposed) return;
     final synced = _queueCtrl.isEmpty
         ? next
         : next.copyWith(
@@ -655,6 +661,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (tracks.isEmpty) return;
     _localSuppressedForCast = false;
     await _saveCurrentProgress();
+    if (_disposed) return;
 
     var effectiveTracks = tracks;
     var effectiveInitialIndex = initialIndex.clamp(0, tracks.length - 1);
@@ -991,6 +998,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     unawaited(() async {
       try {
         final fetched = await fetcher(current);
+        if (_disposed) return;
         final existingIds = _snapshot.queue.map((t) => t.id).toSet();
         final fresh = [
           for (final t in fetched)
@@ -1110,6 +1118,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   void _persistLastPlaybackState({Duration? positionOverride}) {
+    if (_disposed) return;
     final q = _snapshot.queue;
     final idx = _snapshot.currentIndex;
     if (q.isEmpty || idx < 0 || idx >= q.length) return;
@@ -1160,6 +1169,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   @override
   Future<void> play() async {
+    if (_disposed) return;
     final track = _snapshot.currentTrack;
     if (!_isCasting &&
         _localEngine.processingState == ProcessingState.idle &&
@@ -1222,6 +1232,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   @override
   Future<void> seek(Duration position) async {
+    if (_disposed) return;
     positionNotifier.value = position;
     if (!_isCasting && _localEngine.processingState == ProcessingState.idle) {
       _persistLastPlaybackState(positionOverride: position);
@@ -1396,15 +1407,24 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   Future<void> disposeHandler() async {
-    for (final sub in _subs) {
-      await sub.cancel();
-    }
-    _subs.clear();
+    if (_disposed) return;
+    _persistLastPlaybackState();
+    _disposed = true;
+    _localEngine.detach();
+    onFetchAutoplayRadio = null;
     _cast?.stateNotifier.removeListener(_onCastStateChanged);
     _persistTimer?.cancel();
     _sleepTimer?.cancel();
-    await _localEngine.dispose();
-    await _castEngine?.dispose();
+    try {
+      await Future.wait([
+        for (final sub in _subs) sub.cancel(),
+        _localEngine.stop(),
+      ]);
+    } finally {
+      _subs.clear();
+      await _localEngine.dispose();
+      await _castEngine?.dispose();
+    }
     snapshotNotifier.dispose();
     positionNotifier.dispose();
   }

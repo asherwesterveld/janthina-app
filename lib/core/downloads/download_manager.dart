@@ -10,6 +10,7 @@ import '../api/stream_resolver.dart';
 import '../models/media_models.dart';
 import '../storage/app_database.dart' show DownloadsCompanion;
 import '../storage/library_db.dart';
+import '../storage/account_scope.dart';
 
 class DownloadedItem {
   const DownloadedItem({
@@ -128,9 +129,37 @@ class DownloadManager {
   DownloadManager._(
     this._db,
     this._docsDirPath, {
+    this.scope = AccountScope.device,
     this.streamResolver,
     this.activeTrackIdProvider,
   });
+
+  final AccountScope scope;
+  bool _detached = false;
+  bool _registered = false;
+
+  Future<void> detach() async {
+    if (_detached) return;
+    _detached = true;
+    if (_registered) {
+      FileDownloader().unregisterCallbacks(callback: _onTaskStatus);
+      FileDownloader().unregisterCallbacks(callback: _onTaskProgress);
+    }
+    final tasks = {..._inFlight.keys, ...progress.keys}.map(scope.taskId).toList();
+    for (final pending in _inFlight.values) {
+      pending.complete();
+    }
+    _inFlight.clear();
+    stateNotifier.value = const DownloadsState();
+    progressNotifier.value = const {};
+    if (tasks.isNotEmpty) {
+      try {
+        await FileDownloader().cancelTasksWithIds(tasks);
+      } catch (_) {
+        // A late completion can only be reconciled by its owning profile.
+      }
+    }
+  }
 
   final LibraryDb _db;
   final String _docsDirPath;
@@ -151,6 +180,7 @@ class DownloadManager {
   DownloadManager.forTesting(
     this._db,
     this._docsDirPath, {
+    this.scope = AccountScope.device,
     this.streamResolver,
     this.activeTrackIdProvider,
   });
@@ -163,6 +193,7 @@ class DownloadManager {
 
   static Future<DownloadManager> open(
     LibraryDb db, {
+    AccountScope scope = AccountScope.device,
     StreamResolver? streamResolver,
     String? Function()? activeTrackIdProvider,
   }) async {
@@ -170,6 +201,7 @@ class DownloadManager {
     final mgr = DownloadManager._(
       db,
       dir.path,
+      scope: scope,
       streamResolver: streamResolver,
       activeTrackIdProvider: activeTrackIdProvider,
     );
@@ -215,6 +247,7 @@ class DownloadManager {
     final rows = await _db.getDownloads();
     final map = <String, DownloadedItem>{};
     for (final row in rows) {
+      if (!scope.ownsPath(row.relativePath)) continue;
       final absPath = p.join(_docsDirPath, row.relativePath);
       map[row.trackId] = DownloadedItem(
         trackId: row.trackId,
@@ -246,14 +279,16 @@ class DownloadManager {
     Map<String, DownloadedItem> loaded,
   ) async {
     await Future<void>.delayed(const Duration(seconds: 2));
+    if (_detached) return;
     final missingIds = <String>[];
     for (final entry in loaded.entries) {
       if (!await File(entry.value.localPath).exists()) {
         missingIds.add(entry.key);
       }
     }
-    if (missingIds.isEmpty) return;
+    if (_detached || missingIds.isEmpty) return;
     await _db.deleteDownloadRecords(missingIds);
+    if (_detached) return;
     final nextItems = Map<String, DownloadedItem>.from(state.items);
     var changed = false;
     for (final id in missingIds) {
@@ -266,27 +301,8 @@ class DownloadManager {
       );
     }
 
-    // Sweep orphaned files left on disk (e.g. from v3 podcast migration).
-    try {
-      final dlDir = Directory(p.join(_docsDirPath, 'downloads'));
-      if (await dlDir.exists()) {
-        final trackedPaths =
-            nextItems.values.map((e) => e.localPath).toSet();
-        final activeIds = {
-          ..._inFlight.keys,
-          ...progressNotifier.value.keys,
-        };
-        await for (final entity in dlDir.list()) {
-          if (entity is! File) continue;
-          if (trackedPaths.contains(entity.path)) continue;
-          final base = p.basenameWithoutExtension(entity.path);
-          if (activeIds.contains(base)) continue;
-          try {
-            await entity.delete();
-          } catch (_) {}
-        }
-      }
-    } catch (_) {}
+    // Never infer that unindexed files are safe to delete. They may be
+    // awaiting a native completion callback or legacy recovery.
   }
 
   Future<void> _initBackgroundDownloader() async {
@@ -316,6 +332,7 @@ class DownloadManager {
         taskStatusCallback: _onTaskStatus,
         taskProgressCallback: _onTaskProgress,
       );
+      _registered = true;
       await FileDownloader().resumeFromBackground();
       await _reconcileBackgroundTasks();
     } catch (e) {
@@ -327,10 +344,12 @@ class DownloadManager {
     try {
       final records = await FileDownloader().database.allRecords();
       for (final record in records) {
-        final meta = _decodeMeta(record.task.metaData, fallbackId: record.taskId);
-        final trackId = meta?['trackId'] as String? ?? record.taskId;
+        if (_detached) return;
+        final meta = scope.downloadMeta(record.taskId, record.task.metaData);
+        if (meta == null) continue;
+        final trackId = meta['trackId'] as String;
         if (record.status == TaskStatus.complete) {
-          if (!state.isDownloaded(trackId) && meta != null) {
+          if (!state.isDownloaded(trackId)) {
             await _finalizeFromMeta(meta);
           }
           await FileDownloader().database.deleteRecordWithId(record.taskId);
@@ -352,33 +371,25 @@ class DownloadManager {
     }
   }
 
-  Map<String, dynamic>? _decodeMeta(String raw, {String? fallbackId}) {
-    if (raw.isEmpty) {
-      return fallbackId != null ? {'trackId': fallbackId} : null;
-    }
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic>) return decoded;
-    } catch (_) {}
-    return fallbackId != null ? {'trackId': fallbackId} : null;
-  }
-
   void _onTaskProgress(TaskProgressUpdate update) {
-    final trackId = update.task.taskId;
+    if (_detached) return;
+    final meta = scope.downloadMeta(update.task.taskId, update.task.metaData);
+    if (meta == null) return;
+    final trackId = meta['trackId'] as String;
     if (update.progress >= 0 && update.progress <= 1) {
       _setProgress(trackId, update.progress.clamp(0.01, 0.99));
     }
   }
 
   void _onTaskStatus(TaskStatusUpdate update) {
-    final meta = _decodeMeta(
-      update.task.metaData,
-      fallbackId: update.task.taskId,
-    );
-    final trackId = meta?['trackId'] as String? ?? update.task.taskId;
+    if (_detached) return;
+    final meta = scope.downloadMeta(update.task.taskId, update.task.metaData);
+    if (meta == null) return;
+    final trackId = meta['trackId'] as String;
     if (update.status == TaskStatus.complete) {
       unawaited(
-        _finalizeFromMeta(meta ?? {'trackId': trackId}).then((_) async {
+        _finalizeFromMeta(meta).then((_) async {
+          if (_detached) return;
           try {
             await FileDownloader().database.deleteRecordWithId(update.task.taskId);
           } catch (_) {}
@@ -389,7 +400,7 @@ class DownloadManager {
     }
     if (update.status.isFinalState) {
       _clearProgress(trackId);
-      final relPath = meta?['relativePath'] as String?;
+      final relPath = meta['relativePath'] as String?;
       if (relPath != null) {
         final f = File(p.join(_docsDirPath, relPath));
         if (f.existsSync()) {
@@ -420,6 +431,7 @@ class DownloadManager {
       return;
     }
     final size = await file.length();
+    if (_detached) return;
     final now = DateTime.now();
     final kind = MediaKind.values.firstWhere(
       (k) => k.name == meta['kind'],
@@ -461,6 +473,7 @@ class DownloadManager {
       ),
     );
 
+    if (_detached) return;
     final nextItems = Map<String, DownloadedItem>.from(state.items)
       ..[trackId] = record;
     _clearProgress(trackId);
@@ -496,7 +509,7 @@ class DownloadManager {
     int maxCapMb = 2048,
     bool isSmart = false,
   }) async {
-    if (state.isDownloaded(track.id) ||
+    if (_detached || state.isDownloaded(track.id) ||
         progressNotifier.value.containsKey(track.id)) {
       return;
     }
@@ -511,16 +524,17 @@ class DownloadManager {
       return;
     }
 
-    final dlDir = Directory(p.join(_docsDirPath, 'downloads'));
+    final dlDir = Directory(p.join(_docsDirPath, scope.directory));
     if (!dlDir.existsSync()) {
       await dlDir.create(recursive: true);
     }
     final safeId = _safeFilename(track.id);
     final ext = inferExtension(resolved.url, track.kind);
     final filename = '$safeId$ext';
-    final relativePath = p.join('downloads', filename);
+    final relativePath = p.join(scope.directory, filename);
     final filePath = p.join(_docsDirPath, relativePath);
 
+    if (_detached) return;
     _setProgress(track.id, 0.01);
     try {
       final permStatus = await FileDownloader().permissions.status(
@@ -532,6 +546,7 @@ class DownloadManager {
         );
       }
     } catch (_) {}
+    if (_detached) return;
     final completer = Completer<void>();
     _inFlight[track.id] = completer;
     try {
@@ -550,22 +565,27 @@ class DownloadManager {
         'maxCapMb': maxCapMb,
       });
       final task = DownloadTask(
-        taskId: track.id,
+        taskId: scope.taskId(track.id),
         url: resolved.url,
         headers: resolved.headers,
         filename: filename,
-        directory: 'downloads',
+        directory: scope.directory,
         updates: Updates.statusAndProgress,
         allowPause: true,
         displayName: track.title,
         metaData: meta,
       );
       final enqueued = await FileDownloader().enqueue(task);
+      if (_detached) {
+        if (enqueued) await FileDownloader().cancel(task);
+        return;
+      }
       if (!enqueued) {
         throw StateError('Failed to enqueue download for ${track.title}');
       }
       await completer.future;
     } catch (e) {
+      if (_detached) return;
       debugPrint('Download failed for ${track.title}: $e');
       _inFlight.remove(track.id);
       _clearProgress(track.id);
@@ -587,6 +607,7 @@ class DownloadManager {
   }
 
   Future<void> deleteDownload(String trackId) async {
+    if (_detached) return;
     final item = state.items[trackId];
     if (item == null) return;
     final f = File(item.localPath);
@@ -594,19 +615,21 @@ class DownloadManager {
       await f.delete();
     }
     await _db.deleteDownloadRecord(trackId);
+    if (_detached) return;
     final nextItems = Map<String, DownloadedItem>.from(state.items)
       ..remove(trackId);
     stateNotifier.value = DownloadsState(items: nextItems);
   }
 
   Future<void> cancelDownload(String trackId) async {
+    if (_detached) return;
     try {
-      await FileDownloader().cancelTaskWithId(trackId);
+      await FileDownloader().cancelTaskWithId(scope.taskId(trackId));
     } catch (_) {}
     _clearProgress(trackId);
     _inFlight.remove(trackId)?.complete();
     try {
-      await FileDownloader().database.deleteRecordWithId(trackId);
+      await FileDownloader().database.deleteRecordWithId(scope.taskId(trackId));
     } catch (_) {}
   }
 
@@ -628,6 +651,7 @@ class DownloadManager {
   }
 
   Future<void> clearAll() async {
+    if (_detached) return;
     for (final item in state.items.values) {
       final f = File(item.localPath);
       if (f.existsSync()) {

@@ -31,6 +31,7 @@ class WidgetSyncService {
       }
     });
     audioHandler.snapshotNotifier.addListener(_onSnapshot);
+    _onSnapshot();
   }
 
   void _onSnapshot() {
@@ -53,6 +54,23 @@ class WidgetSyncService {
         'isFavorite': t?.isFavorite ?? false,
       }).catchError((_) {}),
     );
+  }
+
+  Future<void> detach() async {
+    dispose();
+    try {
+      await _channel.invokeMethod<void>('updateWidget', {
+        'title': 'Janthina',
+        'artist': 'Nothing playing',
+        'artworkUrl': '',
+        'isPlaying': false,
+        'isFavorite': false,
+      });
+    } on MissingPluginException {
+      // Android only.
+    } on PlatformException {
+      // The activity may already have detached.
+    }
   }
 
   void dispose() {

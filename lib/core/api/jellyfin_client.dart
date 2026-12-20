@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../lyrics/lyrics_service.dart';
+import '../storage/account_scope.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
 
@@ -72,6 +73,7 @@ class JellyfinClient {
   bool _verifyingAuth = false;
   StreamingQuality _streamingQuality = StreamingQuality.original;
 
+  String? _artScope;
   String? _musicLibraryId;
   String? _audiobookLibraryId;
 
@@ -94,7 +96,15 @@ class JellyfinClient {
     }
   }
 
+  void detach() {
+    onUnauthorized = null;
+    onLibraryIdsResolved = null;
+    setSession(null);
+    _dio.close(force: true);
+  }
+
   void setSession(JellyfinSession? session) {
+    _artScope = AccountScope.of(session).id;
     _session = session;
     _musicLibraryId = null;
     _audiobookLibraryId = null;
@@ -274,7 +284,6 @@ class JellyfinClient {
       deviceId: deviceId,
       serverName: serverName,
     );
-    setSession(session);
     return session;
   }
 
@@ -317,40 +326,53 @@ class JellyfinClient {
       deviceId: deviceId,
       serverName: resolvedName,
     );
-    setSession(session);
     return session;
   }
 
-  Future<void> _ensureLibraryIds() async {
+  Future<void> _ensureLibraryIds({bool strict = false}) async {
     if (_session == null) return;
-    if (_musicLibraryId != null || _audiobookLibraryId != null) return;
+    if (!strict && (_musicLibraryId != null || _audiobookLibraryId != null)) {
+      return;
+    }
     try {
       final s = _session!;
       final res = await _dio.get<Map<String, dynamic>>(
         '${s.serverUrl}/Users/${s.userId}/Views',
         options: _authedOptions(),
       );
-      final items = (res.data?['Items'] as List<dynamic>?) ?? [];
+      if (!identical(s, _session)) throw StateError('Session changed');
+      final items = res.data!['Items'] as List<dynamic>;
+      if (strict && res.data!['TotalRecordCount'] != items.length) {
+        throw const FormatException('Incomplete library views');
+      }
+      String? musicId;
+      String? bookId;
       for (final raw in items) {
         final item = raw as Map<String, dynamic>;
         final type = (item['CollectionType'] as String?)?.toLowerCase();
         final name = (item['Name'] as String?)?.toLowerCase() ?? '';
         final id = item['Id'] as String?;
-        if (id == null) continue;
-        if (type == 'music' && _musicLibraryId == null) {
-          _musicLibraryId = id;
+        if (id == null || id.trim().isEmpty) {
+          if (strict) throw const FormatException('Missing library ID');
+          continue;
+        }
+        if (type == 'music' && musicId == null) {
+          musicId = id;
         } else if ((type == 'books' ||
                 type == 'audiobooks' ||
                 name.contains('audiobook') ||
                 name.contains('book')) &&
-            _audiobookLibraryId == null) {
-          _audiobookLibraryId = id;
+            bookId == null) {
+          bookId = id;
         }
       }
-      if (_musicLibraryId != null || _audiobookLibraryId != null) {
+      _musicLibraryId = musicId;
+      _audiobookLibraryId = bookId;
+      if (musicId != null || bookId != null) {
         onLibraryIdsResolved?.call(_musicLibraryId, _audiobookLibraryId);
       }
     } catch (_) {
+      if (strict) rethrow;
       // Fall back to unfiltered queries if views call fails
     }
   }
@@ -431,7 +453,7 @@ class JellyfinClient {
     final s = _session;
     if (s == null || itemId == null || itemId.isEmpty) return null;
     final tagPart = tag != null ? '&tag=$tag' : '';
-    return '${s.serverUrl}/Items/$itemId/Images/Primary?fillWidth=$maxWidth&quality=85$tagPart';
+    return '${s.serverUrl}/Items/$itemId/Images/Primary?fillWidth=$maxWidth&quality=85$tagPart&profile=$_artScope';
   }
 
   /// Rewrites a cached Jellyfin `/Items/` image URL to [currentServerUrl] when
@@ -926,17 +948,18 @@ class JellyfinClient {
       options: _authedOptions(),
     );
     final items = (res.data?['Items'] as List<dynamic>?) ?? [];
-    return items.map((raw) {
-      final item = raw as Map<String, dynamic>;
-      final id = item['Id'] as String;
-      final imageTags = item['ImageTags'] as Map<String, dynamic>?;
-      return ArtistItem(
-        id: id,
-        name: (item['Name'] as String?) ?? 'Unknown Artist',
-        artworkUrl: artworkUrl(id, tag: imageTags?['Primary'] as String?),
-        albumCount: item['AlbumCount'] as int?,
-      );
-    }).toList();
+    return items.cast<Map<String, dynamic>>().map(_parseArtist).toList();
+  }
+
+  ArtistItem _parseArtist(Map<String, dynamic> item) {
+    final id = item['Id'] as String;
+    final imageTags = item['ImageTags'] as Map<String, dynamic>?;
+    return ArtistItem(
+      id: id,
+      name: (item['Name'] as String?) ?? 'Unknown Artist',
+      artworkUrl: artworkUrl(id, tag: imageTags?['Primary'] as String?),
+      albumCount: item['AlbumCount'] as int?,
+    );
   }
 
   Future<List<PlaylistItem>> getPlaylists({int limit = 50}) async {
@@ -954,18 +977,135 @@ class JellyfinClient {
       options: _authedOptions(),
     );
     final items = (res.data?['Items'] as List<dynamic>?) ?? [];
-    return items.map((raw) {
-      final item = raw as Map<String, dynamic>;
-      final id = item['Id'] as String;
-      final imageTags = item['ImageTags'] as Map<String, dynamic>?;
-      return PlaylistItem(
-        id: id,
-        name: (item['Name'] as String?) ?? 'Playlist',
-        artworkUrl: artworkUrl(id, tag: imageTags?['Primary'] as String?),
-        trackCount: item['ChildCount'] as int?,
-        duration: _ticksToDuration(item['RunTimeTicks']),
+    return items.cast<Map<String, dynamic>>().map(_parsePlaylist).toList();
+  }
+
+  PlaylistItem _parsePlaylist(Map<String, dynamic> item) {
+    final id = item['Id'] as String;
+    final imageTags = item['ImageTags'] as Map<String, dynamic>?;
+    return PlaylistItem(
+      id: id,
+      name: (item['Name'] as String?) ?? 'Playlist',
+      artworkUrl: artworkUrl(id, tag: imageTags?['Primary'] as String?),
+      trackCount: item['ChildCount'] as int?,
+      duration: _ticksToDuration(item['RunTimeTicks']),
+    );
+  }
+
+  // Bounded UI queries are never evidence that a cache row is stale.
+  // Only a counted traversal can authorize a full sweep.
+  Stream<List<Map<String, dynamic>>> _catalogPages(
+    String type, {
+    String? parentId,
+    String? fields,
+  }) async* {
+    final s = _session!;
+    final artists = type == 'AlbumArtist';
+    const limit = 250;
+    final seen = <String>{};
+    var start = 0;
+    int? total;
+    do {
+      final response = await _dio.get<Map<String, dynamic>>(
+        artists
+            ? '${s.serverUrl}/Artists/AlbumArtists'
+            : '${s.serverUrl}/Users/${s.userId}/Items',
+        queryParameters: {
+          if (artists) 'UserId': s.userId,
+          if (!artists) ...{'IncludeItemTypes': type, 'Recursive': true},
+          'ParentId': ?parentId,
+          'Fields': ?fields,
+          'SortBy': 'SortName',
+          'SortOrder': 'Ascending',
+          'StartIndex': start,
+          'Limit': limit,
+          'EnableTotalRecordCount': true,
+          'ImageTypeLimit': 1,
+          'EnableImageTypes': 'Primary',
+        },
+        options: _authedOptions(),
       );
-    }).toList();
+      if (!identical(s, _session)) throw StateError('Session changed');
+      final data = response.data!;
+      final count = data['TotalRecordCount'] as int;
+      total ??= count;
+      final rows = (data['Items'] as List<dynamic>).cast<Map<String, dynamic>>();
+      if (count != total ||
+          data['StartIndex'] != start ||
+          rows.length > limit ||
+          start + rows.length > total ||
+          (rows.isEmpty && start < total)) {
+        throw FormatException('Incomplete $type page at $start');
+      }
+      for (final row in rows) {
+        final id = row['Id'];
+        if (id is! String || id.trim().isEmpty || !seen.add(id)) {
+          throw FormatException('Invalid or repeated $type ID');
+        }
+      }
+      start += rows.length;
+      yield rows;
+    } while (start < total);
+  }
+
+  Stream<List<AlbumItem>> catalogAlbums() async* {
+    await _ensureLibraryIds(strict: true);
+    await for (final page in _catalogPages(
+      'MusicAlbum',
+      parentId: _musicLibraryId,
+    )) {
+      yield page.map(_parseAlbum).toList();
+    }
+  }
+
+  Stream<List<ArtistItem>> catalogArtists() =>
+      _catalogPages('AlbumArtist', parentId: _musicLibraryId)
+          .map((page) => page.map(_parseArtist).toList());
+
+  Stream<List<PlaylistItem>> catalogPlaylists() => _catalogPages(
+    'Playlist',
+    fields: 'PrimaryImageAspectRatio,ChildCount',
+  ).map((page) => page.map(_parsePlaylist).toList());
+
+  Stream<List<AudioTrack>> catalogSongs() =>
+      _catalogPages('Audio', parentId: _musicLibraryId)
+          .map((page) => page.map(_parseTrack).toList());
+
+  Stream<List<AlbumItem>> catalogAudiobooks() async* {
+    final library = _audiobookLibraryId;
+    final albumIds = <String>{};
+    const fields = 'PrimaryImageAspectRatio,ChildCount,UserData,People';
+    await for (final page in _catalogPages(
+      library == null ? 'AudioBook' : 'MusicAlbum',
+      parentId: library,
+      fields: fields,
+    )) {
+      if (page.isEmpty) continue;
+      final albums = page.map((e) => _parseAlbum(e, kind: MediaKind.audiobook)).toList();
+      albumIds.addAll(albums.map((album) => album.id));
+      yield albums;
+    }
+    // With no dedicated library the first pass already scanned AudioBook.
+    // Otherwise a mixed library can contain both albums and chapter folders.
+    if (library == null) return;
+
+    // A chapter and its siblings or parent may be on different pages.
+    final books = await _catalogPages(
+      'AudioBook',
+      parentId: library,
+      fields: '$fields,ParentId,Path',
+    ).expand((page) => page).toList();
+    final folders = await _catalogPages(
+      'Folder',
+      parentId: library,
+      fields: 'PrimaryImageAspectRatio,ParentId',
+    ).expand((page) => page).toList();
+    yield resolveAudiobooksFromItems(
+      audioBooks: books,
+      folders: folders,
+      libraryId: library,
+      artworkUrlBuilder: artworkUrl,
+    ).where((book) => !albumIds.contains(book.id)).toList();
   }
 
   Future<List<AlbumItem>> getAudiobooks({int limit = 60}) async {

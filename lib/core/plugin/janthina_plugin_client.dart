@@ -230,7 +230,11 @@ class JanthinaPluginClient {
     final url = _baseUrl;
     if (!jellyfin.isAuthenticated || url == null) return false;
 
-    final sinceMs = storage.getLastPodcastSyncMs();
+    const cursorVersion = 2;
+    final sinceMs = await db.podcastSyncCursor(
+      cursorVersion,
+      storage.getLastPodcastSyncMs(),
+    );
     final localRows = await db.getPodcastRows();
     final localByUrl = {for (final r in localRows) r.feedUrl: r};
     final tombstones = storage.getDeletedPodcastTombstones();
@@ -260,7 +264,7 @@ class JanthinaPluginClient {
           },
     ];
 
-    final epStates = await db.getEpisodeStates();
+    final (epStates, clocks) = await db.getEpisodeSyncSnapshot();
     final podResumes = await db.getPodcastResumePositionsWithTimestamps();
     final allEpIds = <String>{...epStates.keys, ...podResumes.keys};
 
@@ -271,19 +275,32 @@ class JanthinaPluginClient {
       final stTs = st?.updatedAt ?? 0;
       final resTs = res?.updatedAt ?? 0;
       final maxTs = stTs > resTs ? stTs : resTs;
+      final playedAt = clocks[epId]?.played ?? stTs;
+      final inboxAt = clocks[epId]?.inbox ?? stTs;
       epPayload.add({
         'episodeId': epId,
-        'played': st?.played ?? false,
-        'inboxState': st?.inboxState ?? 0,
-        'positionMs': res?.position.inMilliseconds ?? 0,
+        if (st != null && playedAt > 0) ...{
+          'played': st.played,
+          'playedUpdatedAt': playedAt,
+        },
+        if (st != null && inboxAt > 0) ...{
+          'inboxState': st.inboxState,
+          'inboxUpdatedAt': inboxAt,
+        },
+        if (res != null) ...{
+          'positionMs': res.position.inMilliseconds,
+          'positionUpdatedAt': resTs,
+        },
         'updatedAt': maxTs,
       });
     }
 
     try {
       final res = await jellyfin.dio.post<Map<String, dynamic>>(
-        '$url/Janthina/podcasts/sync',
+        // No fallback: older plugins replace the entire row on sparse writes.
+        '$url/Janthina/podcasts/sync/v2',
         data: {
+          'cursorVersion': cursorVersion,
           'sinceMs': sinceMs,
           'subscriptions': subsPayload,
           'episodeStates': epPayload,
@@ -294,26 +311,32 @@ class JanthinaPluginClient {
       if (data == null) return false;
 
       final remoteSubs =
-          _jsonVal<List<dynamic>>(data, 'subscriptions', 'Subscriptions') ??
-              const [];
-      for (final raw in remoteSubs.whereType<Map<String, dynamic>>()) {
+          _jsonVal<List<dynamic>>(data, 'subscriptions', 'Subscriptions');
+      final remoteStates =
+          _jsonVal<List<dynamic>>(data, 'episodeStates', 'EpisodeStates');
+      final serverTime = _jsonVal<int>(data, 'serverTimeMs', 'ServerTimeMs');
+      if (remoteSubs == null || remoteStates == null ||
+          serverTime == null || serverTime < 0) {
+        return false;
+      }
+      for (final raw in remoteSubs) {
+        if (raw is! Map<String, dynamic>) return false;
         final feedUrl =
             (_jsonVal<String>(raw, 'feedUrl', 'FeedUrl') ?? '').trim();
-        if (feedUrl.isEmpty) continue;
+        if (feedUrl.isEmpty) return false;
         final isDeleted =
             _jsonVal<bool>(raw, 'isDeleted', 'IsDeleted') ?? false;
         final remoteTs =
             _jsonVal<num>(raw, 'updatedAt', 'UpdatedAt')?.toInt() ?? 0;
-        final local = localByUrl[feedUrl];
-
+        // The user can unsubscribe or re-subscribe while the request is in flight.
+        final tombstoneTs = storage.getDeletedPodcastTombstones()[feedUrl];
         if (isDeleted) {
-          if (local == null || remoteTs >= local.updatedAt) {
-            await db.deletePodcast(feedUrl);
+          if ((tombstoneTs == null || remoteTs > tombstoneTs) &&
+              await db.deletePodcastFromSync(feedUrl, remoteTs)) {
             await storage.recordDeletedPodcast(feedUrl, remoteTs);
           }
         } else {
-          final tombstoneTs = tombstones[feedUrl] ?? 0;
-          if (remoteTs >= tombstoneTs) {
+          if (tombstoneTs == null || remoteTs > tombstoneTs) {
             await storage.clearDeletedPodcast(feedUrl);
             await db.upsertPodcastFromSync(
               show: PodcastShow(
@@ -340,38 +363,37 @@ class JanthinaPluginClient {
         }
       }
 
-      final remoteStates =
-          _jsonVal<List<dynamic>>(data, 'episodeStates', 'EpisodeStates') ??
-              const [];
-      for (final raw in remoteStates.whereType<Map<String, dynamic>>()) {
+      for (final raw in remoteStates) {
+        if (raw is! Map<String, dynamic>) return false;
         final epId =
             (_jsonVal<String>(raw, 'episodeId', 'EpisodeId') ?? '').trim();
-        if (epId.isEmpty) continue;
+        if (epId.isEmpty) return false;
         final remoteTs =
             _jsonVal<num>(raw, 'updatedAt', 'UpdatedAt')?.toInt() ?? 0;
         await db.upsertEpisodeStateFromSync(
           episodeId: epId,
-          played: _jsonVal<bool>(raw, 'played', 'Played') ?? false,
-          inboxState:
-              _jsonVal<num>(raw, 'inboxState', 'InboxState')?.toInt() ?? 0,
+          played: _jsonVal<bool>(raw, 'played', 'Played'),
+          playedUpdatedAt: _jsonVal<int>(raw, 'playedUpdatedAt', 'PlayedUpdatedAt'),
+          inboxState: _jsonVal<int>(raw, 'inboxState', 'InboxState'),
+          inboxUpdatedAt: _jsonVal<int>(raw, 'inboxUpdatedAt', 'InboxUpdatedAt'),
           updatedAt: remoteTs,
         );
-        final posMs =
-            _jsonVal<num>(raw, 'positionMs', 'PositionMs')?.toInt() ?? 0;
-        if (posMs > 0) {
+        final posMs = _jsonVal<int>(raw, 'positionMs', 'PositionMs');
+        if (posMs != null && posMs >= 0) {
           await db.saveResumePositionIfNewer(
             epId,
             Duration(milliseconds: posMs),
-            remoteTs,
+            _jsonVal<int>(raw, 'positionUpdatedAt', 'PositionUpdatedAt') ?? remoteTs,
           );
         }
       }
 
-      final serverTime =
-          _jsonVal<num>(data, 'serverTimeMs', 'ServerTimeMs')?.toInt() ?? 0;
-      if (serverTime > 0) {
-        await storage.setLastPodcastSyncMs(serverTime);
-      }
+      final version = _jsonVal<int>(data, 'cursorVersion', 'CursorVersion');
+      await db.checkpointPodcastSync(
+        cursorVersion,
+        version == cursorVersion ? serverTime : 0,
+      );
+      await storage.setLastPodcastSyncMs(serverTime);
       debugPrint(
         'Janthina plugin podcast sync complete (${remoteSubs.length} subs, ${remoteStates.length} states)',
       );
@@ -483,6 +505,7 @@ class JanthinaPluginClient {
     return MediaRequestItem.fromJson(data);
   }
 
+  /// Administrator-only operation. Regular app refreshes use getMediaRequests.
   Future<List<MediaRequestItem>> syncMediaRequestsWithSheet() async {
     final url = _baseUrl;
     if (!jellyfin.isAuthenticated || url == null) return const [];

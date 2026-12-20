@@ -48,6 +48,9 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
         @Volatile private var cachedArtUrl: String = ""
         @Volatile private var cachedArt: Bitmap? = null
 
+        private var artGeneration = 0L
+
+        @Synchronized
         fun updateWidgetState(
             context: Context,
             title: String,
@@ -65,18 +68,29 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                 .putBoolean("isFavorite", isFavorite)
                 .apply()
 
+            val changed = artworkUrl != cachedArtUrl
+            if (changed) {
+                cachedArtUrl = artworkUrl
+                cachedArt = null
+                artGeneration++
+            }
             refreshAll(context, cachedArt)
 
-            if (artworkUrl.isNotEmpty() && artworkUrl != cachedArtUrl) {
-                cachedArtUrl = artworkUrl
+            if (artworkUrl.isNotEmpty() && changed) {
+                val generation = artGeneration
                 executor.execute {
                     try {
                         val stream = URL(artworkUrl).openStream()
                         val raw = BitmapFactory.decodeStream(stream)
                         stream.close()
                         if (raw != null) {
-                            cachedArt = roundBitmap(raw, 28f)
-                            refreshAll(context, cachedArt)
+                            val rounded = roundBitmap(raw, 28f)
+                            synchronized(this) {
+                                if (artGeneration == generation) {
+                                    cachedArt = rounded
+                                    refreshAll(context, cachedArt)
+                                }
+                            }
                         }
                     } catch (_: Exception) {
                     }
