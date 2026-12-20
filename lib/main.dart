@@ -161,6 +161,13 @@ class _RuntimeHost {
       pluginClient: pluginClient,
       libraryDb: libraryDb,
       storage: storage,
+      isDownloaded: (id) {
+        final path = downloads.getLocalPath(id);
+        // A cast target cannot play a download from this device.
+        return !castManager.state.isConnected &&
+            path != null &&
+            File(path).existsSync();
+      },
     );
     audioHandler.onFetchAutoplayRadio = radioService.fetchAutoplayTracks;
 
@@ -197,6 +204,7 @@ class _RuntimeHost {
         janthinaPluginClientProvider.overrideWithValue(pluginClient),
         streamResolverProvider.overrideWithValue(streamResolver),
         audioHandlerProvider.overrideWithValue(audioHandler),
+        radioServiceProvider.overrideWithValue(radioService),
       ],
       child: JanthinaApp(key: appKey, dynamicSeed: dynamicSeed),
     );

@@ -77,11 +77,10 @@ class MixesHubScreen extends ConsumerWidget {
                                 context,
                                 ref,
                                 MediaMenuTarget.autoMix(
-                                  id: mix.id,
+                                  route: (id: mix.id, recommendation: true),
                                   title: mix.title,
                                   subtitle: mix.subtitle,
                                   artworkUrl: artUrl,
-                                  endpoint: mix.endpoint,
                                 ),
                               );
                           return SizedBox(
@@ -93,6 +92,7 @@ class MixesHubScreen extends ConsumerWidget {
                                 MaterialPageRoute<void>(
                                   builder: (_) => SmartMixScreen(
                                     mixType: mix.id,
+                                    recommendation: true,
                                     title: mix.title,
                                     subtitle: mix.subtitle,
                                     accentColor: scheme.primary,

@@ -982,7 +982,6 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (_isFetchingAutoplay ||
         fetcher == null ||
         current == null ||
-        _settings.offlineMode ||
         _snapshot.repeatMode != LoopMode.off ||
         _snapshot.sleepAtEndOfTrack ||
         _snapshot.queue.isEmpty ||
@@ -1052,10 +1051,14 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     } else if (current != null &&
         current.kind == MediaKind.music &&
         !current.isUnowned &&
-        !_settings.offlineMode &&
         onFetchAutoplayRadio != null) {
       try {
         final fetched = await onFetchAutoplayRadio!(current);
+        if (_disposed || _snapshot.currentTrack?.id != current.id) return;
+        if (_snapshot.currentIndex + 1 < _snapshot.queue.length) {
+          await jumpToQueueIndex(_snapshot.currentIndex + 1);
+          return;
+        }
         final existingIds = _snapshot.queue.map((t) => t.id).toSet();
         final fresh = [
           for (final t in fetched)

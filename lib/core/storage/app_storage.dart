@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
+import '../models/recommendation_exclusion.dart';
 import 'account_scope.dart';
 
 class AppStorage {
@@ -182,6 +183,39 @@ class AppStorage {
   Future<void> saveCachedHomeFeed(HomeFeedData data) async {
     if (data.isEmpty) return;
     await _prefs.setString(_homeFeedCacheKey, jsonEncode(data.toJson()));
+  }
+
+  // Download metadata only carries the primary artist. A changed set of
+  // excluded credits makes older selections unsafe to reuse offline.
+  String get artistExclusionKey => (loadRecommendationExclusions()
+      .where((entry) => entry.kind == 'artist' || entry.kind == null)
+      .map((entry) => entry.id).toList()..sort()).join(':');
+
+  String _speedDialKey(String? mood) =>
+      scope.key('speed_dial_v1.${mood ?? 'all'}');
+
+  Map<String, dynamic>? loadCachedSpeedDial(String? mood, String options) {
+    final raw = _prefs.getString(_speedDialKey(mood));
+    if (raw == null) return null;
+    try {
+      final entry = jsonDecode(raw) as Map<String, dynamic>;
+      if (entry['options'] != options || entry['artists'] != artistExclusionKey) return null;
+      return entry['response'] as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveCachedSpeedDial(
+    String? mood,
+    String options,
+    Map<String, dynamic> response,
+  ) async {
+    await _prefs.setString(_speedDialKey(mood), jsonEncode({
+      'artists': artistExclusionKey,
+      'options': options,
+      'response': response,
+    }));
   }
 
   Future<void> setLastPodcastSyncMs(int ms) async {
@@ -401,12 +435,30 @@ class AppStorage {
   String get _excludedRecsKey => scope.key('excluded_recommendations_v1');
   String get _telemetryQueueKey => scope.key('telemetry_queue_v1');
 
+  Set<RecommendationExclusion> loadRecommendationExclusions() {
+    final entries = <RecommendationExclusion>{};
+    for (final value in _prefs.getStringList(_excludedRecsKey) ?? const <String>[]) {
+      // Legacy values are bare IDs, with no way to reconstruct their kind.
+      final parts = value.split(':');
+      final entry = parseExclusion(parts.last, parts.length == 1 ? null : parts.first);
+      if (entry != null) entries.add(entry);
+    }
+    return entries;
+  }
+
   Set<String> loadExcludedRecommendationIds() =>
-      (_prefs.getStringList(_excludedRecsKey) ?? const []).toSet();
+      loadRecommendationExclusions().map((entry) => entry.id).toSet();
 
   Future<void> saveExcludedRecommendationIds(Set<String> ids) async {
-    await _prefs.setStringList(_excludedRecsKey, ids.toList());
+    if (!await _prefs.setStringList(_excludedRecsKey, ids.toList())) {
+      throw StateError('Failed to persist recommendation exclusions');
+    }
   }
+
+  Future<void> saveRecommendationExclusions(Set<RecommendationExclusion> entries) =>
+      saveExcludedRecommendationIds({
+        for (final e in entries) e.kind == null ? e.id : '${e.kind}:${e.id}',
+      });
 
   List<Map<String, dynamic>> loadPendingTelemetryEvents() {
     final raw = _prefs.getStringList(_telemetryQueueKey) ?? const [];

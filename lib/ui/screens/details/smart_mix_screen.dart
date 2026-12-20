@@ -1,39 +1,95 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/models/media_models.dart';
+import '../../../core/plugin/janthina_plugin_client.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../widgets/media_track_tile.dart';
+import '../debug/mix_inspector_sheet.dart';
 
-class SmartMixScreen extends ConsumerWidget {
+class SmartMixScreen extends ConsumerStatefulWidget {
   const SmartMixScreen({
     super.key,
     required this.mixType,
     required this.title,
     required this.subtitle,
     required this.accentColor,
+    this.recommendation = false,
+    this.refreshOnOpen = false,
+    this.offlineTracks,
   });
 
   final String mixType;
   final String title;
   final String subtitle;
   final Color accentColor;
+  final bool recommendation;
+  final bool refreshOnOpen;
+
+  /// Ordered tracks resolved to verified downloads for the active account.
+  /// A non-null list opts out of the engine request, even when empty.
+  final List<AudioTrack>? offlineTracks;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final mixAsync = ref.watch(smartMixProvider(mixType));
+  ConsumerState<SmartMixScreen> createState() => _SmartMixScreenState();
+}
+
+class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
+  late bool _refresh = widget.recommendation && widget.refreshOnOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final route = (id: widget.mixType, recommendation: widget.recommendation);
+    final provider = smartMixProvider((route: route, refresh: _refresh));
+    final offlineTracks = widget.offlineTracks;
+    final mixAsync = offlineTracks == null
+        ? ref.watch(provider)
+        : const AsyncData<SmartMixResult?>(null);
+    final selection = mixAsync.isLoading || mixAsync.hasError
+        ? null
+        : mixAsync.value;
+    final disliked = ref.watch(dislikedTracksProvider);
+    void play(List<AudioTrack> tracks, {int initialIndex = 0}) {
+      ref.read(audioHandlerProvider).playQueue(
+        tracks,
+        initialIndex: initialIndex,
+        suppressAutoplayPrefetch: offlineTracks != null,
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(title),
+        title: Text(widget.title),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh mix',
-            onPressed: () => ref.invalidate(smartMixProvider(mixType)),
-          ),
+          if (widget.recommendation && selection != null && selection.tracks.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.query_stats_rounded),
+              tooltip: 'Why this mix?',
+              onPressed: () => showMixInspectorSheet(
+                context,
+                route: route,
+                mixTitle: widget.title,
+                selection: selection,
+                locallyFiltered: selection.tracks.any((t) => disliked.contains(t.id)),
+              ),
+            ),
+          if (offlineTracks == null)
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded),
+              tooltip: 'Refresh mix',
+              onPressed: mixAsync.isLoading ? null : () {
+                if (widget.recommendation && !_refresh) {
+                  ref.invalidate(smartMixProvider((route: route, refresh: true)));
+                  setState(() => _refresh = true);
+                } else {
+                  ref.invalidate(provider);
+                }
+              },
+            ),
         ],
       ),
       body: mixAsync.when(
+        skipLoadingOnRefresh: false,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(
           child: Padding(
@@ -44,7 +100,7 @@ class SmartMixScreen extends ConsumerWidget {
                 Text('Could not load mix: $e'),
                 const SizedBox(height: 12),
                 FilledButton.tonal(
-                  onPressed: () => ref.invalidate(smartMixProvider(mixType)),
+                  onPressed: () => ref.invalidate(provider),
                   child: const Text('Retry'),
                 ),
               ],
@@ -52,8 +108,7 @@ class SmartMixScreen extends ConsumerWidget {
           ),
         ),
         data: (mix) {
-          final disliked = ref.watch(dislikedTracksProvider);
-          final tracks = (mix?.tracks ?? const [])
+          final tracks = (offlineTracks ?? mix?.tracks ?? const <AudioTrack>[])
               .where((t) => !disliked.contains(t.id))
               .toList();
           if (tracks.isEmpty) {
@@ -63,7 +118,9 @@ class SmartMixScreen extends ConsumerWidget {
           }
           final sourceLabel = switch (mix?.source) {
             'audiomuse' => 'Powered by AudioMuse-AI',
-            'hybrid' => 'AudioMuse-AI + Jellyfin',
+            'hybrid' || 'audiomuse+jellyfin' => 'AudioMuse-AI + Jellyfin',
+            _ when offlineTracks != null => 'Downloaded tracks',
+            _ when widget.recommendation => 'Janthina Recommendations',
             _ => 'Jellyfin Smart Mix',
           };
 
@@ -82,7 +139,7 @@ class SmartMixScreen extends ConsumerWidget {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: [
-                          accentColor.withValues(alpha: 0.38),
+                          widget.accentColor.withValues(alpha: 0.38),
                           scheme.surfaceContainerHigh,
                         ],
                       ),
@@ -91,7 +148,7 @@ class SmartMixScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          title,
+                          widget.title,
                           style: const TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w800,
@@ -99,7 +156,7 @@ class SmartMixScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          subtitle,
+                          mix?.subtitle ?? widget.subtitle,
                           style: TextStyle(
                             color: scheme.onSurfaceVariant,
                             fontSize: 13,
@@ -122,9 +179,7 @@ class SmartMixScreen extends ConsumerWidget {
                           children: [
                             Expanded(
                               child: FilledButton.icon(
-                                onPressed: () => ref
-                                    .read(audioHandlerProvider)
-                                    .playQueue(tracks),
+                                onPressed: () => play(tracks),
                                 icon: const Icon(Icons.play_arrow_rounded),
                                 label: const Text('Play'),
                               ),
@@ -134,9 +189,7 @@ class SmartMixScreen extends ConsumerWidget {
                               child: FilledButton.tonalIcon(
                                 onPressed: () {
                                   final shuffled = List.of(tracks)..shuffle();
-                                  ref
-                                      .read(audioHandlerProvider)
-                                      .playQueue(shuffled);
+                                  play(shuffled);
                                 },
                                 icon: const Icon(Icons.shuffle_rounded),
                                 label: const Text('Shuffle'),
@@ -153,9 +206,7 @@ class SmartMixScreen extends ConsumerWidget {
               final track = tracks[index - 1];
               return MediaTrackTile(
                 track: track,
-                onTap: () => ref
-                    .read(audioHandlerProvider)
-                    .playQueue(tracks, initialIndex: index - 1),
+                onTap: () => play(tracks, initialIndex: index - 1),
               );
             },
           );

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/audio/radio_service.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../theme/app_theme.dart';
@@ -629,52 +630,24 @@ Future<void> playTrackWithRadio(
   final messenger =
       (showSnackbar && context != null) ? ScaffoldMessenger.of(context) : null;
   final handler = ref.read(audioHandlerProvider);
+  final radio = ref.read(radioServiceProvider);
 
   // Start the tapped song immediately with 0ms delay.
   await handler.playSingle(seed, suppressAutoplayPrefetch: true);
 
-  if (seed.kind != MediaKind.music ||
-      seed.isUnowned ||
-      ref.read(settingsProvider).offlineMode) {
+  if (handler.snapshot.currentTrack?.id != seed.id ||
+      handler.snapshot.queue.length != 1) {
     return;
   }
-
-  final caps = ref.read(pluginCapabilitiesProvider).value;
-  List<AudioTrack> mixTracks = const [];
-  String source = 'jellyfin';
-
-  if (caps?.features.smartMixes == true) {
-    try {
-      final res = await ref
-          .read(janthinaPluginClientProvider)
-          .getInstantMix(seed.id);
-      if (res != null && res.tracks.isNotEmpty) {
-        mixTracks = res.tracks;
-        source = res.source;
-      }
-    } catch (_) {}
-  }
-
-  if (mixTracks.isEmpty) {
-    try {
-      mixTracks = await ref.read(jellyfinClientProvider).getInstantMix(seed.id);
-    } catch (_) {}
-  }
-
-  final disliked = ref.read(dislikedTracksProvider);
-  final seenIds = <String>{seed.id};
-  final radioQueue = [
-    for (final t in mixTracks)
-      if (!disliked.contains(t.id) && seenIds.add(t.id)) t,
-  ];
-  if (radioQueue.isEmpty) return;
+  final result = await radio.fetchRadio(seed);
+  if (result == null) return;
 
   // Only append if the user hasn't switched away from this standalone seed.
   final snap = handler.snapshot;
   if (snap.currentTrack?.id == seed.id && snap.queue.length == 1) {
-    await handler.enqueueAllLast(radioQueue);
+    await handler.enqueueAllLast(result.tracks);
     if (messenger != null && context != null && context.mounted) {
-      final label = (source == 'audiomuse' || source == 'hybrid')
+      final label = result.source.split('+').contains('audiomuse')
           ? 'Started radio • AudioMuse-AI'
           : 'Started radio';
       messenger

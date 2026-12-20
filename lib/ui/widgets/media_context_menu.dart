@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/models/media_models.dart';
+import '../../core/plugin/janthina_plugin_client.dart' show MixRoute;
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/library_db.dart' show EpisodeStateRecord;
 import '../screens/debug/mix_inspector_sheet.dart';
 import '../screens/detail_screens.dart';
+import '../screens/details/smart_mix_screen.dart';
 import 'artwork_image.dart';
 import 'external_links.dart';
 
@@ -35,6 +37,7 @@ class MediaMenuTarget {
     this.podcast,
     this.authorName,
     this.authorId,
+    this.mixRoute,
   });
 
   factory MediaMenuTarget.track(AudioTrack t) => MediaMenuTarget._(
@@ -108,19 +111,18 @@ class MediaMenuTarget {
       );
 
   factory MediaMenuTarget.autoMix({
-    required String id,
+    required MixRoute route,
     required String title,
     required String subtitle,
     String? artworkUrl,
-    String? endpoint,
   }) =>
       MediaMenuTarget._(
         kind: MediaMenuKind.autoMix,
-        id: id,
+        id: route.id,
         title: title,
         subtitle: subtitle,
         artworkUrl: artworkUrl,
-        authorId: endpoint,
+        mixRoute: route,
       );
 
   final MediaMenuKind kind;
@@ -135,6 +137,7 @@ class MediaMenuTarget {
   final PodcastShow? podcast;
   final String? authorName;
   final String? authorId;
+  final MixRoute? mixRoute;
 
   bool get isMusic =>
       kind == MediaMenuKind.song ||
@@ -215,6 +218,10 @@ class _MediaContextMenuSheetState
   void initState() {
     super.initState();
     _loadInitialState();
+    if (const {MediaMenuKind.song, MediaMenuKind.album, MediaMenuKind.artist}
+        .contains(widget.target.kind)) {
+      ref.read(excludedRecommendationsProvider.notifier).refresh();
+    }
   }
 
   Future<void> _loadInitialState() async {
@@ -402,13 +409,25 @@ class _MediaContextMenuSheetState
               builder: (_) => PodcastEpisodeDetailScreen(episode: t.track!)));
         }
       case MediaMenuKind.autoMix:
-        showMixInspectorSheet(
-          widget.parentContext,
-          ref,
-          mixId: t.id,
-          mixTitle: t.title,
-        );
+        _openAutoMix();
     }
+  }
+
+  void _openAutoMix({bool refresh = false}) {
+    final target = widget.target;
+    final route = target.mixRoute!;
+    final parent = widget.parentContext;
+    final accent = Theme.of(parent).colorScheme.primary;
+    Navigator.of(parent).push(MaterialPageRoute<void>(
+      builder: (_) => SmartMixScreen(
+        mixType: route.id,
+        recommendation: route.recommendation,
+        refreshOnOpen: refresh,
+        title: target.title,
+        subtitle: target.subtitle,
+        accentColor: accent,
+      ),
+    ));
   }
 
   void _goToParentCreator() {
@@ -471,7 +490,30 @@ class _MediaContextMenuSheetState
     final isPinned = pinnedList.any((p) => p.id == t.id);
     final favorites = ref.watch(favoritesProvider);
     final dislikes = ref.watch(dislikedTracksProvider);
-    final excluded = ref.watch(excludedRecommendationsProvider);
+    ref.watch(excludedRecommendationsProvider);
+    final exclusions = ref.read(excludedRecommendationsProvider.notifier);
+    Widget exclusionTile(String id, String kind) {
+      final hidden = exclusions.contains(id, kind);
+      return ListTile(
+        leading: Icon(
+          hidden ? Icons.visibility_off_rounded : Icons.visibility_off_outlined,
+          color: hidden ? scheme.primary : null,
+        ),
+        title: Text(hidden
+            ? 'Include in recommendations'
+            : 'Exclude from recommendations'),
+        onTap: () async {
+          final messenger = ScaffoldMessenger.of(context);
+          Navigator.pop(context);
+          final ok = await exclusions.toggle(id, itemKind: kind, exclude: !hidden);
+          if (!ok && messenger.mounted) {
+            messenger.showSnackBar(const SnackBar(
+              content: Text('Could not update recommendations. Check your connection and try again.'),
+            ));
+          }
+        },
+      );
+    }
     final followed = ref.watch(followedArtistsProvider);
     final downloads = ref.watch(downloadsProvider);
     final epStates =
@@ -628,27 +670,11 @@ class _MediaContextMenuSheetState
               },
             ),
           );
-          final isExcluded = excluded.contains(tr.id);
-          libraryItems.add(
-            ListTile(
-              leading: Icon(
-                isExcluded ? Icons.visibility_off_rounded : Icons.visibility_off_outlined,
-                color: isExcluded ? scheme.primary : null,
-              ),
-              title: Text(
-                isExcluded
-                    ? 'Include in recommendations'
-                    : 'Exclude from recommendations',
-              ),
-              onTap: () {
-                Navigator.pop(context);
-                ref.read(excludedRecommendationsProvider.notifier).toggle(tr.id);
-              },
-            ),
-          );
+          libraryItems.add(exclusionTile(tr.id, 'song'));
         }
       case MediaMenuKind.album:
         final al = t.album!;
+        libraryItems.add(exclusionTile(al.id, 'album'));
         libraryItems.add(
           ListTile(
             leading: const Icon(Icons.playlist_add_rounded),
@@ -766,28 +792,7 @@ class _MediaContextMenuSheetState
             },
           ),
         );
-        final isArtistExcluded = excluded.contains(ar.id);
-        libraryItems.add(
-          ListTile(
-            leading: Icon(
-              isArtistExcluded
-                  ? Icons.visibility_off_rounded
-                  : Icons.visibility_off_outlined,
-              color: isArtistExcluded ? scheme.primary : null,
-            ),
-            title: Text(
-              isArtistExcluded
-                  ? 'Include in recommendations'
-                  : 'Exclude from recommendations',
-            ),
-            onTap: () {
-              Navigator.pop(context);
-              ref
-                  .read(excludedRecommendationsProvider.notifier)
-                  .toggle(ar.id, itemKind: 'artist');
-            },
-          ),
-        );
+        if (!isExternal) libraryItems.add(exclusionTile(ar.id, 'artist'));
       case MediaMenuKind.autoMix:
         playbackItems.addAll([
           ListTile(
@@ -795,26 +800,26 @@ class _MediaContextMenuSheetState
             title: const Text('Refresh mix'),
             onTap: () {
               Navigator.pop(context);
-              ref.invalidate(speedDialProvider);
-              ref.invalidate(mixHubProvider);
+              _openAutoMix(refresh: true);
             },
           ),
         ]);
-        navItems.add(
-          ListTile(
-            leading: const Icon(Icons.query_stats_rounded),
-            title: const Text('Why this mix?'),
-            onTap: () {
-              Navigator.pop(context);
-              showMixInspectorSheet(
-                widget.parentContext,
-                ref,
-                mixId: t.id,
-                mixTitle: t.title,
-              );
-            },
-          ),
-        );
+        if (t.mixRoute!.recommendation) {
+          navItems.add(
+            ListTile(
+              leading: const Icon(Icons.query_stats_rounded),
+              title: const Text('Why this mix?'),
+              onTap: () {
+                Navigator.pop(context);
+                showMixInspectorSheet(
+                  widget.parentContext,
+                  route: t.mixRoute!,
+                  mixTitle: t.title,
+                );
+              },
+            ),
+          );
+        }
       case MediaMenuKind.book:
         final bookTrack = _bookAsTrack();
         final marked = _wholeBookmarked ?? false;

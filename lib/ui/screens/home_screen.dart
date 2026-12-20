@@ -1,10 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
-import '../../core/plugin/janthina_plugin_client.dart' show MixCardItem;
+import '../../core/plugin/janthina_plugin_client.dart' show MixCardItem, SpeedDialTile;
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/library_db.dart' show EpisodeStateRecord;
 import '../widgets/account_sheet.dart';
@@ -119,10 +120,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(authProvider);
-    final homeAsync = ref.watch(homeFeedProvider);
     final offlineMode = ref.watch(
       settingsProvider.select((s) => s.offlineMode),
     );
+
+    final homeAsync = offlineMode
+        ? const AsyncData(HomeFeedData.empty)
+        : ref.watch(homeFeedProvider);
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -130,6 +134,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ref.invalidate(pluginCapabilitiesProvider);
         ref.invalidate(mixCatalogProvider);
         ref.invalidate(newReleasesProvider);
+        if (_filter == _HomeFilter.all || _filter == _HomeFilter.music) {
+          final mood = _filter == _HomeFilter.all ? null :
+              _effectiveMood(ref.read(settingsProvider).isChristmasWindowActive());
+          final dial = speedDialProvider(mood);
+          ref.invalidate(dial);
+          await ref.read(dial.future);
+        }
       },
       child: CustomScrollView(
         controller: _scrollController,
@@ -174,6 +185,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
           if (offlineMode)
             _buildOfflineSliver(context)
+          else if (_filter == _HomeFilter.music)
+            _buildOnlineMusic(context, homeAsync.value ?? HomeFeedData.empty)
           else
             homeAsync.when(
               loading: () => const SliverFillRemaining(
@@ -201,19 +214,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildOnlineContent(
-    BuildContext context,
-    HomeFeedData data,
-    JellyfinSession? session,
-  ) {
-    final podcasts = ref.watch(podcastsProvider);
-    final inboxEpisodes =
-        ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[];
-    final allBooks = ref.watch(audiobooksProvider).value ?? data.audiobooks;
+  String? _effectiveMood(bool christmasActive) =>
+      _activeMood == 'christmas' && !christmasActive ? null : _activeMood;
 
-    if (_filter == _HomeFilter.music) {
+  List<Widget> _musicControls(
+    BuildContext context, {
+    required bool offline,
+    HomeFeedData? online,
+  }) {
       final settings = ref.watch(settingsProvider);
       final xmasActive = settings.isChristmasWindowActive();
+      final mood = _effectiveMood(xmasActive);
       final moodPills = <(String, String)>[
         ('energize', 'Energize'),
         ('chill', 'Chill'),
@@ -226,8 +237,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final scheme = Theme.of(context).colorScheme;
       final scaffoldBg = Theme.of(context).scaffoldBackgroundColor;
 
-      return SliverList(
-        delegate: SliverChildListDelegate([
+      return [
+        if (online != null && mood == null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
             child: Row(
@@ -236,7 +247,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: _QuickLaunchCard(
                     icon: Icons.shuffle_rounded,
                     label: 'Shuffle All',
-                    onTap: () => unawaited(_shuffleAllMusic(data)),
+                    onTap: () => unawaited(_shuffleAllMusic(online)),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -244,7 +255,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: _QuickLaunchCard(
                     icon: Icons.album_rounded,
                     label: 'Random Album',
-                    onTap: () => unawaited(_playRandomAlbum(data)),
+                    onTap: () => unawaited(_playRandomAlbum(online)),
                   ),
                 ),
               ],
@@ -262,14 +273,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     padding: EdgeInsets.fromLTRB(
                       16,
                       2,
-                      _activeMood != null ? 54 : 16,
+                      mood != null ? 54 : 16,
                       4,
                     ),
                     itemCount: moodPills.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (context, i) {
                       final (id, label) = moodPills[i];
-                      final selected = _activeMood == id;
+                      final selected = mood == id;
                       return FilterChip(
                         label: Text(label),
                         selected: selected,
@@ -288,7 +299,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       );
                     },
                   ),
-                  if (_activeMood != null)
+                  if (mood != null)
                     Positioned(
                       right: 0,
                       top: 0,
@@ -343,7 +354,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                 ),
                 const Spacer(),
-                TextButton.icon(
+                if (!offline && mood == null) TextButton.icon(
                   onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
@@ -360,16 +371,41 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ],
             ),
           ),
-          _ForYouGridSection(quickPicks: data.quickPicks),
+          _ForYouGridSection(
+            mood: mood,
+            moodLabel: moodPills.where((entry) => entry.$1 == mood).firstOrNull?.$2,
+            offline: offline,
+            quickPicks: online?.quickPicks ?? const [],
+          ),
+      ];
+  }
+
+  Widget _buildOnlineMusic(BuildContext context, HomeFeedData data) {
+    final christmasActive = ref.watch(settingsProvider).isChristmasWindowActive();
+    return SliverList(
+      delegate: SliverChildListDelegate([
+        ..._musicControls(context, offline: false, online: data),
+        if (_effectiveMood(christmasActive) == null) ...[
           const _NewReleasesSection(),
           if (data.latestAlbums.isNotEmpty) ...[
             const _SectionTitle('Recent music additions'),
             _SquareAlbumCarousel(albums: data.latestAlbums),
           ],
-          const SizedBox(height: 160),
-        ]),
-      );
-    }
+        ],
+        const SizedBox(height: 160),
+      ]),
+    );
+  }
+
+  Widget _buildOnlineContent(
+    BuildContext context,
+    HomeFeedData data,
+    JellyfinSession? session,
+  ) {
+    final podcasts = ref.watch(podcastsProvider);
+    final inboxEpisodes =
+        ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[];
+    final allBooks = ref.watch(audiobooksProvider).value ?? data.audiobooks;
 
     if (_filter == _HomeFilter.books) {
       final inProgressBooks = allBooks
@@ -451,7 +487,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           const _SectionTitle('Continue listening'),
           _ContinueListeningRow(items: continueCards),
         ],
-        _ForYouGridSection(quickPicks: data.quickPicks),
+        _ForYouGridSection(quickPicks: data.quickPicks, showHeading: true),
         if (podcasts.isNotEmpty && inboxEpisodes.isNotEmpty) ...[
           _SectionTitle(
             'Podcast inbox',
@@ -684,14 +720,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         .map((d) => d.toAudioTrack())
         .toList();
 
-    final showMusic =
-        _filter == _HomeFilter.all || _filter == _HomeFilter.music;
+    final musicTab = _filter == _HomeFilter.music;
+    final showMusic = _filter == _HomeFilter.all ||
+        (musicTab && _effectiveMood(settings.isChristmasWindowActive()) == null);
     final showBooks =
         _filter == _HomeFilter.all || _filter == _HomeFilter.books;
     final showPodcasts =
         _filter == _HomeFilter.all || _filter == _HomeFilter.podcasts;
 
-    final hasVisible = (showMusic &&
+    final hasVisible = musicTab || (showMusic &&
             (musicTracks.isNotEmpty || downloadedAlbums.isNotEmpty)) ||
         (showBooks && downloadedBooks.isNotEmpty) ||
         (showPodcasts &&
@@ -741,6 +778,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return SliverList(
       delegate: SliverChildListDelegate([
+        if (musicTab) ..._musicControls(context, offline: true),
         if (showMusic && musicTracks.isNotEmpty) ...[
           const _SectionTitle('Downloaded music'),
           _TrackPagerGrid(tracks: musicTracks),
@@ -1001,6 +1039,7 @@ class _ForYouTileData {
     required this.title,
     required this.onTap,
     this.onLongPress,
+    this.key,
     this.artworkUrl,
     this.previewUrls = const [],
     this.accent,
@@ -1011,6 +1050,7 @@ class _ForYouTileData {
   final String title;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+  final Key? key;
   final String? artworkUrl;
   final List<String> previewUrls;
   final Color? accent;
@@ -1019,18 +1059,35 @@ class _ForYouTileData {
 }
 
 class _ForYouGridSection extends ConsumerWidget {
-  const _ForYouGridSection({required this.quickPicks});
+  const _ForYouGridSection({
+    required this.quickPicks,
+    this.mood,
+    this.moodLabel,
+    this.offline = false,
+    this.showHeading = false,
+  });
+
+  final String? mood;
+  final String? moodLabel;
+  final bool offline;
+  final bool showHeading;
 
   final List<AudioTrack> quickPicks;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final pinned = ref.watch(pinnedItemsProvider);
-    final hasSmartMixes = ref.watch(
+    final speedDial = ref.watch(speedDialProvider(mood));
+    final response = speedDial.isReloading ? null : speedDial.value;
+    final pinned = mood == null && !offline
+        ? ref.watch(pinnedItemsProvider)
+        : const <PinnedItem>[];
+    // Older servers may not expose Speed Dial. Keep the unfiltered legacy
+    // grid, but never present it as a response to a particular mood.
+    final legacy = !offline && mood == null && !speedDial.isLoading && response == null;
+    final hasSmartMixes = legacy && ref.watch(
           pluginCapabilitiesProvider.select((c) => c.value?.features.smartMixes),
-        ) ==
-        true;
+        ) == true;
     final mixCards = hasSmartMixes
         ? (ref.watch(mixCatalogProvider).value ?? const <MixCardItem>[])
         : const <MixCardItem>[];
@@ -1056,7 +1113,81 @@ class _ForYouGridSection extends ConsumerWidget {
       );
     }
 
-    // 2. Smart Mixes (My Mix, On Repeat, etc.)
+    if (response != null && response.activeMood == mood) {
+      final pinnedSongIds = pinned
+          .where((p) => p.kind == PinnedItemKind.song)
+          .map((p) => _dialTrackId(p.id))
+          .toSet();
+      final artwork = offline ? null : ref.watch(jellyfinClientProvider).artworkUrl;
+      // The download manager is already bound to the current account. Verify
+      // it still has a real file for each candidate, and preserve tile order.
+      final downloads = offline
+          ? {
+              for (final item in ref.watch(downloadsProvider).items.values)
+                if (item.kind == MediaKind.music) _dialTrackId(item.trackId): item,
+            }
+          : null;
+      final excluded = offline
+          ? ref.watch(excludedRecommendationsProvider).map(_dialTrackId).toSet()
+          : const <String>{};
+      for (final tile in response.tiles) {
+        if (tile.id.isEmpty || tile.title.isEmpty) continue;
+        if (mood == 'kids' && tile.lane != 'kids') continue;
+        if (tile.isMix && (tile.mixId == null || tile.mixId!.isEmpty)) continue;
+        if (!tile.isMix && (tile.tileType != 'song' || tile.trackIds.isEmpty)) continue;
+        if (!tile.isMix && pinnedSongIds.contains(_dialTrackId(tile.trackIds.first))) continue;
+
+        List<AudioTrack> offlineTracks() => [
+          for (final id in tile.trackIds.map(_dialTrackId).toSet())
+            if (downloads?[id] case final item?)
+              if (!excluded.contains(id) &&
+                  !excluded.contains(_dialTrackId(item.albumId ?? '')) &&
+                  !excluded.contains(_dialTrackId(item.artistId ?? '')) &&
+                  item.localPath.isNotEmpty && File(item.localPath).existsSync())
+                item.toAudioTrack(),
+        ];
+        final minimum = tile.isMix ? 5 : 1;
+        if (offline && offlineTracks().length < minimum) continue;
+
+        tiles.add(_ForYouTileData(
+          key: ValueKey('speed-dial-${tile.id}'),
+          title: tile.title,
+          artworkUrl: artwork?.call(tile.artworkItemId),
+          previewUrls: artwork == null
+              ? const []
+              : tile.previewArtworkIds.map((id) => artwork(id)).whereType<String>().toList(),
+          icon: tile.isMix ? Icons.graphic_eq_rounded : null,
+          onTap: () async {
+            if (offline) {
+              final tracks = offlineTracks();
+              if (tracks.length < minimum) {
+                showAppToast(context, ref, 'Not enough downloaded tracks.');
+                return;
+              }
+              await ref.read(audioHandlerProvider).playQueue(
+                tracks,
+                suppressAutoplayPrefetch: true,
+              );
+            } else if (tile.isMix) {
+              await Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => SmartMixScreen(
+                  mixType: tile.mixId!,
+                  recommendation: true,
+                  title: tile.title,
+                  subtitle: tile.subtitle,
+                  accentColor: scheme.primary,
+                )),
+              );
+            } else {
+              await _playRecommendationSong(context, ref, tile);
+            }
+          },
+        ));
+      }
+    }
+
+    // Legacy Smart Mixes (My Mix, On Repeat, etc.)
     final isDec = DateTime.now().month == 12;
     for (final card in mixCards) {
       if (card.id == 'christmas' && !isDec) continue;
@@ -1096,7 +1227,7 @@ class _ForYouGridSection extends ConsumerWidget {
     }
 
     // 3. Quick Picks music tracks
-    for (final t in quickPicks) {
+    for (final t in legacy ? quickPicks : const <AudioTrack>[]) {
       tiles.add(
         _ForYouTileData(
           title: t.title,
@@ -1107,7 +1238,23 @@ class _ForYouGridSection extends ConsumerWidget {
       );
     }
 
-    if (tiles.isEmpty) return const SizedBox.shrink();
+    final label = moodLabel ?? 'Speed Dial';
+    final message = speedDial.isLoading && response == null
+        ? 'Loading recommendations…'
+        : offline && tiles.isEmpty
+            ? 'No downloaded recommendations for $label.'
+            : !offline && mood != null && response == null
+                ? 'Recommendations unavailable for $label.'
+                : tiles.isEmpty
+                    ? 'No recommendations for $label.'
+                    : null;
+    final status = message == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Text(message),
+          );
+    if (tiles.isEmpty) return status ?? const SizedBox.shrink();
 
     final itemW = _shelfItemWidth(context);
     final cols = (tiles.length / 3).ceil();
@@ -1117,7 +1264,11 @@ class _ForYouGridSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle('For You'),
+        if (showHeading)
+          _SectionTitle(legacy ? 'Legacy picks' : 'Speed Dial')
+        else if (legacy)
+          const _SectionTitle('Legacy picks'),
+        ?status,
         SizedBox(
           height: totalH,
           child: ListView.separated(
@@ -1135,7 +1286,9 @@ class _ForYouGridSection extends ConsumerWidget {
                   children: [
                     for (var r = 0; r < colTiles.length; r++) ...[
                       if (r > 0) const SizedBox(height: 8),
-                      _ForYouCell(tile: colTiles[r], size: itemW),
+                      _ForYouCell(
+                        key: colTiles[r].key, tile: colTiles[r], size: itemW,
+                      ),
                     ],
                   ],
                 ),
@@ -1145,6 +1298,24 @@ class _ForYouGridSection extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  static String _dialTrackId(String id) => id.replaceAll('-', '').toLowerCase();
+
+  Future<void> _playRecommendationSong(
+    BuildContext context, WidgetRef ref, SpeedDialTile tile,
+  ) async {
+    final id = tile.trackIds.first;
+    final tracks = await ref.read(jellyfinClientProvider).getTracksByIds([id]);
+    if (!context.mounted || ref.read(settingsProvider).offlineMode) return;
+    final track = tracks.where((track) =>
+        _dialTrackId(track.id) == _dialTrackId(id) &&
+        track.kind == MediaKind.music).firstOrNull;
+    if (track == null) {
+      showAppToast(context, ref, 'Could not load "${tile.title}"');
+      return;
+    }
+    await ref.read(audioHandlerProvider).playQueue([track]);
   }
 
   Future<void> _openPinned(
@@ -1232,7 +1403,7 @@ class _ForYouGridSection extends ConsumerWidget {
 }
 
 class _ForYouCell extends StatelessWidget {
-  const _ForYouCell({required this.tile, required this.size});
+  const _ForYouCell({super.key, required this.tile, required this.size});
 
   final _ForYouTileData tile;
   final double size;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/audio/app_audio_handler.dart';
+import '../../core/audio/radio_service.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../widgets/artwork_image.dart';
@@ -91,35 +92,18 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
       return;
     }
     final handler = ref.read(audioHandlerProvider);
-    final caps = ref.read(pluginCapabilitiesProvider).value;
-    List<AudioTrack> mixTracks = const [];
-
-    if (caps?.features.smartMixes == true) {
-      try {
-        final res = await ref
-            .read(janthinaPluginClientProvider)
-            .getInstantMix(current.id);
-        if (res != null && res.tracks.isNotEmpty) {
-          mixTracks = res.tracks;
-        }
-      } catch (_) {}
-    }
-    if (mixTracks.isEmpty) {
-      try {
-        mixTracks =
-            await ref.read(jellyfinClientProvider).getInstantMix(current.id);
-      } catch (_) {}
+    final result = await ref.read(radioServiceProvider).fetchRadio(current);
+    if (!mounted || handler.snapshot.currentTrack?.id != current.id) return;
+    if (result == null) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No radio tracks available')),
+        );
+      }
+      return;
     }
 
-    final disliked = ref.read(dislikedTracksProvider);
-    final seenIds = <String>{current.id};
-    final radioQueue = [
-      for (final t in mixTracks)
-        if (!disliked.contains(t.id) && seenIds.add(t.id)) t,
-    ];
-    if (radioQueue.isEmpty) return;
-
-    await handler.replaceUpcomingQueue(radioQueue);
+    await handler.replaceUpcomingQueue(result.tracks);
     if (context.mounted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()

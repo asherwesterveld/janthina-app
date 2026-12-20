@@ -1775,6 +1775,7 @@ Invalid line without timestamp
       });
       final plugin = JanthinaPluginClient(jellyfin: jf, db: db, storage: storage);
       final radio = RadioService(
+        isDownloaded: (_) => false,
         jellyfin: jf,
         pluginClient: plugin,
         libraryDb: db,

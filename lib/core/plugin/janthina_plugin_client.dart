@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../api/jellyfin_client.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
+import '../models/recommendation_exclusion.dart';
 import '../storage/app_storage.dart';
 import '../storage/library_db.dart';
 
@@ -128,18 +129,26 @@ class MediaRequestItem {
   }
 }
 
+/// A mix in one of the plugin's two namespaces. The recommendation route
+/// takes an ID, not a server-supplied endpoint.
+typedef MixRoute = ({String id, bool recommendation});
+
 class SmartMixResult {
   const SmartMixResult({
     required this.name,
     required this.mixType,
     required this.source,
     required this.tracks,
+    this.generatedAtMs,
+    this.subtitle,
   });
 
   final String name;
   final String mixType;
   final String source;
   final List<AudioTrack> tracks;
+  final int? generatedAtMs;
+  final String? subtitle;
 }
 
 class MixCardItem {
@@ -664,6 +673,38 @@ class JanthinaPluginClient {
     return _parseSmartMix(data);
   }
 
+  Future<SmartMixResult?> getRecommendationMix(
+    String mixId, {
+    bool refresh = false,
+  }) async {
+    final data = await _getRecommendationMix(mixId, refresh: refresh);
+    if (data == null) return null;
+    final result = _parseSmartMix(data);
+    return result.mixType == mixId ? result : null;
+  }
+
+  Future<Map<String, dynamic>?> _getRecommendationMix(
+    String mixId, {
+    bool refresh = false,
+    bool debug = false,
+  }) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return null;
+    if (!RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$').hasMatch(mixId)) {
+      throw ArgumentError.value(mixId, 'mixId', 'Expected a recommendation ID');
+    }
+    final res = await jellyfin.dio.get<Map<String, dynamic>>(
+      '$url/Janthina/Recommendations/Mix/$mixId',
+      queryParameters: {
+        'christmasWindow': storage.loadSettings().christmasWindowParam,
+        if (refresh) 'refresh': true,
+        if (debug) 'debug': true,
+      },
+      options: _options(),
+    );
+    return res.data;
+  }
+
   Future<SmartMixResult?> getInstantMix(
     String seedItemId, {
     int limit = 40,
@@ -680,15 +721,35 @@ class JanthinaPluginClient {
     return _parseSmartMix(data);
   }
 
+  Future<SmartMixResult?> getRecommendationRadio(
+    String seedItemId, {
+    int limit = 25,
+  }) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return null;
+    final response = await jellyfin.dio.post<Map<String, dynamic>>(
+      '$url/Janthina/Recommendations/Radio',
+      data: {'seedItemId': seedItemId, 'limit': limit},
+      options: _options(),
+    );
+    final data = response.data;
+    return data == null ? null : _parseSmartMix(data);
+  }
+
   SmartMixResult _parseSmartMix(Map<String, dynamic> data) {
+    // Match the compact Jellyfin IDs used by the catalog and download map.
+    String? itemId(Map<String, dynamic> raw, String lower, String upper) {
+      final value = _jsonVal<String>(raw, lower, upper);
+      return value == null ? null : exclusionId(value) ?? value;
+    }
     final rawItems =
         _jsonVal<List<dynamic>>(data, 'items', 'Items') ?? const [];
     final tracks = <AudioTrack>[];
     for (final raw in rawItems.whereType<Map<String, dynamic>>()) {
-      final id = _jsonVal<String>(raw, 'id', 'Id') ?? '';
+      final id = itemId(raw, 'id', 'Id') ?? '';
       if (id.isEmpty) continue;
-      final albumId = _jsonVal<String>(raw, 'albumId', 'AlbumId');
-      final artistId = _jsonVal<String>(raw, 'artistId', 'ArtistId');
+      final albumId = itemId(raw, 'albumId', 'AlbumId');
+      final artistId = itemId(raw, 'artistId', 'ArtistId');
       final ticks =
           _jsonVal<num>(raw, 'runTimeTicks', 'RunTimeTicks')?.toInt() ?? 0;
       tracks.add(
@@ -707,9 +768,13 @@ class JanthinaPluginClient {
     }
     return SmartMixResult(
       name: _jsonVal<String>(data, 'name', 'Name') ?? 'Mix',
-      mixType: _jsonVal<String>(data, 'mixType', 'MixType') ?? '',
+      subtitle: _jsonVal<String>(data, 'subtitle', 'Subtitle'),
+      mixType: _jsonVal<String>(data, 'mixId', 'MixId') ??
+          _jsonVal<String>(data, 'mixType', 'MixType') ?? '',
       source: _jsonVal<String>(data, 'source', 'Source') ?? 'jellyfin',
       tracks: tracks,
+      generatedAtMs:
+          _jsonVal<num>(data, 'generatedAtMs', 'GeneratedAtMs')?.toInt(),
     );
   }
 
@@ -766,55 +831,107 @@ class JanthinaPluginClient {
     }
   }
 
-  Future<MixDebugReport?> getMixDebugReport(String mixId) async {
-    final url = _baseUrl;
-    if (!jellyfin.isAuthenticated || url == null) return null;
+  Future<MixDebugReport?> getMixDebugReport(
+    String mixId, {
+    required SmartMixResult selection,
+  }) async {
     try {
-      final res = await jellyfin.dio.get<Map<String, dynamic>>(
-        '$url/Janthina/Recommendations/Mix/$mixId',
-        queryParameters: {'debug': true},
-        options: _options(),
-      );
-      final raw = _jsonVal<Map<String, dynamic>>(res.data ?? const {}, 'debug', 'Debug');
+      if (selection.mixType != mixId || selection.tracks.isEmpty) return null;
+      final data = await _getRecommendationMix(mixId, debug: true);
+      if (data == null) return null;
+      final raw = _jsonVal<Map<String, dynamic>>(data, 'debug', 'Debug');
       if (raw == null) return null;
-      return MixDebugReport.fromJson(raw);
+      final explained = _parseSmartMix(data);
+      final report = MixDebugReport.fromJson(raw);
+      // Never describe another generation, even for the same recipe.
+      if (explained.mixType != mixId ||
+          explained.generatedAtMs != selection.generatedAtMs ||
+          !_sameMixTracks(selection, explained.tracks.map((t) => t.id)) ||
+          !_sameMixTracks(selection, report.includedTracks.map((t) => t.itemId))) {
+        return null;
+      }
+      return report;
     } catch (_) {
       return null;
     }
   }
 
-  Future<Set<String>> getExcludedIds() async {
+  bool _sameMixTracks(SmartMixResult selection, Iterable<String> candidateIds) {
+    // Jellyfin serializes Guid items with hyphens; debug DTOs use Guid N.
+    String normalized(String id) => id.replaceAll('-', '').toLowerCase();
+    final ids = candidateIds.iterator;
+    for (final track in selection.tracks) {
+      if (!ids.moveNext() || normalized(ids.current) != normalized(track.id)) {
+        return false;
+      }
+    }
+    return !ids.moveNext();
+  }
+
+  /// Null means unavailable or malformed; an empty snapshot means unhide all.
+  Future<Set<RecommendationExclusion>?> getExclusions() async {
     final url = _baseUrl;
-    if (!jellyfin.isAuthenticated || url == null) return const {};
+    if (!jellyfin.isAuthenticated || url == null) return null;
     try {
       final res = await jellyfin.dio.get<Map<String, dynamic>>(
         '$url/Janthina/Exclusions',
         options: _options(),
       );
-      final list = _jsonVal<List<dynamic>>(res.data ?? const {}, 'itemIds', 'ItemIds') ?? const [];
-      return list.whereType<String>().toSet();
+      final data = res.data;
+      if (res.statusCode != 200 || data == null) return null;
+      final result = <RecommendationExclusion>{};
+      if (data.containsKey('items') || data.containsKey('Items')) {
+        final items = _jsonVal<List<dynamic>>(data, 'items', 'Items');
+        if (items == null) return null;
+        for (final item in items) {
+          if (item is! Map<String, dynamic>) return null;
+          final id = _jsonVal<String>(item, 'itemId', 'ItemId');
+          final kind = _jsonVal<String>(item, 'itemKind', 'ItemKind');
+          if (id == null || kind == null) return null;
+          final entry = parseExclusion(id, kind);
+          if (entry == null) return null;
+          result.add(entry);
+        }
+      } else {
+        final ids = _jsonVal<List<dynamic>>(data, 'itemIds', 'ItemIds');
+        if (ids == null) return null;
+        for (final id in ids) {
+          if (id is! String) return null;
+          final entry = parseExclusion(id);
+          if (entry == null) return null;
+          result.add(entry);
+        }
+      }
+      return result;
     } catch (_) {
-      return const {};
+      return null;
     }
   }
 
+  Future<Set<String>> getExcludedIds() async =>
+      (await getExclusions())?.map((entry) => entry.id).toSet() ?? const {};
+
   Future<bool> setExcluded(String itemId, bool excluded, {String itemKind = 'song'}) async {
     final url = _baseUrl;
-    if (!jellyfin.isAuthenticated || url == null) return false;
+    final entry = parseExclusion(itemId, itemKind);
+    if (!jellyfin.isAuthenticated || url == null || entry == null) return false;
+    final path = '$url/Janthina/Exclusions/${entry.id}';
+    final kind = {'itemKind': entry.kind};
     try {
-      if (excluded) {
-        await jellyfin.dio.post<void>(
-          '$url/Janthina/Exclusions/$itemId',
-          data: {'itemKind': itemKind},
-          options: _options(),
-        );
-      } else {
-        await jellyfin.dio.delete<void>(
-          '$url/Janthina/Exclusions/$itemId',
-          options: _options(),
-        );
-      }
-      return true;
+      final res = excluded
+          ? await jellyfin.dio.post<Map<String, dynamic>>(
+              path, data: kind, options: _options(),
+            )
+          : await jellyfin.dio.delete<Map<String, dynamic>>(
+              path, queryParameters: kind, options: _options(),
+            );
+      final data = res.data;
+      if (res.statusCode != 200 || data == null) return false;
+      final echoed = _jsonVal<String>(data, 'itemId', 'ItemId');
+      final echoedKind = _jsonVal<String>(data, 'itemKind', 'ItemKind');
+      return echoed != null && exclusionId(echoed) == entry.id &&
+          (echoedKind == null || echoedKind.toLowerCase() == entry.kind) &&
+          _jsonVal<bool>(data, 'excluded', 'Excluded') == excluded;
     } catch (_) {
       return false;
     }

@@ -13,6 +13,7 @@ import '../lyrics/lyrics_service.dart';
 import '../logging/app_logger.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
+import '../models/recommendation_exclusion.dart';
 import '../plugin/janthina_plugin_client.dart';
 import '../podcasts/podcast_service.dart';
 import '../storage/app_database.dart' show Bookmark;
@@ -442,11 +443,19 @@ final pluginCapabilitiesProvider = FutureProvider<PluginCapabilities?>((ref) asy
 });
 
 final smartMixProvider =
-    FutureProvider.autoDispose.family<SmartMixResult?, String>(
-  (ref, mixType) async {
-    final caps = ref.watch(pluginCapabilitiesProvider).value;
-    if (caps?.features.smartMixes != true) return null;
-    return ref.read(janthinaPluginClientProvider).getSmartMix(mixType);
+    FutureProvider.autoDispose.family<SmartMixResult?, ({MixRoute route, bool refresh})>(
+  (ref, request) async {
+    final session = ref.watch(authProvider);
+    final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
+    if (session == null || offlineMode) return null;
+    final client = ref.watch(janthinaPluginClientProvider);
+    final route = request.route;
+    if (route.recommendation) {
+      return client.getRecommendationMix(route.id, refresh: request.refresh);
+    }
+    final caps = await ref.watch(pluginCapabilitiesProvider.future);
+    if (!ref.mounted || caps?.features.smartMixes != true) return null;
+    return client.getSmartMix(route.id);
   },
 );
 
@@ -1003,42 +1012,93 @@ final allPodcastEpisodesProvider = FutureProvider<List<AudioTrack>>((ref) async 
 // =============================================================================
 
 class ExcludedRecommendationsNotifier extends Notifier<Set<String>> {
+  late Set<RecommendationExclusion> _entries;
+  int _revision = 0;
+  bool _writing = false;
+  Future<void>? _loading;
+
   @override
   Set<String> build() {
     final storage = ref.watch(appStorageProvider);
-    final local = storage.loadExcludedRecommendationIds();
-    Future.microtask(() async {
-      if (ref.read(settingsProvider).offlineMode) return;
-      final remote = await ref.read(janthinaPluginClientProvider).getExcludedIds();
-      if (remote.isNotEmpty) {
-        final merged = {...local, ...remote};
-        state = merged;
-        await storage.saveExcludedRecommendationIds(merged);
-      }
-    });
-    return local;
+    final session = ref.watch(authProvider);
+    final offline = ref.watch(settingsProvider.select((s) => s.offlineMode));
+    final revision = ++_revision;
+    _loading = null;
+    _writing = false;
+    _entries = session == null ? {} : storage.loadRecommendationExclusions();
+    if (session != null && !offline) {
+      Future.microtask(() {
+        if (ref.mounted && revision == _revision) unawaited(refresh());
+      });
+    }
+    return _ids;
   }
 
-  Future<void> toggle(String itemId, {String itemKind = 'song'}) async {
-    final next = Set<String>.from(state);
-    final willExclude = !next.contains(itemId);
-    if (willExclude) {
-      next.add(itemId);
-    } else {
-      next.remove(itemId);
-    }
-    state = next;
-    await ref.read(appStorageProvider).saveExcludedRecommendationIds(next);
-    if (!ref.read(settingsProvider).offlineMode) {
-      unawaited(
-        ref.read(janthinaPluginClientProvider).setExcluded(
-              itemId,
-              willExclude,
-              itemKind: itemKind,
-            ),
-      );
-    }
+  Set<String> get _ids => _entries.map((e) => e.id).toSet();
+
+  bool contains(String itemId, String kind) {
+    final entry = parseExclusion(itemId, kind);
+    return entry != null && (_entries.contains(entry) ||
+        _entries.contains((kind: null, id: entry.id)));
+  }
+
+  bool get _online => ref.read(authProvider) != null &&
+      !ref.read(settingsProvider).offlineMode;
+
+  Future<void> refresh() {
+    if (!_online || _writing) return Future.value();
+    final revision = _revision;
+    return _loading ??= _refresh(revision).whenComplete(() {
+      if (revision == _revision) _loading = null;
+    });
+  }
+
+  Future<void> _refresh(int revision) async {
+    final remote = await ref.read(janthinaPluginClientProvider).getExclusions();
+    if (!ref.mounted || revision != _revision || remote == null) return;
+    if (remote.length == _entries.length && remote.containsAll(_entries)) return;
+    await _publish(remote);
+  }
+
+  Future<void> _publish(Set<RecommendationExclusion> entries) async {
+    final storage = ref.read(appStorageProvider);
+    _entries = entries;
+    state = _ids;
     ref.invalidate(speedDialProvider);
+    ref.invalidate(mixHubProvider);
+    ref.invalidate(smartMixProvider);
+    try {
+      await storage.saveRecommendationExclusions(entries);
+    } catch (_) {
+      // The server already confirmed the action. Don't invite a second toggle.
+      AppLogger.instance.log('[plugin] Could not cache recommendation exclusions');
+    }
+  }
+
+  // Apply the action shown in the menu, even if a refresh finished mid-tap.
+  Future<bool> toggle(String itemId, {String itemKind = 'song', bool? exclude}) async {
+    final entry = parseExclusion(itemId, itemKind);
+    if (entry == null || !_online || _writing) return false;
+    final desired = exclude ?? !contains(itemId, itemKind);
+    final revision = ++_revision;
+    _loading = null; // A GET issued before this write cannot replace its result.
+    _writing = true;
+    try {
+      final confirmed = await ref.read(janthinaPluginClientProvider).setExcluded(
+        entry.id, desired, itemKind: entry.kind!,
+      );
+      if (!confirmed || !ref.mounted || revision != _revision) return false;
+      final next = {..._entries}..remove((kind: null, id: entry.id));
+      if (desired) {
+        next.add(entry);
+      } else {
+        next.remove(entry);
+      }
+      await _publish(next);
+      return true;
+    } finally {
+      if (revision == _revision) _writing = false;
+    }
   }
 }
 
@@ -1048,22 +1108,69 @@ final excludedRecommendationsProvider =
 );
 
 final speedDialProvider =
-    FutureProvider.family<SpeedDialResponse?, String?>((ref, mood) async {
-  final settings = ref.watch(settingsProvider);
+    FutureProvider.autoDispose.family<SpeedDialResponse?, String?>((ref, mood) async {
+  final settings = ref.watch(settingsProvider.select((s) => (
+    offline: s.offlineMode,
+    quota: s.kidsSpeedDialQuota,
+    window: s.christmasWindowParam,
+    christmas: s.isChristmasWindowActive(),
+  )));
   final session = ref.watch(authProvider);
-  if (session == null || settings.offlineMode) return null;
-  final client = ref.read(janthinaPluginClientProvider);
-  return client.getSpeedDial(
+  if (session == null) return null;
+  final storage = ref.watch(appStorageProvider);
+  final options = '${settings.quota}:${settings.window}:${settings.christmas}';
+  if (settings.offline) {
+    final cached = storage.loadCachedSpeedDial(mood, options);
+    if (cached == null) return null;
+    final response = SpeedDialResponse.fromJson(cached);
+    return response.activeMood == mood ? response : null;
+  }
+
+  final client = ref.watch(janthinaPluginClientProvider);
+  var current = true;
+  ref.onDispose(() => current = false);
+  final response = await client.getSpeedDial(
     mood: mood,
-    kidsQuota: settings.kidsSpeedDialQuota,
-    christmasWindow: settings.christmasWindowParam,
+    kidsQuota: settings.quota,
+    christmasWindow: settings.window,
   );
+  if (response == null || response.activeMood != mood) return null;
+  if (current) {
+    try {
+      await storage.saveCachedSpeedDial(mood, options, {
+        'activeMood': response.activeMood,
+        'christmasActive': response.christmasActive,
+        'kidsQuota': response.kidsQuota,
+        'fromCache': true,
+        'tiles': [
+          for (final tile in response.tiles)
+            {
+              'id': tile.id,
+              'tileType': tile.tileType,
+              'title': tile.title,
+              'subtitle': tile.subtitle,
+              'badge': tile.badge,
+              'lane': tile.lane,
+              'score': tile.score,
+              'endpoint': tile.endpoint,
+              'mixId': tile.mixId,
+              'artworkItemId': tile.artworkItemId,
+              'previewArtworkIds': tile.previewArtworkIds,
+              'trackIds': tile.trackIds,
+            },
+        ],
+      });
+    } catch (_) {
+      // Persistence is optional; it must not discard a valid online result.
+    }
+  }
+  return response;
 });
 
 final mixHubProvider = FutureProvider<MixHubResponse?>((ref) async {
-  final settings = ref.watch(settingsProvider);
   final session = ref.watch(authProvider);
-  if (session == null || settings.offlineMode) return null;
-  final client = ref.read(janthinaPluginClientProvider);
-  return client.getMixHub(christmasWindow: settings.christmasWindowParam);
+  final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
+  if (session == null || offlineMode) return null;
+  final window = ref.watch(settingsProvider.select((s) => s.christmasWindowParam));
+  return ref.watch(janthinaPluginClientProvider).getMixHub(christmasWindow: window);
 });

@@ -6,11 +6,13 @@ import '../../../core/providers/app_providers.dart';
 /// Explainability Inspector ("Why this mix?") displaying Funnel, Included Tracks,
 /// and Dropped/Rejected candidates from `?debug=true`.
 Future<void> showMixInspectorSheet(
-  BuildContext context,
-  WidgetRef ref, {
-  required String mixId,
+  BuildContext context, {
+  required MixRoute route,
   required String mixTitle,
+  SmartMixResult? selection,
+  bool locallyFiltered = false,
 }) async {
+  if (!route.recommendation) return;
   await showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
@@ -20,24 +22,46 @@ Future<void> showMixInspectorSheet(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (ctx) => _MixInspectorBody(
-      mixId: mixId,
+      route: route,
       mixTitle: mixTitle,
+      selection: selection,
+      locallyFiltered: locallyFiltered,
     ),
   );
 }
 
+final _mixReportProvider = FutureProvider.autoDispose.family<
+    MixDebugReport?, ({MixRoute route, SmartMixResult? selection})>(
+  (ref, request) async {
+    final session = ref.watch(authProvider);
+    final offline = ref.watch(settingsProvider.select((s) => s.offlineMode));
+    if (session == null || offline) return null;
+    final client = ref.watch(janthinaPluginClientProvider);
+    final selection = request.selection ?? await ref.watch(
+      smartMixProvider((route: request.route, refresh: false)).future,
+    );
+    if (!ref.mounted || selection == null) return null;
+    return client.getMixDebugReport(request.route.id, selection: selection);
+  },
+);
+
 class _MixInspectorBody extends ConsumerWidget {
   const _MixInspectorBody({
-    required this.mixId,
+    required this.route,
     required this.mixTitle,
+    required this.selection,
+    required this.locallyFiltered,
   });
 
-  final String mixId;
+  final MixRoute route;
   final String mixTitle;
+  final SmartMixResult? selection;
+  final bool locallyFiltered;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
+    final reportAsync = ref.watch(_mixReportProvider((route: route, selection: selection)));
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.78,
@@ -81,22 +105,24 @@ class _MixInspectorBody extends ConsumerWidget {
                   Tab(text: 'Dropped'),
                 ],
               ),
+              if (locallyFiltered)
+                const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Text('This report shows the server selection before local dislikes.'),
+                ),
               Expanded(
-                child: FutureBuilder<MixDebugReport?>(
-                  future: ref
-                      .read(janthinaPluginClientProvider)
-                      .getMixDebugReport(mixId),
-                  builder: (context, snap) {
-                    if (snap.connectionState == ConnectionState.waiting) {
+                child: Builder(
+                  builder: (context) {
+                    if (reportAsync.isLoading) {
                       return const Center(child: CircularProgressIndicator());
                     }
-                    final report = snap.data;
+                    final report = reportAsync.value;
                     if (report == null) {
                       return Center(
                         child: Padding(
                           padding: const EdgeInsets.all(24),
                           child: Text(
-                            'Debug report unavailable. Ensure you are online and connected to the updated Janthina plugin.',
+                            'No report is available for this exact mix selection.',
                             textAlign: TextAlign.center,
                             style: TextStyle(color: scheme.onSurfaceVariant),
                           ),
