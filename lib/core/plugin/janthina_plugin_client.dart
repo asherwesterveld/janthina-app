@@ -689,4 +689,383 @@ class JanthinaPluginClient {
       tracks: tracks,
     );
   }
+
+  // ===========================================================================
+  // Sprint 6: Speed Dial, Mix Hub, Exclusions, Telemetry & Explainability
+  // ===========================================================================
+
+  Future<SpeedDialResponse?> getSpeedDial({
+    String? mood,
+    int? kidsQuota,
+    String? christmasWindow,
+    bool debug = false,
+  }) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return null;
+    try {
+      final res = await jellyfin.dio.get<Map<String, dynamic>>(
+        '$url/Janthina/Recommendations/SpeedDial',
+        queryParameters: {
+          if (mood != null && mood.isNotEmpty) 'mood': mood,
+          'kidsQuota': ?kidsQuota,
+          'christmasWindow': ?christmasWindow,
+          if (debug) 'debug': true,
+        },
+        options: _options(),
+      );
+      final data = res.data;
+      if (data == null) return null;
+      return SpeedDialResponse.fromJson(data);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<MixHubResponse?> getMixHub({String? christmasWindow}) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return null;
+    try {
+      final res = await jellyfin.dio.get<Map<String, dynamic>>(
+        '$url/Janthina/Recommendations/Hub',
+        queryParameters: {
+          'christmasWindow': ?christmasWindow,
+        },
+        options: _options(),
+      );
+      final data = res.data;
+      if (data == null) return null;
+      return MixHubResponse.fromJson(
+        data,
+        artworkFor: (id) => jellyfin.artworkUrl(id),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<MixDebugReport?> getMixDebugReport(String mixId) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return null;
+    try {
+      final res = await jellyfin.dio.get<Map<String, dynamic>>(
+        '$url/Janthina/Recommendations/Mix/$mixId',
+        queryParameters: {'debug': true},
+        options: _options(),
+      );
+      final raw = _jsonVal<Map<String, dynamic>>(res.data ?? const {}, 'debug', 'Debug');
+      if (raw == null) return null;
+      return MixDebugReport.fromJson(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Set<String>> getExcludedIds() async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return const {};
+    try {
+      final res = await jellyfin.dio.get<Map<String, dynamic>>(
+        '$url/Janthina/Exclusions',
+        options: _options(),
+      );
+      final list = _jsonVal<List<dynamic>>(res.data ?? const {}, 'itemIds', 'ItemIds') ?? const [];
+      return list.whereType<String>().toSet();
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<bool> setExcluded(String itemId, bool excluded, {String itemKind = 'song'}) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return false;
+    try {
+      if (excluded) {
+        await jellyfin.dio.post<void>(
+          '$url/Janthina/Exclusions/$itemId',
+          data: {'itemKind': itemKind},
+          options: _options(),
+        );
+      } else {
+        await jellyfin.dio.delete<void>(
+          '$url/Janthina/Exclusions/$itemId',
+          options: _options(),
+        );
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> postTelemetryEvents(List<Map<String, dynamic>> events) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null || events.isEmpty) return false;
+    try {
+      await jellyfin.dio.post<void>(
+        '$url/Janthina/Telemetry/Events',
+        data: {'events': events},
+        options: _options(),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+class SpeedDialTile {
+  const SpeedDialTile({
+    required this.id,
+    required this.tileType,
+    required this.title,
+    required this.subtitle,
+    this.badge,
+    this.lane = 'adult',
+    this.score = 0,
+    this.endpoint,
+    this.mixId,
+    this.artworkItemId,
+    this.previewArtworkIds = const [],
+    this.trackIds = const [],
+  });
+
+  final String id;
+  final String tileType;
+  final String title;
+  final String subtitle;
+  final String? badge;
+  final String lane;
+  final double score;
+  final String? endpoint;
+  final String? mixId;
+  final String? artworkItemId;
+  final List<String> previewArtworkIds;
+  final List<String> trackIds;
+
+  bool get isMix => tileType == 'mix';
+
+  factory SpeedDialTile.fromJson(Map<String, dynamic> j) => SpeedDialTile(
+        id: _jsonVal<String>(j, 'id', 'Id') ?? '',
+        tileType: _jsonVal<String>(j, 'tileType', 'TileType') ?? 'mix',
+        title: _jsonVal<String>(j, 'title', 'Title') ?? '',
+        subtitle: _jsonVal<String>(j, 'subtitle', 'Subtitle') ?? '',
+        badge: _jsonVal<String>(j, 'badge', 'Badge'),
+        lane: _jsonVal<String>(j, 'lane', 'Lane') ?? 'adult',
+        score: (_jsonVal<num>(j, 'score', 'Score') ?? 0).toDouble(),
+        endpoint: _jsonVal<String>(j, 'endpoint', 'Endpoint'),
+        mixId: _jsonVal<String>(j, 'mixId', 'MixId'),
+        artworkItemId: _jsonVal<String>(j, 'artworkItemId', 'ArtworkItemId'),
+        previewArtworkIds: (_jsonVal<List<dynamic>>(j, 'previewArtworkIds', 'PreviewArtworkIds') ?? const [])
+            .whereType<String>()
+            .toList(),
+        trackIds: (_jsonVal<List<dynamic>>(j, 'trackIds', 'TrackIds') ?? const [])
+            .whereType<String>()
+            .toList(),
+      );
+}
+
+class SpeedDialResponse {
+  const SpeedDialResponse({
+    this.activeMood,
+    this.christmasActive = false,
+    this.kidsQuota = 2,
+    this.fromCache = false,
+    this.tiles = const [],
+  });
+
+  final String? activeMood;
+  final bool christmasActive;
+  final int kidsQuota;
+  final bool fromCache;
+  final List<SpeedDialTile> tiles;
+
+  /// Filters out mixes with fewer than [minOfflineTracks] downloaded tracks when offline.
+  List<SpeedDialTile> filterForOffline(Set<String> downloadedIds, {int minOfflineTracks = 5}) {
+    return tiles.where((t) {
+      if (t.isMix) {
+        final dlCount = t.trackIds.where(downloadedIds.contains).length;
+        return dlCount >= minOfflineTracks;
+      }
+      return t.trackIds.any(downloadedIds.contains);
+    }).toList();
+  }
+
+  factory SpeedDialResponse.fromJson(Map<String, dynamic> j) => SpeedDialResponse(
+        activeMood: _jsonVal<String>(j, 'activeMood', 'ActiveMood'),
+        christmasActive: _jsonVal<bool>(j, 'christmasActive', 'ChristmasActive') ?? false,
+        kidsQuota: _jsonVal<num>(j, 'kidsQuota', 'KidsQuota')?.toInt() ?? 2,
+        fromCache: _jsonVal<bool>(j, 'fromCache', 'FromCache') ?? false,
+        tiles: (_jsonVal<List<dynamic>>(j, 'tiles', 'Tiles') ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(SpeedDialTile.fromJson)
+            .toList(),
+      );
+}
+
+class MixHubSection {
+  const MixHubSection({
+    required this.id,
+    required this.title,
+    required this.mixes,
+  });
+
+  final String id;
+  final String title;
+  final List<MixCardItem> mixes;
+
+  factory MixHubSection.fromJson(
+    Map<String, dynamic> j, {
+    String? Function(String id)? artworkFor,
+  }) =>
+      MixHubSection(
+        id: _jsonVal<String>(j, 'id', 'Id') ?? '',
+        title: _jsonVal<String>(j, 'title', 'Title') ?? '',
+        mixes: (_jsonVal<List<dynamic>>(j, 'mixes', 'Mixes') ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map((m) {
+              final artId = _jsonVal<String>(m, 'artworkItemId', 'ArtworkItemId');
+              final prevIds = (_jsonVal<List<dynamic>>(m, 'previewArtworkIds', 'PreviewArtworkIds') ?? const [])
+                  .whereType<String>()
+                  .toList();
+              return MixCardItem(
+                id: _jsonVal<String>(m, 'id', 'Id') ?? '',
+                endpoint: _jsonVal<String>(m, 'endpoint', 'Endpoint') ?? '',
+                title: _jsonVal<String>(m, 'title', 'Title') ?? '',
+                subtitle: _jsonVal<String>(m, 'subtitle', 'Subtitle') ?? '',
+                category: _jsonVal<String>(m, 'category', 'Category') ?? 'core',
+                accentHex: _jsonVal<String>(m, 'accentHex', 'AccentHex') ?? '#5B4B8A',
+                artworkUrl: artId != null && artworkFor != null ? artworkFor(artId) : null,
+                previewArtworkUrls: artworkFor != null
+                    ? prevIds.map(artworkFor).whereType<String>().toList()
+                    : const [],
+              );
+            })
+            .toList(),
+      );
+}
+
+class MixHubResponse {
+  const MixHubResponse({
+    this.christmasActive = false,
+    this.sections = const [],
+  });
+
+  final bool christmasActive;
+  final List<MixHubSection> sections;
+
+  factory MixHubResponse.fromJson(
+    Map<String, dynamic> j, {
+    String? Function(String id)? artworkFor,
+  }) =>
+      MixHubResponse(
+        christmasActive: _jsonVal<bool>(j, 'christmasActive', 'ChristmasActive') ?? false,
+        sections: (_jsonVal<List<dynamic>>(j, 'sections', 'Sections') ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map((s) => MixHubSection.fromJson(s, artworkFor: artworkFor))
+            .toList(),
+      );
+}
+
+class DebugTrackScore {
+  const DebugTrackScore({
+    required this.itemId,
+    required this.title,
+    required this.artist,
+    required this.score,
+    required this.clapSim,
+    required this.affinity,
+    required this.recency,
+    required this.context,
+    required this.slice,
+  });
+
+  final String itemId;
+  final String title;
+  final String artist;
+  final double score;
+  final double clapSim;
+  final double affinity;
+  final double recency;
+  final double context;
+  final String slice;
+
+  factory DebugTrackScore.fromJson(Map<String, dynamic> j) => DebugTrackScore(
+        itemId: _jsonVal<String>(j, 'itemId', 'ItemId') ?? '',
+        title: _jsonVal<String>(j, 'title', 'Title') ?? '',
+        artist: _jsonVal<String>(j, 'artist', 'Artist') ?? '',
+        score: (_jsonVal<num>(j, 'score', 'Score') ?? 0).toDouble(),
+        clapSim: (_jsonVal<num>(j, 'clapSim', 'ClapSim') ?? 0).toDouble(),
+        affinity: (_jsonVal<num>(j, 'affinity', 'Affinity') ?? 0).toDouble(),
+        recency: (_jsonVal<num>(j, 'recency', 'Recency') ?? 0).toDouble(),
+        context: (_jsonVal<num>(j, 'context', 'Context') ?? 0).toDouble(),
+        slice: _jsonVal<String>(j, 'slice', 'Slice') ?? 'Core',
+      );
+}
+
+class DebugDroppedCandidate {
+  const DebugDroppedCandidate({
+    required this.itemId,
+    required this.title,
+    required this.artist,
+    required this.reason,
+  });
+
+  final String itemId;
+  final String title;
+  final String artist;
+  final String reason;
+
+  factory DebugDroppedCandidate.fromJson(Map<String, dynamic> j) => DebugDroppedCandidate(
+        itemId: _jsonVal<String>(j, 'itemId', 'ItemId') ?? '',
+        title: _jsonVal<String>(j, 'title', 'Title') ?? '',
+        artist: _jsonVal<String>(j, 'artist', 'Artist') ?? '',
+        reason: _jsonVal<String>(j, 'reason', 'Reason') ?? '',
+      );
+}
+
+class MixDebugReport {
+  const MixDebugReport({
+    required this.recipe,
+    required this.lane,
+    this.activeTags = const [],
+    this.audioMuseQuery,
+    this.generationTimeMs = 0,
+    this.fetchedCount = 0,
+    this.filteredCount = 0,
+    this.selectedCount = 0,
+    this.includedTracks = const [],
+    this.droppedCandidates = const [],
+  });
+
+  final String recipe;
+  final String lane;
+  final List<String> activeTags;
+  final String? audioMuseQuery;
+  final int generationTimeMs;
+  final int fetchedCount;
+  final int filteredCount;
+  final int selectedCount;
+  final List<DebugTrackScore> includedTracks;
+  final List<DebugDroppedCandidate> droppedCandidates;
+
+  factory MixDebugReport.fromJson(Map<String, dynamic> j) => MixDebugReport(
+        recipe: _jsonVal<String>(j, 'recipe', 'Recipe') ?? '',
+        lane: _jsonVal<String>(j, 'lane', 'Lane') ?? 'adult',
+        activeTags: (_jsonVal<List<dynamic>>(j, 'activeTags', 'ActiveTags') ?? const [])
+            .whereType<String>()
+            .toList(),
+        audioMuseQuery: _jsonVal<String>(j, 'audioMuseQuery', 'AudioMuseQuery'),
+        generationTimeMs: _jsonVal<num>(j, 'generationTimeMs', 'GenerationTimeMs')?.toInt() ?? 0,
+        fetchedCount: _jsonVal<num>(j, 'fetchedCount', 'FetchedCount')?.toInt() ?? 0,
+        filteredCount: _jsonVal<num>(j, 'filteredCount', 'FilteredCount')?.toInt() ?? 0,
+        selectedCount: _jsonVal<num>(j, 'selectedCount', 'SelectedCount')?.toInt() ?? 0,
+        includedTracks: (_jsonVal<List<dynamic>>(j, 'includedTracks', 'IncludedTracks') ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(DebugTrackScore.fromJson)
+            .toList(),
+        droppedCandidates: (_jsonVal<List<dynamic>>(j, 'droppedCandidates', 'DroppedCandidates') ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(DebugDroppedCandidate.fromJson)
+            .toList(),
+      );
 }

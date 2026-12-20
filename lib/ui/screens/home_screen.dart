@@ -13,6 +13,7 @@ import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
 import '../widgets/inline_undo_row.dart';
 import 'detail_screens.dart';
+import 'details/mixes_hub_screen.dart';
 import 'details/smart_mix_screen.dart';
 
 enum _HomeFilter { all, music, books, podcasts }
@@ -38,6 +39,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   _HomeFilter _filter = _HomeFilter.all;
+  String? _activeMood;
   final ScrollController _scrollController = ScrollController();
 
   @override
@@ -210,6 +212,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final allBooks = ref.watch(audiobooksProvider).value ?? data.audiobooks;
 
     if (_filter == _HomeFilter.music) {
+      final settings = ref.watch(settingsProvider);
+      final xmasActive = settings.isChristmasWindowActive();
+      final moodPills = <(String, String)>[
+        ('energize', 'Energize'),
+        ('chill', 'Chill'),
+        ('focus', 'Focus'),
+        ('workout', 'Workout'),
+        ('sad', 'Sad'),
+        ('kids', 'Kids'),
+        if (xmasActive) ('christmas', 'Christmas'),
+      ];
+      final scheme = Theme.of(context).colorScheme;
+      final scaffoldBg = Theme.of(context).scaffoldBackgroundColor;
+
       return SliverList(
         delegate: SliverChildListDelegate([
           Padding(
@@ -229,6 +245,116 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     icon: Icons.album_rounded,
                     label: 'Random Album',
                     onTap: () => unawaited(_playRandomAlbum(data)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Option 2A: Mood & Domain Filter Pills with right-aligned sticky X
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 2),
+            child: SizedBox(
+              height: 40,
+              child: Stack(
+                children: [
+                  ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      2,
+                      _activeMood != null ? 54 : 16,
+                      4,
+                    ),
+                    itemCount: moodPills.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, i) {
+                      final (id, label) = moodPills[i];
+                      final selected = _activeMood == id;
+                      return FilterChip(
+                        label: Text(label),
+                        selected: selected,
+                        showCheckmark: false,
+                        selectedColor: scheme.primary,
+                        labelStyle: TextStyle(
+                          color: selected ? Colors.black : scheme.onSurface,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        onSelected: (_) => setState(() {
+                          _activeMood = selected ? null : id;
+                        }),
+                      );
+                    },
+                  ),
+                  if (_activeMood != null)
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      bottom: 0,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 14,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  scaffoldBg.withValues(alpha: 0),
+                                  scaffoldBg,
+                                ],
+                              ),
+                            ),
+                          ),
+                          Container(
+                            color: scaffoldBg,
+                            padding: const EdgeInsets.only(left: 4, right: 16),
+                            alignment: Alignment.center,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: () => setState(() => _activeMood = null),
+                              child: CircleAvatar(
+                                radius: 14,
+                                backgroundColor: scheme.surfaceContainerHighest,
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 16,
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          // Option 2A: Speed Dial header with trailing Mixes › link (no separate Mixes shelf)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+            child: Row(
+              children: [
+                Text(
+                  'Speed Dial',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const MixesHubScreen(),
+                    ),
+                  ),
+                  icon: const Text('Mixes'),
+                  label: const Icon(Icons.chevron_right_rounded, size: 18),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
                 ),
               ],

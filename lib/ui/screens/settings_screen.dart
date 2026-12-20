@@ -246,6 +246,45 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
 
           const Divider(height: 24),
+          const _SettingsSection('Recommendations & Seasonality'),
+          ListTile(
+            leading: const Icon(Icons.child_care_rounded),
+            title: const Text('Kids Speed Dial Quota'),
+            subtitle: Text(
+              '${settings.kidsSpeedDialQuota} tile${settings.kidsSpeedDialQuota == 1 ? '' : 's'} max on Speed Dial',
+            ),
+            trailing: DropdownButton<int>(
+              value: settings.kidsSpeedDialQuota,
+              underline: const SizedBox.shrink(),
+              items: [
+                for (var i = 0; i <= 4; i++)
+                  DropdownMenuItem(value: i, child: Text('$i')),
+              ],
+              onChanged: (v) {
+                if (v != null) {
+                  notifier.update(settings.copyWith(kidsSpeedDialQuota: v));
+                }
+              },
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.ac_unit_rounded),
+            title: const Text('Christmas Mix Window'),
+            subtitle: Text(
+              '${settings.christmasStartMonth}/${settings.christmasStartDay} – ${settings.christmasEndMonth}/${settings.christmasEndDay}',
+            ),
+            trailing: Text(
+              settings.isChristmasWindowActive() ? 'Active' : 'Inactive',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: settings.isChristmasWindowActive()
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+
+          const Divider(height: 24),
           const _SettingsSection('Podcasts (OPML)'),
           ListTile(
             leading: const Icon(Icons.copy_rounded),

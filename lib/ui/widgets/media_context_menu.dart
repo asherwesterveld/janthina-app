@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/library_db.dart' show EpisodeStateRecord;
+import '../screens/debug/mix_inspector_sheet.dart';
 import '../screens/detail_screens.dart';
 import 'artwork_image.dart';
 import 'external_links.dart';
@@ -13,6 +14,7 @@ enum MediaMenuKind {
   album,
   playlist,
   artist,
+  autoMix,
   book,
   author,
   podcastShow,
@@ -103,6 +105,22 @@ class MediaMenuTarget {
         subtitle: s.author.isNotEmpty ? s.author : 'Podcast',
         artworkUrl: s.artworkUrl,
         podcast: s,
+      );
+
+  factory MediaMenuTarget.autoMix({
+    required String id,
+    required String title,
+    required String subtitle,
+    String? artworkUrl,
+    String? endpoint,
+  }) =>
+      MediaMenuTarget._(
+        kind: MediaMenuKind.autoMix,
+        id: id,
+        title: title,
+        subtitle: subtitle,
+        artworkUrl: artworkUrl,
+        authorId: endpoint,
       );
 
   final MediaMenuKind kind;
@@ -383,6 +401,13 @@ class _MediaContextMenuSheetState
           nav.push(MaterialPageRoute<void>(
               builder: (_) => PodcastEpisodeDetailScreen(episode: t.track!)));
         }
+      case MediaMenuKind.autoMix:
+        showMixInspectorSheet(
+          widget.parentContext,
+          ref,
+          mixId: t.id,
+          mixTitle: t.title,
+        );
     }
   }
 
@@ -446,6 +471,7 @@ class _MediaContextMenuSheetState
     final isPinned = pinnedList.any((p) => p.id == t.id);
     final favorites = ref.watch(favoritesProvider);
     final dislikes = ref.watch(dislikedTracksProvider);
+    final excluded = ref.watch(excludedRecommendationsProvider);
     final followed = ref.watch(followedArtistsProvider);
     final downloads = ref.watch(downloadsProvider);
     final epStates =
@@ -602,6 +628,24 @@ class _MediaContextMenuSheetState
               },
             ),
           );
+          final isExcluded = excluded.contains(tr.id);
+          libraryItems.add(
+            ListTile(
+              leading: Icon(
+                isExcluded ? Icons.visibility_off_rounded : Icons.visibility_off_outlined,
+                color: isExcluded ? scheme.primary : null,
+              ),
+              title: Text(
+                isExcluded
+                    ? 'Include in recommendations'
+                    : 'Exclude from recommendations',
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                ref.read(excludedRecommendationsProvider.notifier).toggle(tr.id);
+              },
+            ),
+          );
         }
       case MediaMenuKind.album:
         final al = t.album!;
@@ -719,6 +763,55 @@ class _MediaContextMenuSheetState
                     ar.name,
                     artistId: isExternal ? null : ar.id,
                   );
+            },
+          ),
+        );
+        final isArtistExcluded = excluded.contains(ar.id);
+        libraryItems.add(
+          ListTile(
+            leading: Icon(
+              isArtistExcluded
+                  ? Icons.visibility_off_rounded
+                  : Icons.visibility_off_outlined,
+              color: isArtistExcluded ? scheme.primary : null,
+            ),
+            title: Text(
+              isArtistExcluded
+                  ? 'Include in recommendations'
+                  : 'Exclude from recommendations',
+            ),
+            onTap: () {
+              Navigator.pop(context);
+              ref
+                  .read(excludedRecommendationsProvider.notifier)
+                  .toggle(ar.id, itemKind: 'artist');
+            },
+          ),
+        );
+      case MediaMenuKind.autoMix:
+        playbackItems.addAll([
+          ListTile(
+            leading: const Icon(Icons.refresh_rounded),
+            title: const Text('Refresh mix'),
+            onTap: () {
+              Navigator.pop(context);
+              ref.invalidate(speedDialProvider);
+              ref.invalidate(mixHubProvider);
+            },
+          ),
+        ]);
+        navItems.add(
+          ListTile(
+            leading: const Icon(Icons.query_stats_rounded),
+            title: const Text('Why this mix?'),
+            onTap: () {
+              Navigator.pop(context);
+              showMixInspectorSheet(
+                widget.parentContext,
+                ref,
+                mixId: t.id,
+                mixTitle: t.title,
+              );
             },
           ),
         );

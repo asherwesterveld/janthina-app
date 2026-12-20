@@ -361,6 +361,50 @@ class AppStorage {
     await _prefs.remove(_recentSearchSelectionsKey);
   }
 
+  static const _excludedRecsKey = 'excluded_recommendations_v1';
+  static const _telemetryQueueKey = 'telemetry_queue_v1';
+
+  Set<String> loadExcludedRecommendationIds() =>
+      (_prefs.getStringList(_excludedRecsKey) ?? const []).toSet();
+
+  Future<void> saveExcludedRecommendationIds(Set<String> ids) async {
+    await _prefs.setStringList(_excludedRecsKey, ids.toList());
+  }
+
+  List<Map<String, dynamic>> loadPendingTelemetryEvents() {
+    final raw = _prefs.getStringList(_telemetryQueueKey) ?? const [];
+    final out = <Map<String, dynamic>>[];
+    for (final s in raw) {
+      try {
+        final d = jsonDecode(s);
+        if (d is Map<String, dynamic>) out.add(d);
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  Future<void> queueTelemetryEvent({
+    required String eventType,
+    String? itemId,
+    String? payloadJson,
+  }) async {
+    final list = _prefs.getStringList(_telemetryQueueKey)?.toList() ?? [];
+    list.add(jsonEncode({
+      'eventType': eventType,
+      'itemId': itemId,
+      'payloadJson': payloadJson,
+      'createdAt': DateTime.now().millisecondsSinceEpoch,
+    }));
+    if (list.length > 200) {
+      list.removeRange(0, list.length - 200);
+    }
+    await _prefs.setStringList(_telemetryQueueKey, list);
+  }
+
+  Future<void> clearPendingTelemetryEvents() async {
+    await _prefs.remove(_telemetryQueueKey);
+  }
+
   Future<void> saveLastPlaybackState({
     required List<AudioTrack> queue,
     required int currentIndex,

@@ -47,6 +47,11 @@ class AppSettings {
     this.smartDownloadsEnabled = true,
     this.smartDownloadCapMb = 2048,
     this.autoDeletePlayedPodcasts = true,
+    this.kidsSpeedDialQuota = 2,
+    this.christmasStartMonth = 11,
+    this.christmasStartDay = 25,
+    this.christmasEndMonth = 12,
+    this.christmasEndDay = 26,
   });
 
   final AppThemePreset themePreset;
@@ -57,6 +62,30 @@ class AppSettings {
   final bool smartDownloadsEnabled;
   final int smartDownloadCapMb;
   final bool autoDeletePlayedPodcasts;
+  final int kidsSpeedDialQuota;
+  final int christmasStartMonth;
+  final int christmasStartDay;
+  final int christmasEndMonth;
+  final int christmasEndDay;
+
+  /// Encodes the Christmas window as `MMDD-MMDD` for the plugin API.
+  String get christmasWindowParam {
+    final sm = christmasStartMonth.toString().padLeft(2, '0');
+    final sd = christmasStartDay.toString().padLeft(2, '0');
+    final em = christmasEndMonth.toString().padLeft(2, '0');
+    final ed = christmasEndDay.toString().padLeft(2, '0');
+    return '$sm$sd-$em$ed';
+  }
+
+  /// True if [now] falls inside the configured Christmas calendar window.
+  bool isChristmasWindowActive([DateTime? now]) {
+    final d = now ?? DateTime.now();
+    final cur = d.month * 100 + d.day;
+    final start = christmasStartMonth * 100 + christmasStartDay;
+    final end = christmasEndMonth * 100 + christmasEndDay;
+    if (start <= end) return cur >= start && cur <= end;
+    return cur >= start || cur <= end;
+  }
 
   AppSettings copyWith({
     AppThemePreset? themePreset,
@@ -67,6 +96,11 @@ class AppSettings {
     bool? smartDownloadsEnabled,
     int? smartDownloadCapMb,
     bool? autoDeletePlayedPodcasts,
+    int? kidsSpeedDialQuota,
+    int? christmasStartMonth,
+    int? christmasStartDay,
+    int? christmasEndMonth,
+    int? christmasEndDay,
   }) {
     return AppSettings(
       themePreset: themePreset ?? this.themePreset,
@@ -79,6 +113,12 @@ class AppSettings {
       smartDownloadCapMb: smartDownloadCapMb ?? this.smartDownloadCapMb,
       autoDeletePlayedPodcasts:
           autoDeletePlayedPodcasts ?? this.autoDeletePlayedPodcasts,
+      kidsSpeedDialQuota:
+          (kidsSpeedDialQuota ?? this.kidsSpeedDialQuota).clamp(0, 4),
+      christmasStartMonth: christmasStartMonth ?? this.christmasStartMonth,
+      christmasStartDay: christmasStartDay ?? this.christmasStartDay,
+      christmasEndMonth: christmasEndMonth ?? this.christmasEndMonth,
+      christmasEndDay: christmasEndDay ?? this.christmasEndDay,
     );
   }
 
@@ -86,6 +126,11 @@ class AppSettings {
         'themePreset': themePreset.name,
         'autoRewindSeconds': autoRewindSeconds,
         'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
+        'kidsSpeedDialQuota': kidsSpeedDialQuota,
+        'christmasStartMonth': christmasStartMonth,
+        'christmasStartDay': christmasStartDay,
+        'christmasEndMonth': christmasEndMonth,
+        'christmasEndDay': christmasEndDay,
       };
 
   AppSettings mergeSyncedJson(Map<String, dynamic> json) {
@@ -98,6 +143,11 @@ class AppSettings {
           : null,
       autoRewindSeconds: (json['autoRewindSeconds'] as int?),
       autoDeletePlayedPodcasts: (json['autoDeletePlayedPodcasts'] as bool?),
+      kidsSpeedDialQuota: (json['kidsSpeedDialQuota'] as int?),
+      christmasStartMonth: (json['christmasStartMonth'] as int?),
+      christmasStartDay: (json['christmasStartDay'] as int?),
+      christmasEndMonth: (json['christmasEndMonth'] as int?),
+      christmasEndDay: (json['christmasEndDay'] as int?),
     );
   }
 
@@ -110,6 +160,11 @@ class AppSettings {
         'smartDownloadsEnabled': smartDownloadsEnabled,
         'smartDownloadCapMb': smartDownloadCapMb,
         'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
+        'kidsSpeedDialQuota': kidsSpeedDialQuota,
+        'christmasStartMonth': christmasStartMonth,
+        'christmasStartDay': christmasStartDay,
+        'christmasEndMonth': christmasEndMonth,
+        'christmasEndDay': christmasEndDay,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -130,6 +185,12 @@ class AppSettings {
       smartDownloadCapMb: (json['smartDownloadCapMb'] as int?) ?? 2048,
       autoDeletePlayedPodcasts:
           (json['autoDeletePlayedPodcasts'] as bool?) ?? true,
+      kidsSpeedDialQuota:
+          ((json['kidsSpeedDialQuota'] as int?) ?? 2).clamp(0, 4),
+      christmasStartMonth: (json['christmasStartMonth'] as int?) ?? 11,
+      christmasStartDay: (json['christmasStartDay'] as int?) ?? 25,
+      christmasEndMonth: (json['christmasEndMonth'] as int?) ?? 12,
+      christmasEndDay: (json['christmasEndDay'] as int?) ?? 26,
     );
   }
 
@@ -144,7 +205,12 @@ class AppSettings {
           offlineMode == other.offlineMode &&
           smartDownloadsEnabled == other.smartDownloadsEnabled &&
           smartDownloadCapMb == other.smartDownloadCapMb &&
-          autoDeletePlayedPodcasts == other.autoDeletePlayedPodcasts;
+          autoDeletePlayedPodcasts == other.autoDeletePlayedPodcasts &&
+          kidsSpeedDialQuota == other.kidsSpeedDialQuota &&
+          christmasStartMonth == other.christmasStartMonth &&
+          christmasStartDay == other.christmasStartDay &&
+          christmasEndMonth == other.christmasEndMonth &&
+          christmasEndDay == other.christmasEndDay;
 
   @override
   int get hashCode => Object.hash(
@@ -156,5 +222,10 @@ class AppSettings {
         smartDownloadsEnabled,
         smartDownloadCapMb,
         autoDeletePlayedPodcasts,
+        kidsSpeedDialQuota,
+        christmasStartMonth,
+        christmasStartDay,
+        christmasEndMonth,
+        christmasEndDay,
       );
 }

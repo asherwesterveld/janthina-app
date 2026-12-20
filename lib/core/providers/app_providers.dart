@@ -987,3 +987,73 @@ final allPodcastEpisodesProvider = FutureProvider<List<AudioTrack>>((ref) async 
   ref.watch(podcastsProvider);
   return ref.read(libraryDbProvider).getAllCachedPodcastEpisodes();
 });
+
+// =============================================================================
+// Sprint 6: Recommendations, Speed Dial, Mix Hub, Exclusions & Telemetry
+// =============================================================================
+
+class ExcludedRecommendationsNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    final storage = ref.watch(appStorageProvider);
+    final local = storage.loadExcludedRecommendationIds();
+    Future.microtask(() async {
+      if (ref.read(settingsProvider).offlineMode) return;
+      final remote = await ref.read(janthinaPluginClientProvider).getExcludedIds();
+      if (remote.isNotEmpty) {
+        final merged = {...local, ...remote};
+        state = merged;
+        await storage.saveExcludedRecommendationIds(merged);
+      }
+    });
+    return local;
+  }
+
+  Future<void> toggle(String itemId, {String itemKind = 'song'}) async {
+    final next = Set<String>.from(state);
+    final willExclude = !next.contains(itemId);
+    if (willExclude) {
+      next.add(itemId);
+    } else {
+      next.remove(itemId);
+    }
+    state = next;
+    await ref.read(appStorageProvider).saveExcludedRecommendationIds(next);
+    if (!ref.read(settingsProvider).offlineMode) {
+      unawaited(
+        ref.read(janthinaPluginClientProvider).setExcluded(
+              itemId,
+              willExclude,
+              itemKind: itemKind,
+            ),
+      );
+    }
+    ref.invalidate(speedDialProvider);
+  }
+}
+
+final excludedRecommendationsProvider =
+    NotifierProvider<ExcludedRecommendationsNotifier, Set<String>>(
+  ExcludedRecommendationsNotifier.new,
+);
+
+final speedDialProvider =
+    FutureProvider.family<SpeedDialResponse?, String?>((ref, mood) async {
+  final settings = ref.watch(settingsProvider);
+  final session = ref.watch(authProvider);
+  if (session == null || settings.offlineMode) return null;
+  final client = ref.read(janthinaPluginClientProvider);
+  return client.getSpeedDial(
+    mood: mood,
+    kidsQuota: settings.kidsSpeedDialQuota,
+    christmasWindow: settings.christmasWindowParam,
+  );
+});
+
+final mixHubProvider = FutureProvider<MixHubResponse?>((ref) async {
+  final settings = ref.watch(settingsProvider);
+  final session = ref.watch(authProvider);
+  if (session == null || settings.offlineMode) return null;
+  final client = ref.read(janthinaPluginClientProvider);
+  return client.getMixHub(christmasWindow: settings.christmasWindowParam);
+});
