@@ -856,7 +856,7 @@ Invalid line without timestamp
 
       final inbox = await db.watchCachedInboxEpisodes([url]).first;
       expect(inbox.length, 3);
-      expect(inbox.first.id, 'pod:e6');
+      expect(inbox.first.id, 'pod:e4');
 
       await db.deletePodcast(url);
       expect(await db.getCachedEpisodes(url), isEmpty);
@@ -1659,9 +1659,9 @@ Invalid line without timestamp
       final defaultInbox = await db.watchCachedInboxEpisodes([feedUrl]).first;
       expect(defaultInbox.length, 3);
       expect(defaultInbox.map((e) => e.id).toList(), [
-        'pod:test|6',
-        'pod:test|5',
         'pod:test|4',
+        'pod:test|5',
+        'pod:test|6',
       ]);
 
       await db.clearShowInbox(feedUrl);

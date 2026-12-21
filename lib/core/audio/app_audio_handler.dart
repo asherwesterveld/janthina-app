@@ -830,7 +830,18 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
             identical(firstTrack, tracks[initialIndex])
         ? startPosition
         : _resolveResumePosition(firstTrack);
-    final speed = _storage.getSpeed(firstTrack.kind);
+    double speed = _storage.getSpeed(firstTrack.kind);
+    if (firstTrack.kind == MediaKind.podcast && _libraryDb != null) {
+      final showDefault = await _libraryDb.getEpisodeShowDefaultSpeed(
+        firstTrack.id,
+        feedUrl: firstTrack.albumId,
+        showTitle: firstTrack.artist,
+      );
+      if (showDefault != null) {
+        speed = showDefault;
+      }
+      if (_disposed) return;
+    }
 
     queue.add(updatedQueue.map(_toMediaItem).toList());
     mediaItem.add(_toMediaItem(firstTrack));

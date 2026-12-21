@@ -13,6 +13,7 @@ import '../widgets/external_links.dart';
 import '../widgets/inline_undo_row.dart';
 import '../widgets/media_context_menu.dart';
 import '../widgets/media_track_tile.dart';
+import '../widgets/podcast_episode_tile.dart';
 import '../widgets/simple_input_dialog.dart';
 import 'detail_screens.dart';
 
@@ -29,7 +30,22 @@ enum _LibraryCategory {
   episodes,
 }
 
-enum _LibrarySort { recentActivity, recentlyAdded, recentlyPlayed, aToZ }
+enum _LibrarySort {
+  recentActivity,
+  recentlyAdded,
+  recentlyPlayed,
+  aToZ,
+  zToA,
+  oldestFirst,
+  newestFirst,
+  releaseYearNewest,
+  releaseYearOldest,
+  artistAToZ,
+  albumAToZ,
+  durationLongest,
+  durationShortest,
+  mostItems,
+}
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key, required this.onOpenLogin});
@@ -44,12 +60,65 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final ScrollController _scrollController = ScrollController();
   _LibraryScope _scope = _LibraryScope.all;
   _LibraryCategory? _category;
-  _LibrarySort _sort = _LibrarySort.recentActivity;
-  bool _isGridView = true;
+  final Map<String, _LibrarySort> _sortsByKey = {};
+  final Map<String, bool> _gridByKey = {};
+
+  String get _viewKey => '${_scope.name}:${_category?.name ?? 'all'}';
+
+  _LibrarySort get _defaultSortForCurrentView =>
+      _category == _LibraryCategory.episodes
+          ? _LibrarySort.oldestFirst
+          : _LibrarySort.recentActivity;
+
+  _LibrarySort get _sort {
+    final stored = _sortsByKey[_viewKey];
+    if (stored != null && _sortsForCurrentView().contains(stored)) {
+      return stored;
+    }
+    return _defaultSortForCurrentView;
+  }
+
+  bool get _isGridView => _gridByKey[_viewKey] ?? true;
+
+  void _setSortForCurrentView(_LibrarySort next) {
+    setState(() => _sortsByKey[_viewKey] = next);
+    unawaited(ref.read(appStorageProvider).saveLibrarySort(_viewKey, next.name));
+  }
+
+  void _toggleGridForCurrentView() {
+    final next = !_isGridView;
+    setState(() => _gridByKey[_viewKey] = next);
+    unawaited(ref.read(appStorageProvider).saveLibraryGridMode(_viewKey, next));
+  }
+
+  Future<void> _refreshLibrary() async {
+    final offline = ref.read(settingsProvider).offlineMode;
+    if (!offline) {
+      try {
+        await ref.read(libraryRepositoryProvider).warmSync();
+      } catch (_) {}
+    }
+    ref.invalidate(playlistsProvider);
+    ref.invalidate(songsProvider);
+    ref.invalidate(albumsProvider);
+    ref.invalidate(artistsProvider);
+    ref.invalidate(audiobooksProvider);
+    ref.invalidate(podcastInboxRefreshProvider);
+    ref.invalidate(podcastInboxProvider);
+    ref.invalidate(allPodcastEpisodesProvider);
+    ref.invalidate(mediaRequestsProvider);
+  }
 
   @override
   void initState() {
     super.initState();
+    final storage = ref.read(appStorageProvider);
+    final savedSorts = storage.loadLibrarySorts();
+    for (final e in savedSorts.entries) {
+      final match = _LibrarySort.values.where((v) => v.name == e.value);
+      if (match.isNotEmpty) _sortsByKey[e.key] = match.first;
+    }
+    _gridByKey.addAll(storage.loadLibraryGridModes());
     if (ref.read(settingsProvider).offlineMode) {
       _scope = _LibraryScope.downloads;
     }
@@ -151,25 +220,218 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         _LibraryCategory.episodes => 'Episodes',
       };
 
+  List<_LibrarySort> _sortsForCurrentView() => switch (_category) {
+        _LibraryCategory.songs => const [
+            _LibrarySort.recentActivity,
+            _LibrarySort.recentlyAdded,
+            _LibrarySort.recentlyPlayed,
+            _LibrarySort.aToZ,
+            _LibrarySort.zToA,
+            _LibrarySort.artistAToZ,
+            _LibrarySort.albumAToZ,
+            _LibrarySort.durationLongest,
+          ],
+        _LibraryCategory.albums => const [
+            _LibrarySort.recentActivity,
+            _LibrarySort.recentlyAdded,
+            _LibrarySort.aToZ,
+            _LibrarySort.zToA,
+            _LibrarySort.artistAToZ,
+            _LibrarySort.releaseYearNewest,
+            _LibrarySort.releaseYearOldest,
+          ],
+        _LibraryCategory.books => const [
+            _LibrarySort.recentActivity,
+            _LibrarySort.recentlyAdded,
+            _LibrarySort.recentlyPlayed,
+            _LibrarySort.aToZ,
+            _LibrarySort.zToA,
+            _LibrarySort.artistAToZ,
+            _LibrarySort.releaseYearNewest,
+            _LibrarySort.releaseYearOldest,
+            _LibrarySort.durationLongest,
+          ],
+        _LibraryCategory.episodes => const [
+            _LibrarySort.oldestFirst,
+            _LibrarySort.newestFirst,
+            _LibrarySort.aToZ,
+            _LibrarySort.zToA,
+            _LibrarySort.artistAToZ,
+            _LibrarySort.durationShortest,
+            _LibrarySort.durationLongest,
+          ],
+        _LibraryCategory.playlists ||
+        _LibraryCategory.artists ||
+        _LibraryCategory.authors =>
+          const [
+            _LibrarySort.recentActivity,
+            _LibrarySort.aToZ,
+            _LibrarySort.zToA,
+            _LibrarySort.mostItems,
+          ],
+        _LibraryCategory.podcasts || null => const [
+            _LibrarySort.recentActivity,
+            _LibrarySort.recentlyAdded,
+            _LibrarySort.recentlyPlayed,
+            _LibrarySort.aToZ,
+            _LibrarySort.zToA,
+          ],
+      };
+
   String _sortLabel(_LibrarySort s) => switch (s) {
         _LibrarySort.recentActivity => 'Recent activity',
         _LibrarySort.recentlyAdded => 'Recently added',
         _LibrarySort.recentlyPlayed => 'Recently played',
         _LibrarySort.aToZ => 'A–Z',
+        _LibrarySort.zToA => 'Z–A',
+        _LibrarySort.oldestFirst => 'Oldest first',
+        _LibrarySort.newestFirst => 'Newest first',
+        _LibrarySort.releaseYearNewest => 'Release year (newest)',
+        _LibrarySort.releaseYearOldest => 'Release year (oldest)',
+        _LibrarySort.artistAToZ => _category == _LibraryCategory.books
+            ? 'Author A–Z'
+            : 'Artist A–Z',
+        _LibrarySort.albumAToZ => 'Album A–Z',
+        _LibrarySort.durationLongest => 'Duration (longest)',
+        _LibrarySort.durationShortest => 'Duration (shortest)',
+        _LibrarySort.mostItems => _category == _LibraryCategory.artists
+            ? 'Most albums'
+            : (_category == _LibraryCategory.authors
+                ? 'Most books'
+                : 'Most songs'),
       };
 
-  List<T> _applySort<T>(List<T> list, String Function(T) keyOf) {
-    if (_sort == _LibrarySort.aToZ) {
-      final copy = List<T>.from(list);
-      copy.sort(
-        (a, b) => keyOf(a).toLowerCase().compareTo(keyOf(b).toLowerCase()),
-      );
-      return copy;
+  List<T> _applySort<T>(
+    List<T> list,
+    String Function(T) keyOf, {
+    String Function(T)? secondaryOf,
+    DateTime? Function(T)? dateOf,
+    int Function(T)? yearOf,
+    int Function(T)? durationMsOf,
+    int Function(T)? countOf,
+    bool Function(T)? activeOf,
+  }) {
+    final copy = List<T>.from(list);
+    int cmpText(String a, String b) =>
+        a.toLowerCase().compareTo(b.toLowerCase());
+    switch (_sort) {
+      case _LibrarySort.aToZ:
+        copy.sort((a, b) => cmpText(keyOf(a), keyOf(b)));
+      case _LibrarySort.zToA:
+        copy.sort((a, b) => cmpText(keyOf(b), keyOf(a)));
+      case _LibrarySort.artistAToZ:
+      case _LibrarySort.albumAToZ:
+        if (secondaryOf != null) {
+          copy.sort((a, b) {
+            final c = cmpText(secondaryOf(a), secondaryOf(b));
+            return c != 0 ? c : cmpText(keyOf(a), keyOf(b));
+          });
+        } else {
+          copy.sort((a, b) => cmpText(keyOf(a), keyOf(b)));
+        }
+      case _LibrarySort.oldestFirst:
+        if (dateOf != null) {
+          copy.sort((a, b) {
+            final da = dateOf(a);
+            final db = dateOf(b);
+            if (da != null && db != null) {
+              final c = da.compareTo(db);
+              if (c != 0) return c;
+            } else if (da != null) {
+              return -1;
+            } else if (db != null) {
+              return 1;
+            }
+            return cmpText(keyOf(a), keyOf(b));
+          });
+        }
+      case _LibrarySort.newestFirst:
+      case _LibrarySort.recentlyAdded:
+        if (dateOf != null) {
+          copy.sort((a, b) {
+            final da = dateOf(a);
+            final db = dateOf(b);
+            if (da != null && db != null) {
+              final c = db.compareTo(da);
+              if (c != 0) return c;
+            } else if (da != null) {
+              return -1;
+            } else if (db != null) {
+              return 1;
+            }
+            return cmpText(keyOf(a), keyOf(b));
+          });
+        } else {
+          return copy.reversed.toList();
+        }
+      case _LibrarySort.recentActivity:
+      case _LibrarySort.recentlyPlayed:
+        if (activeOf != null) {
+          copy.sort((a, b) {
+            final aa = activeOf(a) ? 0 : 1;
+            final ab = activeOf(b) ? 0 : 1;
+            if (aa != ab) return aa.compareTo(ab);
+            return cmpText(keyOf(a), keyOf(b));
+          });
+        } else if (dateOf != null) {
+          copy.sort((a, b) {
+            final da = dateOf(a);
+            final db = dateOf(b);
+            if (da != null && db != null) {
+              final c = db.compareTo(da);
+              if (c != 0) return c;
+            } else if (da != null) {
+              return -1;
+            } else if (db != null) {
+              return 1;
+            }
+            return cmpText(keyOf(a), keyOf(b));
+          });
+        }
+      case _LibrarySort.releaseYearNewest:
+        if (yearOf != null) {
+          copy.sort((a, b) {
+            final c = yearOf(b).compareTo(yearOf(a));
+            return c != 0 ? c : cmpText(keyOf(a), keyOf(b));
+          });
+        }
+      case _LibrarySort.releaseYearOldest:
+        if (yearOf != null) {
+          copy.sort((a, b) {
+            final ya = yearOf(a) == 0 ? 9999 : yearOf(a);
+            final yb = yearOf(b) == 0 ? 9999 : yearOf(b);
+            final c = ya.compareTo(yb);
+            return c != 0 ? c : cmpText(keyOf(a), keyOf(b));
+          });
+        }
+      case _LibrarySort.durationLongest:
+        if (durationMsOf != null) {
+          copy.sort((a, b) {
+            final c = durationMsOf(b).compareTo(durationMsOf(a));
+            return c != 0 ? c : cmpText(keyOf(a), keyOf(b));
+          });
+        }
+      case _LibrarySort.durationShortest:
+        if (durationMsOf != null) {
+          copy.sort((a, b) {
+            final c = durationMsOf(a).compareTo(durationMsOf(b));
+            return c != 0 ? c : cmpText(keyOf(a), keyOf(b));
+          });
+        }
+      case _LibrarySort.mostItems:
+        if (countOf != null) {
+          copy.sort((a, b) {
+            final c = countOf(b).compareTo(countOf(a));
+            return c != 0 ? c : cmpText(keyOf(a), keyOf(b));
+          });
+        }
     }
-    return list;
+    return copy;
   }
 
   void _showSortSheet() {
+    final available = _sortsForCurrentView();
+    final active = _sort;
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -177,7 +439,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -188,18 +450,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
-              for (final s in _LibrarySort.values)
+              for (final s in available)
                 ListTile(
                   leading: Icon(
-                    _sort == s ? Icons.check_rounded : Icons.sort_rounded,
-                    color: _sort == s
+                    active == s ? Icons.check_rounded : Icons.sort_rounded,
+                    color: active == s
                         ? Theme.of(ctx).colorScheme.primary
                         : null,
                   ),
                   title: Text(_sortLabel(s)),
                   onTap: () {
                     Navigator.pop(ctx);
-                    setState(() => _sort = s);
+                    _setSortForCurrentView(s);
                   },
                 ),
             ],
@@ -407,10 +669,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         bottom: false,
         child: Column(
           children: [
-            // Row 1 — Scope Bar (Pinned)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-              child: Row(
+            // Row 1 — Scope Bar (Pinned, canonical 52px height)
+            SizedBox(
+              height: 52,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                child: Row(
                 children: [
                   AccountAvatarButton(onOpenLogin: widget.onOpenLogin),
                   const SizedBox(width: 10),
@@ -440,6 +704,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 ],
               ),
+            ),
             ),
 
             // Row 2 — Dynamic Category Filter Chips + Sticky × Clear (right)
@@ -565,20 +830,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               : Icons.grid_view_rounded,
                           size: 20,
                         ),
-                        onPressed: () =>
-                            setState(() => _isGridView = !_isGridView),
+                        onPressed: _toggleGridForCurrentView,
                       ),
                   ],
                 ],
               ),
             ),
 
-            // Body
+            // Body with pull-to-refresh
             Expanded(
-              child: _buildScopeBody(
-                context,
-                isGrid: effectiveGrid,
-                bottomPadding: hasTrack ? 140 : 80,
+              child: RefreshIndicator(
+                onRefresh: _refreshLibrary,
+                child: _buildScopeBody(
+                  context,
+                  isGrid: effectiveGrid,
+                  bottomPadding: hasTrack ? 140 : 80,
+                ),
               ),
             ),
           ],
@@ -684,6 +951,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           .where((p) => !downloadsOnly || dlIds.contains(p.id))
           .toList(),
       (p) => p.name,
+      countOf: (p) => p.trackCount ?? 0,
     );
     final songs = _applySort(
       downloadsOnly
@@ -693,6 +961,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               .toList()
           : (ref.watch(songsProvider).value ?? const <AudioTrack>[]),
       (t) => t.title,
+      secondaryOf: (t) =>
+          _sort == _LibrarySort.albumAToZ ? (t.album ?? '') : t.artist,
+      durationMsOf: (t) => t.duration.inMilliseconds,
+      dateOf: (t) => t.publishedAt,
+      activeOf: (t) => t.resumePosition > Duration.zero,
     );
     final albums = _applySort(
       (ref.watch(albumsProvider).value ?? const <AlbumItem>[])
@@ -703,6 +976,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           )
           .toList(),
       (a) => a.title,
+      secondaryOf: (a) => a.artist,
+      yearOf: (a) => a.year ?? 0,
+      durationMsOf: (a) => a.duration.inMilliseconds,
+      activeOf: (a) => a.resumePosition > Duration.zero,
     );
     final artists = _applySort(
       (ref.watch(artistsProvider).value ?? const <ArtistItem>[])
@@ -717,14 +994,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           )
           .toList(),
       (a) => a.name,
+      countOf: (a) => a.albumCount ?? 0,
     );
     final books = _applySort(
       (ref.watch(audiobooksProvider).value ?? const <AlbumItem>[])
           .where((b) => !downloadsOnly || dlIds.contains(b.id))
           .toList(),
       (b) => b.title,
+      secondaryOf: (b) => b.artist,
+      yearOf: (b) => b.year ?? 0,
+      durationMsOf: (b) => b.duration.inMilliseconds,
+      activeOf: (b) => b.resumePosition > Duration.zero,
     );
-    final authors = _buildAuthorList(books);
+    final authors = _applySort(
+      _buildAuthorList(books),
+      (a) => a.name,
+      countOf: (a) => a.bookCount,
+    );
     final allPodcastEps =
         ref.watch(allPodcastEpisodesProvider).value ?? const <AudioTrack>[];
     final podcasts = _applySort(
@@ -745,6 +1031,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           .where((e) => !downloadsOnly || dlIds.contains(e.id))
           .toList(),
       (e) => e.title,
+      secondaryOf: (e) => e.artist,
+      dateOf: (e) => e.publishedAt,
+      durationMsOf: (e) => e.duration.inMilliseconds,
+      activeOf: (e) => e.resumePosition > Duration.zero,
     );
 
     final entries = <_LibEntry>[];
@@ -997,127 +1287,28 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     double bottomPadding,
   ) {
     if (episodes.isEmpty) {
-      return const Center(child: Text('No episodes in inbox.'));
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: const [
+          SizedBox(height: 120),
+          Center(child: Text('No episodes in inbox.')),
+        ],
+      );
     }
     final epStates =
         ref.watch(episodeStatesProvider).value ?? const <String, EpisodeStateRecord>{};
-    final scheme = Theme.of(context).colorScheme;
     return ListView.builder(
       controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.only(bottom: bottomPadding),
       itemCount: episodes.length,
       itemBuilder: (context, i) {
         final ep = episodes[i];
-        final st = epStates[ep.id];
-        final isPlayed = st?.played ?? false;
-        final inInbox = st == null || st.inboxState != -1;
-        final tile = ListTile(
-          leading: ArtworkImage(
-            url: ep.artworkUrl,
-            size: 48,
-            kind: MediaKind.podcast,
-          ),
-          title: Text(
-            ep.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: isPlayed ? scheme.onSurfaceVariant : null,
-            ),
-          ),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  if (dlIds.contains(ep.id)) ...[
-                    Icon(
-                      Icons.check_circle_rounded,
-                      size: 13,
-                      color: scheme.primary,
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  Expanded(
-                    child: Text(
-                      ep.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: LinearProgressIndicator(
-                  value: isPlayed
-                      ? 1.0
-                      : (ep.duration.inMilliseconds > 0
-                          ? (ep.resumePosition.inMilliseconds /
-                                  ep.duration.inMilliseconds)
-                              .clamp(0.0, 1.0)
-                          : 0.0),
-                  minHeight: 3,
-                  backgroundColor: scheme.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
-                ),
-              ),
-            ],
-          ),
-          trailing: IconButton(
-            icon: const Icon(Icons.more_vert_rounded, size: 20),
-            onPressed: () => showMediaContextMenu(
-              context,
-              ref,
-              MediaMenuTarget.track(ep),
-            ),
-          ),
-          onTap: () => ref.read(audioHandlerProvider).playSingle(ep),
-          onLongPress: () => showMediaContextMenu(
-            context,
-            ref,
-            MediaMenuTarget.track(ep),
-          ),
-        );
-
-        if (!inInbox) {
-          return EdgeSafeDismissible(
-            key: ValueKey('ep_ro_${ep.id}'),
-            direction: DismissDirection.startToEnd,
-            background: _swipeBg(
-              Icons.check_circle_outline_rounded,
-              isPlayed ? 'Unplayed' : 'Played',
-              const Color(0xFF10B981),
-              Alignment.centerLeft,
-            ),
-            confirmDismiss: (_) async {
-              unawaited(HapticFeedback.lightImpact());
-              await ref
-                  .read(libraryDbProvider)
-                  .setEpisodePlayed(ep.id, !isPlayed);
-              return false;
-            },
-            child: tile,
-          );
-        }
-
-        return SwipeWithInlineUndo(
-          key: ValueKey('ep_undo_${ep.id}'),
-          undoLabel: 'Removed from inbox',
-          swipeLeftIcon: Icons.inbox_rounded,
-          onCommit: () =>
-              unawaited(setPodcastEpisodeInInbox(ref, ep.id, false)),
-          rightBackground: _swipeBg(
-            Icons.check_circle_outline_rounded,
-            isPlayed ? 'Unplayed' : 'Played',
-            const Color(0xFF10B981),
-            Alignment.centerLeft,
-          ),
-          onSwipeRight: () =>
-              ref.read(libraryDbProvider).setEpisodePlayed(ep.id, !isPlayed),
-          child: tile,
+        return PodcastEpisodeTile(
+          keyPrefix: 'lib_ep',
+          episode: ep,
+          isPlayed: epStates[ep.id]?.played ?? false,
+          isDownloaded: dlIds.contains(ep.id),
         );
       },
     );

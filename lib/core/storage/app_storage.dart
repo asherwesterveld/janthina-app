@@ -574,6 +574,51 @@ class AppStorage {
     return saved;
   }
 
+  static const _librarySortsKey = 'library_sorts_by_category_v1';
+  static const _libraryGridsKey = 'library_grids_by_category_v1';
+
+  Map<String, String> loadLibrarySorts() {
+    final raw = _prefs.getString(_librarySortsKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return {};
+      return {
+        for (final e in decoded.entries)
+          if (e.value is String) e.key: e.value as String,
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveLibrarySort(String categoryKey, String sortName) async {
+    final map = loadLibrarySorts();
+    map[categoryKey] = sortName;
+    await _prefs.setString(_librarySortsKey, jsonEncode(map));
+  }
+
+  Map<String, bool> loadLibraryGridModes() {
+    final raw = _prefs.getString(_libraryGridsKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return {};
+      return {
+        for (final e in decoded.entries)
+          if (e.value is bool) e.key: e.value as bool,
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveLibraryGridMode(String categoryKey, bool isGrid) async {
+    final map = loadLibraryGridModes();
+    map[categoryKey] = isGrid;
+    await _prefs.setString(_libraryGridsKey, jsonEncode(map));
+  }
+
   SavedPlayback? _loadPlayback(String key) {
     final raw = _prefs.getString(key);
     if (raw == null || raw.isEmpty) return null;

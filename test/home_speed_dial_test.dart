@@ -248,7 +248,7 @@ void main() {
     await openMusic(tester, container('A'));
     final mix = find.byKey(const ValueKey('speed-dial-default-id'));
     expect(find.descendant(of: mix, matching: find.text('MOOD')), findsOneWidget);
-    expect(find.descendant(of: mix, matching: find.text('Featuring North and South')), findsOneWidget);
+    expect(find.descendant(of: mix, matching: find.text('North and South')), findsOneWidget);
     await tester.ensureVisible(mix);
     await tester.longPress(mix);
     await tester.pumpAndSettle();
@@ -285,7 +285,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('speed-dial-kids-id')), findsOneWidget);
     expect(find.text('A pin'), findsNothing);
-    expect(find.text('Shuffle All'), findsNothing);
+    expect(find.text('Shuffle All'), findsOneWidget);
 
     await tester.tap(find.text('Chill'));
     await tester.pumpAndSettle();
@@ -411,7 +411,7 @@ void main() {
     expect(find.text('Christmas'), findsNothing);
     expect(find.text('Holiday tile'), findsNothing);
     expect(find.text('A pin'), findsNothing);
-    expect(find.text('Shuffle All'), findsNothing);
+    expect(find.text('Shuffle All'), findsOneWidget);
     expect(plugin.moods.last, 'kids');
     expect(await scope.read(speedDialProvider('christmas').future), isNull);
   });

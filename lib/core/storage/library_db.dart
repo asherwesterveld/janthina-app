@@ -528,6 +528,41 @@ class LibraryDb {
     return rows.map(_episodeFromRow).toList();
   }
 
+  /// Looks up the owning podcast show's configured default playback speed for
+  /// [episodeId] (clamped to `[0.5, 3.0]`), or `null` if no setting exists.
+  Future<double?> getEpisodeShowDefaultSpeed(
+    String episodeId, {
+    String? feedUrl,
+    String? showTitle,
+  }) async {
+    var resolvedFeedUrl = feedUrl;
+    if (resolvedFeedUrl == null || resolvedFeedUrl.isEmpty) {
+      final epRow = await (_db.select(_db.podcastEpisodes)
+            ..where((t) => t.id.equals(episodeId)))
+          .getSingleOrNull();
+      resolvedFeedUrl = epRow?.feedUrl;
+    }
+    if ((resolvedFeedUrl == null || resolvedFeedUrl.isEmpty) &&
+        showTitle != null &&
+        showTitle.trim().isNotEmpty) {
+      final shows = await _db.select(_db.podcasts).get();
+      final lower = showTitle.trim().toLowerCase();
+      for (final s in shows) {
+        if (s.title.trim().toLowerCase() == lower) {
+          resolvedFeedUrl = s.feedUrl;
+          break;
+        }
+      }
+    }
+    if (resolvedFeedUrl == null || resolvedFeedUrl.isEmpty) return null;
+    final row = await (_db.select(_db.podcasts)
+          ..where((t) => t.feedUrl.equals(resolvedFeedUrl!))
+          ..limit(1))
+        .getSingleOrNull();
+    if (row == null) return null;
+    return row.defaultSpeed.clamp(0.5, 3.0);
+  }
+
   Stream<List<AudioTrack>> watchCachedInboxEpisodes(
     List<String> feedUrls, {
     int perShowLimit = 3,
@@ -552,6 +587,19 @@ class LibraryDb {
         }
         result.add(_episodeFromRow(r));
       }
+      result.sort((a, b) {
+        final ta = a.publishedAt;
+        final tb = b.publishedAt;
+        if (ta != null && tb != null) {
+          final cmp = ta.compareTo(tb);
+          if (cmp != 0) return cmp;
+        } else if (ta != null) {
+          return -1;
+        } else if (tb != null) {
+          return 1;
+        }
+        return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      });
       return result;
     });
   }

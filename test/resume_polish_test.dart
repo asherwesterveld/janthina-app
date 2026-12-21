@@ -83,6 +83,13 @@ class _Db extends Fake implements LibraryDb {
   final values = <String, Duration>{};
   @override
   Future<Duration?> findResumePosition(String trackId) async => values[trackId];
+  @override
+  Future<double?> getEpisodeShowDefaultSpeed(
+    String episodeId, {
+    String? feedUrl,
+    String? showTitle,
+  }) async =>
+      null;
   Completer<void>? delay;
   @override
   Future<Map<String, Duration>> getAllResumePositions() async => values;

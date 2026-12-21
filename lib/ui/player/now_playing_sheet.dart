@@ -2250,12 +2250,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                       ),
                     ),
                     child: Slider(
-                      value: speed,
+                      value: ((speed.clamp(0.5, 3.0) * 4).round() / 4.0)
+                          .clamp(0.5, 3.0),
                       min: 0.5,
                       max: 3.0,
-                      divisions: 50,
+                      divisions: 10,
                       onChanged: (v) {
-                        final rounded = (v * 20).round() / 20.0;
+                        final rounded = (v * 4).round() / 4.0;
                         setModalState(() => speed = rounded);
                         handler.setPlaybackSpeed(rounded);
                       },

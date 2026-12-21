@@ -12,8 +12,8 @@ import '../widgets/account_sheet.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
-import '../widgets/inline_undo_row.dart';
 import '../widgets/media_context_menu.dart';
+import '../widgets/podcast_episode_tile.dart';
 import 'detail_screens.dart';
 import 'details/mixes_hub_screen.dart';
 import 'details/smart_mix_screen.dart';
@@ -149,69 +149,78 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
+            toolbarHeight: 52,
             surfaceTintColor: Colors.transparent,
             backgroundColor: Theme.of(context).colorScheme.surface,
             automaticallyImplyLeading: false,
-            titleSpacing: 16,
-            title: Row(
-              children: [
-                AccountAvatarButton(onOpenLogin: widget.onOpenLogin),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final entry in const [
-                          (_HomeFilter.all, 'All'),
-                          (_HomeFilter.music, 'Music'),
-                          (_HomeFilter.books, 'Books'),
-                          (_HomeFilter.podcasts, 'Podcasts'),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: GestureDetector(
-                              onTap: () =>
-                                  setState(() => _filter = entry.$1),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 7,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _filter == entry.$1
-                                      ? Theme.of(context).colorScheme.primary
-                                      : Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainerHigh
-                                          .withValues(alpha: 0.9),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  entry.$2,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: _filter == entry.$1
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: _filter == entry.$1
-                                        ? Theme.of(context)
-                                            .colorScheme
-                                            .onPrimary
-                                        : Theme.of(context)
-                                            .colorScheme
-                                            .onSurface,
+            titleSpacing: 0,
+            title: SizedBox(
+              height: 52,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                child: Row(
+                  children: [
+                    AccountAvatarButton(onOpenLogin: widget.onOpenLogin),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final entry in const [
+                              (_HomeFilter.all, 'All'),
+                              (_HomeFilter.music, 'Music'),
+                              (_HomeFilter.books, 'Books'),
+                              (_HomeFilter.podcasts, 'Podcasts'),
+                            ])
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: GestureDetector(
+                                  onTap: () =>
+                                      setState(() => _filter = entry.$1),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 180),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _filter == entry.$1
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .primary
+                                          : Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainerHigh
+                                              .withValues(alpha: 0.9),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      entry.$2,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: _filter == entry.$1
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: _filter == entry.$1
+                                            ? Theme.of(context)
+                                                .colorScheme
+                                                .onPrimary
+                                            : Theme.of(context)
+                                                .colorScheme
+                                                .onSurface,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
-                      ],
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
           if (offlineMode)
@@ -267,7 +276,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final scheme = Theme.of(context).colorScheme;
 
       return [
-        if (online != null && mood == null)
+        if (online != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
             child: Row(
@@ -352,7 +361,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                 ),
                 const Spacer(),
-                if (!offline && (mood == null || mood == 'kids')) TextButton.icon(
+                if (!offline) TextButton.icon(
                   onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
@@ -379,16 +388,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildOnlineMusic(BuildContext context, HomeFeedData data) {
-    final christmasActive = ref.watch(recommendationSeasonProvider).active;
     return SliverList(
       delegate: SliverChildListDelegate([
         ..._musicControls(context, offline: false, online: data),
-        if (_effectiveMood(christmasActive) == null) ...[
-          const _NewReleasesSection(),
-          if (data.latestAlbums.isNotEmpty) ...[
-            const _SectionTitle('Recent music additions'),
-            _SquareAlbumCarousel(albums: data.latestAlbums),
-          ],
+        const _NewReleasesSection(),
+        if (data.latestAlbums.isNotEmpty) ...[
+          const _SectionTitle('Recent music additions'),
+          _SquareAlbumCarousel(albums: data.latestAlbums),
         ],
         const SizedBox(height: 160),
       ]),
@@ -457,10 +463,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             )
           else
             for (var i = 0; i < inboxEpisodes.length; i++)
-              _PodcastInboxRow(
+              PodcastEpisodeTile(
+                keyPrefix: 'home_pod_$i',
                 episode: inboxEpisodes[i],
-                allEpisodes: inboxEpisodes,
-                index: i,
+                isPlayed: (ref.watch(episodeStatesProvider).value ??
+                            const <String, EpisodeStateRecord>{})[
+                        inboxEpisodes[i].id]
+                    ?.played ??
+                    false,
               ),
           const SizedBox(height: 160),
         ]),
@@ -637,8 +647,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         .toList();
 
     final musicTab = _filter == _HomeFilter.music;
-    final showMusic = _filter == _HomeFilter.all ||
-        (musicTab && _effectiveMood(ref.watch(recommendationSeasonProvider).active) == null);
+    final showMusic = _filter == _HomeFilter.all || musicTab;
     final showBooks =
         _filter == _HomeFilter.all || _filter == _HomeFilter.books;
     final showPodcasts =
@@ -715,10 +724,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (showPodcasts && downloadedEpisodes.isNotEmpty) ...[
           const _SectionTitle('Downloaded episodes'),
           for (var i = 0; i < downloadedEpisodes.length; i++)
-            _PodcastInboxRow(
+            PodcastEpisodeTile(
+              keyPrefix: 'home_dl_pod_$i',
               episode: downloadedEpisodes[i],
-              allEpisodes: downloadedEpisodes,
-              index: i,
+              isPlayed: (ref.watch(episodeStatesProvider).value ??
+                          const <String, EpisodeStateRecord>{})[
+                      downloadedEpisodes[i].id]
+                  ?.played ??
+                  false,
+              isDownloaded: true,
             ),
         ],
         const SizedBox(height: 160),
@@ -862,9 +876,16 @@ class _ContinueListeningRow extends StatelessWidget {
                                 alignment: Alignment.bottomCenter,
                                 child: LinearProgressIndicator(
                                   value: progress,
-                                  minHeight: 3,
-                                  backgroundColor: Colors.black38,
-                                  color: scheme.primary,
+                                  minHeight: 3.5,
+                                  backgroundColor:
+                                      Colors.black.withValues(alpha: 0.65),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    ThemeData.estimateBrightnessForColor(
+                                                scheme.primary) ==
+                                            Brightness.dark
+                                        ? Colors.white
+                                        : scheme.primary,
+                                  ),
                                 ),
                               ),
                           ],
@@ -1101,9 +1122,16 @@ class _ForYouGridSection extends ConsumerWidget {
           icon: tile.isMix ? Icons.graphic_eq_rounded : null,
           badge: tile.isMix ? tile.badge?.trim() : null,
           // A cached preview can feature artists not present in the download subset.
-          subtitle: !tile.isMix ? null : offline
-              ? '$downloadedCount downloaded'
-              : tile.subtitle.trim(),
+          subtitle: !tile.isMix
+              ? null
+              : offline
+                  ? '$downloadedCount downloaded'
+                  : tile.subtitle
+                      .trim()
+                      .replaceFirst(
+                        RegExp(r'^featuring\s+', caseSensitive: false),
+                        '',
+                      ),
           onLongPress: !tile.isMix || offline ? null : () => showMediaContextMenu(
             context, ref, MediaMenuTarget.autoMix(
               route: (id: tile.mixId!, recommendation: true),
@@ -1814,9 +1842,16 @@ class _BookRectCarousel extends StatelessWidget {
                                 alignment: Alignment.bottomCenter,
                                 child: LinearProgressIndicator(
                                   value: prog,
-                                  minHeight: 3,
-                                  backgroundColor: Colors.black38,
-                                  color: scheme.primary,
+                                  minHeight: 3.5,
+                                  backgroundColor:
+                                      Colors.black.withValues(alpha: 0.65),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    ThemeData.estimateBrightnessForColor(
+                                                scheme.primary) ==
+                                            Brightness.dark
+                                        ? Colors.white
+                                        : scheme.primary,
+                                  ),
                                 ),
                               ),
                           ],
@@ -1952,182 +1987,6 @@ class _PodcastShowsCarousel extends StatelessWidget {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-class _PodcastInboxRow extends ConsumerWidget {
-  const _PodcastInboxRow({
-    required this.episode,
-    required this.allEpisodes,
-    required this.index,
-  });
-
-  final AudioTrack episode;
-  final List<AudioTrack> allEpisodes;
-  final int index;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDownloaded = ref.watch(
-      downloadsProvider.select((s) => s.isDownloaded(episode.id)),
-    );
-    final dlProg = ref.watch(
-      downloadProgressProvider.select((m) => m[episode.id]),
-    );
-    final shows = ref.read(podcastsProvider);
-    final matchingShow = shows.cast<PodcastShow?>().firstWhere(
-          (s) => s!.title.toLowerCase() == episode.artist.toLowerCase(),
-          orElse: () => null,
-        );
-    final targetShow = matchingShow ??
-        PodcastShow(
-          feedUrl: episode.albumId ?? '',
-          title: episode.artist.isNotEmpty ? episode.artist : 'Podcast',
-          author: episode.artist,
-          artworkUrl: episode.artworkUrl,
-        );
-
-    final epStates =
-        ref.watch(episodeStatesProvider).value ?? const <String, EpisodeStateRecord>{};
-    final isPlayed = epStates[episode.id]?.played ?? false;
-
-    return SwipeWithInlineUndo(
-      key: ValueKey('home_pod_${episode.id}_$index'),
-      undoLabel: 'Removed from inbox',
-      swipeLeftIcon: Icons.inbox_outlined,
-      rightBackground: Container(
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.only(left: 16),
-        color: const Color(0xFF10B981).withValues(alpha: 0.22),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.check_circle_outline_rounded,
-              color: Color(0xFF10B981),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              isPlayed ? 'Unplayed' : 'Played',
-              style: const TextStyle(
-                color: Color(0xFF10B981),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-      onSwipeRight: () {
-        unawaited(
-          ref.read(libraryDbProvider).setEpisodePlayed(episode.id, !isPlayed),
-        );
-      },
-      onCommit: () {
-        unawaited(setPodcastEpisodeInInbox(ref, episode.id, false));
-      },
-      child: ListTile(
-        leading: ArtworkImage(
-          url: episode.artworkUrl,
-          size: 48,
-          kind: MediaKind.podcast,
-        ),
-        title: Text(
-          episode.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(episode.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: LinearProgressIndicator(
-                value: isPlayed
-                    ? 1.0
-                    : (episode.duration.inMilliseconds > 0
-                        ? (episode.resumePosition.inMilliseconds /
-                                episode.duration.inMilliseconds)
-                            .clamp(0.0, 1.0)
-                        : 0.0),
-                minHeight: 3,
-                backgroundColor: scheme.surfaceContainerHighest,
-                valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
-              ),
-            ),
-          ],
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: dlProg != null
-                  ? 'Cancel download'
-                  : (isDownloaded ? 'Downloaded' : 'Download'),
-              icon: dlProg != null
-                  ? Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            value: dlProg,
-                            strokeWidth: 2,
-                          ),
-                        ),
-                        const Icon(Icons.close_rounded, size: 11),
-                      ],
-                    )
-                  : Icon(
-                      isDownloaded
-                          ? Icons.download_done_rounded
-                          : Icons.download_outlined,
-                      size: 20,
-                      color: isDownloaded ? scheme.primary : null,
-                    ),
-              onPressed: () {
-                final mgr = ref.read(downloadManagerProvider);
-                if (dlProg != null) {
-                  unawaited(mgr.cancelDownload(episode.id));
-                  showAppToast(context, ref, 'Download cancelled');
-                } else if (isDownloaded) {
-                  unawaited(mgr.deleteDownload(episode.id));
-                } else {
-                  unawaited(
-                    mgr.downloadTrack(
-                      episode,
-                      maxCapMb: ref.read(settingsProvider).smartDownloadCapMb,
-                    ),
-                  );
-                }
-              },
-            ),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: 'Episode info',
-              icon: const Icon(Icons.info_outline_rounded, size: 20),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => PodcastEpisodeDetailScreen(
-                    episode: episode,
-                    show: targetShow,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        onTap: () => ref
-            .read(audioHandlerProvider)
-            .playSingle(episode),
       ),
     );
   }

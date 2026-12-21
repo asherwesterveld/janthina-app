@@ -515,65 +515,90 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
     final scheme = Theme.of(context).colorScheme;
     return SafeArea(
+      bottom: false,
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
-            child: Row(
-              children: [
-                AccountAvatarButton(
-                  onOpenLogin: widget.onOpenLogin ?? () {},
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _ctrl,
-                    focusNode: _focusNode,
-                    onChanged: _onQueryChanged,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (q) {
-                      unawaited(_recordQuery(q));
-                      unawaited(_runSearch(q));
-                    },
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: _libraryOnly
-                          ? 'Search your library...'
-                          : 'Songs, albums, podcasts, or RSS URL...',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: query.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.close_rounded),
-                              onPressed: () {
-                                _ctrl.clear();
-                                _onQueryChanged('');
-                                _focusNode.requestFocus();
-                              },
-                            )
-                          : null,
+          SizedBox(
+            height: 52,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
+              child: Row(
+                children: [
+                  AccountAvatarButton(
+                    onOpenLogin: widget.onOpenLogin ?? () {},
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 34,
+                      child: TextField(
+                        controller: _ctrl,
+                        focusNode: _focusNode,
+                        onChanged: _onQueryChanged,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: (q) {
+                          unawaited(_recordQuery(q));
+                          unawaited(_runSearch(q));
+                        },
+                        decoration: InputDecoration(
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                          ),
+                          hintText: _libraryOnly
+                              ? 'Search your library...'
+                              : 'Songs, albums, podcasts, or RSS URL...',
+                          prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                          prefixIconConstraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 34,
+                          ),
+                          suffixIcon: query.isNotEmpty
+                              ? IconButton(
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 32,
+                                    minHeight: 32,
+                                  ),
+                                  icon: const Icon(Icons.close_rounded, size: 18),
+                                  onPressed: () {
+                                    _ctrl.clear();
+                                    _onQueryChanged('');
+                                    _focusNode.requestFocus();
+                                  },
+                                )
+                              : null,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  tooltip: _libraryOnly
-                      ? 'Searching library only'
-                      : 'Search library only',
-                  style: _libraryOnly
-                      ? IconButton.styleFrom(
-                          backgroundColor: scheme.primaryContainer,
-                          foregroundColor: scheme.primary,
-                        )
-                      : null,
-                  icon: Icon(
-                    _libraryOnly
-                        ? Icons.library_music_rounded
-                        : Icons.library_music_outlined,
+                  const SizedBox(width: 4),
+                  IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    tooltip: _libraryOnly
+                        ? 'Searching library only'
+                        : 'Search library only',
+                    style: _libraryOnly
+                        ? IconButton.styleFrom(
+                            backgroundColor: scheme.primaryContainer,
+                            foregroundColor: scheme.primary,
+                          )
+                        : null,
+                    icon: Icon(
+                      _libraryOnly
+                          ? Icons.library_music_rounded
+                          : Icons.library_music_outlined,
+                      size: 20,
+                    ),
+                    onPressed: () =>
+                        setState(() => _libraryOnly = !_libraryOnly),
                   ),
-                  onPressed: () =>
-                      setState(() => _libraryOnly = !_libraryOnly),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           if (query.startsWith('http://') || query.startsWith('https://'))
