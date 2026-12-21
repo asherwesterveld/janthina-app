@@ -516,6 +516,8 @@ class AppStorage {
     return data;
   }
 
+  static const _recentMusicQueuesKey = 'recent_music_queues_v1';
+
   Future<void> saveLastPlaybackState({
     required List<AudioTrack> queue,
     required int currentIndex,
@@ -538,11 +540,70 @@ class AppStorage {
       'positionMs': positionMs < 0 ? 0 : positionMs,
     };
     final encoded = jsonEncode(payload);
-    await Future.wait([
+    final writes = <Future<bool>>[
       _prefs.setString(_lastPlaybackStateKey, encoded),
       _prefs.setString(_continueKey(queue[currentIndex].kind), encoded),
-    ]);
+    ];
+    final current = queue[currentIndex];
+    if (current.kind == MediaKind.music) {
+      final queueKey = (current.albumId != null && current.albumId!.isNotEmpty)
+          ? current.albumId!
+          : current.id;
+      final existing = _loadRawRecentMusicQueues()
+          .where((entry) => entry['key'] != queueKey)
+          .toList();
+      final updated = <Map<String, dynamic>>[
+        {
+          'key': queueKey,
+          'updatedAtMs': DateTime.now().millisecondsSinceEpoch,
+          ...payload,
+        },
+        ...existing,
+      ].take(3).toList();
+      writes.add(_prefs.setString(_recentMusicQueuesKey, jsonEncode(updated)));
+    }
+    await Future.wait(writes);
     _continueRevision.value++;
+  }
+
+  List<Map<String, dynamic>> _loadRawRecentMusicQueues() {
+    final raw = _prefs.getString(_recentMusicQueuesKey);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded.whereType<Map<String, dynamic>>().toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  List<({SavedPlayback playback, int updatedAtMs})> loadRecentMusicQueues() {
+    final out = <({SavedPlayback playback, int updatedAtMs})>[];
+    for (final map in _loadRawRecentMusicQueues()) {
+      try {
+        final qRaw = map['queue'];
+        if (qRaw is! List || qRaw.isEmpty) continue;
+        final parsed = <AudioTrack>[
+          for (final item in qRaw)
+            if (item is Map<String, dynamic>) AudioTrack.fromJson(item),
+        ];
+        if (parsed.isEmpty) continue;
+        final idx = ((map['currentIndex'] as num?)?.toInt() ?? 0)
+            .clamp(0, parsed.length - 1);
+        final posMs = (map['positionMs'] as num?)?.toInt() ?? 0;
+        final updatedAtMs = (map['updatedAtMs'] as num?)?.toInt() ?? 0;
+        out.add((
+          playback: (
+            queue: parsed,
+            currentIndex: idx,
+            position: Duration(milliseconds: posMs < 0 ? 0 : posMs),
+          ),
+          updatedAtMs: updatedAtMs,
+        ));
+      } catch (_) {}
+    }
+    return out;
   }
 
   SavedPlayback? loadLastPlaybackState() => _loadPlayback(_lastPlaybackStateKey);
@@ -556,6 +617,26 @@ class AppStorage {
       final current = saved.queue[saved.currentIndex];
       if (current.kind == kind && current.id == trackId) {
         removals.add(_prefs.remove(key));
+      }
+    }
+    if (kind == MediaKind.music) {
+      final recent = _loadRawRecentMusicQueues();
+      final filtered = recent.where((entry) {
+        final qRaw = entry['queue'];
+        final idx = (entry['currentIndex'] as num?)?.toInt() ?? 0;
+        if (qRaw is! List || idx < 0 || idx >= qRaw.length) return true;
+        final item = qRaw[idx];
+        if (item is! Map<String, dynamic>) return true;
+        return item['id'] != trackId;
+      }).toList();
+      if (filtered.length != recent.length) {
+        if (filtered.isEmpty) {
+          removals.add(_prefs.remove(_recentMusicQueuesKey));
+        } else {
+          removals.add(
+            _prefs.setString(_recentMusicQueuesKey, jsonEncode(filtered)),
+          );
+        }
       }
     }
     if (removals.isEmpty) return;

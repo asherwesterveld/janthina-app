@@ -95,7 +95,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final offline = ref.read(settingsProvider).offlineMode;
     if (!offline) {
       try {
-        await ref.read(libraryRepositoryProvider).warmSync();
+        await ref.read(libraryRepositoryProvider).warmSync(force: true);
       } catch (_) {}
     }
     ref.invalidate(playlistsProvider);
@@ -945,6 +945,38 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final dlState = ref.watch(downloadsProvider);
     final dlItems = dlState.items.values.toList();
     final dlIds = dlState.items.keys.toSet();
+    final dlTimeById = {
+      for (final d in dlItems) d.trackId: d.downloadedAt,
+    };
+    final resumeMap = ref.watch(resumePositionsProvider).value ??
+        const <String, dynamic>{};
+    DateTime? resumeDateOf(String id) {
+      final rec = resumeMap[id];
+      if (rec == null) return null;
+      return DateTime.fromMillisecondsSinceEpoch(rec.updatedAt as int);
+    }
+
+    final rawAllAlbums = ref.watch(albumsProvider).value ?? const <AlbumItem>[];
+    final albumCountByArtistId = <String, int>{};
+    final albumCountByArtistName = <String, int>{};
+    for (final a in rawAllAlbums) {
+      if (a.artistId != null && a.artistId!.isNotEmpty) {
+        albumCountByArtistId[a.artistId!] =
+            (albumCountByArtistId[a.artistId!] ?? 0) + 1;
+      }
+      final lower = a.artist.trim().toLowerCase();
+      if (lower.isNotEmpty) {
+        albumCountByArtistName[lower] =
+            (albumCountByArtistName[lower] ?? 0) + 1;
+      }
+    }
+
+    final latestAlbumOrder = <String, int>{};
+    final homeLatest =
+        ref.watch(homeFeedProvider).value?.latestAlbums ?? const <AlbumItem>[];
+    for (var i = 0; i < homeLatest.length; i++) {
+      latestAlbumOrder[homeLatest[i].id] = homeLatest.length - i;
+    }
 
     final playlists = _applySort(
       (ref.watch(playlistsProvider).value ?? const <PlaylistItem>[])
@@ -952,6 +984,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           .toList(),
       (p) => p.name,
       countOf: (p) => p.trackCount ?? 0,
+      dateOf: (p) => resumeDateOf(p.id),
     );
     final songs = _applySort(
       downloadsOnly
@@ -964,11 +997,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       secondaryOf: (t) =>
           _sort == _LibrarySort.albumAToZ ? (t.album ?? '') : t.artist,
       durationMsOf: (t) => t.duration.inMilliseconds,
-      dateOf: (t) => t.publishedAt,
-      activeOf: (t) => t.resumePosition > Duration.zero,
+      dateOf: (t) => _sort == _LibrarySort.recentlyAdded
+          ? (dlTimeById[t.id] ?? t.publishedAt)
+          : (resumeDateOf(t.id) ?? t.publishedAt),
+      activeOf: (t) => resumeMap.containsKey(t.id) || t.resumePosition > Duration.zero,
     );
     final albums = _applySort(
-      (ref.watch(albumsProvider).value ?? const <AlbumItem>[])
+      rawAllAlbums
           .where(
             (a) =>
                 !downloadsOnly ||
@@ -979,7 +1014,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       secondaryOf: (a) => a.artist,
       yearOf: (a) => a.year ?? 0,
       durationMsOf: (a) => a.duration.inMilliseconds,
-      activeOf: (a) => a.resumePosition > Duration.zero,
+      dateOf: (a) {
+        if (_sort == _LibrarySort.recentlyAdded) {
+          final rank = latestAlbumOrder[a.id];
+          if (rank != null) {
+            return DateTime.fromMillisecondsSinceEpoch(rank * 1000000000000);
+          }
+          if (a.year != null && a.year! > 0) return DateTime(a.year!);
+          return null;
+        }
+        return resumeDateOf(a.id);
+      },
+      activeOf: (a) => resumeMap.containsKey(a.id) || a.resumePosition > Duration.zero,
     );
     final artists = _applySort(
       (ref.watch(artistsProvider).value ?? const <ArtistItem>[])
@@ -994,7 +1040,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           )
           .toList(),
       (a) => a.name,
-      countOf: (a) => a.albumCount ?? 0,
+      countOf: (a) =>
+          albumCountByArtistId[a.id] ??
+          albumCountByArtistName[a.name.trim().toLowerCase()] ??
+          a.albumCount ??
+          0,
+      dateOf: (a) => resumeDateOf(a.id),
     );
     final books = _applySort(
       (ref.watch(audiobooksProvider).value ?? const <AlbumItem>[])
@@ -1004,7 +1055,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       secondaryOf: (b) => b.artist,
       yearOf: (b) => b.year ?? 0,
       durationMsOf: (b) => b.duration.inMilliseconds,
-      activeOf: (b) => b.resumePosition > Duration.zero,
+      dateOf: (b) => _sort == _LibrarySort.recentlyAdded
+          ? (dlTimeById[b.id] ?? (b.year != null && b.year! > 0 ? DateTime(b.year!) : null))
+          : resumeDateOf(b.id),
+      activeOf: (b) => resumeMap.containsKey(b.id) || b.resumePosition > Duration.zero,
     );
     final authors = _applySort(
       _buildAuthorList(books),
@@ -1032,9 +1086,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           .toList(),
       (e) => e.title,
       secondaryOf: (e) => e.artist,
-      dateOf: (e) => e.publishedAt,
+      dateOf: (e) =>
+          (_sort == _LibrarySort.recentActivity || _sort == _LibrarySort.recentlyPlayed)
+              ? (resumeDateOf(e.id) ?? e.publishedAt)
+              : e.publishedAt,
       durationMsOf: (e) => e.duration.inMilliseconds,
-      activeOf: (e) => e.resumePosition > Duration.zero,
+      activeOf: (e) => resumeMap.containsKey(e.id) || e.resumePosition > Duration.zero,
     );
 
     final entries = <_LibEntry>[];
@@ -1261,6 +1318,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
     return ListView.builder(
       controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.only(bottom: bottomPadding),
       itemCount: songs.length,
       itemBuilder: (context, i) {
@@ -1827,6 +1885,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final scheme = Theme.of(context).colorScheme;
     return GridView.builder(
       controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPadding),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
@@ -1934,6 +1993,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final scheme = Theme.of(context).colorScheme;
     return ListView.builder(
       controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.only(bottom: bottomPadding),
       itemCount: entries.length,
       itemBuilder: (context, i) {

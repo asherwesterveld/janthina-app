@@ -793,6 +793,7 @@ class JanthinaPluginClient {
     int? kidsQuota,
     String? christmasWindow,
     bool debug = false,
+    bool refresh = false,
   }) async {
     final url = _baseUrl;
     if (!jellyfin.isAuthenticated || url == null) return null;
@@ -805,6 +806,7 @@ class JanthinaPluginClient {
           'christmasWindow': ?christmasWindow,
           'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
           if (debug) 'debug': true,
+          if (refresh) 'refresh': true,
         },
         options: _options(),
       );
@@ -1019,6 +1021,7 @@ class SpeedDialResponse {
     this.kidsQuota = 2,
     this.fromCache = false,
     this.tiles = const [],
+    this.debug,
   });
 
   final String? activeMood;
@@ -1026,6 +1029,7 @@ class SpeedDialResponse {
   final int kidsQuota;
   final bool fromCache;
   final List<SpeedDialTile> tiles;
+  final MixDebugReport? debug;
 
   /// Filters out mixes with fewer than [minOfflineTracks] downloaded tracks when offline.
   List<SpeedDialTile> filterForOffline(Set<String> downloadedIds, {int minOfflineTracks = 5}) {
@@ -1038,16 +1042,20 @@ class SpeedDialResponse {
     }).toList();
   }
 
-  factory SpeedDialResponse.fromJson(Map<String, dynamic> j) => SpeedDialResponse(
-        activeMood: _jsonVal<String>(j, 'activeMood', 'ActiveMood'),
-        christmasActive: _jsonVal<bool>(j, 'christmasActive', 'ChristmasActive') ?? false,
-        kidsQuota: _jsonVal<num>(j, 'kidsQuota', 'KidsQuota')?.toInt() ?? 2,
-        fromCache: _jsonVal<bool>(j, 'fromCache', 'FromCache') ?? false,
-        tiles: (_jsonVal<List<dynamic>>(j, 'tiles', 'Tiles') ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(SpeedDialTile.fromJson)
-            .toList(),
-      );
+  factory SpeedDialResponse.fromJson(Map<String, dynamic> j) {
+    final debugRaw = _jsonVal<Map<String, dynamic>>(j, 'debug', 'Debug');
+    return SpeedDialResponse(
+      activeMood: _jsonVal<String>(j, 'activeMood', 'ActiveMood'),
+      christmasActive: _jsonVal<bool>(j, 'christmasActive', 'ChristmasActive') ?? false,
+      kidsQuota: _jsonVal<num>(j, 'kidsQuota', 'KidsQuota')?.toInt() ?? 2,
+      fromCache: _jsonVal<bool>(j, 'fromCache', 'FromCache') ?? false,
+      tiles: (_jsonVal<List<dynamic>>(j, 'tiles', 'Tiles') ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(SpeedDialTile.fromJson)
+          .toList(),
+      debug: debugRaw == null ? null : MixDebugReport.fromJson(debugRaw),
+    );
+  }
 }
 
 class MixHubSection {

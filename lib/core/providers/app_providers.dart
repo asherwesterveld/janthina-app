@@ -923,6 +923,11 @@ class FavoritesNotifier extends Notifier<List<AudioTrack>> {
 final favoritesProvider =
     NotifierProvider<FavoritesNotifier, List<AudioTrack>>(FavoritesNotifier.new);
 
+final resumePositionsProvider =
+    StreamProvider<Map<String, ResumePositionRecord>>((ref) {
+  return ref.watch(libraryDbProvider).watchAllResumePositionRecords();
+});
+
 final episodeStatesProvider = StreamProvider<Map<String, EpisodeStateRecord>>(
   (ref) => ref.read(libraryDbProvider).watchEpisodeStates(),
 );
@@ -1140,8 +1145,20 @@ final excludedRecommendationsProvider =
   ExcludedRecommendationsNotifier.new,
 );
 
+class SpeedDialRefreshEpochNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+  void bump() => state++;
+}
+
+final speedDialRefreshEpochProvider =
+    NotifierProvider<SpeedDialRefreshEpochNotifier, int>(
+  SpeedDialRefreshEpochNotifier.new,
+);
+
 final speedDialProvider =
     FutureProvider.autoDispose.family<SpeedDialResponse?, String?>((ref, mood) async {
+  final refreshEpoch = ref.watch(speedDialRefreshEpochProvider);
   final settings = ref.watch(settingsProvider.select((s) => (
     offline: s.offlineMode,
     quota: s.kidsSpeedDialQuota,
@@ -1186,6 +1203,7 @@ final speedDialProvider =
     mood: mood,
     kidsQuota: settings.quota,
     christmasWindow: season.window,
+    refresh: refreshEpoch > 0,
   ));
   if (response == null) return null;
   if (current) {

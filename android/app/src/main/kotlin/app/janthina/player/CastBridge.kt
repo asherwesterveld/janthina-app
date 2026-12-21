@@ -288,6 +288,11 @@ object CastBridge {
         awaitingInitialStatus = false
         lastPlayerState = MediaStatus.PLAYER_STATE_UNKNOWN
         com.ryanheise.audioservice.AudioServiceRebinder.rebindListener()
+        try {
+            com.ryanheise.audioservice.AudioServiceRebinder.getMediaSession()
+                ?.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
+        } catch (_: Throwable) {
+        }
         syncMediaRouterSession()
     }
 

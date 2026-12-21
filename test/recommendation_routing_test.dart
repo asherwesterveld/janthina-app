@@ -187,7 +187,7 @@ void main() {
     await tester.tap(find.byTooltip('Refresh mix'));
     await tester.pumpAndSettle();
     expect(requests.last.path, '/Janthina/Recommendations/Mix/$id');
-    expect(find.text('Featuring a new artist'), findsOneWidget);
+    expect(find.text('a new artist'), findsOneWidget);
     expect(requests.last.queryParameters, {
       'refresh': 'true',
       'christmasWindow': storage.loadSettings().christmasWindowParam,

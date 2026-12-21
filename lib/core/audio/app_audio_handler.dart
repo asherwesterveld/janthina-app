@@ -489,6 +489,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     Duration position,
   ) async {
     try {
+      await _localEngine.stop();
       await _localEngine.loadQueue(
         tracks,
         initialIndex: index,
@@ -497,9 +498,9 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         loopMode: _snapshot.repeatMode,
         autoPlay: false,
       );
-      if (_isCasting) return;
+      if (_isCasting || _disposed) return;
       final track = tracks[index];
-      if (_disposed) return;
+      await _applyReplayGain(track);
       positionNotifier.value = position;
       queue.add(tracks.map(_toMediaItem).toList());
       mediaItem.add(_toMediaItem(track));

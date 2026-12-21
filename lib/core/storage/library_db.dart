@@ -24,6 +24,16 @@ class PodcastHttpCache {
   final String? lastModified;
 }
 
+class ResumePositionRecord {
+  const ResumePositionRecord({
+    required this.position,
+    required this.updatedAt,
+  });
+
+  final Duration position;
+  final int updatedAt;
+}
+
 class EpisodeStateRecord {
   const EpisodeStateRecord({
     required this.episodeId,
@@ -704,6 +714,18 @@ class LibraryDb {
     return _db.select(_db.resumePositions).watch().map(
           (rows) => {
             for (final r in rows) r.trackId: Duration(milliseconds: r.positionMs),
+          },
+        );
+  }
+
+  Stream<Map<String, ResumePositionRecord>> watchAllResumePositionRecords() {
+    return _db.select(_db.resumePositions).watch().map(
+          (rows) => {
+            for (final r in rows)
+              r.trackId: ResumePositionRecord(
+                position: Duration(milliseconds: r.positionMs),
+                updatedAt: r.updatedAt,
+              ),
           },
         );
   }

@@ -163,10 +163,22 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          mix?.subtitle ?? widget.subtitle,
+                          mixGuideFor(widget.mixType).summary,
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 13,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          (mix?.subtitle ?? widget.subtitle).replaceFirst(
+                            RegExp(r'^featuring\s+', caseSensitive: false),
+                            '',
+                          ),
                           style: TextStyle(
                             color: scheme.onSurfaceVariant,
-                            fontSize: 13,
+                            fontSize: 12,
                           ),
                         ),
                         const SizedBox(height: 8),

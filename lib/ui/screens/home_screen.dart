@@ -14,8 +14,8 @@ import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
 import '../widgets/media_context_menu.dart';
 import '../widgets/podcast_episode_tile.dart';
+import 'debug/mix_inspector_sheet.dart';
 import 'detail_screens.dart';
-import 'details/mixes_hub_screen.dart';
 import 'details/smart_mix_screen.dart';
 
 enum _HomeFilter { all, music, books, podcasts }
@@ -138,6 +138,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (_filter == _HomeFilter.all || _filter == _HomeFilter.music) {
           final mood = _filter == _HomeFilter.all ? null :
               _effectiveMood(ref.read(settingsProvider).isChristmasWindowActive());
+          ref.read(speedDialRefreshEpochProvider.notifier).bump();
           final dial = speedDialProvider(mood);
           ref.invalidate(dial);
           await ref.read(dial.future);
@@ -349,7 +350,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
           ),
-          // For You header with trailing Mixes › link
+          // For You header with trailing Why these? button
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
             child: Row(
@@ -361,20 +362,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                 ),
                 const Spacer(),
-                if (!offline) TextButton.icon(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => MixesHubScreen(kidsOnly: mood == 'kids'),
+                if (!offline)
+                  TextButton.icon(
+                    onPressed: () => showForYouInspectorSheet(
+                      context,
+                      mood: mood,
+                      moodLabel: moodPills
+                          .where((entry) => entry.$1 == mood)
+                          .firstOrNull
+                          ?.$2,
+                    ),
+                    icon: const Icon(Icons.query_stats_rounded, size: 17),
+                    label: const Text('Why these?'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
                   ),
-                  icon: const Text('Mixes'),
-                  label: const Icon(Icons.chevron_right_rounded, size: 18),
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                ),
               ],
             ),
           ),
@@ -532,35 +536,221 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   List<_ContinueItem> _buildAllContinueItems() {
     final storage = ref.read(appStorageProvider);
-    final items = <_ContinueItem>[];
-    for (final kind in MediaKind.values) {
-      final saved = storage.loadContinueListening(kind);
-      if (saved == null) continue;
-      final track = saved.queue[saved.currentIndex];
-      if (!_canContinue(track)) continue;
-      final duration = track.duration.inMilliseconds;
-      items.add(_ContinueItem(
-        title: track.title,
-        subtitle: track.artist,
-        artworkUrl: track.artworkUrl,
-        kind: kind,
-        progress: duration > 0 ? saved.position.inMilliseconds / duration : null,
-        onTap: () {
-          if (!_canContinue(track)) {
-            setState(() {});
-            return;
-          }
-          unawaited(ref.read(audioHandlerProvider).playQueue(
-            track.kind.isLongForm
-                ? [track.copyWith(resumePosition: saved.position)]
-                : saved.queue,
-            initialIndex: track.kind.isLongForm ? 0 : saved.currentIndex,
-            startPosition: track.kind.isLongForm ? null : saved.position,
+    final resumeMap = ref.watch(resumePositionsProvider).value ??
+        const <String, dynamic>{};
+    final epStates = ref.watch(episodeStatesProvider).value ??
+        const <String, EpisodeStateRecord>{};
+    final allEpisodes =
+        ref.watch(allPodcastEpisodesProvider).value ?? const <AudioTrack>[];
+    final inboxEpisodes =
+        ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[];
+    final books = ref.watch(audiobooksProvider).value ?? const <AlbumItem>[];
+
+    final entries = <({_ContinueItem item, int updatedAt})>[];
+
+    // 1. Up to 3 most recent unique music queues
+    final recentQueues = storage.loadRecentMusicQueues();
+    if (recentQueues.isNotEmpty) {
+      for (final q in recentQueues.take(3)) {
+        final saved = q.playback;
+        final track = saved.queue[saved.currentIndex];
+        if (!_canContinue(track)) continue;
+        if (track.duration > Duration.zero && saved.position >= track.duration) {
+          continue;
+        }
+        final duration = track.duration.inMilliseconds;
+        entries.add((
+          updatedAt: q.updatedAtMs,
+          item: _ContinueItem(
+            title: track.title,
+            subtitle: track.artist,
+            artworkUrl: track.artworkUrl,
+            kind: MediaKind.music,
+            progress:
+                duration > 0 ? (saved.position.inMilliseconds / duration).clamp(0.0, 1.0) : null,
+            onTap: () {
+              if (!_canContinue(track)) {
+                setState(() {});
+                return;
+              }
+              unawaited(ref.read(audioHandlerProvider).playQueue(
+                    saved.queue,
+                    initialIndex: saved.currentIndex,
+                    startPosition: saved.position,
+                  ));
+            },
+          ),
+        ));
+      }
+    } else {
+      final saved = storage.loadContinueListening(MediaKind.music);
+      if (saved != null) {
+        final track = saved.queue[saved.currentIndex];
+        if (_canContinue(track)) {
+          final duration = track.duration.inMilliseconds;
+          entries.add((
+            updatedAt: 1,
+            item: _ContinueItem(
+              title: track.title,
+              subtitle: track.artist,
+              artworkUrl: track.artworkUrl,
+              kind: MediaKind.music,
+              progress:
+                  duration > 0 ? (saved.position.inMilliseconds / duration).clamp(0.0, 1.0) : null,
+              onTap: () {
+                if (!_canContinue(track)) {
+                  setState(() {});
+                  return;
+                }
+                unawaited(ref.read(audioHandlerProvider).playQueue(
+                      saved.queue,
+                      initialIndex: saved.currentIndex,
+                      startPosition: saved.position,
+                    ));
+              },
+            ),
           ));
-        },
+        }
+      }
+    }
+
+    // 2. Up to 3 most recent in-progress podcasts (fallback: oldest in inbox)
+    final inProgressPods = <({AudioTrack ep, Duration pos, int updatedAt})>[];
+    for (final ep in allEpisodes) {
+      if (!_canContinue(ep)) continue;
+      if (epStates[ep.id]?.played == true) continue;
+      final rec = resumeMap[ep.id];
+      final pos = (rec?.position as Duration?) ?? ep.resumePosition;
+      if (pos <= Duration.zero) continue;
+      if (ep.duration > Duration.zero && pos >= ep.duration) continue;
+      inProgressPods.add((
+        ep: ep,
+        pos: pos,
+        updatedAt: (rec?.updatedAt as int?) ?? 0,
       ));
     }
-    return items;
+    inProgressPods.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    if (inProgressPods.isNotEmpty) {
+      for (final p in inProgressPods.take(3)) {
+        final dur = p.ep.duration.inMilliseconds;
+        entries.add((
+          updatedAt: p.updatedAt,
+          item: _ContinueItem(
+            title: p.ep.title,
+            subtitle: p.ep.artist,
+            artworkUrl: p.ep.artworkUrl,
+            kind: MediaKind.podcast,
+            progress: dur > 0 ? (p.pos.inMilliseconds / dur).clamp(0.0, 1.0) : null,
+            onTap: () => unawaited(
+              ref.read(audioHandlerProvider).playQueue(
+                [p.ep.copyWith(resumePosition: p.pos)],
+              ),
+            ),
+          ),
+        ));
+      }
+    } else {
+      final savedPod = storage.loadContinueListening(MediaKind.podcast);
+      if (savedPod != null &&
+          _canContinue(savedPod.queue[savedPod.currentIndex])) {
+        final track = savedPod.queue[savedPod.currentIndex];
+        final dur = track.duration.inMilliseconds;
+        entries.add((
+          updatedAt: 1,
+          item: _ContinueItem(
+            title: track.title,
+            subtitle: track.artist,
+            artworkUrl: track.artworkUrl,
+            kind: MediaKind.podcast,
+            progress: dur > 0
+                ? (savedPod.position.inMilliseconds / dur).clamp(0.0, 1.0)
+                : null,
+            onTap: () => unawaited(
+              ref.read(audioHandlerProvider).playQueue(
+                [track.copyWith(resumePosition: savedPod.position)],
+              ),
+            ),
+          ),
+        ));
+      } else if (inboxEpisodes.isNotEmpty) {
+        final oldest = inboxEpisodes.first;
+        if (_canContinue(oldest)) {
+          entries.add((
+            updatedAt: 0,
+            item: _ContinueItem(
+              title: oldest.title,
+              subtitle: oldest.artist,
+              artworkUrl: oldest.artworkUrl,
+              kind: MediaKind.podcast,
+              progress: 0.0,
+              onTap: () =>
+                  unawaited(ref.read(audioHandlerProvider).playSingle(oldest)),
+            ),
+          ));
+        }
+      }
+    }
+
+    // 3. Up to 3 most recent in-progress audiobooks
+    final inProgressBooks = <({AlbumItem book, Duration pos, int updatedAt})>[];
+    for (final b in books) {
+      final rec = resumeMap[b.id];
+      final pos = (rec?.position as Duration?) ?? b.resumePosition;
+      if (pos <= Duration.zero) continue;
+      if (b.duration > Duration.zero && pos >= b.duration) continue;
+      inProgressBooks.add((
+        book: b,
+        pos: pos,
+        updatedAt: (rec?.updatedAt as int?) ?? 0,
+      ));
+    }
+    inProgressBooks.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    if (inProgressBooks.isNotEmpty) {
+      for (final bk in inProgressBooks.take(3)) {
+        final dur = bk.book.duration.inMilliseconds;
+        entries.add((
+          updatedAt: bk.updatedAt,
+          item: _ContinueItem(
+            title: bk.book.title,
+            subtitle: bk.book.artist,
+            artworkUrl: bk.book.artworkUrl,
+            kind: MediaKind.audiobook,
+            progress: dur > 0 ? (bk.pos.inMilliseconds / dur).clamp(0.0, 1.0) : null,
+            onTap: () => Navigator.push(
+              context,
+              buildZoomFadeRoute(AlbumDetailScreen(album: bk.book)),
+            ),
+          ),
+        ));
+      }
+    } else {
+      final savedBook = storage.loadContinueListening(MediaKind.audiobook);
+      if (savedBook != null &&
+          _canContinue(savedBook.queue[savedBook.currentIndex])) {
+        final track = savedBook.queue[savedBook.currentIndex];
+        final dur = track.duration.inMilliseconds;
+        entries.add((
+          updatedAt: 1,
+          item: _ContinueItem(
+            title: track.title,
+            subtitle: track.artist,
+            artworkUrl: track.artworkUrl,
+            kind: MediaKind.audiobook,
+            progress: dur > 0
+                ? (savedBook.position.inMilliseconds / dur).clamp(0.0, 1.0)
+                : null,
+            onTap: () => unawaited(
+              ref.read(audioHandlerProvider).playQueue(
+                [track.copyWith(resumePosition: savedBook.position)],
+              ),
+            ),
+          ),
+        ));
+      }
+    }
+
+    entries.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return [for (final e in entries) e.item];
   }
 
   List<PodcastShow> _sortShowsByRecentEpisode(
@@ -842,81 +1032,101 @@ class _ContinueListeningRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final w = (MediaQuery.sizeOf(context).width - 32 - 20) / 3;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(width: 10),
-            SizedBox(
-              width: w,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: items[i].onTap,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final progressColor =
+        ThemeData.estimateBrightnessForColor(scheme.primary) == Brightness.dark
+            ? Colors.white
+            : scheme.primary;
+    return SizedBox(
+      height: w,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: items.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        itemBuilder: (context, i) {
+          final item = items[i];
+          return InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: item.onTap,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: w,
+                height: w,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: SizedBox(
-                        width: w,
-                        height: w,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ArtworkImage(
-                              url: items[i].artworkUrl,
-                              size: w,
-                              radius: 0,
-                              kind: items[i].kind,
-                            ),
-                            if (items[i].progress case final progress?)
-                              Align(
-                                alignment: Alignment.bottomCenter,
-                                child: LinearProgressIndicator(
-                                  value: progress,
-                                  minHeight: 3.5,
-                                  backgroundColor:
-                                      Colors.black.withValues(alpha: 0.65),
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    ThemeData.estimateBrightnessForColor(
-                                                scheme.primary) ==
-                                            Brightness.dark
-                                        ? Colors.white
-                                        : scheme.primary,
-                                  ),
-                                ),
-                              ),
+                    ArtworkImage(
+                      url: item.artworkUrl,
+                      size: w,
+                      radius: 0,
+                      kind: item.kind,
+                    ),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment(0, 0.05),
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Color(0xD9000000),
                           ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      items[i].title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
+                    Positioned(
+                      left: 6,
+                      right: 6,
+                      bottom: item.progress != null ? 8 : 6,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            item.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11.5,
+                              height: 1.15,
+                              shadows: [
+                                Shadow(color: Colors.black87, blurRadius: 4),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            item.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 9.5,
+                              height: 1.2,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Text(
-                      items[i].subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: scheme.onSurfaceVariant,
+                    if (item.progress case final progress?)
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 3.5,
+                          backgroundColor:
+                              Colors.black.withValues(alpha: 0.65),
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(progressColor),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
             ),
-          ],
-        ],
+          );
+        },
       ),
     );
   }
@@ -1222,6 +1432,43 @@ class _ForYouGridSection extends ConsumerWidget {
     }
 
     final label = moodLabel ?? 'For You';
+    if (speedDial.isLoading && response == null && tiles.isEmpty) {
+      const gap = 8.0;
+      const hPad = 16.0;
+      final tileSize =
+          (MediaQuery.sizeOf(context).width - (hPad * 2) - (gap * 2)) / 3;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (showHeading) const _SectionTitle('For You'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: hPad),
+            child: Column(
+              children: [
+                for (var r = 0; r < 3; r++) ...[
+                  if (r > 0) const SizedBox(height: gap),
+                  Row(
+                    children: [
+                      for (var c = 0; c < 3; c++) ...[
+                        if (c > 0) const SizedBox(width: gap),
+                        Container(
+                          width: tileSize,
+                          height: tileSize,
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     final message = speedDial.isLoading && response == null
         ? 'Loading recommendations…'
         : offline && tiles.isEmpty

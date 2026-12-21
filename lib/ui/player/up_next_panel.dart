@@ -5,6 +5,7 @@ import '../../core/audio/radio_service.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/media_context_menu.dart';
 import '../widgets/playing_indicator.dart';
 import '../widgets/simple_input_dialog.dart';
 
@@ -317,6 +318,11 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                           ],
                         ),
                         onTap: () => handler.jumpToQueueIndex(index),
+                        onLongPress: () => showMediaContextMenu(
+                          context,
+                          ref,
+                          MediaMenuTarget.track(item),
+                        ),
                       ),
                     );
                   },

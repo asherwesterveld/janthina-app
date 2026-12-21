@@ -234,6 +234,7 @@ class LibraryRepository {
 
         final playlists = await jellyfin.getPlaylists(limit: 200);
         await db.upsertPlaylists(playlists, syncGeneration: gen);
+        await db.pruneStalePlaylists(gen);
 
         await storage?.setLastWarmSyncMs(DateTime.now().millisecondsSinceEpoch);
         return;

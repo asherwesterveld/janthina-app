@@ -55,6 +55,7 @@ class _Plugin implements JanthinaPluginClient {
     int? kidsQuota,
     String? christmasWindow,
     bool debug = false,
+    bool refresh = false,
   }) async {
     moods.add(mood);
     if (unavailable) return null;
@@ -443,19 +444,12 @@ void main() {
     await openMusic(tester, container('A'));
     await tester.tap(find.text('Kids'));
     await tester.pumpAndSettle();
-    expect(find.text('Mixes'), findsOneWidget);
-    await tester.tap(find.text('Mixes'));
-    await tester.pumpAndSettle();
-    expect(find.text('Dance'), findsOneWidget);
-    expect(find.text('Adult mix'), findsNothing);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    expect(find.text('Why these?'), findsOneWidget);
+    expect(find.text('Mixes'), findsNothing);
     expect(find.text('A pin'), findsNothing);
     await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mixes'));
-    await tester.pumpAndSettle();
-    expect(find.text('Adult mix'), findsOneWidget);
+    expect(find.text('Why these?'), findsOneWidget);
   });
 
   test('invalid synced calendar dates cannot expand the seasonal window', () {

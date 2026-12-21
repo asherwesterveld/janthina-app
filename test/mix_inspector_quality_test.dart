@@ -35,6 +35,8 @@ void main() {
     const selection = SmartMixResult(name: 'Chill', mixType: 'chill', source: 'fixture', generatedAtMs: 10, tracks: [AudioTrack(id: 'track', title: 'Song', artist: 'Artist', kind: MediaKind.music)]);
     await tester.pumpWidget(ProviderScope(overrides: [authProvider.overrideWith(Auth.new), appStorageProvider.overrideWithValue(storage), janthinaPluginClientProvider.overrideWithValue(client)], child: MaterialApp(home: Builder(builder: (context) => Scaffold(body: TextButton(onPressed: () => showMixInspectorSheet(context, route: (id: 'chill', recommendation: true), mixTitle: 'Chill', selection: selection), child: const Text('Open')))))));
     await tester.tap(find.text('Open')); await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+    await tester.pumpAndSettle();
     expect(find.text('Deep Cuts'), findsOneWidget);
     expect(find.text('KIDS'), findsOneWidget);
     expect(find.text('12'), findsOneWidget);

@@ -31,11 +31,14 @@ class PodcastEpisodeTile extends ConsumerWidget {
     final dlProg = ref.watch(
       downloadProgressProvider.select((m) => m[episode.id]),
     );
+    final livePos = ref.watch(
+      resumePositionsProvider.select((a) => a.value?[episode.id]?.position),
+    );
+    final effectivePos = livePos ?? episode.resumePosition;
     final progress = isPlayed
         ? 1.0
         : (episode.duration.inMilliseconds > 0
-            ? (episode.resumePosition.inMilliseconds /
-                    episode.duration.inMilliseconds)
+            ? (effectivePos.inMilliseconds / episode.duration.inMilliseconds)
                 .clamp(0.0, 1.0)
             : 0.0);
     final progressColor =
