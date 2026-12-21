@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
@@ -1460,6 +1461,27 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   @override
   Future<void> skipToNext() async {
     if (_snapshot.queue.isEmpty) return;
+    final current = _snapshot.currentTrack;
+    if (current != null && current.kind == MediaKind.music && !current.isUnowned) {
+      final pos = _engine.position;
+      final dur = _snapshot.duration;
+      final isEarly = pos.inSeconds > 0 &&
+          (pos.inSeconds < 30 ||
+              (dur.inMilliseconds > 0 &&
+                  pos.inMilliseconds < dur.inMilliseconds * 0.20));
+      if (isEarly) {
+        unawaited(
+          _storage.queueTelemetryEvent(
+            eventType: 'early_skip',
+            itemId: current.id,
+            payloadJson: jsonEncode({
+              'elapsedSeconds': pos.inSeconds,
+              'durationSeconds': dur.inSeconds,
+            }),
+          ),
+        );
+      }
+    }
     await _saveCurrentProgress();
     final next = _snapshot.currentIndex + 1;
     final targetIdx = next < _snapshot.queue.length

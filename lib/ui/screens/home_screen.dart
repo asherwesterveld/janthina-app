@@ -952,6 +952,8 @@ class _ForYouGridSection extends ConsumerWidget {
     this.showHeading = false,
   });
 
+  static final Set<String> _loggedImpressions = {};
+
   final String? mood;
   final String? moodLabel;
   final bool offline;
@@ -999,6 +1001,25 @@ class _ForYouGridSection extends ConsumerWidget {
     }
 
     if (response != null && response.activeMood == mood) {
+      if (!offline) {
+        final newIds = response.tiles
+            .map((t) => t.id)
+            .where(_ForYouGridSection._loggedImpressions.add)
+            .toList();
+        if (newIds.isNotEmpty) {
+          final storage = ref.read(appStorageProvider);
+          unawaited(
+            Future<void>.microtask(() async {
+              for (final id in newIds) {
+                await storage.queueTelemetryEvent(
+                  eventType: 'speed_dial_impression',
+                  itemId: id,
+                );
+              }
+            }),
+          );
+        }
+      }
       final pinnedSongIds = pinned
           .where((p) => p.kind == PinnedItemKind.song)
           .map((p) => _dialTrackId(p.id))

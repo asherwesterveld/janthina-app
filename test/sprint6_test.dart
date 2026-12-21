@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:janthina/core/models/app_settings.dart';
 import 'package:janthina/core/plugin/janthina_plugin_client.dart';
+import 'package:janthina/core/storage/app_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('AppSettings Sprint 6 fields', () {
@@ -93,6 +95,35 @@ void main() {
       expect(report.selectedCount, 25);
       expect(report.includedTracks.single.title, 'Track A');
       expect(report.droppedCandidates.single.reason, 'Tag: christmas (out of window)');
+    });
+  });
+
+  group('AppStorage telemetry queue', () {
+    test('queues, loads, and clears telemetry events', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storage = AppStorage(prefs);
+
+      expect(storage.loadPendingTelemetryEvents(), isEmpty);
+
+      await storage.queueTelemetryEvent(
+        eventType: 'early_skip',
+        itemId: 'track_1',
+        payloadJson: '{"elapsedSeconds":12,"durationSeconds":200}',
+      );
+      await storage.queueTelemetryEvent(
+        eventType: 'speed_dial_impression',
+        itemId: 'mix_supermix',
+      );
+
+      final pending = storage.loadPendingTelemetryEvents();
+      expect(pending, hasLength(2));
+      expect(pending[0]['eventType'], 'early_skip');
+      expect(pending[0]['itemId'], 'track_1');
+      expect(pending[1]['eventType'], 'speed_dial_impression');
+
+      await storage.clearPendingTelemetryEvents();
+      expect(storage.loadPendingTelemetryEvents(), isEmpty);
     });
   });
 }

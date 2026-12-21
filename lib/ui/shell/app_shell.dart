@@ -126,6 +126,16 @@ class _AppShellState extends ConsumerState<AppShell>
       if (mounted) {
         await ref.read(followedArtistsProvider.notifier).syncWithPlugin();
       }
+      if (mounted && !ref.read(settingsProvider).offlineMode) {
+        final storage = ref.read(appStorageProvider);
+        final pending = storage.loadPendingTelemetryEvents();
+        if (pending.isNotEmpty) {
+          final sent = await plugin.postTelemetryEvents(pending);
+          if (sent) {
+            await storage.clearPendingTelemetryEvents();
+          }
+        }
+      }
     } catch (_) {}
   }
 
