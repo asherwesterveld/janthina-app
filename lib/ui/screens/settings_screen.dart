@@ -208,11 +208,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           SwitchListTile(
             title: const Text('Smart Downloads'),
-            subtitle: const Text('Auto-download favorites, quick picks & enabled podcasts'),
+            subtitle: const Text('Auto-download favorites & quick picks'),
             secondary: const Icon(Icons.auto_awesome_rounded),
             value: settings.smartDownloadsEnabled,
             onChanged: (v) async {
               await notifier.update(settings.copyWith(smartDownloadsEnabled: v));
+              if (v && context.mounted) {
+                final nextSettings = ref.read(settingsProvider);
+                final podcasts = ref.read(podcastsProvider);
+                unawaited(
+                  ref.read(smartDownloadServiceProvider).run(
+                        settings: nextSettings,
+                        podcasts: podcasts,
+                      ),
+                );
+              }
+            },
+          ),
+          SwitchListTile(
+            title: const Text('Auto-download inbox podcast episodes'),
+            subtitle: const Text(
+              'Automatically download all episodes in your podcast inbox',
+            ),
+            secondary: const Icon(Icons.podcasts_rounded),
+            value: settings.autoDownloadPodcastInbox,
+            onChanged: (v) async {
+              await notifier.update(
+                settings.copyWith(autoDownloadPodcastInbox: v),
+              );
               if (v && context.mounted) {
                 final nextSettings = ref.read(settingsProvider);
                 final podcasts = ref.read(podcastsProvider);

@@ -44,6 +44,65 @@ double resolveDrawerSnapTarget(double value, double velocity) {
 
 enum _VerticalDragMode { none, sheet, drawer }
 
+/// Selects the next podcast episode to suggest after [completed] finishes.
+///
+/// Priority:
+/// 1. Oldest unplayed episode in [inboxEpisodes] from the same show that is
+///    chronologically newer than [completed] (e.g. ep 17 -> ep 18, or ep 19).
+/// 2. Oldest unplayed episode in [inboxEpisodes] from the same show.
+/// 3. Oldest unplayed episode in [inboxEpisodes] across all shows.
+AudioTrack? selectNextPodcastEpisode({
+  required AudioTrack completed,
+  required List<AudioTrack> inboxEpisodes,
+  required bool Function(String episodeId) isPlayed,
+}) {
+  final eligible = inboxEpisodes
+      .where((e) => e.id != completed.id && !isPlayed(e.id))
+      .toList();
+  if (eligible.isEmpty) return null;
+
+  int compareOldestFirst(AudioTrack a, AudioTrack b) {
+    final ta = a.publishedAt;
+    final tb = b.publishedAt;
+    if (ta != null && tb != null) {
+      final cmp = ta.compareTo(tb);
+      if (cmp != 0) return cmp;
+    } else if (ta != null) {
+      return -1;
+    } else if (tb != null) {
+      return 1;
+    }
+    return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+  }
+
+  bool isSameShow(AudioTrack e) {
+    final compAlbum = (completed.album ?? '').trim().toLowerCase();
+    final eAlbum = (e.album ?? '').trim().toLowerCase();
+    if (compAlbum.isNotEmpty && eAlbum.isNotEmpty) {
+      return eAlbum == compAlbum;
+    }
+    final compArtist = completed.artist.trim().toLowerCase();
+    final eArtist = e.artist.trim().toLowerCase();
+    return compArtist.isNotEmpty && eArtist == compArtist;
+  }
+
+  final sameShow = eligible.where(isSameShow).toList()..sort(compareOldestFirst);
+  if (sameShow.isNotEmpty) {
+    final compTime = completed.publishedAt;
+    if (compTime != null) {
+      for (final ep in sameShow) {
+        if (ep.publishedAt != null && ep.publishedAt!.isAfter(compTime)) {
+          return ep;
+        }
+      }
+    }
+    return sameShow.first;
+  }
+
+  final allSorted = List<AudioTrack>.from(eligible)..sort(compareOldestFirst);
+  return allSorted.first;
+}
+
 class NowPlayingSheet extends ConsumerStatefulWidget {
   const NowPlayingSheet({
     super.key,
@@ -108,20 +167,12 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     if (completed.kind == MediaKind.podcast) {
       final epStates =
           ref.read(episodeStatesProvider).value ?? const <String, dynamic>{};
-      final allEps =
-          ref.read(allPodcastEpisodesProvider).value ?? const <AudioTrack>[];
-      final sameShow = allEps
-          .where((e) =>
-              e.id != completed.id &&
-              (e.album ?? '') == (completed.album ?? '') &&
-              epStates[e.id]?.played != true)
-          .toList();
-      if (sameShow.isNotEmpty) return sameShow.first;
       final inbox = ref.read(podcastInboxProvider).value ?? const <AudioTrack>[];
-      for (final ep in inbox) {
-        if (ep.id != completed.id) return ep;
-      }
-      return null;
+      return selectNextPodcastEpisode(
+        completed: completed,
+        inboxEpisodes: inbox,
+        isPlayed: (id) => epStates[id]?.played == true,
+      );
     }
     if (completed.kind == MediaKind.audiobook) {
       final books = ref.read(audiobooksProvider).value ?? const <AlbumItem>[];
@@ -1800,10 +1851,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               ? 'Remove from Inbox'
                               : 'Add to Inbox',
                           onPressed: () async {
-                            await ref
-                                .read(libraryDbProvider)
-                                .setEpisodeInInbox(track.id, !inInbox);
-                            ref.invalidate(podcastInboxProvider);
+                            await setPodcastEpisodeInInbox(
+                              ref,
+                              track.id,
+                              !inInbox,
+                            );
                           },
                         );
                       },

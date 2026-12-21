@@ -148,8 +148,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverAppBar(
-            floating: true,
-            snap: true,
+            pinned: true,
+            surfaceTintColor: Colors.transparent,
+            backgroundColor: Theme.of(context).colorScheme.surface,
             automaticallyImplyLeading: false,
             titleSpacing: 16,
             title: Row(
@@ -166,17 +167,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           (_HomeFilter.music, 'Music'),
                           (_HomeFilter.books, 'Books'),
                           (_HomeFilter.podcasts, 'Podcasts'),
-                        ]) ...[
-                          ChoiceChip(
-                            label: Text(entry.$2),
-                            selected: _filter == entry.$1,
-                            showCheckmark: false,
-                            visualDensity: VisualDensity.compact,
-                            onSelected: (_) =>
-                                setState(() => _filter = entry.$1),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: GestureDetector(
+                              onTap: () =>
+                                  setState(() => _filter = entry.$1),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _filter == entry.$1
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Theme.of(context)
+                                          .colorScheme
+                                          .surfaceContainerHigh
+                                          .withValues(alpha: 0.9),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  entry.$2,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: _filter == entry.$1
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: _filter == entry.$1
+                                        ? Theme.of(context)
+                                            .colorScheme
+                                            .onPrimary
+                                        : Theme.of(context)
+                                            .colorScheme
+                                            .onSurface,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                          const SizedBox(width: 8),
-                        ],
                       ],
                     ),
                   ),
@@ -260,23 +290,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ],
             ),
           ),
-          // Option 2A: Mood & Domain Filter Pills with leading clear button
+          // Mood & Domain Filter Pills with sticky clear button on the right
           Padding(
             padding: const EdgeInsets.only(top: 10, bottom: 2),
             child: SizedBox(
               height: 40,
               child: Row(
                 children: [
-                  if (mood != null)
-                    IconButton(
-                      tooltip: 'Clear mood',
-                      onPressed: () => setState(() => _activeMood = null),
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                    ),
                   Expanded(
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
-                      padding: EdgeInsets.fromLTRB(mood != null ? 2 : 16, 2, 16, 4),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        2,
+                        mood != null ? 2 : 16,
+                        4,
+                      ),
                       itemCount: moodPills.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (context, i) {
@@ -301,17 +330,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       },
                     ),
                   ),
+                  if (mood != null)
+                    IconButton(
+                      tooltip: 'Clear mood',
+                      onPressed: () => setState(() => _activeMood = null),
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                    ),
                 ],
               ),
             ),
           ),
-          // Option 2A: Speed Dial header with trailing Mixes › link (no separate Mixes shelf)
+          // For You header with trailing Mixes › link
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
             child: Row(
               children: [
                 Text(
-                  'Speed Dial',
+                  'For You',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -1158,7 +1193,7 @@ class _ForYouGridSection extends ConsumerWidget {
       );
     }
 
-    final label = moodLabel ?? 'Speed Dial';
+    final label = moodLabel ?? 'For You';
     final message = speedDial.isLoading && response == null
         ? 'Loading recommendations…'
         : offline && tiles.isEmpty
@@ -1176,47 +1211,19 @@ class _ForYouGridSection extends ConsumerWidget {
           );
     if (tiles.isEmpty) return status ?? const SizedBox.shrink();
 
-    final itemW = _shelfItemWidth(context);
-    final cols = (tiles.length / 3).ceil();
-    final scaler = MediaQuery.textScalerOf(context);
-    final rowH = itemW + 8 + 1.4 * scaler.scale(11.5) +
-        (tiles.any((t) => t.subtitle?.isNotEmpty ?? false) ? 1.4 * scaler.scale(10) : 0);
-    final totalH = rowH * 3 + 16;
+    final cappedTiles = tiles.length > 27 ? tiles.sublist(0, 27) : tiles;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (showHeading)
-          _SectionTitle(legacy ? 'Legacy picks' : 'Speed Dial')
+          _SectionTitle(legacy ? 'Legacy picks' : 'For You')
         else if (legacy)
           const _SectionTitle('Legacy picks'),
         ?status,
-        SizedBox(
-          height: totalH,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: cols,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, colIdx) {
-              final start = colIdx * 3;
-              final end = (start + 3).clamp(0, tiles.length);
-              final colTiles = tiles.sublist(start, end);
-              return SizedBox(
-                width: itemW,
-                child: Column(
-                  children: [
-                    for (var r = 0; r < colTiles.length; r++) ...[
-                      if (r > 0) const SizedBox(height: 8),
-                      _ForYouCell(
-                        key: colTiles[r].key, tile: colTiles[r], size: itemW,
-                      ),
-                    ],
-                  ],
-                ),
-              );
-            },
-          ),
+        _PaginatedForYouGrid(
+          key: ValueKey('for_you_pager_${mood ?? 'all'}'),
+          tiles: cappedTiles,
         ),
       ],
     );
@@ -1324,6 +1331,117 @@ class _ForYouGridSection extends ConsumerWidget {
   }
 }
 
+class _PaginatedForYouGrid extends StatefulWidget {
+  const _PaginatedForYouGrid({super.key, required this.tiles});
+
+  final List<_ForYouTileData> tiles;
+
+  @override
+  State<_PaginatedForYouGrid> createState() => _PaginatedForYouGridState();
+}
+
+class _PaginatedForYouGridState extends State<_PaginatedForYouGrid> {
+  final PageController _controller = PageController();
+  int _page = 0;
+
+  @override
+  void didUpdateWidget(covariant _PaginatedForYouGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final pageCount = (widget.tiles.length / 9).ceil().clamp(1, 3);
+    if (_page >= pageCount) {
+      _page = pageCount - 1;
+      if (_controller.hasClients) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_controller.hasClients) _controller.jumpToPage(_page);
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final pageCount = (widget.tiles.length / 9).ceil().clamp(1, 3);
+    const gap = 8.0;
+    const hPad = 16.0;
+    final tileSize =
+        (MediaQuery.sizeOf(context).width - (hPad * 2) - (gap * 2)) / 3;
+    final gridHeight = tileSize * 3 + gap * 2;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: gridHeight,
+          child: PageView.builder(
+            controller: _controller,
+            itemCount: pageCount,
+            onPageChanged: (idx) => setState(() => _page = idx),
+            itemBuilder: (context, pageIdx) {
+              final start = pageIdx * 9;
+              final end = (start + 9).clamp(0, widget.tiles.length);
+              final pageTiles = widget.tiles.sublist(start, end);
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: hPad),
+                child: Column(
+                  children: [
+                    for (var row = 0; row < 3; row++) ...[
+                      if (row > 0) const SizedBox(height: gap),
+                      Row(
+                        children: [
+                          for (var col = 0; col < 3; col++) ...[
+                            if (col > 0) const SizedBox(width: gap),
+                            if (row * 3 + col < pageTiles.length)
+                              _ForYouCell(
+                                key: pageTiles[row * 3 + col].key,
+                                tile: pageTiles[row * 3 + col],
+                                size: tileSize,
+                              )
+                            else
+                              SizedBox(width: tileSize, height: tileSize),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        if (pageCount > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < pageCount; i++)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: i == _page ? 16 : 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: i == _page
+                          ? scheme.primary
+                          : scheme.outlineVariant,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _ForYouCell extends StatelessWidget {
   const _ForYouCell({super.key, required this.tile, required this.size});
 
@@ -1337,91 +1455,128 @@ class _ForYouCell extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       onTap: tile.onTap,
       onLongPress: tile.onLongPress,
-      child: SizedBox(
-        width: size,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(tile.circular ? size / 2 : 10),
-              child: SizedBox(
-                width: size,
-                height: size,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (tile.previewUrls.isNotEmpty || tile.accent != null)
-                      _MixQuadPreview(
-                        previewUrls: tile.previewUrls,
-                        fallbackArtUrl: tile.artworkUrl,
-                        accent: tile.accent ?? scheme.primary,
-                        surfaceFallback: scheme.surfaceContainerHigh,
-                      )
-                    else
-                      ArtworkImage(
-                        url: tile.artworkUrl,
-                        size: size,
-                        radius: 0,
-                        circular: tile.circular,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (tile.previewUrls.isNotEmpty || tile.accent != null)
+                _MixQuadPreview(
+                  previewUrls: tile.previewUrls,
+                  fallbackArtUrl: tile.artworkUrl,
+                  accent: tile.accent ?? scheme.primary,
+                  surfaceFallback: scheme.surfaceContainerHigh,
+                )
+              else
+                ArtworkImage(
+                  url: tile.artworkUrl,
+                  size: size,
+                  radius: 0,
+                ),
+              // Dark bottom gradient scrim so overlaid title/subtitle are always readable
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment(0, 0.05),
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Color(0xD9000000),
+                    ],
+                  ),
+                ),
+              ),
+              if (tile.icon != null)
+                Positioned(
+                  top: 6,
+                  left: 6,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      shape: BoxShape.circle,
+                      border: tile.accent != null
+                          ? Border.all(color: tile.accent!)
+                          : null,
+                    ),
+                    child: Icon(
+                      tile.icon,
+                      size: 12,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              if (tile.badge?.isNotEmpty ?? false)
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black87,
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
                       ),
-                    if (tile.icon != null)
-                      Positioned(
-                        top: 6,
-                        left: 6,
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: Colors.black54,
-                            shape: BoxShape.circle,
-                            border: tile.accent != null
-                                ? Border.all(color: tile.accent!)
-                                : null,
-                          ),
-                          child: Icon(
-                            tile.icon,
-                            size: 12,
-                            color: Colors.white,
-                          ),
+                      child: Text(
+                        tile.badge!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    if (tile.badge?.isNotEmpty ?? false)
-                      Positioned(
-                        bottom: 6, left: 6, right: 6,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Colors.black87,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              child: Text(tile.badge!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white, fontSize: 10,
-                                    fontWeight: FontWeight.w700)),
-                            ),
+                    ),
+                  ),
+                ),
+              Positioned(
+                left: 6,
+                right: 6,
+                bottom: 6,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      tile.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.15,
+                        shadows: [
+                          Shadow(
+                            color: Colors.black87,
+                            blurRadius: 4,
                           ),
+                        ],
+                      ),
+                    ),
+                    if (tile.subtitle?.isNotEmpty ?? false)
+                      Text(
+                        tile.subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 9.5,
+                          height: 1.2,
                         ),
                       ),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              tile.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                height: 1.3,
-              ),
-            ),
-            if (tile.subtitle?.isNotEmpty ?? false)
-              Text(tile.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10, height: 1.3)),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1871,10 +2026,7 @@ class _PodcastInboxRow extends ConsumerWidget {
         );
       },
       onCommit: () {
-        unawaited(
-          ref.read(libraryDbProvider).setEpisodeInInbox(episode.id, false),
-        );
-        ref.invalidate(podcastInboxProvider);
+        unawaited(setPodcastEpisodeInInbox(ref, episode.id, false));
       },
       child: ListTile(
         leading: ArtworkImage(
@@ -1887,7 +2039,29 @@ class _PodcastInboxRow extends ConsumerWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
-        subtitle: Text(episode.artist, maxLines: 1),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(episode.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(
+                value: isPlayed
+                    ? 1.0
+                    : (episode.duration.inMilliseconds > 0
+                        ? (episode.resumePosition.inMilliseconds /
+                                episode.duration.inMilliseconds)
+                            .clamp(0.0, 1.0)
+                        : 0.0),
+                minHeight: 3,
+                backgroundColor: scheme.surfaceContainerHighest,
+                valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
+              ),
+            ),
+          ],
+        ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

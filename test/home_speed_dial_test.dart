@@ -291,7 +291,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('speed-dial-chill-id')), findsOneWidget);
     expect(tester.getCenter(find.byTooltip('Clear mood')).dx,
-        lessThan(tester.getCenter(find.text('Chill')).dx));
+        greaterThan(tester.getCenter(find.text('Chill')).dx));
     expect(find.byKey(const ValueKey('speed-dial-kids-id')), findsNothing);
 
     await tester.tap(find.byIcon(Icons.close_rounded));

@@ -146,10 +146,7 @@ class MediaTrackTile extends ConsumerWidget {
             );
           },
           onCommit: () {
-            unawaited(
-              ref.read(libraryDbProvider).setEpisodeInInbox(track.id, false),
-            );
-            ref.invalidate(podcastInboxProvider);
+            unawaited(setPodcastEpisodeInInbox(ref, track.id, false));
           },
           child: wrapped,
         );

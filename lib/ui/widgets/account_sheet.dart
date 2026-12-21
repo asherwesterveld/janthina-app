@@ -1,9 +1,61 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/api/jellyfin_client.dart';
+import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../screens/history_screen.dart';
 import '../screens/logs_screen.dart';
 import '../screens/settings_screen.dart';
+
+class _UserAvatarCircle extends StatelessWidget {
+  const _UserAvatarCircle({
+    required this.session,
+    required this.jellyfin,
+    required this.offlineMode,
+    required this.radius,
+  });
+
+  final JellyfinSession? session;
+  final JellyfinClient jellyfin;
+  final bool offlineMode;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fallback = CircleAvatar(
+      radius: radius,
+      backgroundColor: scheme.primaryContainer,
+      child: Text(
+        session != null && session!.username.isNotEmpty
+            ? session!.username[0].toUpperCase()
+            : 'J',
+        style: TextStyle(
+          fontSize: radius * 0.85,
+          fontWeight: FontWeight.w700,
+          color: scheme.onPrimaryContainer,
+        ),
+      ),
+    );
+    final url = (!offlineMode && session != null)
+        ? jellyfin.userAvatarUrl(session!.userId)
+        : null;
+    if (url == null || url.isEmpty) return fallback;
+    final size = radius * 2;
+    return ClipOval(
+      child: CachedNetworkImage(
+        imageUrl: url,
+        httpHeaders: jellyfin.streamHeaders,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        placeholder: (_, _) => fallback,
+        errorWidget: (_, _, _) => fallback,
+      ),
+    );
+  }
+}
 
 /// Top-left account avatar button shared by Home and Library headers.
 /// Shows a crossed-out cloud badge when [offlineMode] is enabled.
@@ -41,19 +93,11 @@ class AccountAvatarButton extends ConsumerWidget {
                 width: 1.8,
               ),
             ),
-            child: CircleAvatar(
+            child: _UserAvatarCircle(
+              session: session,
+              jellyfin: ref.watch(jellyfinClientProvider),
+              offlineMode: offlineMode,
               radius: 15,
-              backgroundColor: scheme.primaryContainer,
-              child: Text(
-                session != null && session.username.isNotEmpty
-                    ? session.username[0].toUpperCase()
-                    : 'J',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onPrimaryContainer,
-                ),
-              ),
             ),
           ),
           if (offlineMode)
@@ -104,17 +148,11 @@ void showAccountSheet(
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: scheme.primaryContainer,
-                    child: Text(
-                      session != null && session.username.isNotEmpty
-                          ? session.username[0].toUpperCase()
-                          : 'J',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onPrimaryContainer,
-                      ),
-                    ),
+                  leading: _UserAvatarCircle(
+                    session: session,
+                    jellyfin: cRef.watch(jellyfinClientProvider),
+                    offlineMode: settings.offlineMode,
+                    radius: 20,
                   ),
                   title: Text(
                     session != null

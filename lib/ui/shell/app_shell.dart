@@ -271,6 +271,7 @@ class _AppShellState extends ConsumerState<AppShell>
                     SearchScreen(
                       tabIndexListenable: _tabIndexNotifier,
                       focusTickListenable: _searchFocusTickNotifier,
+                      onOpenLogin: () => setState(() => _skippedLogin = false),
                     ),
                   )
                 else

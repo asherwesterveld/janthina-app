@@ -104,45 +104,43 @@ class _SwipeWithInlineUndoState extends State<SwipeWithInlineUndo>
 
     final countdown = widget.countdown ?? _countdownCtrl;
     if (_pendingRemoval || widget.countdown != null) {
-      final scheme = Theme.of(context).colorScheme;
       return AnimatedSize(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
         child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          clipBehavior: Clip.antiAlias,
+          constraints: const BoxConstraints(minHeight: 72),
+          color: widget.swipeLeftTint.withValues(alpha: 0.18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
                 child: Row(
                   children: [
                     Icon(
                       widget.swipeLeftIcon,
-                      size: 18,
+                      size: 20,
                       color: widget.swipeLeftTint,
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         widget.undoLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
                             ),
                       ),
                     ),
                     TextButton(
                       onPressed: widget.onUndo ?? _undo,
-                      child: const Text(
+                      child: Text(
                         'UNDO',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: widget.swipeLeftTint,
+                        ),
                       ),
                     ),
                   ],

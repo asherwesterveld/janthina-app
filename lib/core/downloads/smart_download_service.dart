@@ -7,9 +7,9 @@ import '../storage/app_storage.dart';
 import '../storage/library_db.dart';
 import 'download_manager.dart';
 
-/// Background smart-download orchestrator that caches podcast episodes (for
-/// shows with autoDownload enabled) and favorite / quick-pick music tracks
-/// within the configured storage cap.
+/// Background smart-download orchestrator that caches inbox podcast episodes
+/// (when global auto-download is enabled) and favorite / quick-pick music
+/// tracks within the configured storage cap.
 class SmartDownloadService {
   SmartDownloadService({
     required this.downloadManager,
@@ -50,31 +50,38 @@ class SmartDownloadService {
           budgetBytes == null ||
           downloadManager.state.totalBytes < budgetBytes;
 
-      // Phase 1: Podcasts with autoDownload enabled (up to 3 latest each)
-      for (final show in podcasts) {
-        if (added >= maxNewPerRun || !hasRoom()) break;
-        final cfg = await db.getShowSettings(show.feedUrl);
-        if (!cfg.autoDownload) continue;
+      // Phase 1: Global auto-download for podcast inbox episodes only
+      if (settings.autoDownloadPodcastInbox) {
+        final showSettings = await db.getAllShowSettings();
+        final epStates = await db.getEpisodeStates();
+        for (final show in podcasts) {
+          if (added >= maxNewPerRun || !hasRoom()) break;
+          final autoInbox = showSettings[show.feedUrl]?.autoAddToInbox ?? true;
+          if (!autoInbox) continue;
 
-        try {
-          await podcastService.refreshFeedIntoDb(show.feedUrl, db);
-          final episodes = await db.getCachedEpisodes(show.feedUrl, limit: 3);
-          for (final ep in episodes) {
-            if (added >= maxNewPerRun || !hasRoom()) break;
-            if (downloadManager.state.isDownloaded(ep.id) ||
-                downloadManager.state.isDownloading(ep.id)) {
-              continue;
+          try {
+            await podcastService.refreshFeedIntoDb(show.feedUrl, db);
+            final episodes = await db.getCachedEpisodes(show.feedUrl, limit: 50);
+            for (final ep in episodes) {
+              if (added >= maxNewPerRun || !hasRoom()) break;
+              final st = epStates[ep.id];
+              final inInbox = st == null || st.inboxState != -1;
+              if (!inInbox) continue;
+              if (downloadManager.state.isDownloaded(ep.id) ||
+                  downloadManager.state.isDownloading(ep.id)) {
+                continue;
+              }
+              await downloadManager.downloadTrack(
+                ep,
+                maxCapMb: capMb,
+                isSmart: true,
+              );
+              if (downloadManager.state.isDownloaded(ep.id)) {
+                added++;
+              }
             }
-            await downloadManager.downloadTrack(
-              ep,
-              maxCapMb: capMb,
-              isSmart: true,
-            );
-            if (downloadManager.state.isDownloaded(ep.id)) {
-              added++;
-            }
-          }
-        } catch (_) {}
+          } catch (_) {}
+        }
       }
 
       // Phase 2: Favorite & Quick-Pick Music from Jellyfin (fallback: local DB)

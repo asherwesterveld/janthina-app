@@ -442,22 +442,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ),
 
-            // Row 2 — Dynamic Category Filter Chips + Sticky × Clear
+            // Row 2 — Dynamic Category Filter Chips + Sticky × Clear (right)
             if (categories.isNotEmpty)
               SizedBox(
                 height: 40,
                 child: Row(
                   children: [
-                    if (_category != null)
-                      IconButton(
-                        tooltip: 'Clear category',
-                        onPressed: () => setState(() => _category = null),
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                      ),
                     Expanded(
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        padding: EdgeInsets.fromLTRB(_category != null ? 2 : 16, 2, 16, 4),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          2,
+                          _category != null ? 2 : 16,
+                          4,
+                        ),
                         itemCount: categories.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 8),
                         itemBuilder: (context, i) {
@@ -483,6 +482,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         },
                       ),
                     ),
+                    if (_category != null)
+                      IconButton(
+                        tooltip: 'Clear category',
+                        onPressed: () => setState(() => _category = null),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                      ),
                   ],
                 ),
               ),
@@ -733,8 +738,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }).toList(),
       (p) => p.title,
     );
+    final inboxEpisodes =
+        ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[];
     final episodes = _applySort(
-      allPodcastEps
+      inboxEpisodes
           .where((e) => !downloadsOnly || dlIds.contains(e.id))
           .toList(),
       (e) => e.title,
@@ -1018,17 +1025,43 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               color: isPlayed ? scheme.onSurfaceVariant : null,
             ),
           ),
-          subtitle: Row(
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              if (dlIds.contains(ep.id)) ...[
-                Icon(Icons.check_circle_rounded, size: 13, color: scheme.primary),
-                const SizedBox(width: 4),
-              ],
-              Expanded(
-                child: Text(
-                  ep.artist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              Row(
+                children: [
+                  if (dlIds.contains(ep.id)) ...[
+                    Icon(
+                      Icons.check_circle_rounded,
+                      size: 13,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  Expanded(
+                    child: Text(
+                      ep.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: LinearProgressIndicator(
+                  value: isPlayed
+                      ? 1.0
+                      : (ep.duration.inMilliseconds > 0
+                          ? (ep.resumePosition.inMilliseconds /
+                                  ep.duration.inMilliseconds)
+                              .clamp(0.0, 1.0)
+                          : 0.0),
+                  minHeight: 3,
+                  backgroundColor: scheme.surfaceContainerHighest,
+                  valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
                 ),
               ),
             ],
@@ -1075,7 +1108,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           undoLabel: 'Removed from inbox',
           swipeLeftIcon: Icons.inbox_rounded,
           onCommit: () =>
-              ref.read(libraryDbProvider).setEpisodeInInbox(ep.id, false),
+              unawaited(setPodcastEpisodeInInbox(ref, ep.id, false)),
           rightBackground: _swipeBg(
             Icons.check_circle_outline_rounded,
             isPlayed ? 'Unplayed' : 'Played',

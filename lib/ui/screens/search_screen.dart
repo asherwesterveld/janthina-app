@@ -7,9 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/discovery/discovery_service.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../widgets/account_sheet.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/edge_safe_dismissible.dart';
 import '../widgets/external_links.dart';
+import '../widgets/media_context_menu.dart';
 import 'detail_screens.dart';
 
 const double _kSearchRowHeight = 68.0;
@@ -93,10 +96,12 @@ class SearchScreen extends ConsumerStatefulWidget {
     super.key,
     this.tabIndexListenable,
     this.focusTickListenable,
+    this.onOpenLogin,
   });
 
   final ValueListenable<int>? tabIndexListenable;
   final ValueListenable<int>? focusTickListenable;
+  final VoidCallback? onOpenLogin;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
@@ -107,6 +112,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _focusNode = FocusNode();
   Timer? _debounce;
   bool _loading = false;
+  bool _libraryOnly = false;
   SearchCategory? _filter;
   SearchResults _results = const SearchResults();
   DiscoveryBundle _discovery = const DiscoveryBundle();
@@ -458,11 +464,23 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final offlineMode = settings.offlineMode;
     final dlState = ref.watch(downloadsProvider);
 
+    final hideExternal = offlineMode || _libraryOnly;
+    final subFeedUrls = subs.map((s) => s.feedUrl).toSet();
     final displayedResults = offlineMode
         ? _buildOfflineSearchResults(query, _results, dlState.items.values, subs)
-        : _results;
+        : (_libraryOnly
+            ? SearchResults(
+                songs: _results.songs,
+                albums: _results.albums,
+                artists: _results.artists,
+                audiobooks: _results.audiobooks,
+                podcasts: _results.podcasts
+                    .where((p) => subFeedUrls.contains(p.feedUrl))
+                    .toList(),
+              )
+            : _results);
 
-    final unownedTracks = offlineMode
+    final unownedTracks = hideExternal
         ? const <DiscoveryTrack>[]
         : _discovery.tracks
             .where((d) => !displayedResults.songs.any((s) =>
@@ -471,20 +489,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             .toList();
     final unownedAudioTracks =
         unownedTracks.map((d) => d.toPreviewAudioTrack()).toList();
-    final unownedAlbums = offlineMode
+    final unownedAlbums = hideExternal
         ? const <AlbumItem>[]
         : _discovery.albums
             .where((a) => !displayedResults.albums.any((owned) =>
                 owned.title.toLowerCase() == a.title.toLowerCase() &&
                 owned.artist.toLowerCase().contains(a.artist.toLowerCase())))
             .toList();
-    final unownedArtists = offlineMode
+    final unownedArtists = hideExternal
         ? const <ArtistItem>[]
         : _discovery.artists
             .where((a) => !displayedResults.artists.any(
                 (owned) => owned.name.toLowerCase() == a.name.toLowerCase()))
             .toList();
-    final unownedBooks = offlineMode
+    final unownedBooks = hideExternal
         ? const <AlbumItem>[]
         : _discovery.audiobooks
             .where((b) => !displayedResults.audiobooks.any(
@@ -495,34 +513,67 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         unownedArtists.isNotEmpty ||
         unownedBooks.isNotEmpty;
 
+    final scheme = Theme.of(context).colorScheme;
     return SafeArea(
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
-              controller: _ctrl,
-              focusNode: _focusNode,
-              onChanged: _onQueryChanged,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (q) {
-                unawaited(_recordQuery(q));
-                unawaited(_runSearch(q));
-              },
-              decoration: InputDecoration(
-                hintText: 'Songs, albums, podcasts, or RSS URL...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: query.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () {
-                          _ctrl.clear();
-                          _onQueryChanged('');
-                          _focusNode.requestFocus();
-                        },
-                      )
-                    : null,
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
+            child: Row(
+              children: [
+                AccountAvatarButton(
+                  onOpenLogin: widget.onOpenLogin ?? () {},
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _ctrl,
+                    focusNode: _focusNode,
+                    onChanged: _onQueryChanged,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (q) {
+                      unawaited(_recordQuery(q));
+                      unawaited(_runSearch(q));
+                    },
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: _libraryOnly
+                          ? 'Search your library...'
+                          : 'Songs, albums, podcasts, or RSS URL...',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: query.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: () {
+                                _ctrl.clear();
+                                _onQueryChanged('');
+                                _focusNode.requestFocus();
+                              },
+                            )
+                          : null,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: _libraryOnly
+                      ? 'Searching library only'
+                      : 'Search library only',
+                  style: _libraryOnly
+                      ? IconButton.styleFrom(
+                          backgroundColor: scheme.primaryContainer,
+                          foregroundColor: scheme.primary,
+                        )
+                      : null,
+                  icon: Icon(
+                    _libraryOnly
+                        ? Icons.library_music_rounded
+                        : Icons.library_music_outlined,
+                  ),
+                  onPressed: () =>
+                      setState(() => _libraryOnly = !_libraryOnly),
+                ),
+              ],
             ),
           ),
           if (query.startsWith('http://') || query.startsWith('https://'))
@@ -568,28 +619,57 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ),
           if (query.isNotEmpty)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+            SizedBox(
+              height: 40,
               child: Row(
                 children: [
-                  for (final entry in const [
-                    (SearchCategory.songs, 'Songs'),
-                    (SearchCategory.albums, 'Albums'),
-                    (SearchCategory.artists, 'Artists'),
-                    (SearchCategory.books, 'Books'),
-                    (SearchCategory.podcasts, 'Podcasts'),
-                  ]) ...[
-                    ChoiceChip(
-                      label: Text(entry.$2),
-                      selected: _filter == entry.$1,
-                      showCheckmark: false,
-                      onSelected: (sel) => setState(
-                        () => _filter = sel ? entry.$1 : null,
+                  Expanded(
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        2,
+                        _filter != null ? 2 : 16,
+                        4,
                       ),
+                      itemCount: 5,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, i) {
+                        const entries = [
+                          (SearchCategory.songs, 'Songs'),
+                          (SearchCategory.albums, 'Albums'),
+                          (SearchCategory.artists, 'Artists'),
+                          (SearchCategory.books, 'Books'),
+                          (SearchCategory.podcasts, 'Podcasts'),
+                        ];
+                        final entry = entries[i];
+                        final selected = _filter == entry.$1;
+                        return FilterChip(
+                          label: Text(entry.$2),
+                          selected: selected,
+                          showCheckmark: false,
+                          selectedColor: scheme.primary,
+                          labelStyle: TextStyle(
+                            color: selected ? Colors.black : scheme.onSurface,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          onSelected: (_) => setState(
+                            () => _filter = selected ? null : entry.$1,
+                          ),
+                        );
+                      },
                     ),
-                    const SizedBox(width: 8),
-                  ],
+                  ),
+                  if (_filter != null)
+                    IconButton(
+                      tooltip: 'Clear filter',
+                      onPressed: () => setState(() => _filter = null),
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                    ),
                 ],
               ),
             ),
@@ -931,6 +1011,62 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
+  Widget _wrapFilteredQueueSwipe({
+    required Key key,
+    required Widget child,
+    required Future<void> Function() onPlayNext,
+    required Future<void> Function() onAddToQueue,
+  }) {
+    if (_filter == null) return child;
+    const rightTint = Color(0xFFF59E0B);
+    const leftTint = Color(0xFF3B82F6);
+    return EdgeSafeDismissible(
+      key: key,
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 16),
+        color: rightTint.withValues(alpha: 0.2),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.playlist_play_rounded, color: rightTint),
+            SizedBox(width: 8),
+            Text(
+              'Play next',
+              style: TextStyle(color: rightTint, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+      secondaryBackground: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 16),
+        color: leftTint.withValues(alpha: 0.2),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Add to queue',
+              style: TextStyle(color: leftTint, fontWeight: FontWeight.w600),
+            ),
+            SizedBox(width: 8),
+            Icon(Icons.queue_music_rounded, color: leftTint),
+          ],
+        ),
+      ),
+      confirmDismiss: (direction) async {
+        unawaited(HapticFeedback.lightImpact());
+        if (direction == DismissDirection.startToEnd) {
+          await onPlayNext();
+        } else {
+          await onAddToQueue();
+        }
+        return false;
+      },
+      child: child,
+    );
+  }
+
   Widget _buildResultsList({
     required BuildContext context,
     required String query,
@@ -948,39 +1084,63 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
     final songTiles = <Widget>[
       for (final song in displayedResults.songs)
-        ListTile(
-          contentPadding: tilePadding,
-          leading: ArtworkImage(url: song.artworkUrl, size: 48),
-          title: Text(
-            song.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: Text(
-            song.artist,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: IconButton(
-            icon: const Icon(Icons.more_vert_rounded, size: 20),
-            onPressed: () => showTrackOptionsSheet(context, ref, song),
-          ),
-          onTap: () {
-            _focusNode.unfocus();
-            unawaited(
-              _recordSelection(
-                RecentSearchSelection(
-                  id: song.id,
-                  kind: RecentSelectionKind.song,
-                  title: song.title,
-                  subtitle: song.artist,
-                  artworkUrl: song.artworkUrl,
-                  payload: _trackToPayload(song),
-                ),
-              ),
-            );
-            unawaited(playTrackWithRadio(ref, song));
+        _wrapFilteredQueueSwipe(
+          key: ValueKey('search_swipe_song_${song.id}'),
+          onPlayNext: () async {
+            await ref.read(audioHandlerProvider).enqueueNext(song);
+            if (context.mounted) {
+              showAppToast(context, ref, 'Playing "${song.title}" next');
+            }
           },
+          onAddToQueue: () async {
+            await ref.read(audioHandlerProvider).enqueueLast(song);
+            if (context.mounted) {
+              showAppToast(context, ref, 'Added "${song.title}" to queue');
+            }
+          },
+          child: ListTile(
+            contentPadding: tilePadding,
+            leading: ArtworkImage(url: song.artworkUrl, size: 48),
+            title: Text(
+              song.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              song.artist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: IconButton(
+              icon: const Icon(Icons.more_vert_rounded, size: 20),
+              onPressed: () => showMediaContextMenu(
+                context,
+                ref,
+                MediaMenuTarget.track(song),
+              ),
+            ),
+            onLongPress: () => showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.track(song),
+            ),
+            onTap: () {
+              _focusNode.unfocus();
+              unawaited(
+                _recordSelection(
+                  RecentSearchSelection(
+                    id: song.id,
+                    kind: RecentSelectionKind.song,
+                    title: song.title,
+                    subtitle: song.artist,
+                    artworkUrl: song.artworkUrl,
+                    payload: _trackToPayload(song),
+                  ),
+                ),
+              );
+              unawaited(playTrackWithRadio(ref, song));
+            },
+          ),
         ),
       for (var i = 0; i < unownedTracks.length; i++)
         GrayscaleIf(
@@ -1011,13 +1171,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
                 IconButton(
                   icon: const Icon(Icons.more_vert_rounded, size: 20),
-                  onPressed: () => showTrackOptionsSheet(
+                  onPressed: () => showMediaContextMenu(
                     context,
                     ref,
-                    unownedAudioTracks[i],
+                    MediaMenuTarget.track(unownedAudioTracks[i]),
                   ),
                 ),
               ],
+            ),
+            onLongPress: () => showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.track(unownedAudioTracks[i]),
             ),
             onTap: () {
               _focusNode.unfocus();
@@ -1047,23 +1212,48 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
     final albumTiles = <Widget>[
       for (final album in displayedResults.albums)
-        ListTile(
-          contentPadding: tilePadding,
-          leading: Hero(
-            tag: 'search_album_${album.id}',
-            child: ArtworkImage(url: album.artworkUrl, size: 48),
-          ),
-          title: Text(
-            album.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: Text(
-            album.artist,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          onTap: () {
+        _wrapFilteredQueueSwipe(
+          key: ValueKey('search_swipe_album_${album.id}'),
+          onPlayNext: () async {
+            final tracks =
+                await ref.read(libraryRepositoryProvider).getAlbumTracks(album.id);
+            for (final t in tracks.reversed) {
+              await ref.read(audioHandlerProvider).enqueueNext(t);
+            }
+            if (context.mounted) {
+              showAppToast(context, ref, 'Playing "${album.title}" next');
+            }
+          },
+          onAddToQueue: () async {
+            final tracks =
+                await ref.read(libraryRepositoryProvider).getAlbumTracks(album.id);
+            await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
+            if (context.mounted) {
+              showAppToast(context, ref, 'Added "${album.title}" to queue');
+            }
+          },
+          child: ListTile(
+            contentPadding: tilePadding,
+            leading: Hero(
+              tag: 'search_album_${album.id}',
+              child: ArtworkImage(url: album.artworkUrl, size: 48),
+            ),
+            title: Text(
+              album.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              album.artist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onLongPress: () => showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.album(album),
+            ),
+            onTap: () {
             _focusNode.unfocus();
             unawaited(
               _recordSelection(
@@ -1087,6 +1277,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             );
           },
+        ),
         ),
       for (final album in unownedAlbums)
         GrayscaleIf(
@@ -1114,6 +1305,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               album: album.title,
               kind: 'album',
               externalId: album.id,
+            ),
+            onLongPress: () => showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.album(album),
             ),
             onTap: () {
               _focusNode.unfocus();
@@ -1158,6 +1354,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
+          onLongPress: () => showMediaContextMenu(
+            context,
+            ref,
+            MediaMenuTarget.artist(artist),
+          ),
           onTap: () {
             _focusNode.unfocus();
             unawaited(
@@ -1201,6 +1402,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               kind: 'artist',
               externalId: artist.id,
             ),
+            onLongPress: () => showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.artist(artist),
+            ),
             onTap: () {
               _focusNode.unfocus();
               unawaited(
@@ -1228,44 +1434,70 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
     final bookTiles = <Widget>[
       for (final book in displayedResults.audiobooks)
-        ListTile(
-          contentPadding: tilePadding,
-          leading: ArtworkImage(
-            url: book.artworkUrl,
-            size: 48,
-            kind: MediaKind.audiobook,
-          ),
-          title: Text(
-            book.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: Text(
-            book.artist,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          onTap: () {
-            _focusNode.unfocus();
-            unawaited(
-              _recordSelection(
-                RecentSearchSelection(
-                  id: book.id,
-                  kind: RecentSelectionKind.book,
-                  title: book.title,
-                  subtitle: book.artist,
-                  artworkUrl: book.artworkUrl,
-                  payload: _albumToPayload(book),
-                ),
-              ),
-            );
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => AlbumDetailScreen(album: book),
-              ),
-            );
+        _wrapFilteredQueueSwipe(
+          key: ValueKey('search_swipe_book_${book.id}'),
+          onPlayNext: () async {
+            final tracks =
+                await ref.read(libraryRepositoryProvider).getAlbumTracks(book.id);
+            for (final t in tracks.reversed) {
+              await ref.read(audioHandlerProvider).enqueueNext(t);
+            }
+            if (context.mounted) {
+              showAppToast(context, ref, 'Playing "${book.title}" next');
+            }
           },
+          onAddToQueue: () async {
+            final tracks =
+                await ref.read(libraryRepositoryProvider).getAlbumTracks(book.id);
+            await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
+            if (context.mounted) {
+              showAppToast(context, ref, 'Added "${book.title}" to queue');
+            }
+          },
+          child: ListTile(
+            contentPadding: tilePadding,
+            leading: ArtworkImage(
+              url: book.artworkUrl,
+              size: 48,
+              kind: MediaKind.audiobook,
+            ),
+            title: Text(
+              book.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              book.artist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onLongPress: () => showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.album(book),
+            ),
+            onTap: () {
+              _focusNode.unfocus();
+              unawaited(
+                _recordSelection(
+                  RecentSearchSelection(
+                    id: book.id,
+                    kind: RecentSelectionKind.book,
+                    title: book.title,
+                    subtitle: book.artist,
+                    artworkUrl: book.artworkUrl,
+                    payload: _albumToPayload(book),
+                  ),
+                ),
+              );
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AlbumDetailScreen(album: book),
+                ),
+              );
+            },
+          ),
         ),
       for (final book in unownedBooks)
         GrayscaleIf(
@@ -1286,6 +1518,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               book.artist,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+            ),
+            onLongPress: () => showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.album(book),
             ),
             onTap: () {
               _focusNode.unfocus();
@@ -1346,6 +1583,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 notifier.subscribe(show);
               }
             },
+          ),
+          onLongPress: () => showMediaContextMenu(
+            context,
+            ref,
+            MediaMenuTarget.podcastShow(show),
           ),
           onTap: () {
             _focusNode.unfocus();

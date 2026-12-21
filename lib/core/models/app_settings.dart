@@ -46,6 +46,7 @@ class AppSettings {
     this.offlineMode = false,
     this.smartDownloadsEnabled = true,
     this.smartDownloadCapMb = 2048,
+    this.autoDownloadPodcastInbox = false,
     this.autoDeletePlayedPodcasts = true,
     this.kidsSpeedDialQuota = 2,
     this.christmasStartMonth = 11,
@@ -61,6 +62,7 @@ class AppSettings {
   final bool offlineMode;
   final bool smartDownloadsEnabled;
   final int smartDownloadCapMb;
+  final bool autoDownloadPodcastInbox;
   final bool autoDeletePlayedPodcasts;
   final int kidsSpeedDialQuota;
   final int christmasStartMonth;
@@ -95,6 +97,7 @@ class AppSettings {
     bool? offlineMode,
     bool? smartDownloadsEnabled,
     int? smartDownloadCapMb,
+    bool? autoDownloadPodcastInbox,
     bool? autoDeletePlayedPodcasts,
     int? kidsSpeedDialQuota,
     int? christmasStartMonth,
@@ -111,6 +114,8 @@ class AppSettings {
       smartDownloadsEnabled:
           smartDownloadsEnabled ?? this.smartDownloadsEnabled,
       smartDownloadCapMb: smartDownloadCapMb ?? this.smartDownloadCapMb,
+      autoDownloadPodcastInbox:
+          autoDownloadPodcastInbox ?? this.autoDownloadPodcastInbox,
       autoDeletePlayedPodcasts:
           autoDeletePlayedPodcasts ?? this.autoDeletePlayedPodcasts,
       kidsSpeedDialQuota:
@@ -174,6 +179,7 @@ class AppSettings {
         'offlineMode': offlineMode,
         'smartDownloadsEnabled': smartDownloadsEnabled,
         'smartDownloadCapMb': smartDownloadCapMb,
+        'autoDownloadPodcastInbox': autoDownloadPodcastInbox,
         'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
         'kidsSpeedDialQuota': kidsSpeedDialQuota,
         'christmasStartMonth': christmasStartMonth,
@@ -198,6 +204,8 @@ class AppSettings {
       smartDownloadsEnabled:
           (json['smartDownloadsEnabled'] as bool?) ?? true,
       smartDownloadCapMb: (json['smartDownloadCapMb'] as int?) ?? 2048,
+      autoDownloadPodcastInbox:
+          (json['autoDownloadPodcastInbox'] as bool?) ?? false,
       autoDeletePlayedPodcasts:
           (json['autoDeletePlayedPodcasts'] as bool?) ?? true,
       kidsSpeedDialQuota:
@@ -216,6 +224,7 @@ class AppSettings {
           offlineMode == other.offlineMode &&
           smartDownloadsEnabled == other.smartDownloadsEnabled &&
           smartDownloadCapMb == other.smartDownloadCapMb &&
+          autoDownloadPodcastInbox == other.autoDownloadPodcastInbox &&
           autoDeletePlayedPodcasts == other.autoDeletePlayedPodcasts &&
           kidsSpeedDialQuota == other.kidsSpeedDialQuota &&
           christmasStartMonth == other.christmasStartMonth &&
@@ -232,6 +241,7 @@ class AppSettings {
         offlineMode,
         smartDownloadsEnabled,
         smartDownloadCapMb,
+        autoDownloadPodcastInbox,
         autoDeletePlayedPodcasts,
         kidsSpeedDialQuota,
         christmasStartMonth,

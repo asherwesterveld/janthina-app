@@ -945,6 +945,18 @@ final podcastInboxRefreshProvider = FutureProvider<void>((ref) async {
   );
 });
 
+Future<void> setPodcastEpisodeInInbox(
+  WidgetRef ref,
+  String episodeId,
+  bool inInbox,
+) async {
+  await ref.read(libraryDbProvider).setEpisodeInInbox(episodeId, inInbox);
+  if (!inInbox && ref.read(downloadsProvider).isDownloaded(episodeId)) {
+    await ref.read(downloadManagerProvider).deleteDownload(episodeId);
+  }
+  ref.invalidate(podcastInboxProvider);
+}
+
 final podcastInboxProvider = StreamProvider<List<AudioTrack>>((ref) async* {
   final shows = ref.watch(podcastsProvider);
   if (shows.isEmpty) {

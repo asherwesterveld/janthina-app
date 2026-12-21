@@ -456,6 +456,12 @@ class JellyfinClient {
     return '${s.serverUrl}/Items/$itemId/Images/Primary?fillWidth=$maxWidth&quality=85$tagPart&profile=$_artScope';
   }
 
+  String? userAvatarUrl(String userId) {
+    final s = _session;
+    if (s == null || s.serverUrl.isEmpty || userId.isEmpty) return null;
+    return '${s.serverUrl}/Users/$userId/Images/Primary?quality=90&maxWidth=160';
+  }
+
   /// Rewrites a cached Jellyfin `/Items/` image URL to [currentServerUrl] when
   /// the server origin changes, leaving external (Deezer/iTunes/RSS) URLs untouched.
   static String? rewriteServerOrigin(String? url, String? currentServerUrl) {

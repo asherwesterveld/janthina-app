@@ -202,10 +202,7 @@ class _PodcastEpisodeDetailScreenState
                     : null,
                 tooltip: inInbox ? 'Remove from Inbox' : 'Add to Inbox',
                 onPressed: () async {
-                  await ref
-                      .read(libraryDbProvider)
-                      .setEpisodeInInbox(ep.id, !inInbox);
-                  ref.invalidate(podcastInboxProvider);
+                  await setPodcastEpisodeInInbox(ref, ep.id, !inInbox);
                 },
               ),
               IconButton(

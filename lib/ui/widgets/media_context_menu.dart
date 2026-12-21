@@ -998,9 +998,7 @@ class _MediaContextMenuSheetState
             title: Text(inInbox ? 'Remove from inbox' : 'Add to inbox'),
             onTap: () async {
               Navigator.pop(context);
-              await ref
-                  .read(libraryDbProvider)
-                  .setEpisodeInInbox(ep.id, !inInbox);
+              await setPodcastEpisodeInInbox(ref, ep.id, !inInbox);
             },
           ),
           ListTile(

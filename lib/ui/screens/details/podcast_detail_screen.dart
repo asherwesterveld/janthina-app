@@ -90,17 +90,15 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
         builder: (_) => _PodcastSettingsSheet(
           title: widget.show.title,
           initialAutoInbox: cfg.autoAddToInbox,
-          initialAutoDownload: cfg.autoDownload,
           initialSpeed: speed,
           onSave: ({
             required bool autoAddToInbox,
-            required bool autoDownload,
             required double defaultSpeed,
           }) async {
             await db.saveShowSettings(
               widget.show.feedUrl,
               autoAddToInbox: autoAddToInbox,
-              autoDownload: autoDownload,
+              autoDownload: false,
               defaultSpeed: defaultSpeed,
             );
             ref.invalidate(podcastInboxProvider);
@@ -462,8 +460,7 @@ class _PodcastEpisodeRow extends ConsumerWidget {
           await db.setEpisodePlayed(episode.id, !isPlayed);
           return false;
         }
-        await db.setEpisodeInInbox(episode.id, isHiddenFromInbox);
-        ref.invalidate(podcastInboxProvider);
+        await setPodcastEpisodeInInbox(ref, episode.id, isHiddenFromInbox);
         if (context.mounted) {
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
@@ -618,8 +615,7 @@ class _PodcastEpisodeRow extends ConsumerWidget {
                     tooltip:
                         isHiddenFromInbox ? 'Add to Inbox' : 'Remove from Inbox',
                     onPressed: () async {
-                      await db.setEpisodeInInbox(episode.id, isHiddenFromInbox);
-                      ref.invalidate(podcastInboxProvider);
+                      await setPodcastEpisodeInInbox(ref, episode.id, isHiddenFromInbox);
                     },
                   ),
                 ],
@@ -636,7 +632,6 @@ class _PodcastSettingsSheet extends StatefulWidget {
   const _PodcastSettingsSheet({
     required this.title,
     required this.initialAutoInbox,
-    required this.initialAutoDownload,
     required this.initialSpeed,
     required this.onSave,
     this.onKeepLatest3,
@@ -645,11 +640,9 @@ class _PodcastSettingsSheet extends StatefulWidget {
 
   final String title;
   final bool initialAutoInbox;
-  final bool initialAutoDownload;
   final double initialSpeed;
   final Future<void> Function({
     required bool autoAddToInbox,
-    required bool autoDownload,
     required double defaultSpeed,
   }) onSave;
   final Future<void> Function()? onKeepLatest3;
@@ -661,7 +654,6 @@ class _PodcastSettingsSheet extends StatefulWidget {
 
 class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
   late bool _autoInbox;
-  late bool _autoDl;
   late double _speed;
   late final TextEditingController _speedCtrl;
 
@@ -669,7 +661,6 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
   void initState() {
     super.initState();
     _autoInbox = widget.initialAutoInbox;
-    _autoDl = widget.initialAutoDownload;
     _speed = widget.initialSpeed;
     _speedCtrl = TextEditingController(text: _speed.toStringAsFixed(2));
   }
@@ -684,7 +675,6 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
     unawaited(
       widget.onSave(
         autoAddToInbox: _autoInbox,
-        autoDownload: _autoInbox ? _autoDl : false,
         defaultSpeed: _speed,
       ),
     );
@@ -713,25 +703,9 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
               title: const Text('Auto-add new episodes to Inbox'),
               value: _autoInbox,
               onChanged: (v) {
-                setState(() {
-                  _autoInbox = v;
-                  if (!v) _autoDl = false;
-                });
+                setState(() => _autoInbox = v);
                 _save();
               },
-            ),
-            Padding(
-              padding: const EdgeInsets.only(left: 24),
-              child: SwitchListTile(
-                title: const Text('Auto-download Inbox episodes'),
-                value: _autoInbox && _autoDl,
-                onChanged: _autoInbox
-                    ? (v) {
-                        setState(() => _autoDl = v);
-                        _save();
-                      }
-                    : null,
-              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
