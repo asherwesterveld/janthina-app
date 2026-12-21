@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+/// Shared horizontal dismiss threshold across all lists (Library, Queue,
+/// Playlists, Albums, Search, and Podcast Inbox) so swipes are deliberate.
+const double kDefaultSwipeDismissThreshold = 0.62;
+
 /// A [Dismissible] wrapper that ignores horizontal swipes starting within the
 /// Android system edge-back gesture zone (`36px` from either screen edge) so
 /// navigating back by swiping from the edge never accidentally triggers a row
@@ -47,8 +51,8 @@ class _EdgeSafeDismissibleState extends State<EdgeSafeDismissible> {
         key: widget.key!,
         direction: _edgeGesture ? DismissDirection.none : widget.direction,
         dismissThresholds: const {
-          DismissDirection.startToEnd: 0.42,
-          DismissDirection.endToStart: 0.42,
+          DismissDirection.startToEnd: kDefaultSwipeDismissThreshold,
+          DismissDirection.endToStart: kDefaultSwipeDismissThreshold,
         },
         background: widget.background,
         secondaryBackground: widget.secondaryBackground,

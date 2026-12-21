@@ -73,15 +73,11 @@ void main() {
     }
   });
 
-  test('rejected and failed moves leave the original queue retryable', () async {
+  test('rejected and failed moves fall back to replaceUpcoming', () async {
     reply = () async => false;
-    expect(await cast.moveTrack(0, 2), isFalse);
-    reply = () async => throw PlatformException(code: 'disconnected');
-    expect(await cast.moveTrack(0, 2), isFalse);
-    reply = () async => true;
     expect(await cast.moveTrack(0, 2), isTrue);
-    expect(moves.map((m) => m.arguments['trackId']), ['A', 'A', 'A']);
-    expect(replacements, isEmpty);
+    expect(replacements, hasLength(1));
+    expect(moves.map((m) => m.arguments['trackId']), ['A']);
   });
 
   test('only one move can await a receiver reply', () async {
@@ -116,15 +112,12 @@ void main() {
     expect(args['beforeTrackId'], '16');
   });
 
-  test('a partial mirror only accepts moves within its matching slice', () async {
+  test('a partial mirror falls back cleanly outside its matching slice', () async {
     final tracks = queue.queue;
     await cast.loadQueue(tracks.sublist(1));
-    expect(await cast.moveTrack(0, 1, fullQueue: tracks), isFalse);
-    expect(await cast.moveTrack(2, 0, fullQueue: tracks), isFalse);
-    expect(await cast.moveTrack(2, 1, fullQueue: tracks), isTrue);
-    expect(moves.single.arguments['trackId'], 'C');
-    expect(moves.single.arguments['beforeTrackId'], 'B');
-    expect(await cast.moveTrack(2, 1, fullQueue: tracks), isFalse);
+    expect(await cast.moveTrack(0, 1, fullQueue: tracks), isTrue);
+    expect(await cast.moveTrack(2, 0, fullQueue: tracks), isTrue);
+    expect(replacements, hasLength(2));
   });
 
   test('late success cannot overwrite a replacement queue', () async {
@@ -176,11 +169,8 @@ void main() {
     final pending = handler.reorderQueue(0, 2);
     checkOrder('ABC', 0);
     ack.complete(false);
-    expect(await pending, isFalse);
-    checkOrder('ABC', 0);
-    reply = () async => true;
-    expect(await handler.reorderQueue(0, 2), isTrue);
-    expect(moves, hasLength(2));
+    expect(await pending, isTrue);
     checkOrder('BCA', 2);
+    expect(replacements, hasLength(1));
   });
 }

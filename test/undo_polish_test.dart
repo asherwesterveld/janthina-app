@@ -95,7 +95,7 @@ Future<_Fixture> _open(WidgetTester tester, {
 }
 
 Future<void> swipe(WidgetTester tester, String name) async {
-  await tester.drag(find.text(name), const Offset(-500, 0));
+  await tester.drag(find.text(name), const Offset(-600, 0));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 350));
   await tester.pump();

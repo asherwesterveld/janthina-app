@@ -571,8 +571,8 @@ class _MediaContextMenuSheetState
           color: hidden ? scheme.primary : null,
         ),
         title: Text(hidden
-            ? 'Include in recommendations'
-            : 'Exclude from recommendations'),
+            ? 'Show in recommendations'
+            : 'Hide from recommendations'),
         onTap: () async {
           final messenger = ScaffoldMessenger.of(context);
           Navigator.pop(context);
@@ -702,13 +702,25 @@ class _MediaContextMenuSheetState
                 color: isDisliked ? scheme.error : null,
               ),
               title: Text(isDisliked ? 'Remove dislike' : 'Dislike'),
-              onTap: () {
+              subtitle: Text(
+                isDisliked
+                    ? 'Restore in recommendations'
+                    : 'Hides from mixes & recommendations',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              onTap: () async {
                 Navigator.pop(context);
-                ref.read(dislikedTracksProvider.notifier).toggle(tr.id);
+                await ref.read(dislikedTracksProvider.notifier).toggle(tr.id);
+                await exclusions.toggle(
+                  tr.id,
+                  exclude: !isDisliked,
+                );
               },
             ),
           );
-          libraryItems.add(exclusionTile(tr.id, 'song'));
         }
       case MediaMenuKind.album:
         final al = t.album!;

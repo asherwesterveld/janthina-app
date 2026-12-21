@@ -64,7 +64,7 @@ void main() {
         ),
       );
 
-      await tester.drag(find.text('Row 1'), const Offset(-450, 0));
+      await tester.drag(find.text('Row 1'), const Offset(-600, 0));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
@@ -100,7 +100,7 @@ void main() {
         ),
       );
 
-      await tester.drag(find.text('Row 2'), const Offset(-450, 0));
+      await tester.drag(find.text('Row 2'), const Offset(-600, 0));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
@@ -136,7 +136,7 @@ void main() {
         ),
       );
 
-      await tester.drag(find.text('Row 3'), const Offset(-450, 0));
+      await tester.drag(find.text('Row 3'), const Offset(-600, 0));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(committed, 0);

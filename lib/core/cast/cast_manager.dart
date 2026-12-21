@@ -605,29 +605,48 @@ class CastManager {
     // After shuffle or adoption our mirror may only cover a contiguous slice.
     final source = original.indexWhere((t) => t.id == item.id);
     final offset = oldIndex - source;
-    if (source < 0 || offset < 0 || offset + original.length > tracks.length ||
-        newIndex < offset || newIndex >= offset + original.length) {
-      return false;
-    }
-    for (var i = 0; i < original.length; i++) {
-      if (original[i].id != expectedIds[offset + i]) return false;
-    }
+    final inWindow = source >= 0 &&
+        offset >= 0 &&
+        offset + original.length <= tracks.length &&
+        newIndex >= offset &&
+        newIndex < offset + original.length &&
+        List.generate(original.length, (i) => original[i].id == expectedIds[offset + i])
+            .every((ok) => ok);
     list.insert(newIndex, item);
+
+    Future<bool> fallbackReplace() async {
+      if (!_isAndroid ||
+          state.connectedDevice?.id != deviceId ||
+          !identical(_activeQueue, original)) {
+        return false;
+      }
+      final curId = state.currentTrackId;
+      final curIdx = curId != null ? list.indexWhere((t) => t.id == curId) : 0;
+      if (curIdx < 0 || curIdx >= list.length) return false;
+      await replaceUpcoming(list[curIdx], list.sublist(curIdx + 1));
+      return true;
+    }
+
     _moving = true;
     try {
+      if (!inWindow) {
+        return await fallbackReplace();
+      }
       final ok = await _channel.invokeMethod<bool>('moveTrack', {
         'expectedIds': expectedIds,
         'trackId': item.id,
         'beforeTrackId': beforeTrackId,
       });
-      if (ok != true ||
-          !_isAndroid ||
+      if (!_isAndroid ||
           state.connectedDevice?.id != deviceId ||
           !identical(_activeQueue, original)) {
         return false;
       }
-      _activeQueue = list.sublist(offset, offset + original.length);
-      return true;
+      if (ok == true) {
+        _activeQueue = list.sublist(offset, offset + original.length);
+        return true;
+      }
+      return await fallbackReplace();
     } catch (_) {
       return false;
     } finally {

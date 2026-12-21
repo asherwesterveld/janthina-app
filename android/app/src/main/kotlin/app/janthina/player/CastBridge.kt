@@ -288,11 +288,6 @@ object CastBridge {
         awaitingInitialStatus = false
         lastPlayerState = MediaStatus.PLAYER_STATE_UNKNOWN
         com.ryanheise.audioservice.AudioServiceRebinder.rebindListener()
-        try {
-            com.ryanheise.audioservice.AudioServiceRebinder.getMediaSession()
-                ?.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
-        } catch (_: Throwable) {
-        }
         syncMediaRouterSession()
     }
 
@@ -528,6 +523,7 @@ object CastBridge {
                 mainHandler.post {
                     try {
                         castContext?.sessionManager?.endCurrentSession(true)
+                        mediaRouter?.unselect(MediaRouter.UNSELECT_REASON_STOPPED)
                     } catch (_: Throwable) {
                     }
                     detachSession()

@@ -1096,6 +1096,34 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     final entries = <_LibEntry>[];
     if (_category == null || _category == _LibraryCategory.playlists) {
+      final favTracks = ref.watch(favoritesProvider);
+      if (!downloadsOnly || favTracks.any((t) => dlIds.contains(t.id))) {
+        entries.add(
+          _LibEntry(
+            id: 'pl_virtual_favorites',
+            title: 'Favorites',
+            subtitle: favTracks.isNotEmpty
+                ? '${favTracks.length} songs · Auto'
+                : 'Auto playlist',
+            artworkUrl: favTracks.isNotEmpty ? favTracks.first.artworkUrl : null,
+            kind: MediaKind.music,
+            menuTarget: MediaMenuTarget.playlist(
+              PlaylistItem(
+                id: 'virtual_favorites',
+                name: 'Favorites',
+                artworkUrl: favTracks.isNotEmpty ? favTracks.first.artworkUrl : null,
+                trackCount: favTracks.length,
+              ),
+            ),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const PlaylistDetailScreen.favorites(),
+              ),
+            ),
+          ),
+        );
+      }
       entries.addAll(
         playlists.map(
           (p) => _LibEntry(
