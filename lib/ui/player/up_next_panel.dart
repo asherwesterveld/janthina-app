@@ -198,7 +198,15 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                   buildDefaultDragHandles: false,
                   padding: const EdgeInsets.only(bottom: 56),
                   itemCount: playback.queue.length,
-                  onReorderItem: handler.reorderQueue,
+                  onReorderItem: (from, to) async {
+                    if (from == to) return;
+                    final moved = await handler.reorderQueue(from, to);
+                    if (!moved && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Could not reorder queue')),
+                      );
+                    }
+                  },
                   itemBuilder: (context, index) {
                     final item = playback.queue[index];
                     final isCurrent = index == playback.currentIndex;
@@ -234,19 +242,22 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                       ),
                       confirmDismiss: (direction) async {
                         if (direction == DismissDirection.startToEnd) {
-                          if (index != playback.currentIndex &&
-                              index != playback.currentIndex + 1) {
+                          if (index == playback.currentIndex) return false;
+                          var moved = index == playback.currentIndex + 1;
+                          if (!moved) {
                             final target = index < playback.currentIndex
                                 ? playback.currentIndex
                                 : playback.currentIndex + 1;
-                            await handler.reorderQueue(index, target);
+                            moved = await handler.reorderQueue(index, target);
                           }
                           if (context.mounted) {
                             ScaffoldMessenger.of(context)
                               ..hideCurrentSnackBar()
                               ..showSnackBar(
                                 SnackBar(
-                                  content: Text('Playing "${item.title}" next'),
+                                  content: Text(moved
+                                      ? 'Playing "${item.title}" next'
+                                      : 'Could not reorder queue'),
                                   duration: const Duration(seconds: 2),
                                 ),
                               );

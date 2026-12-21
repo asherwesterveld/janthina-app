@@ -1,11 +1,14 @@
 import 'dart:convert';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../models/recommendation_exclusion.dart';
 import 'account_scope.dart';
+
+typedef SavedPlayback = ({List<AudioTrack> queue, int currentIndex, Duration position});
 
 class AppStorage {
   AppStorage(this._prefs, {FlutterSecureStorage? secureStorage, JellyfinSession? session})
@@ -68,6 +71,9 @@ class AppStorage {
   String get _recentSearchSelectionsKey => scope.key('recent_search_selections_v1');
   String get _pinnedItemsKey => scope.key('pinned_items_v1');
   String get _lastPlaybackStateKey => scope.key('last_playback_state_v1');
+  String _continueKey(MediaKind kind) => scope.key('continue_${kind.name}_v1');
+  final _continueRevision = ValueNotifier(0);
+  Listenable get continueChanges => _continueRevision;
 
   List<PinnedItem> loadPinnedItems() {
     final raw = _prefs.getStringList(_pinnedItemsKey) ?? const [];
@@ -494,6 +500,22 @@ class AppStorage {
     await _prefs.remove(_telemetryQueueKey);
   }
 
+  Map<String, dynamic> _playbackTrack(AudioTrack track) {
+    final data = track.toJson();
+    for (final field in ['artworkUrl', 'externalUrl']) {
+      final url = data[field] as String?;
+      if (url == null) continue;
+      final uri = Uri.tryParse(url);
+      if (uri == null || uri.userInfo.isNotEmpty || uri.queryParameters.keys.any(
+        (key) => const {'api_key', 'apikey', 'access_token', 'token', 'x-emby-token', 'authorization'}
+            .contains(key.toLowerCase()),
+      )) {
+        data.remove(field);
+      }
+    }
+    return data;
+  }
+
   Future<void> saveLastPlaybackState({
     required List<AudioTrack> queue,
     required int currentIndex,
@@ -511,16 +533,49 @@ class AppStorage {
       trimmedIndex = currentIndex - start;
     }
     final payload = {
-      'queue': trimmedQueue.map((t) => t.toJson()).toList(),
+      'queue': trimmedQueue.map(_playbackTrack).toList(),
       'currentIndex': trimmedIndex,
       'positionMs': positionMs < 0 ? 0 : positionMs,
     };
-    await _prefs.setString(_lastPlaybackStateKey, jsonEncode(payload));
+    final encoded = jsonEncode(payload);
+    await Future.wait([
+      _prefs.setString(_lastPlaybackStateKey, encoded),
+      _prefs.setString(_continueKey(queue[currentIndex].kind), encoded),
+    ]);
+    _continueRevision.value++;
   }
 
-  ({List<AudioTrack> queue, int currentIndex, Duration position})?
-      loadLastPlaybackState() {
-    final raw = _prefs.getString(_lastPlaybackStateKey);
+  SavedPlayback? loadLastPlaybackState() => _loadPlayback(_lastPlaybackStateKey);
+
+  Future<void> clearContinueListening(MediaKind kind, String trackId) async {
+    // Check both pointers before yielding: another queue may already be active.
+    final removals = <Future<bool>>[];
+    for (final key in [_continueKey(kind), _lastPlaybackStateKey]) {
+      final saved = _loadPlayback(key);
+      if (saved == null) continue;
+      final current = saved.queue[saved.currentIndex];
+      if (current.kind == kind && current.id == trackId) {
+        removals.add(_prefs.remove(key));
+      }
+    }
+    if (removals.isEmpty) return;
+    await Future.wait(removals);
+    _continueRevision.value++;
+  }
+
+  SavedPlayback? loadContinueListening(MediaKind kind) {
+    final saved = _loadPlayback(_continueKey(kind));
+    if (saved == null) return null;
+    final track = saved.queue[saved.currentIndex];
+    if (track.kind != kind || track.id.isEmpty ||
+        (track.duration > Duration.zero && saved.position >= track.duration)) {
+      return null;
+    }
+    return saved;
+  }
+
+  SavedPlayback? _loadPlayback(String key) {
+    final raw = _prefs.getString(key);
     if (raw == null || raw.isEmpty) return null;
     try {
       final decoded = jsonDecode(raw);

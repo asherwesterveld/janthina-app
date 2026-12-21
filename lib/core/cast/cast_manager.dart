@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../api/stream_resolver.dart';
@@ -94,7 +94,8 @@ class CastManager {
 
   static const _channel = MethodChannel('app.janthina.player/cast');
   bool _detached = false;
-  bool get _isAndroid => !_detached && !kIsWeb && Platform.isAndroid;
+  bool get _isAndroid =>
+      !_detached && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   Future<void> detach() async {
     if (_detached) return;
@@ -177,6 +178,7 @@ class CastManager {
   void _applySessionState(Map<dynamic, dynamic> map) {
     final connected = (map['connected'] as bool?) ?? false;
     if (!connected) {
+      _activeQueue = const [];
       _pendingQueue = const [];
       _optimisticPlaying = null;
       _optimisticPlayingUntil = null;
@@ -472,19 +474,30 @@ class CastManager {
     );
   }
 
-  void seekTo(Duration position) {
-    if (!_isAndroid) return;
+  int _seekRequest = 0;
+  Future<bool> seekTo(Duration position) async {
+    if (!_isAndroid || !state.isConnected || position.isNegative) return false;
+    final request = ++_seekRequest;
+    final before = state;
+    try {
+      final ok = await _channel.invokeMethod<bool>('seekTo', {
+        'positionMs': position.inMilliseconds,
+      }).timeout(const Duration(seconds: 10));
+      if (ok != true || !_isAndroid || request != _seekRequest ||
+          !state.isConnected || state.currentTrackId != before.currentTrackId ||
+          state.connectedDevice?.id != before.connectedDevice?.id) {
+        return false;
+      }
+    } catch (_) {
+      return false;
+    }
     final now = DateTime.now();
     _optimisticPlaying = state.isPlaying;
     _optimisticPlayingUntil = now.add(const Duration(milliseconds: 1400));
     _optimisticPosition = position;
     _optimisticPositionUntil = now.add(const Duration(milliseconds: 1200));
     stateNotifier.value = state.copyWith(position: position);
-    unawaited(
-      _channel
-          .invokeMethod<void>('seekTo', {'positionMs': position.inMilliseconds})
-          .catchError((_) {}),
-    );
+    return true;
   }
 
   Future<void> replaceUpcoming(
@@ -559,26 +572,67 @@ class CastManager {
     } catch (_) {}
   }
 
-  Future<void> moveTrack(int oldIndex, int newIndex) async {
-    if (!_isAndroid || !state.isConnected) return;
-    if (oldIndex < 0 || oldIndex >= _activeQueue.length) return;
-    final list = List<AudioTrack>.from(_activeQueue);
+  bool _moving = false;
+
+  Future<bool> moveTrack(
+    int oldIndex,
+    int newIndex, {
+    List<AudioTrack>? fullQueue,
+  }) async {
+    final original = _activeQueue;
+    final tracks = fullQueue ?? original;
+    final deviceId = state.connectedDevice?.id;
+    if (!_isAndroid ||
+        deviceId == null ||
+        _moving ||
+        oldIndex < 0 ||
+        oldIndex >= tracks.length ||
+        newIndex < 0 ||
+        newIndex >= tracks.length ||
+        oldIndex == newIndex) {
+      return false;
+    }
+    final expectedIds = tracks.map((t) => t.id).toList();
+    final list = List<AudioTrack>.from(tracks);
     final item = list.removeAt(oldIndex);
-    final targetIdx =
-        (newIndex > oldIndex ? newIndex - 1 : newIndex).clamp(0, list.length);
     final beforeTrackId =
-        targetIdx < list.length ? list[targetIdx].id : null;
-    list.insert(targetIdx, item);
-    _activeQueue = list;
+        newIndex < list.length ? list[newIndex].id : null;
+    bool unique(String id) =>
+        id.isNotEmpty && expectedIds.indexOf(id) == expectedIds.lastIndexOf(id);
+    if (!unique(item.id) || (beforeTrackId != null && !unique(beforeTrackId))) {
+      return false;
+    }
+    // After shuffle or adoption our mirror may only cover a contiguous slice.
+    final source = original.indexWhere((t) => t.id == item.id);
+    final offset = oldIndex - source;
+    if (source < 0 || offset < 0 || offset + original.length > tracks.length ||
+        newIndex < offset || newIndex >= offset + original.length) {
+      return false;
+    }
+    for (var i = 0; i < original.length; i++) {
+      if (original[i].id != expectedIds[offset + i]) return false;
+    }
+    list.insert(newIndex, item);
+    _moving = true;
     try {
       final ok = await _channel.invokeMethod<bool>('moveTrack', {
+        'expectedIds': expectedIds,
         'trackId': item.id,
         'beforeTrackId': beforeTrackId,
       });
-      if (ok != true) {
-        await _syncUpcomingAfterFallback();
+      if (ok != true ||
+          !_isAndroid ||
+          state.connectedDevice?.id != deviceId ||
+          !identical(_activeQueue, original)) {
+        return false;
       }
-    } catch (_) {}
+      _activeQueue = list.sublist(offset, offset + original.length);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _moving = false;
+    }
   }
 
   Future<void> setRepeatMode(String mode) async {
@@ -590,6 +644,7 @@ class CastManager {
 
   Future<void> disconnect() async {
     if (!_isAndroid) return;
+    _activeQueue = const [];
     _pendingQueue = const [];
     try {
       await _channel.invokeMethod<void>('disconnect');

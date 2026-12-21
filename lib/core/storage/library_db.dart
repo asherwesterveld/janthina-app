@@ -632,12 +632,16 @@ class LibraryDb {
         );
   }
 
-  Future<Duration> getResumePosition(String trackId) async {
+  Future<Duration> getResumePosition(String trackId) async =>
+      await findResumePosition(trackId) ?? Duration.zero;
+
+  // A synchronized reset (zero) must not fall back to an older snapshot.
+  Future<Duration?> findResumePosition(String trackId) async {
     final row = await (_db.select(_db.resumePositions)
           ..where((t) => t.trackId.equals(trackId))
           ..limit(1))
         .getSingleOrNull();
-    if (row == null) return Duration.zero;
+    if (row == null) return null;
     return Duration(milliseconds: row.positionMs);
   }
 

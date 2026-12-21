@@ -15,6 +15,7 @@ class LocalAudioEngine implements PlaybackEngine {
     required this.streamResolver,
     required this.mediaItemMapper,
     AudioPlayer? player,
+    this.offlineMode,
   }) : _player = player ?? AudioPlayer() {
     _stateSubs = [
       _player.playerStateStream.listen((_) => _emitState()),
@@ -25,6 +26,8 @@ class LocalAudioEngine implements PlaybackEngine {
   }
 
   final StreamResolver streamResolver;
+  final bool Function()? offlineMode;
+  bool get _offline => offlineMode?.call() ?? false;
   final MediaItem Function(AudioTrack) mediaItemMapper;
   final AudioPlayer _player;
   final StreamController<EngineState> _stateCtrl =
@@ -53,6 +56,8 @@ class LocalAudioEngine implements PlaybackEngine {
 
   int _loadGeneration = 0;
   bool _isLoadingSource = false;
+  bool _loadedOffline = false;
+  bool get loadedOffline => _loadedOffline;
   bool _detached = false;
 
   void detach() {
@@ -102,7 +107,13 @@ class LocalAudioEngine implements PlaybackEngine {
   Future<void> seekToPrevious() => _player.seekToPrevious();
 
   AudioSource _buildAudioSource(AudioTrack t, {String? urlOverride}) {
-    final resolved = streamResolver.resolve(t, target: StreamTarget.local);
+    if (!_offline) _loadedOffline = false;
+    final resolved = streamResolver.resolve(
+      t, target: StreamTarget.local, offlineOnly: _offline,
+    );
+    if (_offline && (!resolved.isLocalFile || urlOverride != null)) {
+      throw StateError('Offline mode requires a downloaded file');
+    }
     final targetUrl = urlOverride ?? resolved.url;
     if (urlOverride == null && resolved.isLocalFile) {
       return AudioSource.file(targetUrl, tag: mediaItemMapper(t));
@@ -123,7 +134,21 @@ class LocalAudioEngine implements PlaybackEngine {
   Future<void> pause() => _player.pause();
 
   @override
-  Future<void> stop() => _player.stop();
+  Future<void> stop() {
+    _loadGeneration++;
+    _isLoadingSource = false;
+    return _player.stop();
+  }
+
+  // stop() alone leaves the old playlist available to subsequent commands.
+  Future<void> unload() async {
+    final stopped = stop();
+    final generation = _loadGeneration;
+    await stopped;
+    if (!_detached && generation == _loadGeneration) {
+      await _player.clearAudioSources();
+    }
+  }
 
   @override
   Future<void> seek(Duration position) => _player.seek(position);
@@ -150,14 +175,17 @@ class LocalAudioEngine implements PlaybackEngine {
     final generation = ++_loadGeneration;
     _isLoadingSource = true;
     final safeIndex = initialIndex.clamp(0, tracks.length - 1);
+    _loadedOffline = false;
     final targetTrack = tracks[safeIndex];
     final safePos = initialPosition > const Duration(seconds: 2)
         ? initialPosition
         : Duration.zero;
 
     try {
-      final sources = tracks.map(_buildAudioSource).toList();
       await _player.setShuffleModeEnabled(false);
+      if (generation != _loadGeneration) return;
+      final offline = _offline;
+      final sources = tracks.map(_buildAudioSource).toList();
       await _player.setAudioSources(
         sources,
         initialIndex: safeIndex,
@@ -167,9 +195,10 @@ class LocalAudioEngine implements PlaybackEngine {
       await _player.setLoopMode(loopMode);
       await _player.setSpeed(speed);
       if (generation == _loadGeneration) {
+        _loadedOffline = offline;
         _isLoadingSource = false;
       }
-      if (autoPlay && !_detached) {
+      if (autoPlay && !_detached && generation == _loadGeneration) {
         unawaited(_player.play());
       }
     } on PlayerInterruptedException {
@@ -179,6 +208,7 @@ class LocalAudioEngine implements PlaybackEngine {
       return;
     } catch (primaryErr) {
       if (generation != _loadGeneration) return;
+      if (_offline) rethrow;
       final resolved =
           streamResolver.resolve(targetTrack, target: StreamTarget.local);
       final fallbackUrl = resolved.fallbackUrl;
@@ -205,7 +235,7 @@ class LocalAudioEngine implements PlaybackEngine {
           if (generation == _loadGeneration) {
             _isLoadingSource = false;
           }
-          if (autoPlay && !_detached) {
+          if (autoPlay && !_detached && generation == _loadGeneration) {
             unawaited(_player.play());
           }
           return;
@@ -216,10 +246,9 @@ class LocalAudioEngine implements PlaybackEngine {
           return;
         }
       }
-      if (generation == _loadGeneration) {
-        _isLoadingSource = false;
-      }
       rethrow;
+    } finally {
+      if (generation == _loadGeneration) _isLoadingSource = false;
     }
   }
 
@@ -247,7 +276,7 @@ class LocalAudioEngine implements PlaybackEngine {
     _isLoadingSource = true;
     try {
       await _player.seek(position, index: index);
-      if (!_detached) unawaited(_player.play());
+      if (!_detached && generation == _loadGeneration) unawaited(_player.play());
     } finally {
       if (generation == _loadGeneration) {
         _isLoadingSource = false;

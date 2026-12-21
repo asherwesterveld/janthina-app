@@ -627,6 +627,7 @@ Future<void> playTrackWithRadio(
   BuildContext? context,
   bool showSnackbar = false,
 }) async {
+  if (seed.kind != MediaKind.music) return;
   final messenger =
       (showSnackbar && context != null) ? ScaffoldMessenger.of(context) : null;
   final handler = ref.read(audioHandlerProvider);

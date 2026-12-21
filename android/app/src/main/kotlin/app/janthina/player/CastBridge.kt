@@ -616,10 +616,20 @@ object CastBridge {
             "seekTo" -> {
                 val posMs = (call.argument<Number>("positionMs")?.toLong() ?: 0L).coerceAtLeast(0L)
                 mainHandler.post {
-                    (attachedClient ?: activeSession?.remoteMediaClient)?.seek(
-                        MediaSeekOptions.Builder().setPosition(posMs).build()
-                    )
-                    result.success(null)
+                    val client = attachedClient ?: activeSession?.remoteMediaClient
+                    if (client == null) {
+                        result.success(false)
+                        return@post
+                    }
+                    try {
+                        client.seek(MediaSeekOptions.Builder().setPosition(posMs).build())
+                            .setResultCallback { response ->
+                                result.success(response.status.isSuccess &&
+                                    client === (attachedClient ?: activeSession?.remoteMediaClient))
+                            }
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
                 }
             }
 
@@ -695,32 +705,40 @@ object CastBridge {
             "moveTrack" -> {
                 val trackId = call.argument<String>("trackId")
                 val beforeTrackId = call.argument<String>("beforeTrackId")
+                val expected = call.argument<List<String>>("expectedIds").orEmpty()
                 mainHandler.post {
                     val client = attachedClient ?: activeSession?.remoteMediaClient
-                    val items = client?.mediaStatus?.queueItems
-                    val match = if (!trackId.isNullOrEmpty() && !items.isNullOrEmpty()) {
-                        items.firstOrNull {
-                            it.media?.customData?.optString("trackId", "") == trackId
-                        }
-                    } else {
-                        null
+                    val items = client?.mediaStatus?.queueItems.orEmpty()
+                    val ids = items.map { it.media?.customData?.optString("trackId", "").orEmpty() }
+                    // queueLoad sends a window. Never treat a missing anchor as append.
+                    if (client == null || trackId.isNullOrEmpty() || ids.any { it.isEmpty() } ||
+                        items.any { it.itemId == MediaQueueItem.INVALID_ITEM_ID } ||
+                        expected.count { it == trackId } != 1 || ids.count { it == trackId } != 1) {
+                        result.success(false)
+                        return@post
                     }
-                    if (client != null && match != null) {
-                        val beforeId = if (!beforeTrackId.isNullOrEmpty() && !items.isNullOrEmpty()) {
-                            items.firstOrNull {
-                                it.media?.customData?.optString("trackId", "") == beforeTrackId
-                            }?.itemId ?: MediaQueueItem.INVALID_ITEM_ID
-                        } else {
-                            MediaQueueItem.INVALID_ITEM_ID
-                        }
-                        client.queueReorderItems(intArrayOf(match.itemId), beforeId, null)
-                            .setResultCallback { r ->
-                                if (!r.status.isSuccess) {
-                                    Log.w("CastBridge", "Cast queueReorderItems failed: ${r.status.statusCode} ${r.status.statusMessage}")
-                                }
-                            }
-                        result.success(true)
+                    val source = ids.indexOf(trackId)
+                    val start = expected.indexOf(trackId) - source
+                    val end = start + ids.size
+                    if (start < 0 || end > expected.size || expected.subList(start, end) != ids ||
+                        (beforeTrackId == null && end != expected.size) ||
+                        (beforeTrackId != null && (beforeTrackId == trackId ||
+                            expected.count { it == beforeTrackId } != 1 || !ids.contains(beforeTrackId)))) {
+                        result.success(false)
+                        return@post
+                    }
+                    val beforeId = if (beforeTrackId == null) {
+                        MediaQueueItem.INVALID_ITEM_ID
                     } else {
+                        items[ids.indexOf(beforeTrackId)].itemId
+                    }
+                    try {
+                        client.queueReorderItems(intArrayOf(items[source].itemId), beforeId, null)
+                            .setResultCallback { r ->
+                                result.success(r.status.isSuccess &&
+                                    client === (attachedClient ?: activeSession?.remoteMediaClient))
+                            }
+                    } catch (e: RuntimeException) {
                         result.success(false)
                     }
                 }

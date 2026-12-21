@@ -656,27 +656,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                 enabled: t > 0.9 && track.kind.isLongForm,
                                 accent: accent,
                                 fg: fg,
-                                onBack10: () {
-                                  final cur = handler.currentPosition;
-                                  final target =
-                                      cur - const Duration(seconds: 10);
-                                  handler.seek(
-                                    target < Duration.zero
-                                        ? Duration.zero
-                                        : target,
-                                  );
-                                },
-                                onForward30: () {
-                                  final cur = handler.currentPosition;
-                                  final target =
-                                      cur + const Duration(seconds: 30);
-                                  final dur = playback.duration;
-                                  handler.seek(
-                                    dur > Duration.zero && target > dur
-                                        ? dur
-                                        : target,
-                                  );
-                                },
+                                onBack10: () => _backTenSeconds(handler),
+                                onForward30: () => _forwardThirtySeconds(handler),
                                 child: GestureDetector(
                                   onTap: t < 0.5 ? _expand : null,
                                   child: Stack(
@@ -772,6 +753,23 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     );
   }
 
+  void _backTenSeconds(AppAudioHandler handler) {
+    _skipSpokenWord(handler, const Duration(seconds: -10));
+  }
+
+  void _forwardThirtySeconds(AppAudioHandler handler) {
+    _skipSpokenWord(handler, const Duration(seconds: 30));
+  }
+
+  void _skipSpokenWord(AppAudioHandler handler, Duration delta) {
+    final target = handler.currentPosition + delta;
+    final duration = handler.snapshot.duration;
+    final clamped = target.isNegative
+        ? Duration.zero
+        : (duration > Duration.zero && target > duration ? duration : target);
+    unawaited(handler.seek(clamped));
+  }
+
   Widget _buildCompactPlayerBar({
     required BuildContext context,
     required PlaybackSnapshot playback,
@@ -819,17 +817,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
       accent: accent,
       fg: fg,
       compact: true,
-      onBack10: () {
-        final cur = handler.currentPosition;
-        final target = cur - const Duration(seconds: 10);
-        handler.seek(target < Duration.zero ? Duration.zero : target);
-      },
-      onForward30: () {
-        final cur = handler.currentPosition;
-        final target = cur + const Duration(seconds: 30);
-        final dur = playback.duration;
-        handler.seek(dur > Duration.zero && target > dur ? dur : target);
-      },
+      onBack10: () => _backTenSeconds(handler),
+      onForward30: () => _forwardThirtySeconds(handler),
       child: InkWell(
         onTap: onTap,
       child: Padding(
@@ -904,12 +893,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   size: 26,
                   color: fg,
                 ),
-                tooltip: 'Back 10s',
-                onPressed: () {
-                  final cur = ref.read(playbackPositionProvider);
-                  final target = cur - const Duration(seconds: 10);
-                  handler.seek(target.isNegative ? Duration.zero : target);
-                },
+                tooltip: 'Back 10 seconds',
+                onPressed: () => _backTenSeconds(handler),
               )
             else
               IconButton(
@@ -951,6 +936,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   size: 30,
                   color: fg,
                 ),
+                tooltip: playback.isPlaying ? 'Pause' : 'Play',
                 onPressed: playback.isPlaying ? handler.pause : handler.play,
               ),
             IconButton(
@@ -963,8 +949,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                 size: 26,
                 color: fg,
               ),
+              tooltip: track.kind.isLongForm
+                  ? 'Forward 30 seconds'
+                  : 'Next track',
               onPressed: track.kind.isLongForm
-                  ? handler.fastForward
+                  ? () => _forwardThirtySeconds(handler)
                   : handler.skipToNext,
             ),
           ],
@@ -2074,8 +2063,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
               ),
               IconButton(
                 icon: Icon(Icons.replay_10_rounded, size: 34, color: fg),
-                tooltip: 'Back 15s',
-                onPressed: handler.rewind,
+                tooltip: 'Back 10 seconds',
+                onPressed: () => _backTenSeconds(handler),
               ),
             ],
           ),
@@ -2091,8 +2080,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
             children: [
               IconButton(
                 icon: Icon(Icons.forward_30_rounded, size: 34, color: fg),
-                tooltip: 'Forward 30s',
-                onPressed: handler.fastForward,
+                tooltip: 'Forward 30 seconds',
+                onPressed: () => _forwardThirtySeconds(handler),
               ),
               IconButton(
                 icon: Icon(
@@ -2556,6 +2545,7 @@ class _SpokenWordSwipeWrapperState extends State<_SpokenWordSwipeWrapper>
 
   void _onDragEnd(DragEndDetails details) {
     final v = details.primaryVelocity ?? 0.0;
+    // Preserve the player convention: left advances, right rewinds.
     final shouldForward30 = _offset <= -_threshold || v < -300;
     final shouldBack10 = _offset >= _threshold || v > 300;
 

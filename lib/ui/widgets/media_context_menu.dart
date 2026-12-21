@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../core/audio/app_audio_handler.dart';
 import '../../core/models/media_models.dart';
 import '../../core/plugin/janthina_plugin_client.dart' show MixRoute;
 import '../../core/providers/app_providers.dart';
@@ -169,6 +170,7 @@ Future<void> showMediaContextMenu(
     ),
     builder: (ctx) => _MediaContextMenuSheet(
       parentContext: context,
+      parentRef: ref,
       target: target,
       onOpenAlbum: onOpenAlbum,
       onOpenArtist: onOpenArtist,
@@ -184,6 +186,7 @@ Future<void> showMediaContextMenu(
 class _MediaContextMenuSheet extends ConsumerStatefulWidget {
   const _MediaContextMenuSheet({
     required this.parentContext,
+    required this.parentRef,
     required this.target,
     this.onOpenAlbum,
     this.onOpenArtist,
@@ -195,6 +198,7 @@ class _MediaContextMenuSheet extends ConsumerStatefulWidget {
   });
 
   final BuildContext parentContext;
+  final WidgetRef parentRef;
   final MediaMenuTarget target;
   final VoidCallback? onOpenAlbum;
   final VoidCallback? onOpenArtist;
@@ -342,6 +346,73 @@ class _MediaContextMenuSheetState
     return const [];
   }
 
+  Future<void> _enqueueMusic(
+    AppAudioHandler handler, {
+    required bool next,
+  }) async {
+    final parent = widget.parentContext;
+    final parentRef = widget.parentRef;
+    final pendingTracks = _resolveMusicTracks();
+    Navigator.pop(context);
+    bool stillCurrent() => parent.mounted &&
+        identical(parentRef.read(audioHandlerProvider), handler);
+    var message = 'No tracks added to queue';
+    try {
+      final tracks = (await pendingTracks)
+          .where((track) => track.kind == MediaKind.music && !track.isUnowned)
+          .toList();
+      if (!stillCurrent()) return;
+      if (handler.snapshot.currentTrack?.kind.isLongForm ?? false) {
+        message = 'Queue actions are unavailable during spoken-word playback';
+      } else if (tracks.isNotEmpty) {
+        final ids = tracks.map((track) => track.id).toSet();
+        int requestedCount(PlaybackSnapshot state) =>
+            state.queue.where((track) => ids.contains(track.id)).length;
+        final before = handler.snapshot;
+        if (next && before.queue.isNotEmpty) {
+          for (final track in tracks.reversed) {
+            if (!stillCurrent()) return;
+            await handler.enqueueNext(track);
+          }
+        } else {
+          // With an empty queue, start with the first track, not the last.
+          await handler.enqueueAllLast(tracks);
+        }
+        final after = handler.snapshot;
+        if (requestedCount(after) > requestedCount(before) &&
+            (before.queue.isNotEmpty || after.lastError == null)) {
+          message = next ? 'Added to Play next' : 'Added to queue';
+        }
+      }
+    } catch (_) {
+      message = 'Could not add tracks to queue';
+    }
+    if (parent.mounted && stillCurrent()) showAppToast(parent, parentRef, message);
+  }
+
+  Future<void> _startMusicRadio(AppAudioHandler handler) async {
+    final parent = widget.parentContext;
+    final parentRef = widget.parentRef;
+    final pendingTracks = _resolveMusicTracks();
+    Navigator.pop(context);
+    bool stillCurrent() => parent.mounted &&
+        identical(parentRef.read(audioHandlerProvider), handler);
+    try {
+      final tracks = await pendingTracks;
+      if (!parent.mounted || !stillCurrent()) return;
+      final music = tracks.where(
+        (t) => t.kind == MediaKind.music && !t.isUnowned,
+      );
+      if (music.isNotEmpty) {
+        await playTrackWithRadio(parentRef, music.first, context: parent);
+      }
+    } catch (_) {
+      if (parent.mounted && stillCurrent()) {
+        showAppToast(parent, parentRef, 'Could not start radio');
+      }
+    }
+  }
+
   void _openDetails() {
     if (widget.onViewDetails != null) {
       widget.onViewDetails!();
@@ -485,7 +556,7 @@ class _MediaContextMenuSheetState
   Widget build(BuildContext context) {
     final t = widget.target;
     final scheme = Theme.of(context).colorScheme;
-    final handler = ref.read(audioHandlerProvider);
+    final handler = ref.watch(audioHandlerProvider);
     final pinnedList = ref.watch(pinnedItemsProvider);
     final isPinned = pinnedList.any((p) => p.id == t.id);
     final favorites = ref.watch(favoritesProvider);
@@ -530,48 +601,26 @@ class _MediaContextMenuSheetState
         t.kind == MediaMenuKind.playlist) {
       final isUnowned = t.track?.isUnowned ?? false;
       if (!isUnowned) {
+        final longFormActive = ref.watch(playbackProvider.select(
+          (s) => s.currentTrack?.kind.isLongForm ?? false,
+        ));
         playbackItems.addAll([
-          ListTile(
-            leading: const Icon(Icons.playlist_play_rounded),
-            title: const Text('Play next'),
-            onTap: () async {
-              Navigator.pop(context);
-              final tracks = await _resolveMusicTracks();
-              for (final tr in tracks.reversed) {
-                await handler.enqueueNext(tr);
-              }
-              if (widget.parentContext.mounted) {
-                showAppToast(widget.parentContext, ref, 'Added to Play next');
-              }
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.queue_music_rounded),
-            title: const Text('Add to queue'),
-            onTap: () async {
-              Navigator.pop(context);
-              final tracks = await _resolveMusicTracks();
-              await handler.enqueueAllLast(tracks);
-              if (widget.parentContext.mounted) {
-                showAppToast(widget.parentContext, ref, 'Added to queue');
-              }
-            },
-          ),
+          if (!longFormActive) ...[
+            ListTile(
+              leading: const Icon(Icons.playlist_play_rounded),
+              title: const Text('Play next'),
+              onTap: () => _enqueueMusic(handler, next: true),
+            ),
+            ListTile(
+              leading: const Icon(Icons.queue_music_rounded),
+              title: const Text('Add to queue'),
+              onTap: () => _enqueueMusic(handler, next: false),
+            ),
+          ],
           ListTile(
             leading: const Icon(Icons.radio_rounded),
             title: const Text('Start radio'),
-            onTap: () async {
-              Navigator.pop(context);
-              final tracks = await _resolveMusicTracks();
-              if (tracks.isEmpty) return;
-              if (widget.parentContext.mounted) {
-                await playTrackWithRadio(
-                  ref,
-                  tracks.first,
-                  context: widget.parentContext,
-                );
-              }
-            },
+            onTap: () => _startMusicRadio(handler),
           ),
         ]);
       }
@@ -580,18 +629,7 @@ class _MediaContextMenuSheetState
         ListTile(
           leading: const Icon(Icons.radio_rounded),
           title: const Text('Start radio'),
-          onTap: () async {
-            Navigator.pop(context);
-            final tracks = await _resolveMusicTracks();
-            if (tracks.isEmpty) return;
-            if (widget.parentContext.mounted) {
-              await playTrackWithRadio(
-                ref,
-                tracks.first,
-                context: widget.parentContext,
-              );
-            }
-          },
+          onTap: () => _startMusicRadio(handler),
         ),
       );
     }

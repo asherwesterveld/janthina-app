@@ -381,7 +381,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     });
 
     final scheme = Theme.of(context).colorScheme;
-    final scaffoldBg = Theme.of(context).scaffoldBackgroundColor;
     final hasTrack =
         ref.watch(playbackProvider.select((s) => s.currentTrack != null));
     final offlineMode =
@@ -447,80 +446,43 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             if (categories.isNotEmpty)
               SizedBox(
                 height: 40,
-                child: Stack(
+                child: Row(
                   children: [
-                    ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        2,
-                        _category != null ? 54 : 16,
-                        4,
-                      ),
-                      itemCount: categories.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, i) {
-                        final cat = categories[i];
-                        final selected = _category == cat;
-                        return FilterChip(
-                          label: Text(_categoryLabel(cat)),
-                          selected: selected,
-                          showCheckmark: false,
-                          selectedColor: scheme.primary,
-                          labelStyle: TextStyle(
-                            color: selected ? Colors.black : scheme.onSurface,
-                            fontWeight:
-                                selected ? FontWeight.w700 : FontWeight.w500,
-                          ),
-                          visualDensity: VisualDensity.compact,
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
-                          onSelected: (_) => setState(() {
-                            _category = selected ? null : cat;
-                          }),
-                        );
-                      },
-                    ),
                     if (_category != null)
-                      Positioned(
-                        right: 0,
-                        top: 0,
-                        bottom: 0,
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 14,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    scaffoldBg.withValues(alpha: 0),
-                                    scaffoldBg,
-                                  ],
-                                ),
-                              ),
-                            ),
-                            Container(
-                              color: scaffoldBg,
-                              padding: const EdgeInsets.only(left: 4, right: 16),
-                              alignment: Alignment.center,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(999),
-                                onTap: () => setState(() => _category = null),
-                                child: CircleAvatar(
-                                  radius: 14,
-                                  backgroundColor:
-                                      scheme.surfaceContainerHighest,
-                                  child: Icon(
-                                    Icons.close_rounded,
-                                    size: 16,
-                                    color: scheme.onSurface,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                      IconButton(
+                        tooltip: 'Clear category',
+                        onPressed: () => setState(() => _category = null),
+                        icon: const Icon(Icons.close_rounded, size: 20),
                       ),
+                    Expanded(
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.fromLTRB(_category != null ? 2 : 16, 2, 16, 4),
+                        itemCount: categories.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, i) {
+                          final cat = categories[i];
+                          final selected = _category == cat;
+                          return FilterChip(
+                            label: Text(_categoryLabel(cat)),
+                            selected: selected,
+                            showCheckmark: false,
+                            selectedColor: scheme.primary,
+                            labelStyle: TextStyle(
+                              color: selected ? Colors.black : scheme.onSurface,
+                              fontWeight:
+                                  selected ? FontWeight.w700 : FontWeight.w500,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            onSelected: (_) => setState(() {
+                              _category = selected ? null : cat;
+                            }),
+                          );
+                        },
+                      ),
+                    ),
                   ],
                 ),
               ),

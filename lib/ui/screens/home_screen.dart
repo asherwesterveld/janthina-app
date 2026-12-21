@@ -13,6 +13,7 @@ import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
 import '../widgets/inline_undo_row.dart';
+import '../widgets/media_context_menu.dart';
 import 'detail_screens.dart';
 import 'details/mixes_hub_screen.dart';
 import 'details/smart_mix_screen.dart';
@@ -234,7 +235,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (xmasActive) ('christmas', 'Christmas'),
       ];
       final scheme = Theme.of(context).colorScheme;
-      final scaffoldBg = Theme.of(context).scaffoldBackgroundColor;
 
       return [
         if (online != null && mood == null)
@@ -260,83 +260,47 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ],
             ),
           ),
-          // Option 2A: Mood & Domain Filter Pills with right-aligned sticky X
+          // Option 2A: Mood & Domain Filter Pills with leading clear button
           Padding(
             padding: const EdgeInsets.only(top: 10, bottom: 2),
             child: SizedBox(
               height: 40,
-              child: Stack(
+              child: Row(
                 children: [
-                  ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      2,
-                      mood != null ? 54 : 16,
-                      4,
-                    ),
-                    itemCount: moodPills.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, i) {
-                      final (id, label) = moodPills[i];
-                      final selected = mood == id;
-                      return FilterChip(
-                        label: Text(label),
-                        selected: selected,
-                        showCheckmark: false,
-                        selectedColor: scheme.primary,
-                        labelStyle: TextStyle(
-                          color: selected ? Colors.black : scheme.onSurface,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w500,
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        onSelected: (_) => setState(() {
-                          _activeMood = selected ? null : id;
-                        }),
-                      );
-                    },
-                  ),
                   if (mood != null)
-                    Positioned(
-                      right: 0,
-                      top: 0,
-                      bottom: 0,
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 14,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  scaffoldBg.withValues(alpha: 0),
-                                  scaffoldBg,
-                                ],
-                              ),
-                            ),
-                          ),
-                          Container(
-                            color: scaffoldBg,
-                            padding: const EdgeInsets.only(left: 4, right: 16),
-                            alignment: Alignment.center,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(999),
-                              onTap: () => setState(() => _activeMood = null),
-                              child: CircleAvatar(
-                                radius: 14,
-                                backgroundColor: scheme.surfaceContainerHighest,
-                                child: Icon(
-                                  Icons.close_rounded,
-                                  size: 16,
-                                  color: scheme.onSurface,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    IconButton(
+                      tooltip: 'Clear mood',
+                      onPressed: () => setState(() => _activeMood = null),
+                      icon: const Icon(Icons.close_rounded, size: 20),
                     ),
+                  Expanded(
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.fromLTRB(mood != null ? 2 : 16, 2, 16, 4),
+                      itemCount: moodPills.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, i) {
+                        final (id, label) = moodPills[i];
+                        final selected = mood == id;
+                        return FilterChip(
+                          label: Text(label),
+                          selected: selected,
+                          showCheckmark: false,
+                          selectedColor: scheme.primary,
+                          labelStyle: TextStyle(
+                            color: selected ? Colors.black : scheme.onSurface,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          onSelected: (_) => setState(() {
+                            _activeMood = selected ? null : id;
+                          }),
+                        );
+                      },
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -410,14 +374,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final inProgressBooks = allBooks
           .where((b) => b.resumePosition > Duration.zero)
           .toList();
-      final unstartedBooks = allBooks
+      final otherBooks = allBooks
           .where((b) => b.resumePosition == Duration.zero)
           .toList();
-      final suggestions = unstartedBooks.isNotEmpty
-          ? (List<AlbumItem>.from(unstartedBooks)..shuffle(math.Random(7)))
-              .take(12)
-              .toList()
-          : allBooks.take(12).toList();
 
       return SliverList(
         delegate: SliverChildListDelegate([
@@ -428,13 +387,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               showProgress: true,
             ),
           ],
-          if (suggestions.isNotEmpty) ...[
-            const _SectionTitle('Book suggestions'),
-            _BookRectCarousel(books: suggestions),
-          ],
-          if (allBooks.isNotEmpty) ...[
-            const _SectionTitle('Recent book additions'),
-            _BookRectCarousel(books: allBooks),
+          if (otherBooks.isNotEmpty) ...[
+            const _SectionTitle('Browse audiobooks'),
+            _BookRectCarousel(books: otherBooks),
           ],
           const SizedBox(height: 160),
         ]),
@@ -478,14 +433,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     // Default: _HomeFilter.all
-    final continueCards = _buildAllContinueItems(data, allBooks, inboxEpisodes);
     return SliverList(
       delegate: SliverChildListDelegate([
         if (session == null && podcasts.isEmpty) _buildEmptyBanner(context),
-        if (continueCards.isNotEmpty) ...[
-          const _SectionTitle('Continue listening'),
-          _ContinueListeningRow(items: continueCards),
-        ],
+        _continueListening(),
         _ForYouGridSection(quickPicks: data.quickPicks, showHeading: true),
         if (podcasts.isNotEmpty && inboxEpisodes.isNotEmpty) ...[
           _SectionTitle(
@@ -503,7 +454,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           _SquareAlbumCarousel(albums: data.latestAlbums),
         ],
         if (data.audiobooks.isNotEmpty) ...[
-          const _SectionTitle('Recent books'),
+          const _SectionTitle('Audiobooks'),
           _BookRectCarousel(books: data.audiobooks),
         ],
         const SizedBox(height: 160),
@@ -511,129 +462,60 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  List<_ContinueItem> _buildAllContinueItems(
-    HomeFeedData data,
-    List<AlbumItem> books,
-    List<AudioTrack> inboxEpisodes,
-  ) {
+  Widget _continueListening() {
+    final storage = ref.watch(appStorageProvider);
+    return ListenableBuilder(
+      listenable: storage.continueChanges,
+      builder: (context, _) {
+        final items = _buildAllContinueItems();
+        if (items.isEmpty) return const SizedBox.shrink();
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _SectionTitle('Continue listening'),
+          _ContinueListeningRow(items: items),
+        ]);
+      },
+    );
+  }
+
+  bool _canContinue(AudioTrack track) {
+    if (!ref.read(settingsProvider).offlineMode) return true;
+    final item = ref.read(downloadsProvider).items[track.id];
+    if (item == null || item.kind != track.kind || item.trackId != track.id) return false;
+    final stat = FileStat.statSync(item.localPath);
+    return stat.type == FileSystemEntityType.file && stat.size > 0;
+  }
+
+  List<_ContinueItem> _buildAllContinueItems() {
+    final storage = ref.read(appStorageProvider);
     final items = <_ContinueItem>[];
-    final current = ref.watch(playbackProvider.select((s) => s.currentTrack));
-
-    // 1. Music item
-    if (current != null && current.kind == MediaKind.music) {
-      items.add(
-        _ContinueItem(
-          title: current.title,
-          subtitle: current.artist,
-          artworkUrl: current.artworkUrl,
-          kind: MediaKind.music,
-          progress: current.duration.inMilliseconds > 0
-              ? (ref.read(playbackPositionProvider).inMilliseconds /
-                      current.duration.inMilliseconds)
-                  .clamp(0.0, 1.0)
-              : 0.35,
-          onTap: () => ref.read(audioHandlerProvider).play(),
-        ),
-      );
-    } else if (data.quickPicks.isNotEmpty) {
-      final t = data.quickPicks.first;
-      items.add(
-        _ContinueItem(
-          title: t.title,
-          subtitle: t.artist,
-          artworkUrl: t.artworkUrl,
-          kind: MediaKind.music,
-          progress: 0.0,
-          onTap: () => unawaited(playTrackWithRadio(ref, t)),
-        ),
-      );
+    for (final kind in MediaKind.values) {
+      final saved = storage.loadContinueListening(kind);
+      if (saved == null) continue;
+      final track = saved.queue[saved.currentIndex];
+      if (!_canContinue(track)) continue;
+      final duration = track.duration.inMilliseconds;
+      items.add(_ContinueItem(
+        title: track.title,
+        subtitle: track.artist,
+        artworkUrl: track.artworkUrl,
+        kind: kind,
+        progress: duration > 0 ? saved.position.inMilliseconds / duration : null,
+        onTap: () {
+          if (!_canContinue(track)) {
+            setState(() {});
+            return;
+          }
+          unawaited(ref.read(audioHandlerProvider).playQueue(
+            track.kind.isLongForm
+                ? [track.copyWith(resumePosition: saved.position)]
+                : saved.queue,
+            initialIndex: track.kind.isLongForm ? 0 : saved.currentIndex,
+            startPosition: track.kind.isLongForm ? null : saved.position,
+          ));
+        },
+      ));
     }
-
-    // 2. Book item
-    final resumeBook = data.continueListening.cast<AudioTrack?>().firstWhere(
-          (t) => t!.kind == MediaKind.audiobook,
-          orElse: () => null,
-        );
-    if (resumeBook != null) {
-      final prog = resumeBook.duration.inMilliseconds > 0
-          ? (resumeBook.resumePosition.inMilliseconds /
-                  resumeBook.duration.inMilliseconds)
-              .clamp(0.0, 1.0)
-          : 0.0;
-      items.add(
-        _ContinueItem(
-          title: resumeBook.title,
-          subtitle: resumeBook.artist,
-          artworkUrl: resumeBook.artworkUrl,
-          kind: MediaKind.audiobook,
-          progress: prog,
-          onTap: () => ref.read(audioHandlerProvider).playSingle(resumeBook),
-        ),
-      );
-    } else if (books.isNotEmpty) {
-      final inProg = books.cast<AlbumItem?>().firstWhere(
-            (b) => b!.resumePosition > Duration.zero,
-            orElse: () => books.first,
-          );
-      if (inProg != null) {
-        final prog = inProg.duration.inMilliseconds > 0
-            ? (inProg.resumePosition.inMilliseconds /
-                    inProg.duration.inMilliseconds)
-                .clamp(0.0, 1.0)
-            : 0.0;
-        items.add(
-          _ContinueItem(
-            title: inProg.title,
-            subtitle: inProg.artist,
-            artworkUrl: inProg.artworkUrl,
-            kind: MediaKind.audiobook,
-            progress: prog,
-            onTap: () => Navigator.push(
-              context,
-              buildZoomFadeRoute(AlbumDetailScreen(album: inProg)),
-            ),
-          ),
-        );
-      }
-    }
-
-    // 3. Podcast item
-    if (current != null && current.kind == MediaKind.podcast) {
-      items.add(
-        _ContinueItem(
-          title: current.title,
-          subtitle: current.artist,
-          artworkUrl: current.artworkUrl,
-          kind: MediaKind.podcast,
-          progress: current.duration.inMilliseconds > 0
-              ? (ref.read(playbackPositionProvider).inMilliseconds /
-                      current.duration.inMilliseconds)
-                  .clamp(0.0, 1.0)
-              : 0.35,
-          onTap: () => ref.read(audioHandlerProvider).play(),
-        ),
-      );
-    } else if (inboxEpisodes.isNotEmpty) {
-      final ep = inboxEpisodes.first;
-      final saved = ref.read(audioHandlerProvider).getSavedResumePosition(ep.id);
-      final prog = ep.duration.inMilliseconds > 0
-          ? (saved.inMilliseconds / ep.duration.inMilliseconds).clamp(0.0, 1.0)
-          : 0.0;
-      items.add(
-        _ContinueItem(
-          title: ep.title,
-          subtitle: ep.artist,
-          artworkUrl: ep.artworkUrl,
-          kind: MediaKind.podcast,
-          progress: prog,
-          onTap: () => ref.read(audioHandlerProvider).playQueue(
-                inboxEpisodes,
-              ),
-        ),
-      );
-    }
-
-    return items.take(3).toList();
+    return items;
   }
 
   List<PodcastShow> _sortShowsByRecentEpisode(
@@ -777,6 +659,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return SliverList(
       delegate: SliverChildListDelegate([
+        if (_filter == _HomeFilter.all) _continueListening(),
         if (musicTab) ..._musicControls(context, offline: true),
         if (showMusic && musicTracks.isNotEmpty) ...[
           const _SectionTitle('Downloaded music'),
@@ -897,7 +780,7 @@ class _ContinueItem {
   final String subtitle;
   final String? artworkUrl;
   final MediaKind kind;
-  final double progress;
+  final double? progress;
   final VoidCallback onTap;
 }
 
@@ -939,17 +822,16 @@ class _ContinueListeningRow extends StatelessWidget {
                               radius: 0,
                               kind: items[i].kind,
                             ),
-                            Align(
-                              alignment: Alignment.bottomCenter,
-                              child: LinearProgressIndicator(
-                                value: items[i].progress > 0
-                                    ? items[i].progress
-                                    : 0.05,
-                                minHeight: 3,
-                                backgroundColor: Colors.black38,
-                                color: scheme.primary,
+                            if (items[i].progress case final progress?)
+                              Align(
+                                alignment: Alignment.bottomCenter,
+                                child: LinearProgressIndicator(
+                                  value: progress,
+                                  minHeight: 3,
+                                  backgroundColor: Colors.black38,
+                                  color: scheme.primary,
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),
@@ -1036,6 +918,8 @@ class _QuickLaunchCard extends StatelessWidget {
 class _ForYouTileData {
   const _ForYouTileData({
     required this.title,
+    this.badge,
+    this.subtitle,
     required this.onTap,
     this.onLongPress,
     this.key,
@@ -1049,6 +933,8 @@ class _ForYouTileData {
   final String title;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+  final String? badge;
+  final String? subtitle;
   final Key? key;
   final String? artworkUrl;
   final List<String> previewUrls;
@@ -1146,7 +1032,8 @@ class _ForYouGridSection extends ConsumerWidget {
                 item.toAudioTrack(),
         ];
         final minimum = tile.isMix ? 5 : 1;
-        if (offline && offlineTracks().length < minimum) continue;
+        final downloadedCount = offline ? offlineTracks().length : 0;
+        if (offline && downloadedCount < minimum) continue;
 
         tiles.add(_ForYouTileData(
           key: ValueKey('speed-dial-${tile.id}'),
@@ -1156,6 +1043,19 @@ class _ForYouGridSection extends ConsumerWidget {
               ? const []
               : tile.previewArtworkIds.map((id) => artwork(id)).whereType<String>().toList(),
           icon: tile.isMix ? Icons.graphic_eq_rounded : null,
+          badge: tile.isMix ? tile.badge?.trim() : null,
+          // A cached preview can feature artists not present in the download subset.
+          subtitle: !tile.isMix ? null : offline
+              ? '$downloadedCount downloaded'
+              : tile.subtitle.trim(),
+          onLongPress: !tile.isMix || offline ? null : () => showMediaContextMenu(
+            context, ref, MediaMenuTarget.autoMix(
+              route: (id: tile.mixId!, recommendation: true),
+              title: tile.title,
+              subtitle: tile.subtitle,
+              artworkUrl: artwork?.call(tile.artworkItemId),
+            ),
+          ),
           onTap: () async {
             if (offline) {
               final tracks = offlineTracks();
@@ -1257,7 +1157,9 @@ class _ForYouGridSection extends ConsumerWidget {
 
     final itemW = _shelfItemWidth(context);
     final cols = (tiles.length / 3).ceil();
-    final rowH = itemW + 24;
+    final scaler = MediaQuery.textScalerOf(context);
+    final rowH = itemW + 8 + 1.4 * scaler.scale(11.5) +
+        (tiles.any((t) => t.subtitle?.isNotEmpty ?? false) ? 1.4 * scaler.scale(10) : 0);
     final totalH = rowH * 3 + 16;
 
     return Column(
@@ -1461,6 +1363,25 @@ class _ForYouCell extends StatelessWidget {
                           ),
                         ),
                       ),
+                    if (tile.badge?.isNotEmpty ?? false)
+                      Positioned(
+                        bottom: 6, left: 6, right: 6,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black87,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              child: Text(tile.badge!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white, fontSize: 10,
+                                    fontWeight: FontWeight.w700)),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -1473,8 +1394,12 @@ class _ForYouCell extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
+                height: 1.3,
               ),
             ),
+            if (tile.subtitle?.isNotEmpty ?? false)
+              Text(tile.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10, height: 1.3)),
           ],
         ),
       ),

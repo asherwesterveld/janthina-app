@@ -490,8 +490,11 @@ class DownloadManager {
     progressNotifier.value = nextProg;
   }
 
-  /// Fast in-memory lookup (file existence is verified once during [open]).
-  String? getLocalPath(String trackId) => state.items[trackId]?.localPath;
+  /// The index may outlive a file (including during startup verification).
+  String? getLocalPath(String trackId) {
+    final path = state.items[trackId]?.localPath;
+    return !_detached && path != null && File(path).existsSync() ? path : null;
+  }
 
   static String _safeFilename(String trackId) {
     final sanitized = trackId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');

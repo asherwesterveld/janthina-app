@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/api/jellyfin_client.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../widgets/artwork_image.dart';
@@ -45,12 +46,25 @@ class PlaylistDetailScreen extends ConsumerStatefulWidget {
       _PlaylistDetailScreenState();
 }
 
-class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
+class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
+    with TickerProviderStateMixin {
   List<_PlaylistRow> _entries = const [];
   bool _loading = true;
   _PlaylistSort _sort = _PlaylistSort.playlistOrder;
-  final Map<String, ({int index, _PlaylistRow entry, Timer timer})>
-      _pendingRemovals = {};
+  late final JellyfinClient _client;
+  late final JellyfinSession? _session;
+  late final String _playlistId;
+  late final ProviderContainer _providers;
+  late final NavigatorState _navigator;
+  bool _editable = false;
+  bool _owner = false;
+  final _pending = <String, ({Timer timer, AnimationController progress})>{};
+  final _writing = <String>{};
+  final _ambiguous = <String>{};
+
+  bool get _sameSession => !widget.isFavorites &&
+      widget.playlist.id == _playlistId && identical(_client.session, _session);
+  bool get _canEdit => _editable && _sameSession;
 
   @override
   void initState() {
@@ -59,35 +73,71 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
       _loading = false;
       unawaited(ref.read(favoritesProvider.notifier).refresh());
     } else {
+      _client = ref.read(jellyfinClientProvider);
+      _session = _client.session;
+      _playlistId = widget.playlist.id;
+      _providers = ProviderScope.containerOf(context, listen: false);
+      _navigator = Navigator.of(context);
+      unawaited(_loadRights());
       unawaited(_loadEntries());
     }
   }
 
   @override
   void dispose() {
-    for (final p in _pendingRemovals.values.toList()) {
-      p.timer.cancel();
-      if (!widget.isFavorites) {
-        unawaited(
-          ref.read(jellyfinClientProvider).removeItemsFromPlaylist(
-                widget.playlist.id,
-                [p.entry.entryId],
-              ).then((_) {
-            ref.invalidate(playlistsProvider);
-          }).catchError((_) {}),
-        );
-      }
+    for (final id in _pending.keys.toList()) {
+      unawaited(_commitRemoval(id, leaving: true));
     }
-    _pendingRemovals.clear();
     super.dispose();
+  }
+
+  Future<void> _loadRights() async {
+    final session = _session;
+    if (session == null || session.userId.isEmpty) return;
+    final users = '${session.serverUrl}/Playlists/$_playlistId/Users';
+    try {
+      final result = await _client.dio.get<Map<String, dynamic>>(
+        '$users/${session.userId}', options: _client.authedOptions(),
+      );
+      if (!mounted || !_sameSession) return;
+      final data = result.data;
+      final owner = data?['OwnerUserId'] == session.userId;
+      if (!owner &&
+          (data?['UserId'] != session.userId || data?['CanEdit'] != true)) {
+        return;
+      }
+      setState(() {
+        _editable = true;
+        _owner = owner;
+      });
+      // The per-user endpoint grants editors and owners the same rights.
+      // Only the owner can enumerate shares.
+      if (!owner) {
+        final shares = await _client.dio.get<dynamic>(
+          users, options: _client.authedOptions(),
+        );
+        if (mounted && _sameSession && shares.data is List) {
+          setState(() => _owner = true);
+        }
+      }
+    } catch (_) {
+      // Unknown permissions never grant a destructive action.
+    }
   }
 
   Future<void> _loadEntries() async {
     try {
-      final loaded = await ref
-          .read(jellyfinClientProvider)
-          .getPlaylistEntries(widget.playlist.id);
-      if (mounted) {
+      final loaded = await _client.getPlaylistEntries(_playlistId);
+      if (mounted && _sameSession) {
+        final seen = <String>{};
+        for (final row in loaded) {
+          // The client falls back to the track ID for missing PlaylistItemId.
+          final id = row.entryId;
+          if (!seen.add(id) || id.trim().isEmpty ||
+              id == row.track.id || id.contains(',')) {
+            _ambiguous.add(id);
+          }
+        }
         setState(() {
           _entries = [
             for (var i = 0; i < loaded.length; i++)
@@ -108,7 +158,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   }
 
   Future<void> _deletePlaylist() async {
-    if (widget.isFavorites) return;
+    if (!_owner || !_canEdit) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dCtx) => AlertDialog(
@@ -126,9 +176,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !_canEdit) return;
     try {
-      await ref.read(jellyfinClientProvider).deleteItem(widget.playlist.id);
+      await _client.deleteItem(_playlistId);
+      if (!mounted || !_sameSession) return;
+      _editable = false;
       ref.invalidate(playlistsProvider);
       if (mounted) {
         Navigator.of(context).pop();
@@ -140,91 +192,61 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     }
   }
 
-  Future<void> _commitRemoval(String entryId) async {
-    final pending = _pendingRemovals.remove(entryId);
-    if (pending == null) return;
-    pending.timer.cancel();
-    if (widget.isFavorites) return;
-    try {
-      await ref.read(jellyfinClientProvider).removeItemsFromPlaylist(
-        widget.playlist.id,
-        [entryId],
-      );
-      ref.invalidate(playlistsProvider);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          final idx = pending.index.clamp(0, _entries.length);
-          _entries.insert(idx, pending.entry);
-        });
-        showAppToast(context, ref, 'Could not remove track: $e');
-      }
-    }
-  }
-
-  Future<void> _removeEntry(int index, _PlaylistRow entry) async {
-    if (widget.isFavorites) {
-      ref
-          .read(favoritesProvider.notifier)
-          .toggleOptimistic(entry.track.copyWith(isFavorite: false));
-      unawaited(
-        ref.read(jellyfinClientProvider).toggleFavorite(entry.track.id, false),
-      );
-      if (!mounted) return;
-      showAppToast(
-        context,
-        ref,
-        'Removed "${entry.track.title}" from Liked Music',
-        duration: const Duration(seconds: 4),
-        actionLabel: 'Undo',
-        onAction: () {
-          ref
-              .read(favoritesProvider.notifier)
-              .toggleOptimistic(entry.track.copyWith(isFavorite: true));
-          unawaited(
-            ref
-                .read(jellyfinClientProvider)
-                .toggleFavorite(entry.track.id, true),
-          );
-        },
-      );
+  void _removeEntry(String id) {
+    if (!mounted || !_canEdit || _ambiguous.contains(id) ||
+        _pending.containsKey(id) || _writing.contains(id) ||
+        !_entries.any((e) => e.entryId == id)) {
       return;
     }
+    const window = Duration(seconds: 5);
+    setState(() {
+      _pending[id] = (
+        timer: Timer(window, () => unawaited(_commitRemoval(id))),
+        progress: AnimationController(vsync: this, duration: window)..forward(),
+      );
+    });
+  }
 
-    final idx = _entries.indexWhere((e) => e.entryId == entry.entryId);
-    final restoreIdx = idx >= 0 ? idx : index;
-    setState(() => _entries.removeWhere((e) => e.entryId == entry.entryId));
+  bool _endWindow(String id) {
+    final pending = _pending.remove(id);
+    if (pending == null) return false;
+    pending.timer.cancel();
+    pending.progress.dispose();
+    return true;
+  }
 
-    _pendingRemovals[entry.entryId]?.timer.cancel();
-    final timer = Timer(
-      const Duration(seconds: 4),
-      () => unawaited(_commitRemoval(entry.entryId)),
-    );
-    _pendingRemovals[entry.entryId] = (
-      index: restoreIdx,
-      entry: entry,
-      timer: timer,
-    );
-
-    if (!mounted) return;
-    showAppToast(
-      context,
-      ref,
-      'Removed "${entry.track.title}" from playlist',
-      duration: const Duration(seconds: 4),
-      actionLabel: 'Undo',
-      onAction: () {
-        final pending = _pendingRemovals.remove(entry.entryId);
-        if (pending == null) return;
-        pending.timer.cancel();
-        if (mounted) {
-          setState(() {
-            final insertAt = pending.index.clamp(0, _entries.length);
-            _entries.insert(insertAt, pending.entry);
-          });
-        }
-      },
-    );
+  Future<void> _commitRemoval(String id, {bool leaving = false}) async {
+    if (!_endWindow(id)) return;
+    if (!_canEdit) {
+      if (!leaving) setState(() {});
+      return;
+    }
+    if (!leaving) setState(() => _writing.add(id));
+    // Keep the source list intact until success, so out-of-order failures
+    // always restore the right row, even if the display order changed.
+    try {
+      await _client.removeItemsFromPlaylist(_playlistId, [id]);
+    } catch (_) {
+      const message = 'Could not remove track from playlist.';
+      if (mounted && _sameSession) {
+        setState(() => _writing.remove(id));
+        showAppToast(context, ref, message);
+      } else if (_navigator.mounted && identical(_client.session, _session)) {
+        ScaffoldMessenger.maybeOf(_navigator.context)?.showSnackBar(
+          const SnackBar(content: Text(message)),
+        );
+      }
+      return;
+    }
+    if (!identical(_client.session, _session)) return;
+    if (mounted && _sameSession) {
+      setState(() {
+        _writing.remove(id);
+        _entries.removeWhere((e) => e.entryId == id);
+      });
+    }
+    // A route pop disposes the WidgetRef before the server replies.
+    if (_navigator.mounted) _providers.invalidate(playlistsProvider);
   }
 
   List<_PlaylistRow> _applySort(List<_PlaylistRow> raw) {
@@ -317,7 +339,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                 releaseDate: ref.watch(favoritesProvider)[i].publishedAt,
               ),
           ]
-        : _entries;
+        : _entries.where((e) => !_writing.contains(e.entryId)).toList();
     final displayedEntries = _applySort(rawEntries);
     final tracks = displayedEntries.map((e) => e.track).toList();
     final isLoading = !widget.isFavorites && _loading;
@@ -343,9 +365,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         );
 
     final runtime = _formatRuntime(tracks);
-    final count = tracks.isNotEmpty
-        ? tracks.length
-        : (widget.playlist.trackCount ?? 0);
+    final count = isLoading ? (widget.playlist.trackCount ?? 0) : tracks.length;
     final subtitle = [
       if (count > 0) '$count ${count == 1 ? 'track' : 'tracks'}',
       if (runtime.isNotEmpty) runtime,
@@ -450,7 +470,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                               );
                             },
                 ),
-              if (!widget.isFavorites)
+              if (_owner && _canEdit)
                 IconButton(
                   icon: const Icon(Icons.delete_outline_rounded),
                   tooltip: 'Delete playlist',
@@ -644,13 +664,15 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                 itemBuilder: (context, i) {
                   final entry = displayedEntries[i];
                   final track = entry.track;
+                  final id = entry.entryId;
+                  final removable = _canEdit && !_ambiguous.contains(id);
                   final trackTile = MediaTrackTile(
                     track: track,
                     isCurrent: currentTrackId == track.id,
                     isPlaying: isPlaying,
                     enableSwipeActions: false,
                     onRemoveFromPlaylist:
-                        widget.isFavorites ? null : () => _removeEntry(i, entry),
+                        removable ? () => _removeEntry(id) : null,
                     onTap: () => ref
                         .read(audioHandlerProvider)
                         .playQueue(tracks, initialIndex: i),
@@ -674,8 +696,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                       ],
                     ),
                   );
-                  if (widget.isFavorites) {
+                  if (!removable) {
                     return EdgeSafeDismissible(
+                      direction: widget.isFavorites
+                          ? DismissDirection.horizontal
+                          : DismissDirection.startToEnd,
                       key: ValueKey('pl_${entry.entryId}_$i'),
                       background: playNextBg,
                       secondaryBackground: Container(
@@ -715,8 +740,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                     );
                   }
                   return SwipeWithInlineUndo(
-                    key: ValueKey('pl_${entry.entryId}_$i'),
-                    undoLabel: 'Removed from playlist',
+                    key: ValueKey('pl_$id'),
+                    undoLabel: 'Removed “${track.title}” from playlist',
                     rightBackground: playNextBg,
                     onSwipeRight: () async {
                       await ref.read(audioHandlerProvider).enqueueNext(track);
@@ -724,7 +749,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                         showAppToast(context, ref, 'Playing "${track.title}" next');
                       }
                     },
-                    onCommit: () => _removeEntry(i, entry),
+                    onRequestRemoval: () => _removeEntry(id),
+                    countdown: _pending[id]?.progress,
+                    onUndo: !_pending.containsKey(id) ? null : () {
+                      if (mounted) setState(() => _endWindow(id));
+                    },
                     child: trackTile,
                   );
                 },

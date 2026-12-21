@@ -85,19 +85,13 @@ class _PodcastEpisodeDetailScreenState
   Future<void> _playEpisode({Duration? seekTo}) async {
     final handler = ref.read(audioHandlerProvider);
     final queue = widget.allEpisodes;
-    if (queue != null && queue.isNotEmpty) {
-      final idx = queue.indexWhere((e) => e.id == widget.episode.id);
-      if (idx >= 0) {
-        await handler.playQueue(queue, initialIndex: idx);
-      } else {
-        await handler.playSingle(widget.episode);
-      }
-    } else {
-      await handler.playSingle(widget.episode);
-    }
-    if (seekTo != null && seekTo > Duration.zero) {
-      await handler.seek(seekTo);
-    }
+    final idx = queue?.indexWhere((e) => e.id == widget.episode.id) ?? -1;
+    // Bind the chapter to this load, not whichever item is active afterwards.
+    await handler.playQueue(
+      idx >= 0 ? queue! : [widget.episode],
+      initialIndex: idx >= 0 ? idx : 0,
+      startPosition: seekTo,
+    );
   }
 
   @override

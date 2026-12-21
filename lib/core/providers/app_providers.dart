@@ -608,6 +608,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
     final prev = state;
     state = next;
     await ref.read(appStorageProvider).saveSettings(next);
+    if (!ref.mounted) return;
+    if (next.offlineMode && !prev.offlineMode && state.offlineMode) {
+      await ref.read(audioHandlerProvider).refreshOfflineMode();
+      if (!ref.mounted || state != next) return;
+    }
     if (next.streamingQuality != prev.streamingQuality) {
       ref.read(jellyfinClientProvider).setStreamingQuality(next.streamingQuality);
     }

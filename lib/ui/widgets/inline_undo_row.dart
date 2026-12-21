@@ -11,18 +11,28 @@ class SwipeWithInlineUndo extends StatefulWidget {
     required super.key,
     required this.child,
     required this.undoLabel,
-    required this.onCommit,
+    this.onCommit,
+    this.onRequestRemoval,
+    this.countdown,
+    this.onUndo,
     this.swipeLeftTint = const Color(0xFFF43F5E),
     this.swipeLeftIcon = Icons.delete_outline_rounded,
     this.swipeLeftLabel = 'Remove',
     this.rightBackground,
     this.onSwipeRight,
     this.enabled = true,
-  });
+  }) : assert((onCommit == null) != (onRequestRemoval == null)),
+       assert((countdown == null) == (onUndo == null));
 
   final Widget child;
   final String undoLabel;
-  final VoidCallback onCommit;
+  final VoidCallback? onCommit;
+
+  /// An owning screen can manage the window across row recycling and sorting.
+  /// In that mode the row only forwards gestures and renders the countdown.
+  final VoidCallback? onRequestRemoval;
+  final Animation<double>? countdown;
+  final VoidCallback? onUndo;
   final Color swipeLeftTint;
   final IconData swipeLeftIcon;
   final String swipeLeftLabel;
@@ -59,7 +69,7 @@ class _SwipeWithInlineUndoState extends State<SwipeWithInlineUndo>
     _timer?.cancel();
     if (_pendingRemoval && !_committed) {
       _committed = true;
-      widget.onCommit();
+      widget.onCommit!();
     }
     _countdownCtrl.dispose();
     super.dispose();
@@ -85,14 +95,15 @@ class _SwipeWithInlineUndoState extends State<SwipeWithInlineUndo>
     _timer?.cancel();
     if (_committed) return;
     _committed = true;
-    widget.onCommit();
+    widget.onCommit!();
   }
 
   @override
   Widget build(BuildContext context) {
     if (_committed) return const SizedBox.shrink();
 
-    if (_pendingRemoval) {
+    final countdown = widget.countdown ?? _countdownCtrl;
+    if (_pendingRemoval || widget.countdown != null) {
       final scheme = Theme.of(context).colorScheme;
       return AnimatedSize(
         duration: const Duration(milliseconds: 220),
@@ -128,7 +139,7 @@ class _SwipeWithInlineUndoState extends State<SwipeWithInlineUndo>
                       ),
                     ),
                     TextButton(
-                      onPressed: _undo,
+                      onPressed: widget.onUndo ?? _undo,
                       child: const Text(
                         'UNDO',
                         style: TextStyle(fontWeight: FontWeight.w800),
@@ -138,10 +149,10 @@ class _SwipeWithInlineUndoState extends State<SwipeWithInlineUndo>
                 ),
               ),
               AnimatedBuilder(
-                animation: _countdownCtrl,
+                animation: countdown,
                 builder: (context, _) {
                   return LinearProgressIndicator(
-                    value: (1.0 - _countdownCtrl.value).clamp(0.0, 1.0),
+                    value: (1.0 - countdown.value).clamp(0.0, 1.0),
                     minHeight: 2,
                     backgroundColor: Colors.transparent,
                     valueColor:
@@ -192,8 +203,13 @@ class _SwipeWithInlineUndoState extends State<SwipeWithInlineUndo>
           return false;
         }
         if (direction == DismissDirection.endToStart) {
-          unawaited(HapticFeedback.mediumImpact());
-          _startPendingRemoval();
+          final request = widget.onRequestRemoval;
+          if (request != null) {
+            unawaited(HapticFeedback.mediumImpact());
+            request();
+          } else {
+            _startPendingRemoval();
+          }
           return false;
         }
         return false;

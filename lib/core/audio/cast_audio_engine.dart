@@ -64,8 +64,10 @@ class CastAudioEngine implements PlaybackEngine {
 
   @override
   Future<void> seek(Duration position) async {
-    _cast.seekTo(position);
+    await seekConfirmed(position);
   }
+
+  Future<bool> seekConfirmed(Duration position) => _cast.seekTo(position);
 
   @override
   Future<void> setSpeed(double speed) async {}

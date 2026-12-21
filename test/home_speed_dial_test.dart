@@ -81,7 +81,8 @@ class _Plugin implements JanthinaPluginClient {
         mixId: '$label-mix',
         tileType: 'mix',
         title: '$label tile',
-        subtitle: '',
+        subtitle: 'Featuring North and South',
+        badge: 'MOOD',
         lane: mood == 'kids' ? 'kids' : 'adult',
         trackIds: trackIds,
       ),
@@ -107,6 +108,7 @@ class _Audio implements AppAudioHandler {
   @override
   Future<void> playQueue(List<AudioTrack> tracks, {
     int initialIndex = 0,
+    Duration? startPosition,
     bool suppressAutoplayPrefetch = false,
   }) async {
     played = tracks.map((t) => t.id).toList();
@@ -131,6 +133,16 @@ class _Settings extends SettingsNotifier {
   final bool offline;
   @override
   AppSettings build() => AppSettings(offlineMode: offline);
+}
+
+class _Followed extends FollowedArtistsNotifier {
+  @override
+  List<String> build() => [];
+}
+
+class _Excluded extends ExcludedRecommendationsNotifier {
+  @override
+  Set<String> build() => {};
 }
 
 class _Dislikes extends DislikedTracksNotifier {
@@ -188,6 +200,7 @@ void main() {
   });
 
   ProviderContainer container(String id, {
+    List<AlbumItem> books = const [],
     bool offline = false,
     DownloadsState downloads = const DownloadsState(),
   }) {
@@ -198,13 +211,16 @@ void main() {
       audioHandlerProvider.overrideWithValue(audio),
       playbackProvider.overrideWith(_Playback.new),
       dislikedTracksProvider.overrideWith(_Dislikes.new),
+      followedArtistsProvider.overrideWith(_Followed.new),
+      excludedRecommendationsProvider.overrideWith(_Excluded.new),
+      episodeStatesProvider.overrideWith((_) => Stream.value({})),
       pluginCapabilitiesProvider.overrideWith((_) async => null),
       settingsProvider.overrideWith(() => _Settings(offline)),
       downloadsProvider.overrideWith(() => _Downloads(downloads)),
       smartDownloadServiceProvider.overrideWithValue(_SmartDownloads()),
       podcastsProvider.overrideWith(_Podcasts.new),
       pinnedItemsProvider.overrideWith(_Pins.new),
-      audiobooksProvider.overrideWith((_) => Stream.value([])),
+      audiobooksProvider.overrideWith((_) => Stream.value(books)),
       podcastInboxProvider.overrideWith((_) => Stream.value([])),
       newReleasesProvider.overrideWith((_) async => []),
       homeFeedProvider.overrideWith((_) => Stream.value(const HomeFeedData(
@@ -228,6 +244,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Speed Dial mix identifies its artists and opens the recipe menu', (tester) async {
+    await openMusic(tester, container('A'));
+    final mix = find.byKey(const ValueKey('speed-dial-default-id'));
+    expect(find.descendant(of: mix, matching: find.text('MOOD')), findsOneWidget);
+    expect(find.descendant(of: mix, matching: find.text('Featuring North and South')), findsOneWidget);
+    await tester.ensureVisible(mix);
+    await tester.longPress(mix);
+    await tester.pumpAndSettle();
+    expect(find.text('Refresh mix'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('title-sorted books are not advertised as recent or personalized', (tester) async {
+    await openMusic(tester, container('A', books: const [
+      AlbumItem(id: 'b', title: 'North', artist: 'Author', kind: MediaKind.audiobook),
+    ]));
+    await tester.tap(find.text('Books'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent book additions'), findsNothing);
+    expect(find.text('Book suggestions'), findsNothing);
+    expect(find.text('Browse audiobooks'), findsOneWidget);
+    expect(find.text('North'), findsOneWidget);
+  });
+
   testWidgets('All uses the same default engine selection as Music', (tester) async {
     await openMusic(tester, container('A'));
     await tester.tap(find.text('All'));
@@ -250,6 +290,8 @@ void main() {
     await tester.tap(find.text('Chill'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('speed-dial-chill-id')), findsOneWidget);
+    expect(tester.getCenter(find.byTooltip('Clear mood')).dx,
+        lessThan(tester.getCenter(find.text('Chill')).dx));
     expect(find.byKey(const ValueKey('speed-dial-kids-id')), findsNothing);
 
     await tester.tap(find.byIcon(Icons.close_rounded));
@@ -304,6 +346,8 @@ void main() {
     await tester.tap(find.text('Kids'));
     await tester.pumpAndSettle();
     expect(find.text('kids tile'), findsOneWidget);
+    expect(find.text('5 downloaded'), findsOneWidget);
+    expect(find.text('Featuring North and South'), findsNothing);
     expect(find.text('kids short tile'), findsNothing);
     expect(find.text('Wrong recipe'), findsNothing);
     expect(find.text('Downloaded music'), findsNothing);

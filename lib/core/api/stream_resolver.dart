@@ -36,12 +36,14 @@ class StreamResolver {
     AudioTrack track, {
     required StreamTarget target,
     StreamingQuality? qualityOverride,
+    bool offlineOnly = false,
   }) {
     if (target == StreamTarget.local) {
       final localPath = downloads?.getLocalPath(track.id);
       if (localPath != null) {
         return ResolvedStream(url: localPath, isLocalFile: true);
       }
+      if (offlineOnly) return const ResolvedStream(url: '');
     }
 
     if (track.source != MediaSource.jellyfin) {

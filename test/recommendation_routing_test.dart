@@ -53,6 +53,7 @@ class _Audio extends Fake implements AppAudioHandler {
   Future<void> playQueue(
     List<AudioTrack> tracks, {
     int initialIndex = 0,
+    Duration? startPosition,
     bool suppressAutoplayPrefetch = false,
   }) async {
     played = tracks.map((t) => t.id).toList();
