@@ -170,6 +170,7 @@ class _RuntimeHost {
       },
     );
     audioHandler.onFetchAutoplayRadio = radioService.fetchAutoplayTracks;
+    audioHandler.onRadioCompletion = radioService.recordCompletion;
 
     final widgets = WidgetSyncService(audioHandler)..start();
 

@@ -131,6 +131,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   /// Optional callback invoked when a music queue reaches its final track
   /// (with repeat off & no sleep timer) to append radio autoplay tracks.
   Future<List<AudioTrack>> Function(AudioTrack seed)? onFetchAutoplayRadio;
+  void Function(AudioTrack track)? onRadioCompletion;
   String? _autoplayFetchedForTrackId;
   bool _isFetchingAutoplay = false;
   bool _isJumpingIndex = false;
@@ -245,6 +246,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _cast?.stateNotifier.addListener(_onCastStateChanged);
     _cast?.onTrackFinished = () {
       if (_isCasting) {
+        final finished = _snapshot.currentTrack;
+        if (finished != null) onRadioCompletion?.call(finished);
         if (_snapshot.sleepAtEndOfTrack) {
           unawaited(pause());
           _emit(_snapshot.copyWith(clearSleepTimer: true));
@@ -1017,6 +1020,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   Future<void> _handleTrackCompleted() async {
     final current = _snapshot.currentTrack;
+    if (current != null) onRadioCompletion?.call(current);
     if (current != null && current.kind.isLongForm) {
       await _saveResumePos(current.id, Duration.zero);
       if (current.kind == MediaKind.podcast) {
@@ -1415,6 +1419,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _disposed = true;
     _localEngine.detach();
     onFetchAutoplayRadio = null;
+    onRadioCompletion = null;
     _cast?.stateNotifier.removeListener(_onCastStateChanged);
     _persistTimer?.cancel();
     _sleepTimer?.cancel();

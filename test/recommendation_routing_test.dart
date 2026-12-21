@@ -69,6 +69,10 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     storage = AppStorage(await SharedPreferences.getInstance());
+    // Routing includes seasonal IDs regardless of the test runner's date.
+    await storage.saveSettings(storage.loadSettings().copyWith(
+      christmasStartMonth: 1, christmasStartDay: 1, christmasEndDay: 31,
+    ));
     final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
     addTearDown(db.close);
     requests = [];
@@ -105,6 +109,19 @@ void main() {
     );
   });
 
+  test('Speed Dial, Hub and Mix send the device UTC offset', () async {
+    const window = '1125-0106';
+    await client.getSpeedDial(christmasWindow: window);
+    await client.getMixHub(christmasWindow: window);
+    await client.getRecommendationMix('chill');
+    expect(requests, hasLength(3));
+    for (final request in requests) {
+      expect(request.queryParameters['utcOffsetMinutes'],
+          DateTime.now().timeZoneOffset.inMinutes.toString(),
+          reason: request.path);
+    }
+  });
+
   test('every advertised recommendation ID loads from the engine', () async {
     for (final id in _mixIds) {
       final mix = await client.getRecommendationMix(id);
@@ -131,7 +148,11 @@ void main() {
     expect(await client.getMixDebugReport('chill', selection: mix), isNotNull);
     differentDebugSelection = true;
     expect(await client.getMixDebugReport('chill', selection: mix), isNull);
-    expect(requests.last.queryParameters, {'debug': 'true', 'christmasWindow': storage.loadSettings().christmasWindowParam});
+    expect(requests.last.queryParameters, {
+      'debug': 'true',
+      'christmasWindow': storage.loadSettings().christmasWindowParam,
+      'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes.toString(),
+    });
   });
 
   for (final id in _mixIds) {
@@ -166,7 +187,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(requests.last.path, '/Janthina/Recommendations/Mix/$id');
     expect(find.text('Featuring a new artist'), findsOneWidget);
-    expect(requests.last.queryParameters, {'refresh': 'true', 'christmasWindow': storage.loadSettings().christmasWindowParam});
+    expect(requests.last.queryParameters, {
+      'refresh': 'true',
+      'christmasWindow': storage.loadSettings().christmasWindowParam,
+      'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes.toString(),
+    });
     expect(find.text('Track $id-fresh'), findsOneWidget);
     await tester.tap(find.text('Play'));
     expect(audio.played, ['$id-fresh']);

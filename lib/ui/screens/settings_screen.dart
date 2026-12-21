@@ -17,6 +17,58 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _syncing = false;
   bool _syncingPlugin = false;
 
+  Future<void> _editChristmasWindow(AppSettings settings) async {
+    final form = GlobalKey<FormState>();
+    var start = '${settings.christmasStartMonth}/${settings.christmasStartDay}';
+    var end = '${settings.christmasEndMonth}/${settings.christmasEndDay}';
+    Widget field(String label, String initial, ValueChanged<String> change) =>
+        TextFormField(
+          initialValue: initial,
+          decoration: InputDecoration(labelText: '$label (MM/DD)'),
+          onChanged: change,
+          validator: (value) {
+            final match = RegExp(r'^(\d{1,2})/(\d{1,2})$').firstMatch(value ?? '');
+            if (match == null || !AppSettings.validMonthDay(
+              int.parse(match[1]!), int.parse(match[2]!),
+            )) {
+              return 'Enter a valid month/day';
+            }
+            return null;
+          },
+        );
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Christmas Mix Window'),
+        content: Form(
+          key: form,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Both dates are included. The window can cross New Year.'),
+            field('Start', start, (v) => start = v),
+            field('End', end, (v) => end = v),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(context, true);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || save != true) return;
+    final first = start.split('/').map(int.parse).toList();
+    final last = end.split('/').map(int.parse).toList();
+    await ref.read(settingsProvider.notifier).update(ref.read(settingsProvider).copyWith(
+      christmasStartMonth: first.first, christmasStartDay: first.last,
+      christmasEndMonth: last.first, christmasEndDay: last.last,
+    ));
+  }
+
   Future<void> _syncPluginNow() async {
     setState(() => _syncingPlugin = true);
     try {
@@ -93,6 +145,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
+    final christmasActive = ref.watch(recommendationSeasonProvider).active;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -270,14 +323,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ListTile(
             leading: const Icon(Icons.ac_unit_rounded),
             title: const Text('Christmas Mix Window'),
+            onTap: () => _editChristmasWindow(settings),
             subtitle: Text(
               '${settings.christmasStartMonth}/${settings.christmasStartDay} – ${settings.christmasEndMonth}/${settings.christmasEndDay}',
             ),
             trailing: Text(
-              settings.isChristmasWindowActive() ? 'Active' : 'Inactive',
+              christmasActive ? 'Active' : 'Inactive',
               style: TextStyle(
                 fontWeight: FontWeight.w600,
-                color: settings.isChristmasWindowActive()
+                color: christmasActive
                     ? Theme.of(context).colorScheme.primary
                     : Theme.of(context).colorScheme.onSurfaceVariant,
               ),

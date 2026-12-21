@@ -697,6 +697,7 @@ class JanthinaPluginClient {
       '$url/Janthina/Recommendations/Mix/$mixId',
       queryParameters: {
         'christmasWindow': storage.loadSettings().christmasWindowParam,
+        'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
         if (refresh) 'refresh': true,
         if (debug) 'debug': true,
       },
@@ -724,12 +725,17 @@ class JanthinaPluginClient {
   Future<SmartMixResult?> getRecommendationRadio(
     String seedItemId, {
     int limit = 25,
+    List<String> recentCompletedIds = const [],
   }) async {
     final url = _baseUrl;
     if (!jellyfin.isAuthenticated || url == null) return null;
     final response = await jellyfin.dio.post<Map<String, dynamic>>(
       '$url/Janthina/Recommendations/Radio',
-      data: {'seedItemId': seedItemId, 'limit': limit},
+      data: {
+        'seedItemId': seedItemId,
+        'limit': limit,
+        if (recentCompletedIds.isNotEmpty) 'recentCompletedIds': recentCompletedIds,
+      },
       options: _options(),
     );
     final data = response.data;
@@ -797,6 +803,7 @@ class JanthinaPluginClient {
           if (mood != null && mood.isNotEmpty) 'mood': mood,
           'kidsQuota': ?kidsQuota,
           'christmasWindow': ?christmasWindow,
+          'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
           if (debug) 'debug': true,
         },
         options: _options(),
@@ -817,6 +824,7 @@ class JanthinaPluginClient {
         '$url/Janthina/Recommendations/Hub',
         queryParameters: {
           'christmasWindow': ?christmasWindow,
+          'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
         },
         options: _options(),
       );
@@ -1122,23 +1130,23 @@ class DebugTrackScore {
   final String itemId;
   final String title;
   final String artist;
-  final double score;
-  final double clapSim;
-  final double affinity;
-  final double recency;
-  final double context;
+  final double? score;
+  final double? clapSim;
+  final double? affinity;
+  final double? recency;
+  final double? context;
   final String slice;
 
   factory DebugTrackScore.fromJson(Map<String, dynamic> j) => DebugTrackScore(
         itemId: _jsonVal<String>(j, 'itemId', 'ItemId') ?? '',
         title: _jsonVal<String>(j, 'title', 'Title') ?? '',
         artist: _jsonVal<String>(j, 'artist', 'Artist') ?? '',
-        score: (_jsonVal<num>(j, 'score', 'Score') ?? 0).toDouble(),
-        clapSim: (_jsonVal<num>(j, 'clapSim', 'ClapSim') ?? 0).toDouble(),
-        affinity: (_jsonVal<num>(j, 'affinity', 'Affinity') ?? 0).toDouble(),
-        recency: (_jsonVal<num>(j, 'recency', 'Recency') ?? 0).toDouble(),
-        context: (_jsonVal<num>(j, 'context', 'Context') ?? 0).toDouble(),
-        slice: _jsonVal<String>(j, 'slice', 'Slice') ?? 'Core',
+        score: _jsonVal<num>(j, 'score', 'Score')?.toDouble(),
+        clapSim: _jsonVal<num>(j, 'clapSim', 'ClapSim')?.toDouble(),
+        affinity: _jsonVal<num>(j, 'affinity', 'Affinity')?.toDouble(),
+        recency: _jsonVal<num>(j, 'recency', 'Recency')?.toDouble(),
+        context: _jsonVal<num>(j, 'context', 'Context')?.toDouble(),
+        slice: _jsonVal<String>(j, 'slice', 'Slice') ?? '',
       );
 }
 
@@ -1169,10 +1177,10 @@ class MixDebugReport {
     required this.lane,
     this.activeTags = const [],
     this.audioMuseQuery,
-    this.generationTimeMs = 0,
-    this.fetchedCount = 0,
-    this.filteredCount = 0,
-    this.selectedCount = 0,
+    this.generationTimeMs,
+    this.fetchedCount,
+    this.filteredCount,
+    this.selectedCount,
     this.includedTracks = const [],
     this.droppedCandidates = const [],
   });
@@ -1181,24 +1189,24 @@ class MixDebugReport {
   final String lane;
   final List<String> activeTags;
   final String? audioMuseQuery;
-  final int generationTimeMs;
-  final int fetchedCount;
-  final int filteredCount;
-  final int selectedCount;
+  final int? generationTimeMs;
+  final int? fetchedCount;
+  final int? filteredCount;
+  final int? selectedCount;
   final List<DebugTrackScore> includedTracks;
   final List<DebugDroppedCandidate> droppedCandidates;
 
   factory MixDebugReport.fromJson(Map<String, dynamic> j) => MixDebugReport(
         recipe: _jsonVal<String>(j, 'recipe', 'Recipe') ?? '',
-        lane: _jsonVal<String>(j, 'lane', 'Lane') ?? 'adult',
+        lane: _jsonVal<String>(j, 'lane', 'Lane') ?? '',
         activeTags: (_jsonVal<List<dynamic>>(j, 'activeTags', 'ActiveTags') ?? const [])
             .whereType<String>()
             .toList(),
         audioMuseQuery: _jsonVal<String>(j, 'audioMuseQuery', 'AudioMuseQuery'),
-        generationTimeMs: _jsonVal<num>(j, 'generationTimeMs', 'GenerationTimeMs')?.toInt() ?? 0,
-        fetchedCount: _jsonVal<num>(j, 'fetchedCount', 'FetchedCount')?.toInt() ?? 0,
-        filteredCount: _jsonVal<num>(j, 'filteredCount', 'FilteredCount')?.toInt() ?? 0,
-        selectedCount: _jsonVal<num>(j, 'selectedCount', 'SelectedCount')?.toInt() ?? 0,
+        generationTimeMs: _jsonVal<num>(j, 'generationTimeMs', 'GenerationTimeMs')?.toInt(),
+        fetchedCount: _jsonVal<num>(j, 'fetchedCount', 'FetchedCount')?.toInt(),
+        filteredCount: _jsonVal<num>(j, 'filteredCount', 'FilteredCount')?.toInt(),
+        selectedCount: _jsonVal<num>(j, 'selectedCount', 'SelectedCount')?.toInt(),
         includedTracks: (_jsonVal<List<dynamic>>(j, 'includedTracks', 'IncludedTracks') ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(DebugTrackScore.fromJson)

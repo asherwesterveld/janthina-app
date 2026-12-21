@@ -158,14 +158,14 @@ class _FunnelTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        _StatRow(label: 'Recipe', value: report.recipe),
-        _StatRow(label: 'Lane', value: report.lane.toUpperCase()),
+        _StatRow(label: 'Recipe', value: report.recipe.isEmpty ? 'Unavailable' : report.recipe),
+        _StatRow(label: 'Lane', value: report.lane.isEmpty ? 'Unavailable' : report.lane.toUpperCase()),
         _StatRow(label: 'Active Tags', value: report.activeTags.join(', ')),
         if (report.audioMuseQuery != null && report.audioMuseQuery!.isNotEmpty)
           _StatRow(label: 'AudioMuse Query', value: report.audioMuseQuery!),
         _StatRow(
           label: 'Generation Time',
-          value: '${report.generationTimeMs} ms',
+          value: report.generationTimeMs == null ? 'Unavailable' : '${report.generationTimeMs} ms',
         ),
         const Divider(height: 28),
         Text(
@@ -243,13 +243,14 @@ class _FunnelBar extends StatelessWidget {
   });
 
   final String label;
-  final int count;
-  final int maxCount;
+  final int? count;
+  final int? maxCount;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
-    final frac = maxCount > 0 ? (count / maxCount).clamp(0.0, 1.0) : 0.0;
+    final frac = count != null && maxCount != null && maxCount! > 0
+        ? (count! / maxCount!).clamp(0.0, 1.0) : 0.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -258,7 +259,7 @@ class _FunnelBar extends StatelessWidget {
           children: [
             Text(label, style: const TextStyle(fontSize: 13)),
             Text(
-              '$count',
+              count?.toString() ?? 'Unavailable',
               style: const TextStyle(
                 fontWeight: FontWeight.w700,
                 fontFeatures: [FontFeature.tabularFigures()],
@@ -267,7 +268,7 @@ class _FunnelBar extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        ClipRRect(
+        if (count != null && maxCount != null) ClipRRect(
           borderRadius: BorderRadius.circular(4),
           child: LinearProgressIndicator(
             value: frac,
@@ -302,7 +303,7 @@ class _IncludedTab extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
           subtitle: Text(
-            '${t.artist} · ${t.slice}\nCLAP ${t.clapSim.toStringAsFixed(2)} · Aff ${t.affinity.toStringAsFixed(2)} · Rec ${t.recency.toStringAsFixed(2)} · Ctx ${t.context.toStringAsFixed(2)}',
+            '${t.artist} · ${t.slice.isEmpty ? 'Unavailable' : t.slice}\nCLAP ${t.clapSim?.toStringAsFixed(2) ?? 'Unavailable'} · Affinity ${t.affinity?.toStringAsFixed(2) ?? 'Unavailable'} · Recency ${t.recency?.toStringAsFixed(2) ?? 'Unavailable'} · Context ${t.context?.toStringAsFixed(2) ?? 'Unavailable'}',
             style: const TextStyle(
               fontSize: 11,
               fontFeatures: [FontFeature.tabularFigures()],
@@ -310,7 +311,7 @@ class _IncludedTab extends StatelessWidget {
           ),
           isThreeLine: true,
           trailing: Text(
-            t.score.toStringAsFixed(2),
+            t.score?.toStringAsFixed(2) ?? 'Unavailable',
             style: TextStyle(
               fontWeight: FontWeight.w700,
               color: Theme.of(context).colorScheme.primary,

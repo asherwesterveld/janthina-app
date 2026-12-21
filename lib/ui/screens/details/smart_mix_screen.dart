@@ -39,6 +39,13 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
   @override
   Widget build(BuildContext context) {
     final route = (id: widget.mixType, recommendation: widget.recommendation);
+    if (route.recommendation && isChristmasMix(route.id) &&
+        !ref.watch(recommendationSeasonProvider).active) {
+      return Scaffold(
+        appBar: AppBar(title: Text(widget.title)),
+        body: const Center(child: Text('Outside your Christmas mix window.')),
+      );
+    }
     final provider = smartMixProvider((route: route, refresh: _refresh));
     final offlineTracks = widget.offlineTracks;
     final mixAsync = offlineTracks == null

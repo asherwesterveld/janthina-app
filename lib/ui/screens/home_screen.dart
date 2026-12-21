@@ -222,8 +222,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required bool offline,
     HomeFeedData? online,
   }) {
-      final settings = ref.watch(settingsProvider);
-      final xmasActive = settings.isChristmasWindowActive();
+      final xmasActive = ref.watch(recommendationSeasonProvider).active;
       final mood = _effectiveMood(xmasActive);
       final moodPills = <(String, String)>[
         ('energize', 'Energize'),
@@ -354,11 +353,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                 ),
                 const Spacer(),
-                if (!offline && mood == null) TextButton.icon(
+                if (!offline && (mood == null || mood == 'kids')) TextButton.icon(
                   onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
-                      builder: (_) => const MixesHubScreen(),
+                      builder: (_) => MixesHubScreen(kidsOnly: mood == 'kids'),
                     ),
                   ),
                   icon: const Text('Mixes'),
@@ -381,7 +380,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildOnlineMusic(BuildContext context, HomeFeedData data) {
-    final christmasActive = ref.watch(settingsProvider).isChristmasWindowActive();
+    final christmasActive = ref.watch(recommendationSeasonProvider).active;
     return SliverList(
       delegate: SliverChildListDelegate([
         ..._musicControls(context, offline: false, online: data),
@@ -722,7 +721,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     final musicTab = _filter == _HomeFilter.music;
     final showMusic = _filter == _HomeFilter.all ||
-        (musicTab && _effectiveMood(settings.isChristmasWindowActive()) == null);
+        (musicTab && _effectiveMood(ref.watch(recommendationSeasonProvider).active) == null);
     final showBooks =
         _filter == _HomeFilter.all || _filter == _HomeFilter.books;
     final showPodcasts =
@@ -1188,9 +1187,9 @@ class _ForYouGridSection extends ConsumerWidget {
     }
 
     // Legacy Smart Mixes (My Mix, On Repeat, etc.)
-    final isDec = DateTime.now().month == 12;
+    final season = ref.watch(recommendationSeasonProvider);
     for (final card in mixCards) {
-      if (card.id == 'christmas' && !isDec) continue;
+      if (isChristmasMix(card.id) && !season.active) continue;
       final displayTitle = (card.id == 'supermix' &&
               card.title.toLowerCase().contains('supermix'))
           ? 'My Mix'

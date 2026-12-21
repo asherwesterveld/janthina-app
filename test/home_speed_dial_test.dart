@@ -6,17 +6,47 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:janthina/core/api/jellyfin_client.dart';
 import 'package:janthina/core/audio/app_audio_handler.dart';
 import 'package:janthina/core/downloads/download_manager.dart';
+import 'package:janthina/core/downloads/smart_download_service.dart';
 import 'package:janthina/core/models/app_settings.dart';
 import 'package:janthina/core/models/media_models.dart';
 import 'package:janthina/core/plugin/janthina_plugin_client.dart';
 import 'package:janthina/core/providers/app_providers.dart';
 import 'package:janthina/core/storage/app_storage.dart';
+import 'package:janthina/ui/screens/details/mixes_hub_screen.dart';
+import 'package:janthina/ui/screens/details/smart_mix_screen.dart';
 import 'package:janthina/ui/screens/home_screen.dart';
+import 'package:janthina/ui/screens/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Plugin implements JanthinaPluginClient {
   final moods = <String?>[];
+  final requests = <String>[];
+
+  @override
+  Future<MixHubResponse?> getMixHub({String? christmasWindow}) async =>
+      MixHubResponse.fromJson({
+        'christmasActive': true,
+        'sections': [
+          {'id': 'library', 'title': 'Library', 'mixes': [
+            {'id': 'discover', 'title': 'Adult mix'},
+          ]},
+          {'id': 'kids', 'title': 'Kids', 'mixes': [
+            {'id': 'kids-christmas', 'title': 'Kids holiday'},
+            {'id': 'supermix', 'title': 'Wrong lane'},
+            {'id': 'kids-dance', 'title': 'Dance'},
+          ]},
+        ],
+      });
+
+  @override
+  Future<SmartMixResult?> getRecommendationMix(String mixId, {bool refresh = false}) async {
+    requests.add(mixId);
+    return SmartMixResult(name: mixId, mixType: mixId, source: 'jellyfin', tracks: const [
+      AudioTrack(id: 'one', title: 'Selected song', artist: 'Artist', kind: MediaKind.music),
+    ]);
+  }
   bool unavailable = false;
+  bool holiday = false;
   static const trackIds = ['one', 'two', 'three', 'four', 'five', 'six'];
 
   @override
@@ -29,7 +59,23 @@ class _Plugin implements JanthinaPluginClient {
     moods.add(mood);
     if (unavailable) return null;
     final label = mood ?? 'default';
-    return SpeedDialResponse(activeMood: mood, tiles: [
+    return SpeedDialResponse(activeMood: mood, christmasActive: holiday, tiles: [
+      if (holiday && mood == 'christmas')
+        const SpeedDialTile(
+          id: 'holiday', mixId: 'christmas', tileType: 'mix',
+          title: 'Holiday tile', subtitle: '', trackIds: trackIds,
+        ),
+      if (holiday && mood == 'kids')
+        const SpeedDialTile(
+          id: 'holiday', mixId: 'kids-christmas', tileType: 'mix',
+          title: 'Holiday tile', subtitle: '', lane: 'kids', trackIds: trackIds,
+        ),
+      if (mood != null)
+        SpeedDialTile(
+          id: 'conflict', mixId: mood == 'kids' ? 'supermix' : 'kids-dance',
+          tileType: 'mix', title: 'Wrong recipe', subtitle: '',
+          lane: mood == 'kids' ? 'kids' : 'adult', trackIds: trackIds,
+        ),
       SpeedDialTile(
         id: '$label-id',
         mixId: '$label-mix',
@@ -70,11 +116,26 @@ class _Audio implements AppAudioHandler {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _Calendar extends AppSettings {
+  _Calendar({bool offline = false}) : super(
+    offlineMode: offline, christmasStartMonth: 12, christmasEndMonth: 1, christmasEndDay: 6,
+  );
+  DateTime today = DateTime(2027, 1, 6);
+
+  @override
+  bool isChristmasWindowActive([DateTime? now]) => super.isChristmasWindowActive(today);
+}
+
 class _Settings extends SettingsNotifier {
   _Settings(this.offline);
   final bool offline;
   @override
   AppSettings build() => AppSettings(offlineMode: offline);
+}
+
+class _Dislikes extends DislikedTracksNotifier {
+  @override
+  Set<String> build() => {};
 }
 
 class _Playback extends PlaybackNotifier {
@@ -92,6 +153,11 @@ class _Pins extends PinnedItemsNotifier {
   List<PinnedItem> build() => const [
     PinnedItem(id: 'pin', kind: PinnedItemKind.song, title: 'A pin', subtitle: ''),
   ];
+}
+
+class _SmartDownloads extends Fake implements SmartDownloadService {
+  @override
+  final runningNotifier = ValueNotifier(false);
 }
 
 class _Downloads extends DownloadsNotifier {
@@ -131,9 +197,11 @@ void main() {
       janthinaPluginClientProvider.overrideWithValue(plugin),
       audioHandlerProvider.overrideWithValue(audio),
       playbackProvider.overrideWith(_Playback.new),
+      dislikedTracksProvider.overrideWith(_Dislikes.new),
       pluginCapabilitiesProvider.overrideWith((_) async => null),
       settingsProvider.overrideWith(() => _Settings(offline)),
       downloadsProvider.overrideWith(() => _Downloads(downloads)),
+      smartDownloadServiceProvider.overrideWithValue(_SmartDownloads()),
       podcastsProvider.overrideWith(_Podcasts.new),
       pinnedItemsProvider.overrideWith(_Pins.new),
       audiobooksProvider.overrideWith((_) => Stream.value([])),
@@ -237,10 +305,156 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('kids tile'), findsOneWidget);
     expect(find.text('kids short tile'), findsNothing);
+    expect(find.text('Wrong recipe'), findsNothing);
     expect(find.text('Downloaded music'), findsNothing);
     await tester.tap(find.text('kids tile'));
     await tester.pumpAndSettle();
     expect(audio.played, ['one', 'two', 'three', 'four', 'five']);
     expect(plugin.moods, isEmpty);
+  });
+
+  testWidgets('mood filters reject recipes contradicting their lane online', (tester) async {
+    await openMusic(tester, container('A'));
+    for (final label in ['Kids', 'Chill']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(find.text('Wrong recipe'), findsNothing);
+      expect(find.text('${label.toLowerCase()} tile'), findsOneWidget);
+    }
+  });
+
+  testWidgets('closing the window retires an open Kids mix and stale Hub cards', (tester) async {
+    final scope = container('A');
+    final settings = scope.read(settingsProvider.notifier);
+    settings.applySynced(const AppSettings(
+      christmasStartMonth: 1, christmasStartDay: 1, christmasEndDay: 31,
+    ));
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: scope, child: const MaterialApp(home: MixesHubScreen()),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kids holiday'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selected song'), findsOneWidget);
+    final tomorrow = DateTime.now().add(const Duration(hours: 24));
+    settings.applySynced(AppSettings(
+      christmasStartMonth: tomorrow.month, christmasStartDay: tomorrow.day,
+      christmasEndMonth: tomorrow.month, christmasEndDay: tomorrow.day,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Selected song'), findsNothing);
+    expect(find.text('Play'), findsNothing);
+    expect(plugin.requests, ['kids-christmas']);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Kids holiday'), findsNothing);
+    expect(find.text('Wrong lane'), findsNothing);
+    expect(find.text('Dance'), findsOneWidget);
+  });
+
+  testWidgets('midnight ends the holiday without leaving Music Kids or accepting stale tiles', (tester) async {
+    final scope = container('A');
+    final calendar = _Calendar();
+    scope.read(settingsProvider.notifier).applySynced(calendar);
+    plugin.holiday = true;
+    await openMusic(tester, scope);
+    await tester.tap(find.text('Kids'));
+    await tester.pumpAndSettle();
+    expect(find.text('Holiday tile'), findsOneWidget);
+    calendar.today = DateTime(2027, 1, 7);
+    await tester.pump(const Duration(hours: 25));
+    await tester.pumpAndSettle();
+    expect(find.text('Christmas'), findsNothing);
+    expect(find.text('Holiday tile'), findsNothing);
+    expect(find.text('A pin'), findsNothing);
+    expect(find.text('Shuffle All'), findsNothing);
+    expect(plugin.moods.last, 'kids');
+    expect(await scope.read(speedDialProvider('christmas').future), isNull);
+  });
+
+  testWidgets('an open offline holiday selection expires with its window', (tester) async {
+    final scope = container('A', offline: true);
+    final calendar = _Calendar(offline: true);
+    scope.read(settingsProvider.notifier).applySynced(calendar);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: scope,
+      child: const MaterialApp(home: SmartMixScreen(
+        mixType: 'kids-christmas', title: 'Holiday', subtitle: '',
+        recommendation: true, accentColor: Colors.green,
+        offlineTracks: [
+          AudioTrack(id: 'one', title: 'Downloaded', artist: '', kind: MediaKind.music),
+        ],
+      )),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Play'), findsOneWidget);
+    calendar.today = DateTime(2027, 1, 7);
+    await tester.pump(const Duration(hours: 25));
+    await tester.pumpAndSettle();
+    expect(find.text('Play'), findsNothing);
+    expect(plugin.requests, isEmpty);
+  });
+
+  testWidgets('Kids opens a Kids-only Hub and clearing returns to general browsing', (tester) async {
+    await openMusic(tester, container('A'));
+    await tester.tap(find.text('Kids'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mixes'), findsOneWidget);
+    await tester.tap(find.text('Mixes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dance'), findsOneWidget);
+    expect(find.text('Adult mix'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('A pin'), findsNothing);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mixes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Adult mix'), findsOneWidget);
+  });
+
+  test('invalid synced calendar dates cannot expand the seasonal window', () {
+    final invalid = AppSettings.fromJson({
+      'christmasStartMonth': 11, 'christmasStartDay': 31,
+      'christmasEndMonth': 13, 'christmasEndDay': 1,
+    });
+    expect(invalid.christmasWindowParam, '1125-1226');
+    expect(invalid.isChristmasWindowActive(DateTime(2026, 12, 31)), isFalse);
+    final leap = invalid.copyWith(christmasStartMonth: 2, christmasStartDay: 29,
+        christmasEndMonth: 2, christmasEndDay: 29);
+    expect(leap.isChristmasWindowActive(DateTime(2028, 2, 29)), isTrue);
+    expect(leap.isChristmasWindowActive(DateTime(2027, 3)), isFalse);
+  });
+
+  testWidgets('Settings saves a wrapping month/day window and rejects invalid dates', (tester) async {
+    final scope = container('A');
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: scope, child: const MaterialApp(home: SettingsScreen()),
+    ));
+    await tester.scrollUntilVisible(find.text('Christmas Mix Window'), 300);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Christmas Mix Window'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNWidgets(2));
+    await tester.enterText(find.byType(TextFormField).first, '11/31');
+    await tester.enterText(find.byType(TextFormField).last, '01/06');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(scope.read(settingsProvider).christmasWindowParam, '1125-1226');
+    await tester.enterText(find.byType(TextFormField).first, '12/01');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(scope.read(appStorageProvider).loadSettings().christmasWindowParam, '1201-0106');
+  });
+
+  test('Christmas filter rejects ordinary mixes and stale inactive responses', () async {
+    final scope = container('A');
+    scope.read(settingsProvider.notifier).applySynced(_Calendar());
+    final dial = speedDialProvider('christmas');
+    expect(await scope.read(dial.future), isNull);
+    plugin.holiday = true;
+    final result = await scope.refresh(dial.future);
+    expect(result!.tiles.map((tile) => tile.mixId), ['christmas']);
   });
 }

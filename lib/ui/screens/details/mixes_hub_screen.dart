@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/plugin/janthina_plugin_client.dart' show MixHubSection;
 import '../../../core/providers/app_providers.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/media_context_menu.dart';
@@ -8,7 +9,9 @@ import 'smart_mix_screen.dart';
 /// Categorized browse hub for all auto-generated mixes (By Mood, From Your Library,
 /// Kids, and Seasonal when the Christmas window is active).
 class MixesHubScreen extends ConsumerWidget {
-  const MixesHubScreen({super.key});
+  const MixesHubScreen({super.key, this.kidsOnly = false});
+
+  final bool kidsOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -19,7 +22,7 @@ class MixesHubScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Mixes for You'),
+        title: Text(kidsOnly ? 'Kids mixes' : 'Mixes for You'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
@@ -44,11 +47,21 @@ class MixesHubScreen extends ConsumerWidget {
             );
           }
 
+          final sections = kidsOnly
+              ? hub.sections.map((section) => MixHubSection(
+                  id: section.id,
+                  title: section.title,
+                  mixes: section.mixes.where((mix) => mix.id.startsWith('kids-')).toList(),
+                )).where((section) => section.mixes.isNotEmpty).toList()
+              : hub.sections;
+          if (sections.isEmpty) {
+            return const Center(child: Text('No Kids mixes available.'));
+          }
           return ListView.builder(
             padding: EdgeInsets.only(bottom: hasTrack ? 120 : 32),
-            itemCount: hub.sections.length,
+            itemCount: sections.length,
             itemBuilder: (context, sIdx) {
-              final section = hub.sections[sIdx];
+              final section = sections[sIdx];
               return Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Column(

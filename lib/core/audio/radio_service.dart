@@ -28,8 +28,15 @@ class RadioService {
 
   // Session-only: retain up to 20 seeds, never substitute a different seed.
   final _cache = <String, SmartMixResult>{};
-  String? _artistKey;
-  final _inFlight = <String, Future<SmartMixResult?>>{};
+  String? _lastScope;
+  final _inFlight = <(String, String), Future<SmartMixResult?>>{};
+
+  String get _scope {
+    final settings = storage.loadSettings();
+    return '${settings.christmasWindowParam}:${settings.isChristmasWindowActive()}:'
+        '${storage.artistExclusionKey}';
+  }
+
   static final _guid = RegExp(
     r'^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$',
     caseSensitive: false,
@@ -38,11 +45,29 @@ class RadioService {
   static String _idKey(String id) =>
       _guid.hasMatch(id) ? id.replaceAll('-', '').toLowerCase() : id;
 
-  Future<SmartMixResult?> _fetchOnline(String seedId, String key, String artists) async {
+
+  // In memory for this account only. Keep one extra in case the latest
+  // completion is also the seed. Never infer completions from queue order.
+  final _completed = <String>[];
+
+  void recordCompletion(AudioTrack track) {
+    if (track.kind != MediaKind.music || track.source != MediaSource.jellyfin ||
+        track.isUnowned || !_guid.hasMatch(track.id)) {
+      return;
+    }
+    final id = _idKey(track.id);
+    _completed.remove(id);
+    _completed.add(id);
+    if (_completed.length > 4) _completed.removeAt(0);
+  }
+
+  Future<SmartMixResult?> _fetchOnline(String seedId, String key, String scope) async {
     _cache.remove(key);
     try {
-      final result = await pluginClient.getRecommendationRadio(seedId);
-      if (artists != storage.artistExclusionKey) return null;
+      final recent = _completed.reversed.where((id) => id != key).take(3).toList();
+      final result = await pluginClient.getRecommendationRadio(seedId,
+          recentCompletedIds: recent.reversed.toList());
+      if (scope != _scope) return null;
       if (result != null && result.tracks.isNotEmpty) {
         _cache[key] = result;
         if (_cache.length > 20) _cache.remove(_cache.keys.first);
@@ -61,17 +86,17 @@ class RadioService {
       return null;
     }
     final key = _idKey(seed.id);
-    final artists = storage.artistExclusionKey;
-    if (_artistKey != artists) {
+    final scope = _scope;
+    if (_lastScope != scope) {
       _cache.clear();
-      _artistKey = artists;
+      _lastScope = scope;
     }
     final result = storage.loadSettings().offlineMode
         ? _cache[key]
         : await _inFlight.putIfAbsent(
-            key,
-            () => _fetchOnline(seed.id, key, artists).whenComplete(() {
-              _inFlight.remove(key);
+            (key, scope),
+            () => _fetchOnline(seed.id, key, scope).whenComplete(() {
+              _inFlight.remove((key, scope));
             }),
           );
     if (result == null || result.tracks.isEmpty) return null;
@@ -84,7 +109,7 @@ class RadioService {
       // The account runtime may have closed while radio was loading.
       return null;
     }
-    if (artists != storage.artistExclusionKey) return null;
+    if (scope != _scope) return null;
     final offline = storage.loadSettings().offlineMode;
     final excluded = storage.loadRecommendationExclusions();
     bool hidden(String kind, String? id) => id != null &&

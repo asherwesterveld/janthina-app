@@ -442,6 +442,20 @@ final pluginCapabilitiesProvider = FutureProvider<PluginCapabilities?>((ref) asy
   return ref.read(janthinaPluginClientProvider).detectCapabilities();
 });
 
+bool isChristmasMix(String id) => id == 'christmas' || id == 'kids-christmas';
+
+final recommendationSeasonProvider = Provider.autoDispose((ref) {
+  final settings = ref.watch(settingsProvider);
+  final now = DateTime.now();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  Timer schedule() => Timer(midnight.difference(DateTime.now()), ref.invalidateSelf);
+  var timer = schedule();
+  ref.onCancel(() => timer.cancel());
+  ref.onResume(() => timer = schedule());
+  ref.onDispose(() => timer.cancel());
+  return (window: settings.christmasWindowParam, active: settings.isChristmasWindowActive(now));
+});
+
 final smartMixProvider =
     FutureProvider.autoDispose.family<SmartMixResult?, ({MixRoute route, bool refresh})>(
   (ref, request) async {
@@ -451,6 +465,8 @@ final smartMixProvider =
     final client = ref.watch(janthinaPluginClientProvider);
     final route = request.route;
     if (route.recommendation) {
+      final season = ref.watch(recommendationSeasonProvider);
+      if (!season.active && isChristmasMix(route.id)) return null;
       return client.getRecommendationMix(route.id, refresh: request.refresh);
     }
     final caps = await ref.watch(pluginCapabilitiesProvider.future);
@@ -1112,29 +1128,49 @@ final speedDialProvider =
   final settings = ref.watch(settingsProvider.select((s) => (
     offline: s.offlineMode,
     quota: s.kidsSpeedDialQuota,
-    window: s.christmasWindowParam,
-    christmas: s.isChristmasWindowActive(),
   )));
+  final season = ref.watch(recommendationSeasonProvider);
+  if (mood == 'christmas' && !season.active) return null;
   final session = ref.watch(authProvider);
   if (session == null) return null;
   final storage = ref.watch(appStorageProvider);
-  final options = '${settings.quota}:${settings.window}:${settings.christmas}';
+  final options = '${settings.quota}:${season.window}:${season.active}';
+  SpeedDialResponse? scoped(SpeedDialResponse? response) {
+    if (response == null || response.activeMood != mood) return null;
+    if (response.christmasActive && !season.active) return null;
+    if (mood == 'christmas' && !response.christmasActive) return null;
+    return SpeedDialResponse(
+      activeMood: mood,
+      christmasActive: response.christmasActive,
+      kidsQuota: response.kidsQuota,
+      fromCache: response.fromCache,
+      tiles: response.tiles.where((tile) {
+        final holiday = isChristmasMix(tile.mixId ?? '');
+        if (holiday && !response.christmasActive) return false;
+        if (mood == 'christmas' && tile.isMix && !holiday) return false;
+        final kids = tile.lane == 'kids';
+        if (mood != null && kids != (mood == 'kids')) return false;
+        return !tile.isMix || (tile.mixId?.startsWith('kids-') == kids);
+      }).toList(),
+    );
+  }
+
   if (settings.offline) {
     final cached = storage.loadCachedSpeedDial(mood, options);
     if (cached == null) return null;
     final response = SpeedDialResponse.fromJson(cached);
-    return response.activeMood == mood ? response : null;
+    return scoped(response);
   }
 
   final client = ref.watch(janthinaPluginClientProvider);
   var current = true;
   ref.onDispose(() => current = false);
-  final response = await client.getSpeedDial(
+  final response = scoped(await client.getSpeedDial(
     mood: mood,
     kidsQuota: settings.quota,
-    christmasWindow: settings.window,
-  );
-  if (response == null || response.activeMood != mood) return null;
+    christmasWindow: season.window,
+  ));
+  if (response == null) return null;
   if (current) {
     try {
       await storage.saveCachedSpeedDial(mood, options, {
@@ -1167,10 +1203,27 @@ final speedDialProvider =
   return response;
 });
 
-final mixHubProvider = FutureProvider<MixHubResponse?>((ref) async {
+final mixHubProvider = FutureProvider.autoDispose<MixHubResponse?>((ref) async {
   final session = ref.watch(authProvider);
   final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
   if (session == null || offlineMode) return null;
-  final window = ref.watch(settingsProvider.select((s) => s.christmasWindowParam));
-  return ref.watch(janthinaPluginClientProvider).getMixHub(christmasWindow: window);
+  final season = ref.watch(recommendationSeasonProvider);
+  final hub = await ref.watch(janthinaPluginClientProvider).getMixHub(
+    christmasWindow: season.window,
+  );
+  if (hub == null) return null;
+  final active = season.active && hub.christmasActive;
+  final sections = <MixHubSection>[];
+  for (final section in hub.sections) {
+    final mixes = section.mixes.where((mix) {
+      if (!active && isChristmasMix(mix.id)) return false;
+      if (section.id == 'kids') return mix.id.startsWith('kids-');
+      if (section.id == 'seasonal') return active && isChristmasMix(mix.id);
+      return !mix.id.startsWith('kids-');
+    }).toList();
+    if (mixes.isNotEmpty) {
+      sections.add(MixHubSection(id: section.id, title: section.title, mixes: mixes));
+    }
+  }
+  return MixHubResponse(christmasActive: active, sections: sections);
 });

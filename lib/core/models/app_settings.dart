@@ -144,10 +144,25 @@ class AppSettings {
       autoRewindSeconds: (json['autoRewindSeconds'] as int?),
       autoDeletePlayedPodcasts: (json['autoDeletePlayedPodcasts'] as bool?),
       kidsSpeedDialQuota: (json['kidsSpeedDialQuota'] as int?),
-      christmasStartMonth: (json['christmasStartMonth'] as int?),
-      christmasStartDay: (json['christmasStartDay'] as int?),
-      christmasEndMonth: (json['christmasEndMonth'] as int?),
-      christmasEndDay: (json['christmasEndDay'] as int?),
+    )._withWindow(json);
+  }
+
+  static bool validMonthDay(int month, int day) => month >= 1 && month <= 12 &&
+      day >= 1 && day <= DateTime.utc(2000, month + 1, 0).day;
+
+  AppSettings _withWindow(Map<String, dynamic> json) {
+    final sm = json['christmasStartMonth'] ?? christmasStartMonth;
+    final sd = json['christmasStartDay'] ?? christmasStartDay;
+    final em = json['christmasEndMonth'] ?? christmasEndMonth;
+    final ed = json['christmasEndDay'] ?? christmasEndDay;
+    // Annual windows can include leap day. Reject malformed pairs together.
+    if (sm is! int || sd is! int || em is! int || ed is! int ||
+        !validMonthDay(sm, sd) || !validMonthDay(em, ed)) {
+      return this;
+    }
+    return copyWith(
+      christmasStartMonth: sm, christmasStartDay: sd,
+      christmasEndMonth: em, christmasEndDay: ed,
     );
   }
 
@@ -187,11 +202,7 @@ class AppSettings {
           (json['autoDeletePlayedPodcasts'] as bool?) ?? true,
       kidsSpeedDialQuota:
           ((json['kidsSpeedDialQuota'] as int?) ?? 2).clamp(0, 4),
-      christmasStartMonth: (json['christmasStartMonth'] as int?) ?? 11,
-      christmasStartDay: (json['christmasStartDay'] as int?) ?? 25,
-      christmasEndMonth: (json['christmasEndMonth'] as int?) ?? 12,
-      christmasEndDay: (json['christmasEndDay'] as int?) ?? 26,
-    );
+    )._withWindow(json);
   }
 
   @override

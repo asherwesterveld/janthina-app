@@ -79,6 +79,16 @@ void main() {
     );
   });
 
+  test('only the last three distinct completed songs inform radio, not the seed', () async {
+    final ids = List.generate(4, (i) => i.toString().padLeft(32, 'a'));
+    for (final id in [...ids, ids.last, _seed.id]) {
+      service.recordCompletion(AudioTrack(id: id, title: '', artist: '', kind: MediaKind.music));
+    }
+    service.recordCompletion(AudioTrack(id: ids.first, title: '', artist: '', kind: MediaKind.podcast));
+    await service.fetchAutoplayTracks(_seed);
+    expect(adapter.requests.single.data['recentCompletedIds'], ids.skip(1).toList());
+  });
+
   test('radio posts its seed and uses parsed, deduplicated engine tracks', () async {
     await db.setTrackDisliked('hidden', true);
     adapter.items = [
@@ -183,5 +193,17 @@ void main() {
     await storage.saveSettings(storage.loadSettings().copyWith(offlineMode: true));
     expect(await service.fetchAutoplayTracks(_seed), isEmpty);
     expect(adapter.requests, hasLength(2));
+  });
+
+  test('a changed Christmas window retires cached radio and autoplay', () async {
+    adapter.items = [{'Id': 'selected'}];
+    downloaded.add('selected');
+    expect(await service.fetchAutoplayTracks(_seed), hasLength(1));
+    await storage.saveSettings(storage.loadSettings().copyWith(
+      offlineMode: true, christmasEndMonth: 1, christmasEndDay: 6,
+    ));
+    expect(await service.fetchRadio(_seed), isNull);
+    expect(await service.fetchAutoplayTracks(_seed), isEmpty);
+    expect(adapter.requests, hasLength(1));
   });
 }
