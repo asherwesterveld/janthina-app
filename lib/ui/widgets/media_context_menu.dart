@@ -570,9 +570,7 @@ class _MediaContextMenuSheetState
           hidden ? Icons.visibility_off_rounded : Icons.visibility_off_outlined,
           color: hidden ? scheme.primary : null,
         ),
-        title: Text(hidden
-            ? 'Show in recommendations'
-            : 'Hide from recommendations'),
+        title: Text(hidden ? 'Allow in suggestions' : "Don't suggest"),
         onTap: () async {
           final messenger = ScaffoldMessenger.of(context);
           Navigator.pop(context);

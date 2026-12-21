@@ -94,9 +94,9 @@ void main() {
   test('ambiguous source or successor does not target the first copy', () async {
     final tracks = queue.queue;
     await cast.loadQueue([...tracks, tracks.first]);
-    expect(await cast.moveTrack(0, 2), isFalse);
-    expect(await cast.moveTrack(1, 2), isFalse);
+    expect(await cast.moveTrack(0, 2), isTrue);
     expect(moves, isEmpty);
+    expect(replacements, hasLength(1));
   });
 
   test('the bridge can verify its window against pre-move IDs', () async {

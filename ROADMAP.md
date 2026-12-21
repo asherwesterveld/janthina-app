@@ -108,9 +108,11 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
   - [ ] Curated Home screen sections / server-wide featured playlists
 - [ ] **App page design polish & layout lock-in** (final visual/spacing pass across Home, Library, Search, Album, Artist, Audiobook, Podcast, and Now Playing screens)
 - [ ] **Android Home Screen Widget Polish** (live artwork sync, working background Play/Pause/Favorite, dynamic quick-access tiles)
-- [ ] **Custom Janthina Cast Web Receiver (`janthina.app/cast/`)**:
-  - [ ] Register Custom Web Receiver App ID in Google Cast Developer Console
-  - [ ] Janthina branding + snail logo, dynamic album-art background, touch Previous/Play-Pause/Next controls, and YouTube Music–style Up Next artwork strip at the bottom for Nest Hub / Chromecast TV displays
+- [ ] **Custom Janthina Cast Web Receiver (`janthina.app/cast/`) & Media Controls**:
+  - [x] Register Cast Receiver App ID (`788D3B5E`, published)
+  - [ ] Custom Web Receiver UI: Janthina branding + snail logo, dynamic album-art background, touch Previous/Play-Pause/Next controls, and YouTube Music–style Up Next artwork strip for Nest Hub / Chromecast TV displays
+  - [ ] **Optional live synced lyrics on Cast display** (toggleable)
+  - [ ] **Media card & Cast controls**: Favorite button when playing music; playback speed + `-10s` / `+30s` controls when playing spoken word (podcasts & audiobooks)
 
 ### Performance & Launch Speed (from Improvement Brief)
 - [x] Derived active-index providers for Lyrics & Transcripts so rebuilds happen only when the active line changes
@@ -128,56 +130,82 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 
 ---
 
-## P3 — iOS Port & Public Release
-*Bring Janthina to iOS and polish for open-source / store launch.*
+## P3 — Smart Podcast Ad Skipping
+*On-device Pixel AI ad detection & skipping with zero server dependency.*
+
+- [ ] **Flutter Stack**:
+  - Audio Cues & Transcription (`mediapipe_audio`): YAMNet (1s chunk classification: speech/music/jingles/silence) + offline Parakeet TDT transcriber in a background isolate.
+  - Ad Segment Labeling on Tensor NPU (`gemini_nano_android` / `flutter_device_ai` via Android AICore): 0 MB APK overhead; pass chunked timestamped transcripts to Gemini Nano for structured JSON `[startMs, endMs]` ad ranges.
+  - Background Execution (`workmanager`): charging-only jobs to avoid battery drain and thermal throttling.
+  - Non-Destructive Playback (`just_audio` + `audio_service`): listen to position stream, `player.seek(endMs)`, and show brief `"Skipped ad — Undo"` snackbar.
+- [ ] **Local Self-Improving Feedback Loop (Drift / SQLite)**:
+  - *A. Capture User Signals*: explicit `"Undo Skip"` (false positive) or `"Mark as Ad"` (missed ad), plus implicit rapid 2–4× `+30s` scrubs before resuming playback (`feedId` + `episodeId`).
+  - *B. Per-Show Few-Shot Prompting*: rolling per-feed table of confirmed ad snippets & false positives; inject top 2–3 confirmed + 1–2 false-positive examples into Gemini Nano prompts.
+  - *C. Local Audio Fingerprint & Embedding Bank* (`mediapipe_retrieval` / `sqlite-vec`): store embeddings/fingerprints of confirmed ads, intros, and outros so recycled DAI spots across shows are caught in milliseconds before transcription runs.
+  - *D. Learned Per-Show Priors*: track average intro/outro lengths, typical ad-break percentage windows, and YAMNet music/silence transition patterns so only high-probability windows are transcribed.
+- [ ] **End-to-End Episode Pipeline**:
+  1. Download finishes → `workmanager` queues charging-only job.
+  2. Fast Pass (Local DB) → match against fingerprint/embedding bank for known intros, outros, and recycled DAI ads.
+  3. Boundary Pass (`mediapipe_audio`) → YAMNet locates music beds and silence gaps.
+  4. NPU Pass (`mediapipe_audio` + AICore) → transcribe candidate windows and send with per-show few-shot examples to Gemini Nano.
+  5. Playback & Learn → `just_audio` skips flagged ranges; Undo or rapid `+30s` scrubs update local SQLite bank for future episodes.
+
+---
+
+## P4 — Git Hosting & CI/CD
+*Remote repos, automated checks, and release pipelines (prerequisite for iOS builds).*
+
+- [ ] Git repository hosting for both `janthina` and `janthina-plugin` (GitHub / Forgejo)
+- [ ] Nix `checks` + local `just check` + pre-deploy test gate in `deploy-to-jellyfin.sh`
+- [ ] Automated CI/CD release builds (Android APK / AAB, Jellyfin plugin ZIP + manifest, **iOS IPA prerequisite**)
+- [ ] App ↔ plugin `apiVersion` contract + shared Dart/C# JSON test fixtures; fake-engine/fake-HTTP/controller auth/golden tests
+
+---
+
+## P5 — iOS Builds
+*Bring Janthina to iOS using the CI/CD pipeline from P4.*
 
 - [x] **Bundle ID & full rename** to `app.janthina.player` (Android + iOS)
 - [ ] **iOS Audio & Background**: AVAudioSession config, Lock Screen / Control Center, gapless playback
 - [ ] **AirPlay** picker + iOS Chromecast support
 - [ ] **iOS Home Screen Widgets** (WidgetKit in SwiftUI)
-- [ ] **CarPlay** & **Android Auto** integration *(low priority)*
 - [ ] **iOS Background Refresh** (`BGTaskScheduler`) for podcast feeds & smart downloads
-- [ ] Multi-server / quick account switching *(low priority)*
-- [ ] **On-Device Podcast Ad Skipping (Pixel / Zero-Server AI)**:
-  - **Flutter Stack**:
-    - Audio Cues & Transcription (`mediapipe_audio`): YAMNet (1s chunk classification: speech/music/jingles/silence) + offline Parakeet TDT transcriber in a background isolate.
-    - Ad Segment Labeling on Tensor NPU (`gemini_nano_android` / `flutter_device_ai` via Android AICore): 0 MB APK overhead; pass chunked timestamped transcripts to Gemini Nano for structured JSON `[startMs, endMs]` ad ranges.
-    - Background Execution (`workmanager`): charging-only jobs to avoid battery drain and thermal throttling.
-    - Non-Destructive Playback (`just_audio` + `audio_service`): listen to position stream, `player.seek(endMs)`, and show brief `"Skipped ad — Undo"` snackbar.
-  - **Local Self-Improving Feedback Loop (Drift / SQLite)**:
-    - *A. Capture User Signals*: explicit `"Undo Skip"` (false positive) or `"Mark as Ad"` (missed ad), plus implicit rapid 2–4× `+30s` scrubs before resuming playback (`feedId` + `episodeId`).
-    - *B. Per-Show Few-Shot Prompting*: rolling per-feed table of confirmed ad snippets & false positives; inject top 2–3 confirmed + 1–2 false-positive examples into Gemini Nano prompts.
-    - *C. Local Audio Fingerprint & Embedding Bank* (`mediapipe_retrieval` / `sqlite-vec`): store embeddings/fingerprints of confirmed ads, intros, and outros so recycled DAI spots across shows are caught in milliseconds before transcription runs.
-    - *D. Learned Per-Show Priors*: track average intro/outro lengths, typical ad-break percentage windows, and YAMNet music/silence transition patterns so only high-probability windows are transcribed.
-  - **End-to-End Episode Pipeline**:
-    1. Download finishes → `workmanager` queues charging-only job.
-    2. Fast Pass (Local DB) → match against fingerprint/embedding bank for known intros, outros, and recycled DAI ads.
-    3. Boundary Pass (`mediapipe_audio`) → YAMNet locates music beds and silence gaps.
-    4. NPU Pass (`mediapipe_audio` + AICore) → transcribe candidate windows and send with per-show few-shot examples to Gemini Nano.
-    5. Playback & Learn → `just_audio` skips flagged ranges; Undo or rapid `+30s` scrubs update local SQLite bank for future episodes.
-- [ ] Public release prep: GitHub repo, CI/CD release builds (APK, F-Droid / IzzyOnDroid, Play Store, TestFlight/App Store), `janthina.app` landing page + Jellyfin plugin repo manifest
-- [ ] **Robustness, Structure & Hygiene (from Improvement Brief)**:
+- [ ] TestFlight / App Store build signing & distribution
+
+---
+
+## P6 — Public Release
+*Serious code review, settings lock-in, first-run experience, and documentation.*
+
+- [ ] **Settings lock-in & first-run experience** (onboarding wizard, server discovery, permission prompts, sensible defaults)
+- [ ] **Documentation & release prep**: `janthina.app` landing page, Jellyfin plugin repo manifest, F-Droid / IzzyOnDroid, Play Store / App Store listings, `LICENSE`, semantic versioning / `CHANGELOG`, and README alignment
+- [ ] **Serious Code Review, Robustness & Hygiene**:
   - [ ] Drift schema snapshots (`drift_dev schema dump`) + `SchemaVerifier` migration tests; decide `(serverId, id)` multi-server keying; one-time cleanup of legacy `downloads/*.audio` & `janthina_library_v1.db`
   - [ ] Android release hardening: `key.properties` signing config, R8 + Cast/`audio_service` keep rules, network security config replacing global `usesCleartextTraffic`, and widget background command routing via foreground/media-button intent
   - [ ] Lint & code structure: enable `strict-casts`/`strict-raw-types`/`discarded_futures`, replace silent `catch (_)` blocks, split large files (`now_playing_sheet.dart`, `search_screen.dart`, `home_screen.dart`, `jellyfin_client.dart`, `app_audio_handler.dart`, `library_db.dart`, `CastBridge.kt`)
   - [ ] Accessibility & theme hygiene: `IconButton` tooltips, `Semantics` for custom gestures, 48dp targets, 200% text scale check, centralize hard-coded colors in `AppTheme`, single `safeLaunch()` URL helper
   - [ ] Small app hygiene: sort podcast episodes by date before 200-item cap, page playlists/audiobooks in `warmSync`, ReplayGain clamp, clear cast callbacks in `disposeHandler`, log `_init` errors
   - [ ] Plugin hygiene: rate-limit/serialize `requests/sync-sheet` (`SemaphoreSlim`), `updatedAt` check in `ApplySheetStatusUpdatesAsync`, enforce `Enable*` feature flags, input length/kind/decade validation, reject `Guid.Empty` API-key callers, `PRAGMA user_version` migrations + `PRAGMA optimize`/WAL checkpoint, tombstone pruning policy, rely on Jellyfin SQLite (`ExcludeAssets="runtime"`), `IHttpClientFactory`, clean `Plugin.cs` startup
-- [ ] **Product, CI & Testing (from Improvement Brief)**:
-  - [ ] Private git remotes for both repos, Nix `checks` + local `just check` + pre-deploy tests in `deploy-to-jellyfin.sh`
-  - [ ] App ↔ plugin `apiVersion` contract + shared Dart/C# JSON test fixtures; fake-engine/fake-HTTP/controller auth/golden tests
-  - [ ] Localization (`ARB`/`gen_l10n`), `LICENSE` files, `foss` flavor without proprietary Cast SDK, third-party lookup privacy toggles, WorkManager battery/unmetered constraints, semantic versioning/CHANGELOG, and README doc alignment
+  - [ ] Localization (`ARB`/`gen_l10n`), `foss` flavor without proprietary Cast SDK, third-party lookup privacy toggles, WorkManager battery/unmetered constraints
 
 ---
 
-## P4 — Desktop (Linux / macOS / Windows)
-*Expand the same Flutter codebase to desktop.*
+## P7 — Desktop, Car & Next-Level Discovery
+*Expand Janthina to desktop, cars, large libraries, and next-level recommendations.*
 
+### Desktop (Linux / macOS / Windows)
 - [ ] Responsive desktop layout (collapsible left rail instead of bottom nav + docked bottom player bar)
 - [ ] Keyboard shortcuts (Space, arrows, `J`/`L`, `Cmd/Ctrl+K` quick search)
 - [ ] OS media controls (Linux MPRIS, macOS Now Playing, Windows SMTC)
 - [ ] Mini-window / system tray mode
 - [ ] Discord Rich Presence (optional)
+
+### Car Integration
+- [ ] **Android Auto** & **CarPlay** integration
+
+### Next-Level Mixes, `For You` & Multi-Server
+- [ ] **Next-level Mixes & `For You`**: deeper personalization, listening-session adaptation, richer mood/context signals, and curated server-wide featured playlists
+- [ ] Multi-server / quick account switching
 
 ### Large Library Scaling (10k+ tracks)
 - [ ] Keyset-page large Drift library queries and batch background upserts *(optional if libraries grow large)*

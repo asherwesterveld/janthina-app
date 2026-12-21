@@ -759,28 +759,45 @@ object CastBridge {
                         .map { it.itemId }
                         .filter { it != currentItemId }
                         .toIntArray()
-                    if (idsToRemove.isNotEmpty()) {
-                        client.queueRemoveItems(idsToRemove, null).setResultCallback { r ->
-                            if (!r.status.isSuccess) {
-                                Log.w("CastBridge", "Cast replaceUpcoming remove failed: ${r.status.statusCode} ${r.status.statusMessage}")
+                    val insertUpcoming = {
+                        if (rawTracks.isEmpty()) {
+                            result.success(true)
+                        } else {
+                            val newItems = rawTracks.take(20).map { trackMap ->
+                                MediaQueueItem.Builder(buildMediaInfo(trackMap))
+                                    .setAutoplay(true)
+                                    .setPreloadTime(5.0)
+                                    .build()
+                            }.toTypedArray()
+                            try {
+                                client.queueInsertItems(newItems, MediaQueueItem.INVALID_ITEM_ID, null)
+                                    .setResultCallback { r ->
+                                        if (!r.status.isSuccess) {
+                                            Log.w("CastBridge", "Cast replaceUpcoming insert failed: ${r.status.statusCode} ${r.status.statusMessage}")
+                                        }
+                                        result.success(r.status.isSuccess)
+                                    }
+                            } catch (e: RuntimeException) {
+                                result.success(false)
                             }
                         }
                     }
-                    if (rawTracks.isNotEmpty()) {
-                        val newItems = rawTracks.take(20).map { trackMap ->
-                            MediaQueueItem.Builder(buildMediaInfo(trackMap))
-                                .setAutoplay(true)
-                                .setPreloadTime(5.0)
-                                .build()
-                        }.toTypedArray()
-                        client.queueInsertItems(newItems, MediaQueueItem.INVALID_ITEM_ID, null)
-                            .setResultCallback { r ->
+                    if (idsToRemove.isNotEmpty()) {
+                        try {
+                            client.queueRemoveItems(idsToRemove, null).setResultCallback { r ->
                                 if (!r.status.isSuccess) {
-                                    Log.w("CastBridge", "Cast replaceUpcoming insert failed: ${r.status.statusCode} ${r.status.statusMessage}")
+                                    Log.w("CastBridge", "Cast replaceUpcoming remove failed: ${r.status.statusCode} ${r.status.statusMessage}")
+                                    result.success(false)
+                                } else {
+                                    insertUpcoming()
                                 }
                             }
+                        } catch (e: RuntimeException) {
+                            result.success(false)
+                        }
+                    } else {
+                        insertUpcoming()
                     }
-                    result.success(true)
                 }
             }
 

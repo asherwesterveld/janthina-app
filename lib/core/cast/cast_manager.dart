@@ -500,17 +500,20 @@ class CastManager {
     return true;
   }
 
-  Future<void> replaceUpcoming(
+  Future<bool> replaceUpcoming(
     AudioTrack current,
     List<AudioTrack> upcoming,
   ) async {
-    if (!_isAndroid || !state.isConnected) return;
+    if (!_isAndroid || !state.isConnected) return false;
     _activeQueue = [current, ...upcoming];
     try {
-      await _channel.invokeMethod<bool>('replaceUpcoming', {
+      final ok = await _channel.invokeMethod<bool>('replaceUpcoming', {
         'tracks': upcoming.take(20).map(_serializeTrack).toList(),
       });
-    } catch (_) {}
+      return ok != false;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _syncUpcomingAfterFallback() async {
@@ -599,13 +602,13 @@ class CastManager {
         newIndex < list.length ? list[newIndex].id : null;
     bool unique(String id) =>
         id.isNotEmpty && expectedIds.indexOf(id) == expectedIds.lastIndexOf(id);
-    if (!unique(item.id) || (beforeTrackId != null && !unique(beforeTrackId))) {
-      return false;
-    }
+    final idsUnique = unique(item.id) &&
+        (beforeTrackId == null || unique(beforeTrackId));
     // After shuffle or adoption our mirror may only cover a contiguous slice.
     final source = original.indexWhere((t) => t.id == item.id);
     final offset = oldIndex - source;
-    final inWindow = source >= 0 &&
+    final inWindow = idsUnique &&
+        source >= 0 &&
         offset >= 0 &&
         offset + original.length <= tracks.length &&
         newIndex >= offset &&
@@ -623,8 +626,7 @@ class CastManager {
       final curId = state.currentTrackId;
       final curIdx = curId != null ? list.indexWhere((t) => t.id == curId) : 0;
       if (curIdx < 0 || curIdx >= list.length) return false;
-      await replaceUpcoming(list[curIdx], list.sublist(curIdx + 1));
-      return true;
+      return replaceUpcoming(list[curIdx], list.sublist(curIdx + 1));
     }
 
     _moving = true;

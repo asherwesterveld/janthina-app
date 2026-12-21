@@ -1645,6 +1645,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                           await ref
                               .read(dislikedTracksProvider.notifier)
                               .toggle(track.id);
+                          unawaited(
+                            ref
+                                .read(excludedRecommendationsProvider.notifier)
+                                .toggle(track.id, exclude: !disliked),
+                          );
                           if (mounted) {
                             _showPlayerToast(
                               !disliked
