@@ -1320,7 +1320,10 @@ class AdSkipService {
   ) {
     if (rssCues.isEmpty || anchors.isEmpty) return rssCues;
     final sorted = List<AnchorMatch>.from(anchors)
-      ..sort((a, b) => a.rssMs.compareTo(b.rssMs));
+      ..sort((a, b) {
+        final c = a.rssMs.compareTo(b.rssMs);
+        return c != 0 ? c : a.audioMs.compareTo(b.audioMs);
+      });
 
     int offsetForRssMs(int rssMs) {
       if (sorted.length == 1 || rssMs <= sorted.first.rssMs) {
@@ -1547,10 +1550,11 @@ class AdSkipService {
         }
       }
 
-      // Tighten [lo, uStart] with up to 2 probes to pinpoint the DAI start edge.
+      // Tighten [lo, edgeHi] with up to 5 probes to pinpoint the DAI start edge within <=12s.
+      final knownInsideMs = uStart;
       if (uStart != null) {
         var edgeHi = uStart;
-        for (var iter = 0; iter < 2 && edgeHi - lo > 25000; iter++) {
+        for (var iter = 0; iter < 5 && edgeHi - lo > 12000; iter++) {
           final mid = (lo + edgeHi) ~/ 2;
           final res = await probe(mid, hintRssMs: mid - a.offsetMs);
           if (res.match != null &&
@@ -1567,12 +1571,19 @@ class AdSkipService {
         uStart = edgeHi;
       }
 
-      final rawStart = uStart != null
-          ? (uStart - lo <= 20000 ? uStart : (lo + uStart) ~/ 2)
+      var rawStart = uStart != null
+          ? (uStart - lo <= 15000 ? uStart : (lo + uStart) ~/ 2)
           : (lo + hi) ~/ 2;
+      if (knownInsideMs != null) {
+        final minStartToCover = math.max(0, knownInsideMs - jumpMs + 5000);
+        rawStart = rawStart.clamp(minStartToCover, knownInsideMs);
+      }
+      final validBoundaries = boundariesMs
+          .where((bMs) => bMs >= lo && (uStart == null || bMs <= uStart + 5000))
+          .toList();
       final snappedStart = _snapToNearestBoundary(
         rawStart,
-        boundariesMs,
+        validBoundaries,
         toleranceMs: 6000,
       );
       final snappedEnd = _snapToNearestBoundary(
@@ -1596,17 +1607,18 @@ class AdSkipService {
         ),
       );
       // Pin exact before/after boundary anchors so remapRssCues steps right at the DAI.
+      final splitRssMs = math.max(0, snappedStart - a.offsetMs);
       refinedAnchors.add(
         AnchorMatch(
           audioMs: snappedStart,
-          rssMs: math.max(0, snappedStart - a.offsetMs),
+          rssMs: splitRssMs,
           score: 1.0,
         ),
       );
       refinedAnchors.add(
         AnchorMatch(
           audioMs: finalEnd,
-          rssMs: math.max(0, finalEnd - b.offsetMs),
+          rssMs: splitRssMs + 1,
           score: 1.0,
         ),
       );

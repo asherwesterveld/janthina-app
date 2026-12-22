@@ -1507,6 +1507,12 @@ class LibraryDb {
         .getSingleOrNull();
   }
 
+  Stream<PodcastLocalTranscript?> watchLocalTranscript(String episodeId) {
+    return (_db.select(_db.podcastLocalTranscripts)
+          ..where((t) => t.episodeId.equals(episodeId)))
+        .watchSingleOrNull();
+  }
+
   Future<void> upsertLocalTranscript({
     required String episodeId,
     required String source,

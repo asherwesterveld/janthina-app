@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/podcasts/podcast_service.dart';
 import '../../core/providers/app_providers.dart';
+import '../../core/storage/app_database.dart' show PodcastLocalTranscript;
 import '../../core/storage/library_db.dart';
 import '../theme/app_theme.dart';
 
@@ -240,9 +241,20 @@ class _ChaptersTranscriptPanelState
           return const Center(child: CircularProgressIndicator());
         }
         final chapters = snap.data?.$1 ?? const <PodcastChapter>[];
-        final cues = snap.data?.$2 ?? const <TranscriptCue>[];
+        final baseCues = snap.data?.$2 ?? const <TranscriptCue>[];
 
-        if (chapters.isEmpty && cues.isEmpty) {
+        return StreamBuilder<PodcastLocalTranscript?>(
+          stream: ref
+              .read(libraryDbProvider)
+              .watchLocalTranscript(widget.track.id),
+          builder: (context, localSnap) {
+            final local = localSnap.data;
+            final localCues = local != null
+                ? LibraryDb.decodeTranscriptCues(local.cuesJson)
+                : const <TranscriptCue>[];
+            final cues = localCues.isNotEmpty ? localCues : baseCues;
+
+            if (chapters.isEmpty && cues.isEmpty) {
           return Center(
             child: Text(
               'No chapters or transcript available for this episode.',
@@ -493,6 +505,8 @@ class _ChaptersTranscriptPanelState
                 ),
               ),
           ],
+        );
+          },
         );
       },
     );
