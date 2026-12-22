@@ -1428,7 +1428,7 @@ class AdSkipService {
     // 1. Pre-roll probes: stop as soon as we lock onto the show content.
     final preRollProbes = [0, 25000, 50000, 75000];
     AnchorMatch? firstMatch;
-    String? preRollSnippet;
+    final preRollSnippets = <String>[];
     for (final t in preRollProbes) {
       if (t + 10000 >= durationMs) break;
       final res = await probe(t, hintRssMs: t);
@@ -1442,27 +1442,14 @@ class AdSkipService {
         );
         break;
       } else if (res.text != null && res.text!.isNotEmpty) {
-        preRollSnippet ??= res.text;
+        preRollSnippets.add(res.text!);
         notes.add('Pre-roll @ ${t ~/ 1000}s unmatched (likely DAI): "${preview(res.text!)}"');
       }
-    }
-    if (firstMatch != null && firstMatch.offsetMs >= 12000) {
-      final daiEnd = _snapToNearestBoundary(firstMatch.offsetMs, boundariesMs);
-      daiRanges.add(
-        AdRange(
-          startMs: 0,
-          endMs: daiEnd,
-          source: 'dai_transcript_diff',
-          confidence: 0.92,
-          snippet: (preRollSnippet ?? 'Dynamic pre-roll ad').length > 600
-              ? (preRollSnippet ?? '').substring(0, 600)
-              : (preRollSnippet ?? 'Dynamic pre-roll ad'),
-        ),
-      );
     }
 
     // 2. Body probes every 8 minutes.
     var lastOffset = firstMatch?.offsetMs ?? 0;
+    final unmatchedBodyProbes = <({int audioMs, String text})>[];
     const stepMs = 480000;
     for (var t = stepMs; t + 25000 < durationMs; t += stepMs) {
       final res = await probe(t, hintRssMs: t - lastOffset);
@@ -1474,25 +1461,46 @@ class AdSkipService {
           '(offset ${res.match!.offsetMs ~/ 1000}s, score ${res.match!.score.toStringAsFixed(2)})',
         );
       } else if (res.text != null && res.text!.isNotEmpty) {
-        final end = _snapToNearestBoundary(t + 18000, boundariesMs);
-        daiRanges.add(
-          AdRange(
-            startMs: _snapToNearestBoundary(t, boundariesMs),
-            endMs: math.max(t + 15000, end),
-            source: 'dai_transcript_diff',
-            confidence: 0.88,
-            snippet: res.text!.length > 600
-                ? res.text!.substring(0, 600)
-                : res.text!,
-          ),
+        unmatchedBodyProbes.add((audioMs: t, text: res.text!));
+        notes.add(
+          'Body probe @ ${t ~/ 1000}s unmatched (likely DAI): "${preview(res.text!)}"',
         );
-        notes.add('Mid-roll @ ${t ~/ 1000}s unmatched (likely DAI)');
       }
     }
 
-    // 3. Binary search wherever consecutive anchors show an offset jump >= 15s.
+    // 2b. Pre-roll DAI (including long pre-rolls > 75s caught by earliest body anchor).
     anchors.sort((a, b) => a.audioMs.compareTo(b.audioMs));
     final refinedAnchors = List<AnchorMatch>.from(anchors);
+    final earliestAnchor = anchors.isNotEmpty ? anchors.first : null;
+    if (earliestAnchor != null && earliestAnchor.offsetMs >= 12000) {
+      final daiEnd = _snapToNearestBoundary(
+        earliestAnchor.offsetMs,
+        boundariesMs,
+        toleranceMs: 6000,
+      );
+      final combinedPre = preRollSnippets.isNotEmpty
+          ? preRollSnippets.join(' ')
+          : 'Dynamic pre-roll ad (+${daiEnd ~/ 1000}s)';
+      daiRanges.add(
+        AdRange(
+          startMs: 0,
+          endMs: daiEnd,
+          source: 'dai_transcript_diff',
+          confidence: 0.95,
+          snippet: combinedPre.length > 600
+              ? combinedPre.substring(0, 600)
+              : combinedPre,
+        ),
+      );
+      refinedAnchors.add(
+        AnchorMatch(audioMs: daiEnd, rssMs: 0, score: 1.0),
+      );
+      notes.add(
+        'Pre-roll DAI detected: 0s – ${daiEnd ~/ 1000}s (+${daiEnd ~/ 1000}s)',
+      );
+    }
+
+    // 3. Binary search wherever consecutive anchors show an offset jump >= 15s.
     for (var i = 0; i + 1 < anchors.length; i++) {
       final a = anchors[i];
       final b = anchors[i + 1];
@@ -1505,39 +1513,105 @@ class AdSkipService {
       );
       var lo = a.audioMs;
       var hi = b.audioMs;
-      String? foundSnippet;
-      int? daiStartApprox;
-      for (var iter = 0; iter < 4 && hi - lo > 30000; iter++) {
-        final mid = (lo + hi) ~/ 2;
-        final res = await probe(mid, hintRssMs: mid - a.offsetMs);
-        if (res.match != null) {
-          refinedAnchors.add(res.match!);
-          if ((res.match!.offsetMs - a.offsetMs).abs() < 10000) {
-            lo = mid;
-          } else {
-            hi = mid;
-          }
-        } else {
-          foundSnippet ??= res.text;
-          daiStartApprox = mid;
+      final daiSnippets = <String>[];
+      int? uStart;
+
+      // Reuse any unmatched body probe already inside (lo, hi).
+      for (final u in unmatchedBodyProbes) {
+        if (u.audioMs > lo && u.audioMs < hi) {
+          uStart = u.audioMs;
+          daiSnippets.add(u.text);
           break;
         }
       }
-      final rawStart = daiStartApprox ?? lo;
-      final snappedStart = _snapToNearestBoundary(rawStart, boundariesMs);
+
+      // First find an interior unmatched point if we don't have one yet.
+      if (uStart == null) {
+        for (var iter = 0; iter < 4 && hi - lo > 30000; iter++) {
+          final mid = (lo + hi) ~/ 2;
+          final res = await probe(mid, hintRssMs: mid - a.offsetMs);
+          if (res.match != null) {
+            refinedAnchors.add(res.match!);
+            if ((res.match!.offsetMs - a.offsetMs).abs() < 10000) {
+              lo = mid;
+            } else {
+              hi = mid;
+            }
+          } else {
+            if (res.text != null && res.text!.isNotEmpty) {
+              daiSnippets.add(res.text!);
+            }
+            uStart = mid;
+            break;
+          }
+        }
+      }
+
+      // Tighten [lo, uStart] with up to 2 probes to pinpoint the DAI start edge.
+      if (uStart != null) {
+        var edgeHi = uStart;
+        for (var iter = 0; iter < 2 && edgeHi - lo > 25000; iter++) {
+          final mid = (lo + edgeHi) ~/ 2;
+          final res = await probe(mid, hintRssMs: mid - a.offsetMs);
+          if (res.match != null &&
+              (res.match!.offsetMs - a.offsetMs).abs() < 10000) {
+            refinedAnchors.add(res.match!);
+            lo = mid;
+          } else {
+            if (res.text != null && res.text!.isNotEmpty) {
+              daiSnippets.insert(0, res.text!);
+            }
+            edgeHi = mid;
+          }
+        }
+        uStart = edgeHi;
+      }
+
+      final rawStart = uStart != null
+          ? (uStart - lo <= 20000 ? uStart : (lo + uStart) ~/ 2)
+          : (lo + hi) ~/ 2;
+      final snappedStart = _snapToNearestBoundary(
+        rawStart,
+        boundariesMs,
+        toleranceMs: 6000,
+      );
       final snappedEnd = _snapToNearestBoundary(
         snappedStart + jumpMs,
         boundariesMs,
+        toleranceMs: 6000,
       );
+      final finalEnd = math.max(snappedStart + 15000, snappedEnd);
+      final combinedMid = daiSnippets.isNotEmpty
+          ? daiSnippets.join(' ')
+          : 'Dynamic mid-roll ad (+${jumpMs ~/ 1000}s)';
       daiRanges.add(
         AdRange(
           startMs: snappedStart,
-          endMs: math.max(snappedStart + 15000, snappedEnd),
+          endMs: finalEnd,
           source: 'dai_transcript_diff',
           confidence: 0.92,
-          snippet: (foundSnippet ?? 'Dynamic mid-roll ad (+${jumpMs ~/ 1000}s)')
-              .let((s) => s.length > 600 ? s.substring(0, 600) : s),
+          snippet: combinedMid.length > 600
+              ? combinedMid.substring(0, 600)
+              : combinedMid,
         ),
+      );
+      // Pin exact before/after boundary anchors so remapRssCues steps right at the DAI.
+      refinedAnchors.add(
+        AnchorMatch(
+          audioMs: snappedStart,
+          rssMs: math.max(0, snappedStart - a.offsetMs),
+          score: 1.0,
+        ),
+      );
+      refinedAnchors.add(
+        AnchorMatch(
+          audioMs: finalEnd,
+          rssMs: math.max(0, finalEnd - b.offsetMs),
+          score: 1.0,
+        ),
+      );
+      notes.add(
+        'Mid-roll DAI pinned: ${snappedStart ~/ 1000}s – ${finalEnd ~/ 1000}s (+${jumpMs ~/ 1000}s)',
       );
     }
 
@@ -1551,6 +1625,7 @@ class AdSkipService {
           final start = _snapToNearestBoundary(
             math.max(0, remappedLastMs),
             boundariesMs,
+            toleranceMs: 6000,
           );
           daiRanges.add(
             AdRange(
@@ -1622,8 +1697,4 @@ class AdSkipService {
     }
     return (cues: cues, firstError: firstError);
   }
-}
-
-extension _StrLet on String {
-  T let<T>(T Function(String s) fn) => fn(this);
 }

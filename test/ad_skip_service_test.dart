@@ -215,6 +215,25 @@ Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
       expect(remapped[2].startTime.inMilliseconds, 735000); // +135s
       expect(remapped[3].startTime.inMilliseconds, 835000); // +135s
     });
+
+    test('remapRssCues handles long pre-roll boundary anchor and mid-roll DAI edges', () {
+      const cues = [
+        TranscriptCue(startTime: Duration.zero, text: 'Show start'),
+        TranscriptCue(startTime: Duration(seconds: 100), text: 'Before mid-roll'),
+        TranscriptCue(startTime: Duration(seconds: 800), text: 'Right before break'),
+        TranscriptCue(startTime: Duration(seconds: 900), text: 'After break'),
+      ];
+      const anchors = [
+        AnchorMatch(audioMs: 165000, rssMs: 0, score: 1.0), // +165s long pre-roll
+        AnchorMatch(audioMs: 1015000, rssMs: 850000, score: 1.0), // pre-edge (+165s)
+        AnchorMatch(audioMs: 1103000, rssMs: 850000, score: 1.0), // post-edge (+253s)
+      ];
+      final remapped = AdSkipService.remapRssCues(cues, anchors);
+      expect(remapped[0].startTime.inMilliseconds, 165000);
+      expect(remapped[1].startTime.inMilliseconds, 265000);
+      expect(remapped[2].startTime.inMilliseconds, 965000);
+      expect(remapped[3].startTime.inMilliseconds, 1153000);
+    });
   });
 
   group('Drift v7 ad-skip & local transcript persistence', () {

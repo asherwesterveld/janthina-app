@@ -634,7 +634,26 @@ class _PodcastEpisodeDetailScreenState
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            if (overlapping.isNotEmpty)
+                                            if (s.source == 'dai_transcript_diff') ...[
+                                              Text(
+                                                'Dynamic Ad (heard in audio, not in RSS transcript):',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: scheme.primary,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                s.snippet.isNotEmpty
+                                                    ? s.snippet
+                                                    : 'Spoken audio absent from RSS transcript.',
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  height: 1.35,
+                                                ),
+                                              ),
+                                            ] else if (overlapping.isNotEmpty)
                                               for (final c in overlapping)
                                                 Padding(
                                                   padding:
