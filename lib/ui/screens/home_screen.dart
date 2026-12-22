@@ -1300,10 +1300,17 @@ class _ForYouGridSection extends ConsumerWidget {
             final isMix = t.isMix && (t.mixId?.isNotEmpty ?? false);
             final isSong = !t.isMix && t.tileType == 'song' && t.trackIds.isNotEmpty;
             if (!isMix && !isSong) continue;
+            final primaryArt = artwork?.call(t.artworkItemId);
+            final fallbackArt = (primaryArt == null || primaryArt.isEmpty) &&
+                    t.previewArtworkIds.isNotEmpty
+                ? artwork?.call(t.previewArtworkIds.first)
+                : null;
             widgetTiles.add({
               'id': t.id,
               'title': t.title,
-              'artworkUrl': artwork?.call(t.artworkItemId) ?? '',
+              'artworkUrl': primaryArt?.isNotEmpty == true
+                  ? primaryArt!
+                  : (fallbackArt ?? ''),
               'kind': isMix ? 'mix' : 'song',
               'itemId': isMix ? t.mixId! : t.trackIds.first,
             });

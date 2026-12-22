@@ -55,13 +55,15 @@ class MainActivity : AudioServiceActivity() {
                         val artworkUrl = call.argument<String>("artworkUrl") ?: ""
                         val isPlaying = call.argument<Boolean>("isPlaying") ?: false
                         val isFavorite = call.argument<Boolean>("isFavorite") ?: false
+                        val isLongForm = call.argument<Boolean>("isLongForm") ?: false
                         JanthinaWidgetProvider.updateWidgetState(
                             appCtx,
                             title,
                             artist,
                             artworkUrl,
                             isPlaying,
-                            isFavorite
+                            isFavorite,
+                            isLongForm
                         )
                         result.success(null)
                     }

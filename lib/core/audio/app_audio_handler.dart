@@ -505,6 +505,13 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     required double speed,
   }) {
     if (isSpokenWord) {
+      final step = ((speed * 4).round() / 4).clamp(0.75, 2.5);
+      final code = (step * 100).round().toString().padLeft(3, '0');
+      final iconName = const {
+        '075', '100', '125', '150', '175', '200', '225', '250',
+      }.contains(code)
+          ? 'drawable/ic_media_speed_$code'
+          : 'drawable/ic_media_speed';
       final label = speed == speed.roundToDouble()
           ? '${speed.toStringAsFixed(1)}x'
           : '${speed.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '')}x';
@@ -521,7 +528,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           name: 'forward30',
         ),
         MediaControl.custom(
-          androidIcon: 'drawable/ic_media_speed',
+          androidIcon: iconName,
           label: label,
           name: 'cycleSpeed',
         ),

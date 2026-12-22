@@ -15,6 +15,7 @@ class WidgetSyncService {
   String? _lastTrackId;
   bool? _lastPlaying;
   bool? _lastFavorite;
+  bool? _lastLongForm;
   String _lastTilesKey = '';
   bool _started = false;
 
@@ -51,6 +52,8 @@ class WidgetSyncService {
       }
     } else if (method == 'toggleFavorite') {
       await audioHandler.toggleCurrentTrackFavorite();
+    } else if (method == 'rewind10') {
+      await audioHandler.rewind();
     } else if (method == 'skipNext') {
       await audioHandler.skipToNext();
     } else if (method == 'playForYouTile' && args is Map) {
@@ -80,14 +83,17 @@ class WidgetSyncService {
   void _onSnapshot() {
     final snap = audioHandler.snapshotNotifier.value;
     final t = snap.currentTrack;
+    final isLongForm = t?.kind.isLongForm ?? false;
     if (t?.id == _lastTrackId &&
         snap.isPlaying == _lastPlaying &&
-        (t?.isFavorite ?? false) == _lastFavorite) {
+        (t?.isFavorite ?? false) == _lastFavorite &&
+        isLongForm == _lastLongForm) {
       return;
     }
     _lastTrackId = t?.id;
     _lastPlaying = snap.isPlaying;
     _lastFavorite = t?.isFavorite ?? false;
+    _lastLongForm = isLongForm;
     unawaited(
       _channel.invokeMethod<void>('updateWidget', {
         'title': t?.title ?? 'Janthina',
@@ -95,6 +101,7 @@ class WidgetSyncService {
         'artworkUrl': t?.artworkUrl ?? '',
         'isPlaying': snap.isPlaying,
         'isFavorite': t?.isFavorite ?? false,
+        'isLongForm': isLongForm,
       }).catchError((_) {}),
     );
   }

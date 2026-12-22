@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -52,6 +53,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ACTION_PLAY_PAUSE -> MainActivity.sendWidgetCommand(context, "togglePlayPause")
             ACTION_FAVORITE -> MainActivity.sendWidgetCommand(context, "toggleFavorite")
+            ACTION_REWIND_10 -> MainActivity.sendWidgetCommand(context, "rewind10")
             ACTION_NEXT -> MainActivity.sendWidgetCommand(context, "skipNext")
             ACTION_PLAY_TILE -> {
                 val index = intent.getIntExtra("tile_index", -1)
@@ -88,6 +90,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
 
         const val ACTION_PLAY_PAUSE = "app.janthina.player.WIDGET_PLAY_PAUSE"
         const val ACTION_FAVORITE = "app.janthina.player.WIDGET_FAVORITE"
+        const val ACTION_REWIND_10 = "app.janthina.player.WIDGET_REWIND_10"
         const val ACTION_NEXT = "app.janthina.player.WIDGET_NEXT"
         const val ACTION_PLAY_TILE = "app.janthina.player.WIDGET_PLAY_TILE"
 
@@ -143,7 +146,8 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             artist: String,
             artworkUrl: String,
             isPlaying: Boolean,
-            isFavorite: Boolean
+            isFavorite: Boolean,
+            isLongForm: Boolean = false
         ) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit()
@@ -152,6 +156,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                 .putString("artworkUrl", artworkUrl)
                 .putBoolean("isPlaying", isPlaying)
                 .putBoolean("isFavorite", isFavorite)
+                .putBoolean("isLongForm", isLongForm)
                 .apply()
 
             val changed = artworkUrl != cachedArtUrl
@@ -245,24 +250,71 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             val artist = prefs.getString("artist", "Tap to play music") ?: ""
             val isPlaying = prefs.getBoolean("isPlaying", false)
             val isFavorite = prefs.getBoolean("isFavorite", false)
+            val isLongForm = prefs.getBoolean("isLongForm", false)
             val tilesJson = prefs.getString("tilesJson", "[]") ?: "[]"
 
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
-            val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+            val isLandscape = context.resources.configuration.orientation ==
+                Configuration.ORIENTATION_LANDSCAPE
+            val actualWidth = options.getInt(
+                if (isLandscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+                else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
+                280
+            )
+            val actualHeight = options.getInt(
+                if (isLandscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+                else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,
+                140
+            )
 
-            val cols = when {
-                minWidth >= 410 -> 7
-                minWidth >= 340 -> 6
-                else -> 5
+            // Match YouTube Music responsive breakpoints
+            val cols: Int
+            val showMeta: Boolean
+            val showSecondaryBtn: Boolean
+            val showCompactSpacer: Boolean
+            when {
+                actualWidth < 190 -> {
+                    cols = 2
+                    showMeta = false
+                    showSecondaryBtn = false
+                    showCompactSpacer = true
+                }
+                actualWidth < 275 -> {
+                    cols = 4
+                    showMeta = true
+                    showSecondaryBtn = false
+                    showCompactSpacer = false
+                }
+                actualWidth < 395 -> {
+                    cols = 5
+                    showMeta = true
+                    showSecondaryBtn = true
+                    showCompactSpacer = false
+                }
+                actualWidth < 470 -> {
+                    cols = 6
+                    showMeta = true
+                    showSecondaryBtn = true
+                    showCompactSpacer = false
+                }
+                else -> {
+                    cols = 7
+                    showMeta = true
+                    showSecondaryBtn = true
+                    showCompactSpacer = false
+                }
             }
             val rows = when {
-                minHeight >= 235 -> 3
-                minHeight >= 165 -> 2
+                actualHeight >= 275 -> 3
+                actualHeight >= 185 -> 2
                 else -> 1
             }
 
             val views = RemoteViews(context.packageName, R.layout.janthina_widget)
+            views.setViewVisibility(R.id.widget_meta_container, if (showMeta) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_compact_spacer, if (showCompactSpacer) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_btn_favorite, if (showSecondaryBtn) View.VISIBLE else View.GONE)
+
             views.setTextViewText(R.id.widget_title, title)
             views.setTextViewText(R.id.widget_artist, artist)
             views.setImageViewResource(
@@ -271,7 +323,11 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             )
             views.setImageViewResource(
                 R.id.widget_btn_favorite,
-                if (isFavorite) R.drawable.ic_widget_fav_filled else R.drawable.ic_widget_fav_outline
+                when {
+                    isLongForm -> R.drawable.ic_widget_replay_10
+                    isFavorite -> R.drawable.ic_widget_fav_filled
+                    else -> R.drawable.ic_widget_fav_outline
+                }
             )
 
             val hsv = FloatArray(3)
@@ -295,7 +351,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             views.setInt(
                 R.id.widget_btn_favorite,
                 "setColorFilter",
-                if (isFavorite) Color.parseColor("#B3261E") else darkIcon
+                if (!isLongForm && isFavorite) Color.parseColor("#B3261E") else darkIcon
             )
 
             val artBitmap = cachedArt
@@ -328,16 +384,16 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_btn_play_pause, playPending)
 
-            val favIntent = Intent(context, JanthinaWidgetProvider::class.java).apply {
-                action = ACTION_FAVORITE
+            val secondaryIntent = Intent(context, JanthinaWidgetProvider::class.java).apply {
+                action = if (isLongForm) ACTION_REWIND_10 else ACTION_FAVORITE
             }
-            val favPending = PendingIntent.getBroadcast(
+            val secondaryPending = PendingIntent.getBroadcast(
                 context,
-                2,
-                favIntent,
+                if (isLongForm) 3 else 2,
+                secondaryIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widget_btn_favorite, favPending)
+            views.setOnClickPendingIntent(R.id.widget_btn_favorite, secondaryPending)
 
             val parsedTiles = try {
                 JSONArray(tilesJson)
