@@ -17,6 +17,7 @@ import 'core/cast/cast_manager.dart';
 import 'core/downloads/download_manager.dart';
 import 'core/logging/app_logger.dart';
 import 'core/plugin/janthina_plugin_client.dart';
+import 'core/podcasts/ad_skip_service.dart';
 import 'core/providers/app_providers.dart';
 import 'core/services/widget_sync_service.dart';
 import 'core/storage/app_storage.dart';
@@ -172,6 +173,18 @@ class _RuntimeHost {
     audioHandler.onFetchAutoplayRadio = radioService.fetchAutoplayTracks;
     audioHandler.onRadioCompletion = radioService.recordCompletion;
 
+    final adSkipService = AdSkipService(libraryDb: libraryDb)..startListening();
+    audioHandler.attachAdSkipService(adSkipService);
+    downloads.onPodcastDownloadCompleted = (item, localPath) {
+      unawaited(
+        adSkipService.onPodcastDownloaded(
+          item.toAudioTrack(),
+          localPath,
+          chargingOnly: storage.loadSettings().adSkipChargingOnly,
+        ),
+      );
+    };
+
     final widgets = WidgetSyncService(audioHandler)
       ..onPlayForYouTile = (kind, itemId, title) async {
         try {
@@ -225,6 +238,7 @@ class _RuntimeHost {
         audioHandlerProvider.overrideWithValue(audioHandler),
         radioServiceProvider.overrideWithValue(radioService),
         widgetSyncServiceProvider.overrideWithValue(widgets),
+        adSkipServiceProvider.overrideWithValue(adSkipService),
       ],
       child: JanthinaApp(key: appKey, dynamicSeed: dynamicSeed),
     );

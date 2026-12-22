@@ -26,11 +26,13 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
         attachWidgetChannel(this, flutterEngine)
         CastBridge.attach(this, flutterEngine)
+        AdSkipBridge.attach(this, flutterEngine)
         // Also attach to AudioService's shared FlutterEngine if different
         val serviceEngine = AudioServicePlugin.getFlutterEngine(this)
         if (serviceEngine != null && serviceEngine != flutterEngine) {
             attachWidgetChannel(this, serviceEngine)
             CastBridge.attach(this, serviceEngine)
+            AdSkipBridge.attach(this, serviceEngine)
         }
     }
 

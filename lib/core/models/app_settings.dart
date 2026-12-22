@@ -48,6 +48,8 @@ class AppSettings {
     this.smartDownloadCapMb = 2048,
     this.autoDownloadPodcastInbox = false,
     this.autoDeletePlayedPodcasts = true,
+    this.smartAdSkipEnabled = true,
+    this.adSkipChargingOnly = true,
     this.showLyricsOnCast = true,
     this.kidsSpeedDialQuota = 2,
     this.christmasStartMonth = 11,
@@ -65,6 +67,8 @@ class AppSettings {
   final int smartDownloadCapMb;
   final bool autoDownloadPodcastInbox;
   final bool autoDeletePlayedPodcasts;
+  final bool smartAdSkipEnabled;
+  final bool adSkipChargingOnly;
   final bool showLyricsOnCast;
   final int kidsSpeedDialQuota;
   final int christmasStartMonth;
@@ -101,6 +105,8 @@ class AppSettings {
     int? smartDownloadCapMb,
     bool? autoDownloadPodcastInbox,
     bool? autoDeletePlayedPodcasts,
+    bool? smartAdSkipEnabled,
+    bool? adSkipChargingOnly,
     bool? showLyricsOnCast,
     int? kidsSpeedDialQuota,
     int? christmasStartMonth,
@@ -121,6 +127,8 @@ class AppSettings {
           autoDownloadPodcastInbox ?? this.autoDownloadPodcastInbox,
       autoDeletePlayedPodcasts:
           autoDeletePlayedPodcasts ?? this.autoDeletePlayedPodcasts,
+      smartAdSkipEnabled: smartAdSkipEnabled ?? this.smartAdSkipEnabled,
+      adSkipChargingOnly: adSkipChargingOnly ?? this.adSkipChargingOnly,
       showLyricsOnCast: showLyricsOnCast ?? this.showLyricsOnCast,
       kidsSpeedDialQuota:
           (kidsSpeedDialQuota ?? this.kidsSpeedDialQuota).clamp(0, 4),
@@ -185,6 +193,8 @@ class AppSettings {
         'smartDownloadCapMb': smartDownloadCapMb,
         'autoDownloadPodcastInbox': autoDownloadPodcastInbox,
         'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
+        'smartAdSkipEnabled': smartAdSkipEnabled,
+        'adSkipChargingOnly': adSkipChargingOnly,
         'showLyricsOnCast': showLyricsOnCast,
         'kidsSpeedDialQuota': kidsSpeedDialQuota,
         'christmasStartMonth': christmasStartMonth,
@@ -213,6 +223,8 @@ class AppSettings {
           (json['autoDownloadPodcastInbox'] as bool?) ?? false,
       autoDeletePlayedPodcasts:
           (json['autoDeletePlayedPodcasts'] as bool?) ?? true,
+      smartAdSkipEnabled: (json['smartAdSkipEnabled'] as bool?) ?? true,
+      adSkipChargingOnly: (json['adSkipChargingOnly'] as bool?) ?? true,
       showLyricsOnCast: (json['showLyricsOnCast'] as bool?) ?? true,
       kidsSpeedDialQuota:
           ((json['kidsSpeedDialQuota'] as int?) ?? 2).clamp(0, 4),
@@ -232,6 +244,8 @@ class AppSettings {
           smartDownloadCapMb == other.smartDownloadCapMb &&
           autoDownloadPodcastInbox == other.autoDownloadPodcastInbox &&
           autoDeletePlayedPodcasts == other.autoDeletePlayedPodcasts &&
+          smartAdSkipEnabled == other.smartAdSkipEnabled &&
+          adSkipChargingOnly == other.adSkipChargingOnly &&
           showLyricsOnCast == other.showLyricsOnCast &&
           kidsSpeedDialQuota == other.kidsSpeedDialQuota &&
           christmasStartMonth == other.christmasStartMonth &&
@@ -250,6 +264,8 @@ class AppSettings {
         smartDownloadCapMb,
         autoDownloadPodcastInbox,
         autoDeletePlayedPodcasts,
+        smartAdSkipEnabled,
+        adSkipChargingOnly,
         showLyricsOnCast,
         kidsSpeedDialQuota,
         christmasStartMonth,

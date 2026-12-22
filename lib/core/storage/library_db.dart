@@ -1371,4 +1371,129 @@ class LibraryDb {
           ),
         );
   }
+
+  // ---- Smart Podcast Ad Skipping (Drift v6) ----
+
+  Future<List<PodcastAdSegment>> getAdSegments(String episodeId) {
+    return (_db.select(_db.podcastAdSegments)
+          ..where((t) => t.episodeId.equals(episodeId))
+          ..orderBy([(t) => OrderingTerm.asc(t.startMs)]))
+        .get();
+  }
+
+  Stream<List<PodcastAdSegment>> watchAdSegments(String episodeId) {
+    return (_db.select(_db.podcastAdSegments)
+          ..where((t) => t.episodeId.equals(episodeId))
+          ..orderBy([(t) => OrderingTerm.asc(t.startMs)]))
+        .watch();
+  }
+
+  Future<void> upsertAdSegments(List<PodcastAdSegmentsCompanion> entries) async {
+    if (entries.isEmpty) return;
+    await _db.batch((batch) {
+      batch.insertAllOnConflictUpdate(_db.podcastAdSegments, entries);
+    });
+  }
+
+  Future<void> setAdSegmentStatus(String id, String status) async {
+    await (_db.update(_db.podcastAdSegments)..where((t) => t.id.equals(id)))
+        .write(PodcastAdSegmentsCompanion(status: Value(status)));
+  }
+
+  Future<void> addAdExample({
+    required String id,
+    required String feedUrl,
+    required String episodeId,
+    required bool isAd,
+    required String snippet,
+    required int startMs,
+    required int endMs,
+  }) async {
+    await _db.into(_db.podcastAdExamples).insertOnConflictUpdate(
+          PodcastAdExamplesCompanion.insert(
+            id: id,
+            feedUrl: feedUrl,
+            episodeId: episodeId,
+            isAd: isAd,
+            snippet: snippet,
+            startMs: startMs,
+            endMs: endMs,
+            createdAt: _nowMs(),
+          ),
+        );
+  }
+
+  Future<({List<PodcastAdExample> confirmed, List<PodcastAdExample> falsePositives})>
+      getShowAdExamples(
+    String feedUrl, {
+    int confirmedLimit = 3,
+    int falsePositiveLimit = 2,
+  }) async {
+    final confirmed = await (_db.select(_db.podcastAdExamples)
+          ..where((t) => t.feedUrl.equals(feedUrl) & t.isAd.equals(true))
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
+          ..limit(confirmedLimit))
+        .get();
+    final falsePositives = await (_db.select(_db.podcastAdExamples)
+          ..where((t) => t.feedUrl.equals(feedUrl) & t.isAd.equals(false))
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
+          ..limit(falsePositiveLimit))
+        .get();
+    return (confirmed: confirmed, falsePositives: falsePositives);
+  }
+
+  Future<List<PodcastAdFingerprint>> getAllAdFingerprints() {
+    return (_db.select(_db.podcastAdFingerprints)
+          ..orderBy([(t) => OrderingTerm.desc(t.hitCount)]))
+        .get();
+  }
+
+  Future<void> upsertAdFingerprint({
+    required String id,
+    required String feedUrl,
+    required String episodeId,
+    required String label,
+    required int durationMs,
+    required String signatureJson,
+  }) async {
+    await _db.into(_db.podcastAdFingerprints).insertOnConflictUpdate(
+          PodcastAdFingerprintsCompanion.insert(
+            id: id,
+            feedUrl: feedUrl,
+            episodeId: episodeId,
+            label: label,
+            durationMs: durationMs,
+            signatureJson: signatureJson,
+            createdAt: _nowMs(),
+          ),
+        );
+  }
+
+  Future<void> incrementFingerprintHit(String id) async {
+    final existing = await (_db.select(_db.podcastAdFingerprints)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+    if (existing == null) return;
+    await (_db.update(_db.podcastAdFingerprints)..where((t) => t.id.equals(id)))
+        .write(PodcastAdFingerprintsCompanion(hitCount: Value(existing.hitCount + 1)));
+  }
+
+  Future<PodcastShowPrior?> getShowPrior(String feedUrl) {
+    return (_db.select(_db.podcastShowPriors)
+          ..where((t) => t.feedUrl.equals(feedUrl)))
+        .getSingleOrNull();
+  }
+
+  Future<void> upsertShowPrior(PodcastShowPriorsCompanion entry) async {
+    await _db.into(_db.podcastShowPriors).insertOnConflictUpdate(entry);
+  }
+
+  Future<void> clearAllAdSkipData() async {
+    await _db.transaction(() async {
+      await _db.delete(_db.podcastAdSegments).go();
+      await _db.delete(_db.podcastAdExamples).go();
+      await _db.delete(_db.podcastAdFingerprints).go();
+      await _db.delete(_db.podcastShowPriors).go();
+    });
+  }
 }

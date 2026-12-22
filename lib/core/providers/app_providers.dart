@@ -15,6 +15,7 @@ import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../models/recommendation_exclusion.dart';
 import '../plugin/janthina_plugin_client.dart';
+import '../podcasts/ad_skip_service.dart';
 import '../podcasts/podcast_service.dart';
 import '../services/widget_sync_service.dart';
 import '../storage/app_database.dart' show Bookmark;
@@ -57,6 +58,8 @@ final castManagerProvider = Provider<CastManager>((ref) {
 });
 
 final widgetSyncServiceProvider = Provider<WidgetSyncService?>((ref) => null);
+
+final adSkipServiceProvider = Provider<AdSkipService?>((ref) => null);
 
 final discoveryServiceProvider = Provider<DiscoveryService>((ref) {
   return DiscoveryService();

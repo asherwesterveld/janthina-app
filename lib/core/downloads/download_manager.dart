@@ -175,6 +175,7 @@ class DownloadManager {
 
   DownloadsState get state => stateNotifier.value;
   Map<String, double> get progress => progressNotifier.value;
+  void Function(DownloadedItem item, String localPath)? onPodcastDownloadCompleted;
 
   @visibleForTesting
   DownloadManager.forTesting(
@@ -480,6 +481,12 @@ class DownloadManager {
     stateNotifier.value = DownloadsState(items: nextItems);
     final maxCapMb = (meta['maxCapMb'] as num?)?.toInt() ?? 2048;
     await _enforceCap(maxCapMb);
+    if (record.kind == MediaKind.podcast) {
+      final fullPath = getLocalPath(record.trackId);
+      if (fullPath != null) {
+        onPodcastDownloadCompleted?.call(record, fullPath);
+      }
+    }
   }
 
   void _clearProgress(String trackId) {

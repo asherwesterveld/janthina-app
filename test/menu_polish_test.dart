@@ -60,6 +60,9 @@ class _FixtureHandler implements AppAudioHandler {
       positionNotifier.value = position;
 
   @override
+  final ValueNotifier<SkippedAdNotice?> skippedAdNotifier = ValueNotifier(null);
+
+  @override
   Future<void> skipBy(Duration delta) => seek(currentPosition + delta);
 
   @override

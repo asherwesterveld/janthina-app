@@ -11,12 +11,30 @@ import '../cast/cast_manager.dart';
 import '../downloads/download_manager.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
+import '../podcasts/ad_skip_service.dart';
+import '../storage/app_database.dart' show PodcastAdSegment;
 import '../storage/app_storage.dart';
 import '../storage/library_db.dart';
 import 'cast_audio_engine.dart';
 import 'local_audio_engine.dart';
 import 'playback_engine.dart';
 import 'queue_controller.dart';
+
+class SkippedAdNotice {
+  const SkippedAdNotice({
+    required this.episodeId,
+    required this.segmentId,
+    required this.startMs,
+    required this.endMs,
+    required this.snippet,
+  });
+
+  final String episodeId;
+  final String segmentId;
+  final int startMs;
+  final int endMs;
+  final String snippet;
+}
 
 class PlaybackSnapshot {
   const PlaybackSnapshot({
@@ -141,6 +159,102 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   /// (with repeat off & no sleep timer) to append radio autoplay tracks.
   Future<List<AudioTrack>> Function(AudioTrack seed)? onFetchAutoplayRadio;
   void Function(AudioTrack track)? onRadioCompletion;
+  AdSkipService? _adSkipService;
+  final ValueNotifier<SkippedAdNotice?> skippedAdNotifier =
+      ValueNotifier<SkippedAdNotice?>(null);
+  List<PodcastAdSegment> _activeAdSegments = const [];
+  String? _loadedAdSegmentsEpisodeId;
+  final Set<String> _undoneSegmentIdsThisSession = {};
+  int _lastAdSkipCheckMs = -1;
+  int? _scrubSessionStartMs;
+  int _scrubTapCount = 0;
+  DateTime? _lastScrubAt;
+  Timer? _scrubConfirmTimer;
+
+  void attachAdSkipService(AdSkipService service) {
+    _adSkipService = service;
+    service.onSegmentsUpdated = () {
+      final track = _snapshot.currentTrack;
+      if (track != null && track.kind == MediaKind.podcast) {
+        unawaited(_loadAdSegmentsForEpisode(track.id));
+      }
+    };
+  }
+
+  Future<void> _loadAdSegmentsForEpisode(String episodeId) async {
+    if (_libraryDb == null) return;
+    final segs = await _libraryDb.getAdSegments(episodeId);
+    if (_snapshot.currentTrack?.id == episodeId) {
+      _activeAdSegments = segs;
+      _loadedAdSegmentsEpisodeId = episodeId;
+    }
+  }
+
+  void _checkAdSkipAtPosition(Duration pos) {
+    if (!_settings.smartAdSkipEnabled || !_engine.isPlaying) return;
+    final track = _snapshot.currentTrack;
+    if (track == null || track.kind != MediaKind.podcast) return;
+    if (_loadedAdSegmentsEpisodeId != track.id) {
+      _loadedAdSegmentsEpisodeId = track.id;
+      unawaited(_loadAdSegmentsForEpisode(track.id));
+      return;
+    }
+    if (_activeAdSegments.isEmpty) return;
+    final posMs = pos.inMilliseconds;
+    if ((posMs - _lastAdSkipCheckMs).abs() < 400) return;
+    _lastAdSkipCheckMs = posMs;
+
+    for (final seg in _activeAdSegments) {
+      if (seg.status == 'undone' || _undoneSegmentIdsThisSession.contains(seg.id)) {
+        continue;
+      }
+      if (posMs >= seg.startMs && posMs < seg.endMs - 1500) {
+        skippedAdNotifier.value = SkippedAdNotice(
+          episodeId: track.id,
+          segmentId: seg.id,
+          startMs: seg.startMs,
+          endMs: seg.endMs,
+          snippet: seg.snippet,
+        );
+        unawaited(seek(Duration(milliseconds: seg.endMs)));
+        break;
+      }
+    }
+  }
+
+  Future<void> undoLastSkippedAd() async {
+    final notice = skippedAdNotifier.value;
+    if (notice == null) return;
+    skippedAdNotifier.value = null;
+    _undoneSegmentIdsThisSession.add(notice.segmentId);
+    await seek(Duration(milliseconds: notice.startMs));
+    final track = _snapshot.currentTrack;
+    if (track != null && _adSkipService != null) {
+      await _adSkipService!.recordUndoSkip(
+        segmentId: notice.segmentId,
+        episode: track,
+        startMs: notice.startMs,
+        endMs: notice.endMs,
+        snippet: notice.snippet,
+      );
+    }
+  }
+
+  Future<void> markRecentPodcastWindowAsAd({int windowSeconds = 45}) async {
+    final track = _snapshot.currentTrack;
+    final adSkip = _adSkipService;
+    if (track == null || track.kind != MediaKind.podcast || adSkip == null) return;
+    final endMs = currentPosition.inMilliseconds;
+    final startMs = math.max(0, endMs - windowSeconds * 1000);
+    if (endMs - startMs < 5000) return;
+    final localPath = _downloads?.getLocalPath(track.id);
+    await adSkip.markAsAd(
+      episode: track,
+      startMs: startMs,
+      endMs: endMs,
+      localFilePath: localPath,
+    );
+  }
   String? _autoplayFetchedForTrackId;
   bool _isFetchingAutoplay = false;
   bool _isJumpingIndex = false;
@@ -267,6 +381,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       _localEngine.positionStream.listen((pos) {
         if (_isCasting || !_canSample) return;
         positionNotifier.value = pos;
+        _checkAdSkipAtPosition(pos);
       }),
     );
 
@@ -1705,10 +1820,54 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   @override
-  Future<void> fastForward() => skipBy(const Duration(seconds: 30));
+  Future<void> fastForward() async {
+    final track = _snapshot.currentTrack;
+    final beforeMs = currentPosition.inMilliseconds;
+    await skipBy(const Duration(seconds: 30));
+    if (track == null || track.kind != MediaKind.podcast || _adSkipService == null) {
+      return;
+    }
+    final now = DateTime.now();
+    if (_lastScrubAt != null &&
+        now.difference(_lastScrubAt!).inSeconds <= 12) {
+      _scrubTapCount++;
+    } else {
+      _scrubSessionStartMs = beforeMs;
+      _scrubTapCount = 1;
+    }
+    _lastScrubAt = now;
+    _scrubConfirmTimer?.cancel();
+    if (_scrubTapCount >= 2 && _scrubTapCount <= 5 && _scrubSessionStartMs != null) {
+      final startMs = _scrubSessionStartMs!;
+      final endMs = currentPosition.inMilliseconds;
+      _scrubConfirmTimer = Timer(const Duration(seconds: 10), () {
+        if (_snapshot.currentTrack?.id != track.id) return;
+        if (currentPosition.inMilliseconds >= endMs - 5000 &&
+            endMs - startMs >= 30000) {
+          unawaited(
+            _adSkipService?.markAsAd(
+              episode: track,
+              startMs: startMs,
+              endMs: endMs,
+              snippet: 'Rapid +30s scrub',
+              localFilePath: _downloads?.getLocalPath(track.id),
+              source: 'implicit_scrub',
+            ),
+          );
+        }
+        _scrubTapCount = 0;
+        _scrubSessionStartMs = null;
+      });
+    }
+  }
 
   @override
-  Future<void> rewind() => skipBy(const Duration(seconds: -10));
+  Future<void> rewind() {
+    _scrubConfirmTimer?.cancel();
+    _scrubTapCount = 0;
+    _scrubSessionStartMs = null;
+    return skipBy(const Duration(seconds: -10));
+  }
 
   Future<void> skipBy(Duration delta) async {
     final basePos = _canSample ? _engine.position : currentPosition;

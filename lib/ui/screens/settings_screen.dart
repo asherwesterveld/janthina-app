@@ -258,6 +258,102 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               }
             },
           ),
+          const Divider(height: 24),
+          const _SettingsSection('Smart Podcast Ad Skipping (Pixel AI)'),
+          SwitchListTile(
+            title: const Text('Smart Podcast Ad Skipping'),
+            subtitle: const Text(
+              'Non-destructively skip intros, recycled ads, and sponsor reads on-device',
+            ),
+            secondary: const Icon(Icons.fast_forward_rounded),
+            value: settings.smartAdSkipEnabled,
+            onChanged: (v) =>
+                notifier.update(settings.copyWith(smartAdSkipEnabled: v)),
+          ),
+          SwitchListTile(
+            title: const Text('Analyze only while charging'),
+            subtitle: const Text(
+              'Run background WorkManager audio analysis when plugged in',
+            ),
+            secondary: const Icon(Icons.battery_charging_full_rounded),
+            value: settings.adSkipChargingOnly,
+            onChanged: (v) =>
+                notifier.update(settings.copyWith(adSkipChargingOnly: v)),
+          ),
+          FutureBuilder<String>(
+            future: ref.read(adSkipServiceProvider)?.checkAiCoreStatus() ??
+                Future.value('unavailable'),
+            builder: (context, snap) {
+              final status = snap.data ?? 'checking...';
+              final label = switch (status) {
+                'available' => 'Ready on Tensor NPU (Gemini Nano)',
+                'downloadable' => 'Downloadable — tap to download via AICore',
+                'downloading' => 'Downloading Gemini Nano model...',
+                'checking...' => 'Checking Android AICore...',
+                _ => 'Unavailable — using local fingerprints & heuristics',
+              };
+              return ListTile(
+                leading: const Icon(Icons.memory_rounded),
+                title: const Text('Gemini Nano (Android AICore)'),
+                subtitle: Text(label),
+                onTap: status == 'downloadable'
+                    ? () async {
+                        final ok = await ref
+                                .read(adSkipServiceProvider)
+                                ?.downloadAiCoreModel() ??
+                            false;
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                ok
+                                    ? 'Gemini Nano downloaded'
+                                    : 'AICore download failed',
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    : null,
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete_sweep_outlined),
+            title: const Text('Reset learned ad data'),
+            subtitle: const Text(
+              'Clear detected ad segments, few-shot examples, fingerprints, and show priors',
+            ),
+            onTap: () async {
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Reset learned ad data?'),
+                  content: const Text(
+                    'This removes all locally learned ad fingerprints and per-show examples.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Reset'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirm == true) {
+                await ref.read(libraryDbProvider).clearAllAdSkipData();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Learned ad data cleared')),
+                  );
+                }
+              }
+            },
+          ),
           ValueListenableBuilder<bool>(
             valueListenable: ref.watch(smartDownloadServiceProvider).runningNotifier,
             builder: (context, running, _) => ListTile(

@@ -133,22 +133,22 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 ## P3 — Smart Podcast Ad Skipping
 *On-device Pixel AI ad detection & skipping with zero server dependency.*
 
-- [ ] **Flutter Stack**:
-  - Audio Cues & Transcription (`mediapipe_audio`): YAMNet (1s chunk classification: speech/music/jingles/silence) + offline Parakeet TDT transcriber in a background isolate.
-  - Ad Segment Labeling on Tensor NPU (`gemini_nano_android` / `flutter_device_ai` via Android AICore): 0 MB APK overhead; pass chunked timestamped transcripts to Gemini Nano for structured JSON `[startMs, endMs]` ad ranges.
-  - Background Execution (`workmanager`): charging-only jobs to avoid battery drain and thermal throttling.
-  - Non-Destructive Playback (`just_audio` + `audio_service`): listen to position stream, `player.seek(endMs)`, and show brief `"Skipped ad — Undo"` snackbar.
-- [ ] **Local Self-Improving Feedback Loop (Drift / SQLite)**:
-  - *A. Capture User Signals*: explicit `"Undo Skip"` (false positive) or `"Mark as Ad"` (missed ad), plus implicit rapid 2–4× `+30s` scrubs before resuming playback (`feedId` + `episodeId`).
-  - *B. Per-Show Few-Shot Prompting*: rolling per-feed table of confirmed ad snippets & false positives; inject top 2–3 confirmed + 1–2 false-positive examples into Gemini Nano prompts.
-  - *C. Local Audio Fingerprint & Embedding Bank* (`mediapipe_retrieval` / `sqlite-vec`): store embeddings/fingerprints of confirmed ads, intros, and outros so recycled DAI spots across shows are caught in milliseconds before transcription runs.
-  - *D. Learned Per-Show Priors*: track average intro/outro lengths, typical ad-break percentage windows, and YAMNet music/silence transition patterns so only high-probability windows are transcribed.
-- [ ] **End-to-End Episode Pipeline**:
-  1. Download finishes → `workmanager` queues charging-only job.
-  2. Fast Pass (Local DB) → match against fingerprint/embedding bank for known intros, outros, and recycled DAI ads.
-  3. Boundary Pass (`mediapipe_audio`) → YAMNet locates music beds and silence gaps.
-  4. NPU Pass (`mediapipe_audio` + AICore) → transcribe candidate windows and send with per-show few-shot examples to Gemini Nano.
-  5. Playback & Learn → `just_audio` skips flagged ranges; Undo or rapid `+30s` scrubs update local SQLite bank for future episodes.
+- [x] **Flutter Stack** *(implemented natively on Android with Drift v6 + WorkManager + MediaCodec + ML Kit GenAI Prompt API)*:
+  - [x] Audio boundary & fingerprint engine (`AdSkipBridge.kt` via `MediaExtractor`/`MediaCodec` 1s RMS/ZCR frames + 32-bin normalized energy signatures; `mediapipe_audio` not needed)
+  - [x] Ad Segment Labeling on Tensor NPU (`com.google.mlkit:genai-prompt:1.0.0` via Android AICore, with keyword heuristic fallback when AICore unavailable)
+  - [x] Background Execution (AndroidX `WorkManager` charging-only `OneTimeWorkRequest`)
+  - [x] Non-Destructive Playback (`AppAudioHandler` seeks past `[startMs, endMs]` and shows `"Skipped ad — Undo"` toast)
+- [x] **Local Self-Improving Feedback Loop (Drift v6 / SQLite)**:
+  - [x] *A. Capture User Signals*: explicit `"Undo Skip"` (false positive) & `markRecentPodcastWindowAsAd` (missed ad), plus implicit rapid `+30s` scrubs (`PodcastAdSegments` + `PodcastAdExamples`)
+  - [x] *B. Per-Show Few-Shot Prompting*: rolling per-feed table of confirmed ad snippets & false positives injected into Gemini Nano prompts
+  - [x] *C. Local Audio Fingerprint Bank*: 32-bin energy signatures matched via cosine similarity (`>= 0.90`) across all shows (`PodcastAdFingerprints`)
+  - [x] *D. Learned Per-Show Priors*: average intro/outro lengths, ad-break percentage zones, and music/silence boundary counts (`PodcastShowPriors`)
+- [x] **End-to-End Episode Pipeline**:
+  1. Download finishes → `WorkManager` queues charging-only job.
+  2. Fast Pass (Local DB) → cosine match against fingerprint bank for known intros, outros, and recycled DAI ads.
+  3. Boundary Pass (`MediaCodec`) → locates music/jingle shifts and silence gaps.
+  4. NPU Pass (`AICore` Gemini Nano) → classifies transcript cues with per-show few-shot examples (with keyword heuristic fallback).
+  5. Playback & Learn → non-destructive seek; Undo or rapid `+30s` scrubs update local Drift tables for future episodes.
 
 ---
 

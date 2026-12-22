@@ -7388,6 +7388,2172 @@ class PinnedItemsTableCompanion extends UpdateCompanion<PinnedItemsTableData> {
   }
 }
 
+class $PodcastAdSegmentsTable extends PodcastAdSegments
+    with TableInfo<$PodcastAdSegmentsTable, PodcastAdSegment> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PodcastAdSegmentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _episodeIdMeta = const VerificationMeta(
+    'episodeId',
+  );
+  @override
+  late final GeneratedColumn<String> episodeId = GeneratedColumn<String>(
+    'episode_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _startMsMeta = const VerificationMeta(
+    'startMs',
+  );
+  @override
+  late final GeneratedColumn<int> startMs = GeneratedColumn<int>(
+    'start_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _endMsMeta = const VerificationMeta('endMs');
+  @override
+  late final GeneratedColumn<int> endMs = GeneratedColumn<int>(
+    'end_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _confidenceMeta = const VerificationMeta(
+    'confidence',
+  );
+  @override
+  late final GeneratedColumn<double> confidence = GeneratedColumn<double>(
+    'confidence',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1.0),
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('active'),
+  );
+  static const VerificationMeta _snippetMeta = const VerificationMeta(
+    'snippet',
+  );
+  @override
+  late final GeneratedColumn<String> snippet = GeneratedColumn<String>(
+    'snippet',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    episodeId,
+    feedUrl,
+    startMs,
+    endMs,
+    source,
+    confidence,
+    status,
+    snippet,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_ad_segments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PodcastAdSegment> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('episode_id')) {
+      context.handle(
+        _episodeIdMeta,
+        episodeId.isAcceptableOrUnknown(data['episode_id']!, _episodeIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_episodeIdMeta);
+    }
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('start_ms')) {
+      context.handle(
+        _startMsMeta,
+        startMs.isAcceptableOrUnknown(data['start_ms']!, _startMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startMsMeta);
+    }
+    if (data.containsKey('end_ms')) {
+      context.handle(
+        _endMsMeta,
+        endMs.isAcceptableOrUnknown(data['end_ms']!, _endMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_endMsMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('confidence')) {
+      context.handle(
+        _confidenceMeta,
+        confidence.isAcceptableOrUnknown(data['confidence']!, _confidenceMeta),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('snippet')) {
+      context.handle(
+        _snippetMeta,
+        snippet.isAcceptableOrUnknown(data['snippet']!, _snippetMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PodcastAdSegment map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PodcastAdSegment(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      episodeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}episode_id'],
+      )!,
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      startMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}start_ms'],
+      )!,
+      endMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}end_ms'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      confidence: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}confidence'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      snippet: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}snippet'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PodcastAdSegmentsTable createAlias(String alias) {
+    return $PodcastAdSegmentsTable(attachedDatabase, alias);
+  }
+}
+
+class PodcastAdSegment extends DataClass
+    implements Insertable<PodcastAdSegment> {
+  final String id;
+  final String episodeId;
+  final String feedUrl;
+  final int startMs;
+  final int endMs;
+  final String source;
+  final double confidence;
+  final String status;
+  final String snippet;
+  final int createdAt;
+  const PodcastAdSegment({
+    required this.id,
+    required this.episodeId,
+    required this.feedUrl,
+    required this.startMs,
+    required this.endMs,
+    required this.source,
+    required this.confidence,
+    required this.status,
+    required this.snippet,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['episode_id'] = Variable<String>(episodeId);
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['start_ms'] = Variable<int>(startMs);
+    map['end_ms'] = Variable<int>(endMs);
+    map['source'] = Variable<String>(source);
+    map['confidence'] = Variable<double>(confidence);
+    map['status'] = Variable<String>(status);
+    map['snippet'] = Variable<String>(snippet);
+    map['created_at'] = Variable<int>(createdAt);
+    return map;
+  }
+
+  PodcastAdSegmentsCompanion toCompanion(bool nullToAbsent) {
+    return PodcastAdSegmentsCompanion(
+      id: Value(id),
+      episodeId: Value(episodeId),
+      feedUrl: Value(feedUrl),
+      startMs: Value(startMs),
+      endMs: Value(endMs),
+      source: Value(source),
+      confidence: Value(confidence),
+      status: Value(status),
+      snippet: Value(snippet),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory PodcastAdSegment.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PodcastAdSegment(
+      id: serializer.fromJson<String>(json['id']),
+      episodeId: serializer.fromJson<String>(json['episodeId']),
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      startMs: serializer.fromJson<int>(json['startMs']),
+      endMs: serializer.fromJson<int>(json['endMs']),
+      source: serializer.fromJson<String>(json['source']),
+      confidence: serializer.fromJson<double>(json['confidence']),
+      status: serializer.fromJson<String>(json['status']),
+      snippet: serializer.fromJson<String>(json['snippet']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'episodeId': serializer.toJson<String>(episodeId),
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'startMs': serializer.toJson<int>(startMs),
+      'endMs': serializer.toJson<int>(endMs),
+      'source': serializer.toJson<String>(source),
+      'confidence': serializer.toJson<double>(confidence),
+      'status': serializer.toJson<String>(status),
+      'snippet': serializer.toJson<String>(snippet),
+      'createdAt': serializer.toJson<int>(createdAt),
+    };
+  }
+
+  PodcastAdSegment copyWith({
+    String? id,
+    String? episodeId,
+    String? feedUrl,
+    int? startMs,
+    int? endMs,
+    String? source,
+    double? confidence,
+    String? status,
+    String? snippet,
+    int? createdAt,
+  }) => PodcastAdSegment(
+    id: id ?? this.id,
+    episodeId: episodeId ?? this.episodeId,
+    feedUrl: feedUrl ?? this.feedUrl,
+    startMs: startMs ?? this.startMs,
+    endMs: endMs ?? this.endMs,
+    source: source ?? this.source,
+    confidence: confidence ?? this.confidence,
+    status: status ?? this.status,
+    snippet: snippet ?? this.snippet,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  PodcastAdSegment copyWithCompanion(PodcastAdSegmentsCompanion data) {
+    return PodcastAdSegment(
+      id: data.id.present ? data.id.value : this.id,
+      episodeId: data.episodeId.present ? data.episodeId.value : this.episodeId,
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      startMs: data.startMs.present ? data.startMs.value : this.startMs,
+      endMs: data.endMs.present ? data.endMs.value : this.endMs,
+      source: data.source.present ? data.source.value : this.source,
+      confidence: data.confidence.present
+          ? data.confidence.value
+          : this.confidence,
+      status: data.status.present ? data.status.value : this.status,
+      snippet: data.snippet.present ? data.snippet.value : this.snippet,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastAdSegment(')
+          ..write('id: $id, ')
+          ..write('episodeId: $episodeId, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('startMs: $startMs, ')
+          ..write('endMs: $endMs, ')
+          ..write('source: $source, ')
+          ..write('confidence: $confidence, ')
+          ..write('status: $status, ')
+          ..write('snippet: $snippet, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    episodeId,
+    feedUrl,
+    startMs,
+    endMs,
+    source,
+    confidence,
+    status,
+    snippet,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PodcastAdSegment &&
+          other.id == this.id &&
+          other.episodeId == this.episodeId &&
+          other.feedUrl == this.feedUrl &&
+          other.startMs == this.startMs &&
+          other.endMs == this.endMs &&
+          other.source == this.source &&
+          other.confidence == this.confidence &&
+          other.status == this.status &&
+          other.snippet == this.snippet &&
+          other.createdAt == this.createdAt);
+}
+
+class PodcastAdSegmentsCompanion extends UpdateCompanion<PodcastAdSegment> {
+  final Value<String> id;
+  final Value<String> episodeId;
+  final Value<String> feedUrl;
+  final Value<int> startMs;
+  final Value<int> endMs;
+  final Value<String> source;
+  final Value<double> confidence;
+  final Value<String> status;
+  final Value<String> snippet;
+  final Value<int> createdAt;
+  final Value<int> rowid;
+  const PodcastAdSegmentsCompanion({
+    this.id = const Value.absent(),
+    this.episodeId = const Value.absent(),
+    this.feedUrl = const Value.absent(),
+    this.startMs = const Value.absent(),
+    this.endMs = const Value.absent(),
+    this.source = const Value.absent(),
+    this.confidence = const Value.absent(),
+    this.status = const Value.absent(),
+    this.snippet = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastAdSegmentsCompanion.insert({
+    required String id,
+    required String episodeId,
+    required String feedUrl,
+    required int startMs,
+    required int endMs,
+    required String source,
+    this.confidence = const Value.absent(),
+    this.status = const Value.absent(),
+    this.snippet = const Value.absent(),
+    required int createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       episodeId = Value(episodeId),
+       feedUrl = Value(feedUrl),
+       startMs = Value(startMs),
+       endMs = Value(endMs),
+       source = Value(source),
+       createdAt = Value(createdAt);
+  static Insertable<PodcastAdSegment> custom({
+    Expression<String>? id,
+    Expression<String>? episodeId,
+    Expression<String>? feedUrl,
+    Expression<int>? startMs,
+    Expression<int>? endMs,
+    Expression<String>? source,
+    Expression<double>? confidence,
+    Expression<String>? status,
+    Expression<String>? snippet,
+    Expression<int>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (episodeId != null) 'episode_id': episodeId,
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (startMs != null) 'start_ms': startMs,
+      if (endMs != null) 'end_ms': endMs,
+      if (source != null) 'source': source,
+      if (confidence != null) 'confidence': confidence,
+      if (status != null) 'status': status,
+      if (snippet != null) 'snippet': snippet,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastAdSegmentsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? episodeId,
+    Value<String>? feedUrl,
+    Value<int>? startMs,
+    Value<int>? endMs,
+    Value<String>? source,
+    Value<double>? confidence,
+    Value<String>? status,
+    Value<String>? snippet,
+    Value<int>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return PodcastAdSegmentsCompanion(
+      id: id ?? this.id,
+      episodeId: episodeId ?? this.episodeId,
+      feedUrl: feedUrl ?? this.feedUrl,
+      startMs: startMs ?? this.startMs,
+      endMs: endMs ?? this.endMs,
+      source: source ?? this.source,
+      confidence: confidence ?? this.confidence,
+      status: status ?? this.status,
+      snippet: snippet ?? this.snippet,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (episodeId.present) {
+      map['episode_id'] = Variable<String>(episodeId.value);
+    }
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (startMs.present) {
+      map['start_ms'] = Variable<int>(startMs.value);
+    }
+    if (endMs.present) {
+      map['end_ms'] = Variable<int>(endMs.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (confidence.present) {
+      map['confidence'] = Variable<double>(confidence.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (snippet.present) {
+      map['snippet'] = Variable<String>(snippet.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastAdSegmentsCompanion(')
+          ..write('id: $id, ')
+          ..write('episodeId: $episodeId, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('startMs: $startMs, ')
+          ..write('endMs: $endMs, ')
+          ..write('source: $source, ')
+          ..write('confidence: $confidence, ')
+          ..write('status: $status, ')
+          ..write('snippet: $snippet, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PodcastAdExamplesTable extends PodcastAdExamples
+    with TableInfo<$PodcastAdExamplesTable, PodcastAdExample> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PodcastAdExamplesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _episodeIdMeta = const VerificationMeta(
+    'episodeId',
+  );
+  @override
+  late final GeneratedColumn<String> episodeId = GeneratedColumn<String>(
+    'episode_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isAdMeta = const VerificationMeta('isAd');
+  @override
+  late final GeneratedColumn<bool> isAd = GeneratedColumn<bool>(
+    'is_ad',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_ad" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _snippetMeta = const VerificationMeta(
+    'snippet',
+  );
+  @override
+  late final GeneratedColumn<String> snippet = GeneratedColumn<String>(
+    'snippet',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _startMsMeta = const VerificationMeta(
+    'startMs',
+  );
+  @override
+  late final GeneratedColumn<int> startMs = GeneratedColumn<int>(
+    'start_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _endMsMeta = const VerificationMeta('endMs');
+  @override
+  late final GeneratedColumn<int> endMs = GeneratedColumn<int>(
+    'end_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    feedUrl,
+    episodeId,
+    isAd,
+    snippet,
+    startMs,
+    endMs,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_ad_examples';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PodcastAdExample> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('episode_id')) {
+      context.handle(
+        _episodeIdMeta,
+        episodeId.isAcceptableOrUnknown(data['episode_id']!, _episodeIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_episodeIdMeta);
+    }
+    if (data.containsKey('is_ad')) {
+      context.handle(
+        _isAdMeta,
+        isAd.isAcceptableOrUnknown(data['is_ad']!, _isAdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_isAdMeta);
+    }
+    if (data.containsKey('snippet')) {
+      context.handle(
+        _snippetMeta,
+        snippet.isAcceptableOrUnknown(data['snippet']!, _snippetMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_snippetMeta);
+    }
+    if (data.containsKey('start_ms')) {
+      context.handle(
+        _startMsMeta,
+        startMs.isAcceptableOrUnknown(data['start_ms']!, _startMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startMsMeta);
+    }
+    if (data.containsKey('end_ms')) {
+      context.handle(
+        _endMsMeta,
+        endMs.isAcceptableOrUnknown(data['end_ms']!, _endMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_endMsMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PodcastAdExample map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PodcastAdExample(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      episodeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}episode_id'],
+      )!,
+      isAd: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_ad'],
+      )!,
+      snippet: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}snippet'],
+      )!,
+      startMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}start_ms'],
+      )!,
+      endMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}end_ms'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PodcastAdExamplesTable createAlias(String alias) {
+    return $PodcastAdExamplesTable(attachedDatabase, alias);
+  }
+}
+
+class PodcastAdExample extends DataClass
+    implements Insertable<PodcastAdExample> {
+  final String id;
+  final String feedUrl;
+  final String episodeId;
+  final bool isAd;
+  final String snippet;
+  final int startMs;
+  final int endMs;
+  final int createdAt;
+  const PodcastAdExample({
+    required this.id,
+    required this.feedUrl,
+    required this.episodeId,
+    required this.isAd,
+    required this.snippet,
+    required this.startMs,
+    required this.endMs,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['episode_id'] = Variable<String>(episodeId);
+    map['is_ad'] = Variable<bool>(isAd);
+    map['snippet'] = Variable<String>(snippet);
+    map['start_ms'] = Variable<int>(startMs);
+    map['end_ms'] = Variable<int>(endMs);
+    map['created_at'] = Variable<int>(createdAt);
+    return map;
+  }
+
+  PodcastAdExamplesCompanion toCompanion(bool nullToAbsent) {
+    return PodcastAdExamplesCompanion(
+      id: Value(id),
+      feedUrl: Value(feedUrl),
+      episodeId: Value(episodeId),
+      isAd: Value(isAd),
+      snippet: Value(snippet),
+      startMs: Value(startMs),
+      endMs: Value(endMs),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory PodcastAdExample.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PodcastAdExample(
+      id: serializer.fromJson<String>(json['id']),
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      episodeId: serializer.fromJson<String>(json['episodeId']),
+      isAd: serializer.fromJson<bool>(json['isAd']),
+      snippet: serializer.fromJson<String>(json['snippet']),
+      startMs: serializer.fromJson<int>(json['startMs']),
+      endMs: serializer.fromJson<int>(json['endMs']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'episodeId': serializer.toJson<String>(episodeId),
+      'isAd': serializer.toJson<bool>(isAd),
+      'snippet': serializer.toJson<String>(snippet),
+      'startMs': serializer.toJson<int>(startMs),
+      'endMs': serializer.toJson<int>(endMs),
+      'createdAt': serializer.toJson<int>(createdAt),
+    };
+  }
+
+  PodcastAdExample copyWith({
+    String? id,
+    String? feedUrl,
+    String? episodeId,
+    bool? isAd,
+    String? snippet,
+    int? startMs,
+    int? endMs,
+    int? createdAt,
+  }) => PodcastAdExample(
+    id: id ?? this.id,
+    feedUrl: feedUrl ?? this.feedUrl,
+    episodeId: episodeId ?? this.episodeId,
+    isAd: isAd ?? this.isAd,
+    snippet: snippet ?? this.snippet,
+    startMs: startMs ?? this.startMs,
+    endMs: endMs ?? this.endMs,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  PodcastAdExample copyWithCompanion(PodcastAdExamplesCompanion data) {
+    return PodcastAdExample(
+      id: data.id.present ? data.id.value : this.id,
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      episodeId: data.episodeId.present ? data.episodeId.value : this.episodeId,
+      isAd: data.isAd.present ? data.isAd.value : this.isAd,
+      snippet: data.snippet.present ? data.snippet.value : this.snippet,
+      startMs: data.startMs.present ? data.startMs.value : this.startMs,
+      endMs: data.endMs.present ? data.endMs.value : this.endMs,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastAdExample(')
+          ..write('id: $id, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('episodeId: $episodeId, ')
+          ..write('isAd: $isAd, ')
+          ..write('snippet: $snippet, ')
+          ..write('startMs: $startMs, ')
+          ..write('endMs: $endMs, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    feedUrl,
+    episodeId,
+    isAd,
+    snippet,
+    startMs,
+    endMs,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PodcastAdExample &&
+          other.id == this.id &&
+          other.feedUrl == this.feedUrl &&
+          other.episodeId == this.episodeId &&
+          other.isAd == this.isAd &&
+          other.snippet == this.snippet &&
+          other.startMs == this.startMs &&
+          other.endMs == this.endMs &&
+          other.createdAt == this.createdAt);
+}
+
+class PodcastAdExamplesCompanion extends UpdateCompanion<PodcastAdExample> {
+  final Value<String> id;
+  final Value<String> feedUrl;
+  final Value<String> episodeId;
+  final Value<bool> isAd;
+  final Value<String> snippet;
+  final Value<int> startMs;
+  final Value<int> endMs;
+  final Value<int> createdAt;
+  final Value<int> rowid;
+  const PodcastAdExamplesCompanion({
+    this.id = const Value.absent(),
+    this.feedUrl = const Value.absent(),
+    this.episodeId = const Value.absent(),
+    this.isAd = const Value.absent(),
+    this.snippet = const Value.absent(),
+    this.startMs = const Value.absent(),
+    this.endMs = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastAdExamplesCompanion.insert({
+    required String id,
+    required String feedUrl,
+    required String episodeId,
+    required bool isAd,
+    required String snippet,
+    required int startMs,
+    required int endMs,
+    required int createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       feedUrl = Value(feedUrl),
+       episodeId = Value(episodeId),
+       isAd = Value(isAd),
+       snippet = Value(snippet),
+       startMs = Value(startMs),
+       endMs = Value(endMs),
+       createdAt = Value(createdAt);
+  static Insertable<PodcastAdExample> custom({
+    Expression<String>? id,
+    Expression<String>? feedUrl,
+    Expression<String>? episodeId,
+    Expression<bool>? isAd,
+    Expression<String>? snippet,
+    Expression<int>? startMs,
+    Expression<int>? endMs,
+    Expression<int>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (episodeId != null) 'episode_id': episodeId,
+      if (isAd != null) 'is_ad': isAd,
+      if (snippet != null) 'snippet': snippet,
+      if (startMs != null) 'start_ms': startMs,
+      if (endMs != null) 'end_ms': endMs,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastAdExamplesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? feedUrl,
+    Value<String>? episodeId,
+    Value<bool>? isAd,
+    Value<String>? snippet,
+    Value<int>? startMs,
+    Value<int>? endMs,
+    Value<int>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return PodcastAdExamplesCompanion(
+      id: id ?? this.id,
+      feedUrl: feedUrl ?? this.feedUrl,
+      episodeId: episodeId ?? this.episodeId,
+      isAd: isAd ?? this.isAd,
+      snippet: snippet ?? this.snippet,
+      startMs: startMs ?? this.startMs,
+      endMs: endMs ?? this.endMs,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (episodeId.present) {
+      map['episode_id'] = Variable<String>(episodeId.value);
+    }
+    if (isAd.present) {
+      map['is_ad'] = Variable<bool>(isAd.value);
+    }
+    if (snippet.present) {
+      map['snippet'] = Variable<String>(snippet.value);
+    }
+    if (startMs.present) {
+      map['start_ms'] = Variable<int>(startMs.value);
+    }
+    if (endMs.present) {
+      map['end_ms'] = Variable<int>(endMs.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastAdExamplesCompanion(')
+          ..write('id: $id, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('episodeId: $episodeId, ')
+          ..write('isAd: $isAd, ')
+          ..write('snippet: $snippet, ')
+          ..write('startMs: $startMs, ')
+          ..write('endMs: $endMs, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PodcastAdFingerprintsTable extends PodcastAdFingerprints
+    with TableInfo<$PodcastAdFingerprintsTable, PodcastAdFingerprint> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PodcastAdFingerprintsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _episodeIdMeta = const VerificationMeta(
+    'episodeId',
+  );
+  @override
+  late final GeneratedColumn<String> episodeId = GeneratedColumn<String>(
+    'episode_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _labelMeta = const VerificationMeta('label');
+  @override
+  late final GeneratedColumn<String> label = GeneratedColumn<String>(
+    'label',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _signatureJsonMeta = const VerificationMeta(
+    'signatureJson',
+  );
+  @override
+  late final GeneratedColumn<String> signatureJson = GeneratedColumn<String>(
+    'signature_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hitCountMeta = const VerificationMeta(
+    'hitCount',
+  );
+  @override
+  late final GeneratedColumn<int> hitCount = GeneratedColumn<int>(
+    'hit_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    feedUrl,
+    episodeId,
+    label,
+    durationMs,
+    signatureJson,
+    hitCount,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_ad_fingerprints';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PodcastAdFingerprint> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('episode_id')) {
+      context.handle(
+        _episodeIdMeta,
+        episodeId.isAcceptableOrUnknown(data['episode_id']!, _episodeIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_episodeIdMeta);
+    }
+    if (data.containsKey('label')) {
+      context.handle(
+        _labelMeta,
+        label.isAcceptableOrUnknown(data['label']!, _labelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_labelMeta);
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_durationMsMeta);
+    }
+    if (data.containsKey('signature_json')) {
+      context.handle(
+        _signatureJsonMeta,
+        signatureJson.isAcceptableOrUnknown(
+          data['signature_json']!,
+          _signatureJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_signatureJsonMeta);
+    }
+    if (data.containsKey('hit_count')) {
+      context.handle(
+        _hitCountMeta,
+        hitCount.isAcceptableOrUnknown(data['hit_count']!, _hitCountMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PodcastAdFingerprint map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PodcastAdFingerprint(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      episodeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}episode_id'],
+      )!,
+      label: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}label'],
+      )!,
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      )!,
+      signatureJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}signature_json'],
+      )!,
+      hitCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}hit_count'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PodcastAdFingerprintsTable createAlias(String alias) {
+    return $PodcastAdFingerprintsTable(attachedDatabase, alias);
+  }
+}
+
+class PodcastAdFingerprint extends DataClass
+    implements Insertable<PodcastAdFingerprint> {
+  final String id;
+  final String feedUrl;
+  final String episodeId;
+  final String label;
+  final int durationMs;
+  final String signatureJson;
+  final int hitCount;
+  final int createdAt;
+  const PodcastAdFingerprint({
+    required this.id,
+    required this.feedUrl,
+    required this.episodeId,
+    required this.label,
+    required this.durationMs,
+    required this.signatureJson,
+    required this.hitCount,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['episode_id'] = Variable<String>(episodeId);
+    map['label'] = Variable<String>(label);
+    map['duration_ms'] = Variable<int>(durationMs);
+    map['signature_json'] = Variable<String>(signatureJson);
+    map['hit_count'] = Variable<int>(hitCount);
+    map['created_at'] = Variable<int>(createdAt);
+    return map;
+  }
+
+  PodcastAdFingerprintsCompanion toCompanion(bool nullToAbsent) {
+    return PodcastAdFingerprintsCompanion(
+      id: Value(id),
+      feedUrl: Value(feedUrl),
+      episodeId: Value(episodeId),
+      label: Value(label),
+      durationMs: Value(durationMs),
+      signatureJson: Value(signatureJson),
+      hitCount: Value(hitCount),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory PodcastAdFingerprint.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PodcastAdFingerprint(
+      id: serializer.fromJson<String>(json['id']),
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      episodeId: serializer.fromJson<String>(json['episodeId']),
+      label: serializer.fromJson<String>(json['label']),
+      durationMs: serializer.fromJson<int>(json['durationMs']),
+      signatureJson: serializer.fromJson<String>(json['signatureJson']),
+      hitCount: serializer.fromJson<int>(json['hitCount']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'episodeId': serializer.toJson<String>(episodeId),
+      'label': serializer.toJson<String>(label),
+      'durationMs': serializer.toJson<int>(durationMs),
+      'signatureJson': serializer.toJson<String>(signatureJson),
+      'hitCount': serializer.toJson<int>(hitCount),
+      'createdAt': serializer.toJson<int>(createdAt),
+    };
+  }
+
+  PodcastAdFingerprint copyWith({
+    String? id,
+    String? feedUrl,
+    String? episodeId,
+    String? label,
+    int? durationMs,
+    String? signatureJson,
+    int? hitCount,
+    int? createdAt,
+  }) => PodcastAdFingerprint(
+    id: id ?? this.id,
+    feedUrl: feedUrl ?? this.feedUrl,
+    episodeId: episodeId ?? this.episodeId,
+    label: label ?? this.label,
+    durationMs: durationMs ?? this.durationMs,
+    signatureJson: signatureJson ?? this.signatureJson,
+    hitCount: hitCount ?? this.hitCount,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  PodcastAdFingerprint copyWithCompanion(PodcastAdFingerprintsCompanion data) {
+    return PodcastAdFingerprint(
+      id: data.id.present ? data.id.value : this.id,
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      episodeId: data.episodeId.present ? data.episodeId.value : this.episodeId,
+      label: data.label.present ? data.label.value : this.label,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      signatureJson: data.signatureJson.present
+          ? data.signatureJson.value
+          : this.signatureJson,
+      hitCount: data.hitCount.present ? data.hitCount.value : this.hitCount,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastAdFingerprint(')
+          ..write('id: $id, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('episodeId: $episodeId, ')
+          ..write('label: $label, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('signatureJson: $signatureJson, ')
+          ..write('hitCount: $hitCount, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    feedUrl,
+    episodeId,
+    label,
+    durationMs,
+    signatureJson,
+    hitCount,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PodcastAdFingerprint &&
+          other.id == this.id &&
+          other.feedUrl == this.feedUrl &&
+          other.episodeId == this.episodeId &&
+          other.label == this.label &&
+          other.durationMs == this.durationMs &&
+          other.signatureJson == this.signatureJson &&
+          other.hitCount == this.hitCount &&
+          other.createdAt == this.createdAt);
+}
+
+class PodcastAdFingerprintsCompanion
+    extends UpdateCompanion<PodcastAdFingerprint> {
+  final Value<String> id;
+  final Value<String> feedUrl;
+  final Value<String> episodeId;
+  final Value<String> label;
+  final Value<int> durationMs;
+  final Value<String> signatureJson;
+  final Value<int> hitCount;
+  final Value<int> createdAt;
+  final Value<int> rowid;
+  const PodcastAdFingerprintsCompanion({
+    this.id = const Value.absent(),
+    this.feedUrl = const Value.absent(),
+    this.episodeId = const Value.absent(),
+    this.label = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.signatureJson = const Value.absent(),
+    this.hitCount = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastAdFingerprintsCompanion.insert({
+    required String id,
+    required String feedUrl,
+    required String episodeId,
+    required String label,
+    required int durationMs,
+    required String signatureJson,
+    this.hitCount = const Value.absent(),
+    required int createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       feedUrl = Value(feedUrl),
+       episodeId = Value(episodeId),
+       label = Value(label),
+       durationMs = Value(durationMs),
+       signatureJson = Value(signatureJson),
+       createdAt = Value(createdAt);
+  static Insertable<PodcastAdFingerprint> custom({
+    Expression<String>? id,
+    Expression<String>? feedUrl,
+    Expression<String>? episodeId,
+    Expression<String>? label,
+    Expression<int>? durationMs,
+    Expression<String>? signatureJson,
+    Expression<int>? hitCount,
+    Expression<int>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (episodeId != null) 'episode_id': episodeId,
+      if (label != null) 'label': label,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (signatureJson != null) 'signature_json': signatureJson,
+      if (hitCount != null) 'hit_count': hitCount,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastAdFingerprintsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? feedUrl,
+    Value<String>? episodeId,
+    Value<String>? label,
+    Value<int>? durationMs,
+    Value<String>? signatureJson,
+    Value<int>? hitCount,
+    Value<int>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return PodcastAdFingerprintsCompanion(
+      id: id ?? this.id,
+      feedUrl: feedUrl ?? this.feedUrl,
+      episodeId: episodeId ?? this.episodeId,
+      label: label ?? this.label,
+      durationMs: durationMs ?? this.durationMs,
+      signatureJson: signatureJson ?? this.signatureJson,
+      hitCount: hitCount ?? this.hitCount,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (episodeId.present) {
+      map['episode_id'] = Variable<String>(episodeId.value);
+    }
+    if (label.present) {
+      map['label'] = Variable<String>(label.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (signatureJson.present) {
+      map['signature_json'] = Variable<String>(signatureJson.value);
+    }
+    if (hitCount.present) {
+      map['hit_count'] = Variable<int>(hitCount.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastAdFingerprintsCompanion(')
+          ..write('id: $id, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('episodeId: $episodeId, ')
+          ..write('label: $label, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('signatureJson: $signatureJson, ')
+          ..write('hitCount: $hitCount, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PodcastShowPriorsTable extends PodcastShowPriors
+    with TableInfo<$PodcastShowPriorsTable, PodcastShowPrior> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PodcastShowPriorsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _avgIntroMsMeta = const VerificationMeta(
+    'avgIntroMs',
+  );
+  @override
+  late final GeneratedColumn<int> avgIntroMs = GeneratedColumn<int>(
+    'avg_intro_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _avgOutroMsMeta = const VerificationMeta(
+    'avgOutroMs',
+  );
+  @override
+  late final GeneratedColumn<int> avgOutroMs = GeneratedColumn<int>(
+    'avg_outro_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _adZonesJsonMeta = const VerificationMeta(
+    'adZonesJson',
+  );
+  @override
+  late final GeneratedColumn<String> adZonesJson = GeneratedColumn<String>(
+    'ad_zones_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _musicBoundaryCountMeta =
+      const VerificationMeta('musicBoundaryCount');
+  @override
+  late final GeneratedColumn<int> musicBoundaryCount = GeneratedColumn<int>(
+    'music_boundary_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _silenceBoundaryCountMeta =
+      const VerificationMeta('silenceBoundaryCount');
+  @override
+  late final GeneratedColumn<int> silenceBoundaryCount = GeneratedColumn<int>(
+    'silence_boundary_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _sampleCountMeta = const VerificationMeta(
+    'sampleCount',
+  );
+  @override
+  late final GeneratedColumn<int> sampleCount = GeneratedColumn<int>(
+    'sample_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    feedUrl,
+    avgIntroMs,
+    avgOutroMs,
+    adZonesJson,
+    musicBoundaryCount,
+    silenceBoundaryCount,
+    sampleCount,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_show_priors';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PodcastShowPrior> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('avg_intro_ms')) {
+      context.handle(
+        _avgIntroMsMeta,
+        avgIntroMs.isAcceptableOrUnknown(
+          data['avg_intro_ms']!,
+          _avgIntroMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('avg_outro_ms')) {
+      context.handle(
+        _avgOutroMsMeta,
+        avgOutroMs.isAcceptableOrUnknown(
+          data['avg_outro_ms']!,
+          _avgOutroMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('ad_zones_json')) {
+      context.handle(
+        _adZonesJsonMeta,
+        adZonesJson.isAcceptableOrUnknown(
+          data['ad_zones_json']!,
+          _adZonesJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('music_boundary_count')) {
+      context.handle(
+        _musicBoundaryCountMeta,
+        musicBoundaryCount.isAcceptableOrUnknown(
+          data['music_boundary_count']!,
+          _musicBoundaryCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('silence_boundary_count')) {
+      context.handle(
+        _silenceBoundaryCountMeta,
+        silenceBoundaryCount.isAcceptableOrUnknown(
+          data['silence_boundary_count']!,
+          _silenceBoundaryCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sample_count')) {
+      context.handle(
+        _sampleCountMeta,
+        sampleCount.isAcceptableOrUnknown(
+          data['sample_count']!,
+          _sampleCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl};
+  @override
+  PodcastShowPrior map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PodcastShowPrior(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      avgIntroMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}avg_intro_ms'],
+      )!,
+      avgOutroMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}avg_outro_ms'],
+      )!,
+      adZonesJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}ad_zones_json'],
+      )!,
+      musicBoundaryCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}music_boundary_count'],
+      )!,
+      silenceBoundaryCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}silence_boundary_count'],
+      )!,
+      sampleCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sample_count'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PodcastShowPriorsTable createAlias(String alias) {
+    return $PodcastShowPriorsTable(attachedDatabase, alias);
+  }
+}
+
+class PodcastShowPrior extends DataClass
+    implements Insertable<PodcastShowPrior> {
+  final String feedUrl;
+  final int avgIntroMs;
+  final int avgOutroMs;
+  final String adZonesJson;
+  final int musicBoundaryCount;
+  final int silenceBoundaryCount;
+  final int sampleCount;
+  final int updatedAt;
+  const PodcastShowPrior({
+    required this.feedUrl,
+    required this.avgIntroMs,
+    required this.avgOutroMs,
+    required this.adZonesJson,
+    required this.musicBoundaryCount,
+    required this.silenceBoundaryCount,
+    required this.sampleCount,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['avg_intro_ms'] = Variable<int>(avgIntroMs);
+    map['avg_outro_ms'] = Variable<int>(avgOutroMs);
+    map['ad_zones_json'] = Variable<String>(adZonesJson);
+    map['music_boundary_count'] = Variable<int>(musicBoundaryCount);
+    map['silence_boundary_count'] = Variable<int>(silenceBoundaryCount);
+    map['sample_count'] = Variable<int>(sampleCount);
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  PodcastShowPriorsCompanion toCompanion(bool nullToAbsent) {
+    return PodcastShowPriorsCompanion(
+      feedUrl: Value(feedUrl),
+      avgIntroMs: Value(avgIntroMs),
+      avgOutroMs: Value(avgOutroMs),
+      adZonesJson: Value(adZonesJson),
+      musicBoundaryCount: Value(musicBoundaryCount),
+      silenceBoundaryCount: Value(silenceBoundaryCount),
+      sampleCount: Value(sampleCount),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory PodcastShowPrior.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PodcastShowPrior(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      avgIntroMs: serializer.fromJson<int>(json['avgIntroMs']),
+      avgOutroMs: serializer.fromJson<int>(json['avgOutroMs']),
+      adZonesJson: serializer.fromJson<String>(json['adZonesJson']),
+      musicBoundaryCount: serializer.fromJson<int>(json['musicBoundaryCount']),
+      silenceBoundaryCount: serializer.fromJson<int>(
+        json['silenceBoundaryCount'],
+      ),
+      sampleCount: serializer.fromJson<int>(json['sampleCount']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'avgIntroMs': serializer.toJson<int>(avgIntroMs),
+      'avgOutroMs': serializer.toJson<int>(avgOutroMs),
+      'adZonesJson': serializer.toJson<String>(adZonesJson),
+      'musicBoundaryCount': serializer.toJson<int>(musicBoundaryCount),
+      'silenceBoundaryCount': serializer.toJson<int>(silenceBoundaryCount),
+      'sampleCount': serializer.toJson<int>(sampleCount),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  PodcastShowPrior copyWith({
+    String? feedUrl,
+    int? avgIntroMs,
+    int? avgOutroMs,
+    String? adZonesJson,
+    int? musicBoundaryCount,
+    int? silenceBoundaryCount,
+    int? sampleCount,
+    int? updatedAt,
+  }) => PodcastShowPrior(
+    feedUrl: feedUrl ?? this.feedUrl,
+    avgIntroMs: avgIntroMs ?? this.avgIntroMs,
+    avgOutroMs: avgOutroMs ?? this.avgOutroMs,
+    adZonesJson: adZonesJson ?? this.adZonesJson,
+    musicBoundaryCount: musicBoundaryCount ?? this.musicBoundaryCount,
+    silenceBoundaryCount: silenceBoundaryCount ?? this.silenceBoundaryCount,
+    sampleCount: sampleCount ?? this.sampleCount,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  PodcastShowPrior copyWithCompanion(PodcastShowPriorsCompanion data) {
+    return PodcastShowPrior(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      avgIntroMs: data.avgIntroMs.present
+          ? data.avgIntroMs.value
+          : this.avgIntroMs,
+      avgOutroMs: data.avgOutroMs.present
+          ? data.avgOutroMs.value
+          : this.avgOutroMs,
+      adZonesJson: data.adZonesJson.present
+          ? data.adZonesJson.value
+          : this.adZonesJson,
+      musicBoundaryCount: data.musicBoundaryCount.present
+          ? data.musicBoundaryCount.value
+          : this.musicBoundaryCount,
+      silenceBoundaryCount: data.silenceBoundaryCount.present
+          ? data.silenceBoundaryCount.value
+          : this.silenceBoundaryCount,
+      sampleCount: data.sampleCount.present
+          ? data.sampleCount.value
+          : this.sampleCount,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastShowPrior(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('avgIntroMs: $avgIntroMs, ')
+          ..write('avgOutroMs: $avgOutroMs, ')
+          ..write('adZonesJson: $adZonesJson, ')
+          ..write('musicBoundaryCount: $musicBoundaryCount, ')
+          ..write('silenceBoundaryCount: $silenceBoundaryCount, ')
+          ..write('sampleCount: $sampleCount, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    feedUrl,
+    avgIntroMs,
+    avgOutroMs,
+    adZonesJson,
+    musicBoundaryCount,
+    silenceBoundaryCount,
+    sampleCount,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PodcastShowPrior &&
+          other.feedUrl == this.feedUrl &&
+          other.avgIntroMs == this.avgIntroMs &&
+          other.avgOutroMs == this.avgOutroMs &&
+          other.adZonesJson == this.adZonesJson &&
+          other.musicBoundaryCount == this.musicBoundaryCount &&
+          other.silenceBoundaryCount == this.silenceBoundaryCount &&
+          other.sampleCount == this.sampleCount &&
+          other.updatedAt == this.updatedAt);
+}
+
+class PodcastShowPriorsCompanion extends UpdateCompanion<PodcastShowPrior> {
+  final Value<String> feedUrl;
+  final Value<int> avgIntroMs;
+  final Value<int> avgOutroMs;
+  final Value<String> adZonesJson;
+  final Value<int> musicBoundaryCount;
+  final Value<int> silenceBoundaryCount;
+  final Value<int> sampleCount;
+  final Value<int> updatedAt;
+  final Value<int> rowid;
+  const PodcastShowPriorsCompanion({
+    this.feedUrl = const Value.absent(),
+    this.avgIntroMs = const Value.absent(),
+    this.avgOutroMs = const Value.absent(),
+    this.adZonesJson = const Value.absent(),
+    this.musicBoundaryCount = const Value.absent(),
+    this.silenceBoundaryCount = const Value.absent(),
+    this.sampleCount = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastShowPriorsCompanion.insert({
+    required String feedUrl,
+    this.avgIntroMs = const Value.absent(),
+    this.avgOutroMs = const Value.absent(),
+    this.adZonesJson = const Value.absent(),
+    this.musicBoundaryCount = const Value.absent(),
+    this.silenceBoundaryCount = const Value.absent(),
+    this.sampleCount = const Value.absent(),
+    required int updatedAt,
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       updatedAt = Value(updatedAt);
+  static Insertable<PodcastShowPrior> custom({
+    Expression<String>? feedUrl,
+    Expression<int>? avgIntroMs,
+    Expression<int>? avgOutroMs,
+    Expression<String>? adZonesJson,
+    Expression<int>? musicBoundaryCount,
+    Expression<int>? silenceBoundaryCount,
+    Expression<int>? sampleCount,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (avgIntroMs != null) 'avg_intro_ms': avgIntroMs,
+      if (avgOutroMs != null) 'avg_outro_ms': avgOutroMs,
+      if (adZonesJson != null) 'ad_zones_json': adZonesJson,
+      if (musicBoundaryCount != null)
+        'music_boundary_count': musicBoundaryCount,
+      if (silenceBoundaryCount != null)
+        'silence_boundary_count': silenceBoundaryCount,
+      if (sampleCount != null) 'sample_count': sampleCount,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastShowPriorsCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<int>? avgIntroMs,
+    Value<int>? avgOutroMs,
+    Value<String>? adZonesJson,
+    Value<int>? musicBoundaryCount,
+    Value<int>? silenceBoundaryCount,
+    Value<int>? sampleCount,
+    Value<int>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return PodcastShowPriorsCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      avgIntroMs: avgIntroMs ?? this.avgIntroMs,
+      avgOutroMs: avgOutroMs ?? this.avgOutroMs,
+      adZonesJson: adZonesJson ?? this.adZonesJson,
+      musicBoundaryCount: musicBoundaryCount ?? this.musicBoundaryCount,
+      silenceBoundaryCount: silenceBoundaryCount ?? this.silenceBoundaryCount,
+      sampleCount: sampleCount ?? this.sampleCount,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (avgIntroMs.present) {
+      map['avg_intro_ms'] = Variable<int>(avgIntroMs.value);
+    }
+    if (avgOutroMs.present) {
+      map['avg_outro_ms'] = Variable<int>(avgOutroMs.value);
+    }
+    if (adZonesJson.present) {
+      map['ad_zones_json'] = Variable<String>(adZonesJson.value);
+    }
+    if (musicBoundaryCount.present) {
+      map['music_boundary_count'] = Variable<int>(musicBoundaryCount.value);
+    }
+    if (silenceBoundaryCount.present) {
+      map['silence_boundary_count'] = Variable<int>(silenceBoundaryCount.value);
+    }
+    if (sampleCount.present) {
+      map['sample_count'] = Variable<int>(sampleCount.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastShowPriorsCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('avgIntroMs: $avgIntroMs, ')
+          ..write('avgOutroMs: $avgOutroMs, ')
+          ..write('adZonesJson: $adZonesJson, ')
+          ..write('musicBoundaryCount: $musicBoundaryCount, ')
+          ..write('silenceBoundaryCount: $silenceBoundaryCount, ')
+          ..write('sampleCount: $sampleCount, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -7412,6 +9578,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PinnedItemsTableTable pinnedItemsTable = $PinnedItemsTableTable(
     this,
   );
+  late final $PodcastAdSegmentsTable podcastAdSegments =
+      $PodcastAdSegmentsTable(this);
+  late final $PodcastAdExamplesTable podcastAdExamples =
+      $PodcastAdExamplesTable(this);
+  late final $PodcastAdFingerprintsTable podcastAdFingerprints =
+      $PodcastAdFingerprintsTable(this);
+  late final $PodcastShowPriorsTable podcastShowPriors =
+      $PodcastShowPriorsTable(this);
   late final Index idxAlbumsKindTitle = Index(
     'idx_albums_kind_title',
     'CREATE INDEX idx_albums_kind_title ON albums (kind, title)',
@@ -7432,6 +9606,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_bookmarks_track',
     'CREATE INDEX idx_bookmarks_track ON bookmarks (track_id)',
   );
+  late final Index idxAdSegmentsEpisode = Index(
+    'idx_ad_segments_episode',
+    'CREATE INDEX idx_ad_segments_episode ON podcast_ad_segments (episode_id)',
+  );
+  late final Index idxAdExamplesFeed = Index(
+    'idx_ad_examples_feed',
+    'CREATE INDEX idx_ad_examples_feed ON podcast_ad_examples (feed_url)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -7450,11 +9632,17 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     dislikedTracks,
     followedArtists,
     pinnedItemsTable,
+    podcastAdSegments,
+    podcastAdExamples,
+    podcastAdFingerprints,
+    podcastShowPriors,
     idxAlbumsKindTitle,
     idxTracksAlbum,
     idxTracksKindTitle,
     idxPodEpFeedPub,
     idxBookmarksTrack,
+    idxAdSegmentsEpisode,
+    idxAdExamplesFeed,
   ];
 }
 
@@ -11236,6 +13424,1187 @@ typedef $$PinnedItemsTableTableProcessedTableManager =
       PinnedItemsTableData,
       PrefetchHooks Function()
     >;
+typedef $$PodcastAdSegmentsTableCreateCompanionBuilder =
+    PodcastAdSegmentsCompanion Function({
+      required String id,
+      required String episodeId,
+      required String feedUrl,
+      required int startMs,
+      required int endMs,
+      required String source,
+      Value<double> confidence,
+      Value<String> status,
+      Value<String> snippet,
+      required int createdAt,
+      Value<int> rowid,
+    });
+typedef $$PodcastAdSegmentsTableUpdateCompanionBuilder =
+    PodcastAdSegmentsCompanion Function({
+      Value<String> id,
+      Value<String> episodeId,
+      Value<String> feedUrl,
+      Value<int> startMs,
+      Value<int> endMs,
+      Value<String> source,
+      Value<double> confidence,
+      Value<String> status,
+      Value<String> snippet,
+      Value<int> createdAt,
+      Value<int> rowid,
+    });
+
+class $$PodcastAdSegmentsTableFilterComposer
+    extends Composer<_$AppDatabase, $PodcastAdSegmentsTable> {
+  $$PodcastAdSegmentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get episodeId => $composableBuilder(
+    column: $table.episodeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get startMs => $composableBuilder(
+    column: $table.startMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get endMs => $composableBuilder(
+    column: $table.endMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get confidence => $composableBuilder(
+    column: $table.confidence,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get snippet => $composableBuilder(
+    column: $table.snippet,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PodcastAdSegmentsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PodcastAdSegmentsTable> {
+  $$PodcastAdSegmentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get episodeId => $composableBuilder(
+    column: $table.episodeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get startMs => $composableBuilder(
+    column: $table.startMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get endMs => $composableBuilder(
+    column: $table.endMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get confidence => $composableBuilder(
+    column: $table.confidence,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get snippet => $composableBuilder(
+    column: $table.snippet,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PodcastAdSegmentsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PodcastAdSegmentsTable> {
+  $$PodcastAdSegmentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get episodeId =>
+      $composableBuilder(column: $table.episodeId, builder: (column) => column);
+
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<int> get startMs =>
+      $composableBuilder(column: $table.startMs, builder: (column) => column);
+
+  GeneratedColumn<int> get endMs =>
+      $composableBuilder(column: $table.endMs, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<double> get confidence => $composableBuilder(
+    column: $table.confidence,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get snippet =>
+      $composableBuilder(column: $table.snippet, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$PodcastAdSegmentsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PodcastAdSegmentsTable,
+          PodcastAdSegment,
+          $$PodcastAdSegmentsTableFilterComposer,
+          $$PodcastAdSegmentsTableOrderingComposer,
+          $$PodcastAdSegmentsTableAnnotationComposer,
+          $$PodcastAdSegmentsTableCreateCompanionBuilder,
+          $$PodcastAdSegmentsTableUpdateCompanionBuilder,
+          (
+            PodcastAdSegment,
+            BaseReferences<
+              _$AppDatabase,
+              $PodcastAdSegmentsTable,
+              PodcastAdSegment
+            >,
+          ),
+          PodcastAdSegment,
+          PrefetchHooks Function()
+        > {
+  $$PodcastAdSegmentsTableTableManager(
+    _$AppDatabase db,
+    $PodcastAdSegmentsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PodcastAdSegmentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PodcastAdSegmentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PodcastAdSegmentsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> episodeId = const Value.absent(),
+                Value<String> feedUrl = const Value.absent(),
+                Value<int> startMs = const Value.absent(),
+                Value<int> endMs = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<double> confidence = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String> snippet = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastAdSegmentsCompanion(
+                id: id,
+                episodeId: episodeId,
+                feedUrl: feedUrl,
+                startMs: startMs,
+                endMs: endMs,
+                source: source,
+                confidence: confidence,
+                status: status,
+                snippet: snippet,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String episodeId,
+                required String feedUrl,
+                required int startMs,
+                required int endMs,
+                required String source,
+                Value<double> confidence = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String> snippet = const Value.absent(),
+                required int createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastAdSegmentsCompanion.insert(
+                id: id,
+                episodeId: episodeId,
+                feedUrl: feedUrl,
+                startMs: startMs,
+                endMs: endMs,
+                source: source,
+                confidence: confidence,
+                status: status,
+                snippet: snippet,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PodcastAdSegmentsTable, PodcastAdSegment>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PodcastAdSegmentsTable,
+                    PodcastAdSegment
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PodcastAdSegmentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PodcastAdSegmentsTable,
+      PodcastAdSegment,
+      $$PodcastAdSegmentsTableFilterComposer,
+      $$PodcastAdSegmentsTableOrderingComposer,
+      $$PodcastAdSegmentsTableAnnotationComposer,
+      $$PodcastAdSegmentsTableCreateCompanionBuilder,
+      $$PodcastAdSegmentsTableUpdateCompanionBuilder,
+      (
+        PodcastAdSegment,
+        BaseReferences<
+          _$AppDatabase,
+          $PodcastAdSegmentsTable,
+          PodcastAdSegment
+        >,
+      ),
+      PodcastAdSegment,
+      PrefetchHooks Function()
+    >;
+typedef $$PodcastAdExamplesTableCreateCompanionBuilder =
+    PodcastAdExamplesCompanion Function({
+      required String id,
+      required String feedUrl,
+      required String episodeId,
+      required bool isAd,
+      required String snippet,
+      required int startMs,
+      required int endMs,
+      required int createdAt,
+      Value<int> rowid,
+    });
+typedef $$PodcastAdExamplesTableUpdateCompanionBuilder =
+    PodcastAdExamplesCompanion Function({
+      Value<String> id,
+      Value<String> feedUrl,
+      Value<String> episodeId,
+      Value<bool> isAd,
+      Value<String> snippet,
+      Value<int> startMs,
+      Value<int> endMs,
+      Value<int> createdAt,
+      Value<int> rowid,
+    });
+
+class $$PodcastAdExamplesTableFilterComposer
+    extends Composer<_$AppDatabase, $PodcastAdExamplesTable> {
+  $$PodcastAdExamplesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get episodeId => $composableBuilder(
+    column: $table.episodeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isAd => $composableBuilder(
+    column: $table.isAd,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get snippet => $composableBuilder(
+    column: $table.snippet,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get startMs => $composableBuilder(
+    column: $table.startMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get endMs => $composableBuilder(
+    column: $table.endMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PodcastAdExamplesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PodcastAdExamplesTable> {
+  $$PodcastAdExamplesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get episodeId => $composableBuilder(
+    column: $table.episodeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isAd => $composableBuilder(
+    column: $table.isAd,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get snippet => $composableBuilder(
+    column: $table.snippet,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get startMs => $composableBuilder(
+    column: $table.startMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get endMs => $composableBuilder(
+    column: $table.endMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PodcastAdExamplesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PodcastAdExamplesTable> {
+  $$PodcastAdExamplesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get episodeId =>
+      $composableBuilder(column: $table.episodeId, builder: (column) => column);
+
+  GeneratedColumn<bool> get isAd =>
+      $composableBuilder(column: $table.isAd, builder: (column) => column);
+
+  GeneratedColumn<String> get snippet =>
+      $composableBuilder(column: $table.snippet, builder: (column) => column);
+
+  GeneratedColumn<int> get startMs =>
+      $composableBuilder(column: $table.startMs, builder: (column) => column);
+
+  GeneratedColumn<int> get endMs =>
+      $composableBuilder(column: $table.endMs, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$PodcastAdExamplesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PodcastAdExamplesTable,
+          PodcastAdExample,
+          $$PodcastAdExamplesTableFilterComposer,
+          $$PodcastAdExamplesTableOrderingComposer,
+          $$PodcastAdExamplesTableAnnotationComposer,
+          $$PodcastAdExamplesTableCreateCompanionBuilder,
+          $$PodcastAdExamplesTableUpdateCompanionBuilder,
+          (
+            PodcastAdExample,
+            BaseReferences<
+              _$AppDatabase,
+              $PodcastAdExamplesTable,
+              PodcastAdExample
+            >,
+          ),
+          PodcastAdExample,
+          PrefetchHooks Function()
+        > {
+  $$PodcastAdExamplesTableTableManager(
+    _$AppDatabase db,
+    $PodcastAdExamplesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PodcastAdExamplesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PodcastAdExamplesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PodcastAdExamplesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> feedUrl = const Value.absent(),
+                Value<String> episodeId = const Value.absent(),
+                Value<bool> isAd = const Value.absent(),
+                Value<String> snippet = const Value.absent(),
+                Value<int> startMs = const Value.absent(),
+                Value<int> endMs = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastAdExamplesCompanion(
+                id: id,
+                feedUrl: feedUrl,
+                episodeId: episodeId,
+                isAd: isAd,
+                snippet: snippet,
+                startMs: startMs,
+                endMs: endMs,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String feedUrl,
+                required String episodeId,
+                required bool isAd,
+                required String snippet,
+                required int startMs,
+                required int endMs,
+                required int createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastAdExamplesCompanion.insert(
+                id: id,
+                feedUrl: feedUrl,
+                episodeId: episodeId,
+                isAd: isAd,
+                snippet: snippet,
+                startMs: startMs,
+                endMs: endMs,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PodcastAdExamplesTable, PodcastAdExample>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PodcastAdExamplesTable,
+                    PodcastAdExample
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PodcastAdExamplesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PodcastAdExamplesTable,
+      PodcastAdExample,
+      $$PodcastAdExamplesTableFilterComposer,
+      $$PodcastAdExamplesTableOrderingComposer,
+      $$PodcastAdExamplesTableAnnotationComposer,
+      $$PodcastAdExamplesTableCreateCompanionBuilder,
+      $$PodcastAdExamplesTableUpdateCompanionBuilder,
+      (
+        PodcastAdExample,
+        BaseReferences<
+          _$AppDatabase,
+          $PodcastAdExamplesTable,
+          PodcastAdExample
+        >,
+      ),
+      PodcastAdExample,
+      PrefetchHooks Function()
+    >;
+typedef $$PodcastAdFingerprintsTableCreateCompanionBuilder =
+    PodcastAdFingerprintsCompanion Function({
+      required String id,
+      required String feedUrl,
+      required String episodeId,
+      required String label,
+      required int durationMs,
+      required String signatureJson,
+      Value<int> hitCount,
+      required int createdAt,
+      Value<int> rowid,
+    });
+typedef $$PodcastAdFingerprintsTableUpdateCompanionBuilder =
+    PodcastAdFingerprintsCompanion Function({
+      Value<String> id,
+      Value<String> feedUrl,
+      Value<String> episodeId,
+      Value<String> label,
+      Value<int> durationMs,
+      Value<String> signatureJson,
+      Value<int> hitCount,
+      Value<int> createdAt,
+      Value<int> rowid,
+    });
+
+class $$PodcastAdFingerprintsTableFilterComposer
+    extends Composer<_$AppDatabase, $PodcastAdFingerprintsTable> {
+  $$PodcastAdFingerprintsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get episodeId => $composableBuilder(
+    column: $table.episodeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get signatureJson => $composableBuilder(
+    column: $table.signatureJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get hitCount => $composableBuilder(
+    column: $table.hitCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PodcastAdFingerprintsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PodcastAdFingerprintsTable> {
+  $$PodcastAdFingerprintsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get episodeId => $composableBuilder(
+    column: $table.episodeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get signatureJson => $composableBuilder(
+    column: $table.signatureJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get hitCount => $composableBuilder(
+    column: $table.hitCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PodcastAdFingerprintsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PodcastAdFingerprintsTable> {
+  $$PodcastAdFingerprintsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get episodeId =>
+      $composableBuilder(column: $table.episodeId, builder: (column) => column);
+
+  GeneratedColumn<String> get label =>
+      $composableBuilder(column: $table.label, builder: (column) => column);
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get signatureJson => $composableBuilder(
+    column: $table.signatureJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get hitCount =>
+      $composableBuilder(column: $table.hitCount, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$PodcastAdFingerprintsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PodcastAdFingerprintsTable,
+          PodcastAdFingerprint,
+          $$PodcastAdFingerprintsTableFilterComposer,
+          $$PodcastAdFingerprintsTableOrderingComposer,
+          $$PodcastAdFingerprintsTableAnnotationComposer,
+          $$PodcastAdFingerprintsTableCreateCompanionBuilder,
+          $$PodcastAdFingerprintsTableUpdateCompanionBuilder,
+          (
+            PodcastAdFingerprint,
+            BaseReferences<
+              _$AppDatabase,
+              $PodcastAdFingerprintsTable,
+              PodcastAdFingerprint
+            >,
+          ),
+          PodcastAdFingerprint,
+          PrefetchHooks Function()
+        > {
+  $$PodcastAdFingerprintsTableTableManager(
+    _$AppDatabase db,
+    $PodcastAdFingerprintsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PodcastAdFingerprintsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$PodcastAdFingerprintsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$PodcastAdFingerprintsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> feedUrl = const Value.absent(),
+                Value<String> episodeId = const Value.absent(),
+                Value<String> label = const Value.absent(),
+                Value<int> durationMs = const Value.absent(),
+                Value<String> signatureJson = const Value.absent(),
+                Value<int> hitCount = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastAdFingerprintsCompanion(
+                id: id,
+                feedUrl: feedUrl,
+                episodeId: episodeId,
+                label: label,
+                durationMs: durationMs,
+                signatureJson: signatureJson,
+                hitCount: hitCount,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String feedUrl,
+                required String episodeId,
+                required String label,
+                required int durationMs,
+                required String signatureJson,
+                Value<int> hitCount = const Value.absent(),
+                required int createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastAdFingerprintsCompanion.insert(
+                id: id,
+                feedUrl: feedUrl,
+                episodeId: episodeId,
+                label: label,
+                durationMs: durationMs,
+                signatureJson: signatureJson,
+                hitCount: hitCount,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $PodcastAdFingerprintsTable,
+                    PodcastAdFingerprint
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PodcastAdFingerprintsTable,
+                    PodcastAdFingerprint
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PodcastAdFingerprintsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PodcastAdFingerprintsTable,
+      PodcastAdFingerprint,
+      $$PodcastAdFingerprintsTableFilterComposer,
+      $$PodcastAdFingerprintsTableOrderingComposer,
+      $$PodcastAdFingerprintsTableAnnotationComposer,
+      $$PodcastAdFingerprintsTableCreateCompanionBuilder,
+      $$PodcastAdFingerprintsTableUpdateCompanionBuilder,
+      (
+        PodcastAdFingerprint,
+        BaseReferences<
+          _$AppDatabase,
+          $PodcastAdFingerprintsTable,
+          PodcastAdFingerprint
+        >,
+      ),
+      PodcastAdFingerprint,
+      PrefetchHooks Function()
+    >;
+typedef $$PodcastShowPriorsTableCreateCompanionBuilder =
+    PodcastShowPriorsCompanion Function({
+      required String feedUrl,
+      Value<int> avgIntroMs,
+      Value<int> avgOutroMs,
+      Value<String> adZonesJson,
+      Value<int> musicBoundaryCount,
+      Value<int> silenceBoundaryCount,
+      Value<int> sampleCount,
+      required int updatedAt,
+      Value<int> rowid,
+    });
+typedef $$PodcastShowPriorsTableUpdateCompanionBuilder =
+    PodcastShowPriorsCompanion Function({
+      Value<String> feedUrl,
+      Value<int> avgIntroMs,
+      Value<int> avgOutroMs,
+      Value<String> adZonesJson,
+      Value<int> musicBoundaryCount,
+      Value<int> silenceBoundaryCount,
+      Value<int> sampleCount,
+      Value<int> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$PodcastShowPriorsTableFilterComposer
+    extends Composer<_$AppDatabase, $PodcastShowPriorsTable> {
+  $$PodcastShowPriorsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get avgIntroMs => $composableBuilder(
+    column: $table.avgIntroMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get avgOutroMs => $composableBuilder(
+    column: $table.avgOutroMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get adZonesJson => $composableBuilder(
+    column: $table.adZonesJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get musicBoundaryCount => $composableBuilder(
+    column: $table.musicBoundaryCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get silenceBoundaryCount => $composableBuilder(
+    column: $table.silenceBoundaryCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sampleCount => $composableBuilder(
+    column: $table.sampleCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PodcastShowPriorsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PodcastShowPriorsTable> {
+  $$PodcastShowPriorsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get avgIntroMs => $composableBuilder(
+    column: $table.avgIntroMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get avgOutroMs => $composableBuilder(
+    column: $table.avgOutroMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get adZonesJson => $composableBuilder(
+    column: $table.adZonesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get musicBoundaryCount => $composableBuilder(
+    column: $table.musicBoundaryCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get silenceBoundaryCount => $composableBuilder(
+    column: $table.silenceBoundaryCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sampleCount => $composableBuilder(
+    column: $table.sampleCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PodcastShowPriorsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PodcastShowPriorsTable> {
+  $$PodcastShowPriorsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<int> get avgIntroMs => $composableBuilder(
+    column: $table.avgIntroMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get avgOutroMs => $composableBuilder(
+    column: $table.avgOutroMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get adZonesJson => $composableBuilder(
+    column: $table.adZonesJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get musicBoundaryCount => $composableBuilder(
+    column: $table.musicBoundaryCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get silenceBoundaryCount => $composableBuilder(
+    column: $table.silenceBoundaryCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sampleCount => $composableBuilder(
+    column: $table.sampleCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$PodcastShowPriorsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PodcastShowPriorsTable,
+          PodcastShowPrior,
+          $$PodcastShowPriorsTableFilterComposer,
+          $$PodcastShowPriorsTableOrderingComposer,
+          $$PodcastShowPriorsTableAnnotationComposer,
+          $$PodcastShowPriorsTableCreateCompanionBuilder,
+          $$PodcastShowPriorsTableUpdateCompanionBuilder,
+          (
+            PodcastShowPrior,
+            BaseReferences<
+              _$AppDatabase,
+              $PodcastShowPriorsTable,
+              PodcastShowPrior
+            >,
+          ),
+          PodcastShowPrior,
+          PrefetchHooks Function()
+        > {
+  $$PodcastShowPriorsTableTableManager(
+    _$AppDatabase db,
+    $PodcastShowPriorsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PodcastShowPriorsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PodcastShowPriorsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PodcastShowPriorsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<int> avgIntroMs = const Value.absent(),
+                Value<int> avgOutroMs = const Value.absent(),
+                Value<String> adZonesJson = const Value.absent(),
+                Value<int> musicBoundaryCount = const Value.absent(),
+                Value<int> silenceBoundaryCount = const Value.absent(),
+                Value<int> sampleCount = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastShowPriorsCompanion(
+                feedUrl: feedUrl,
+                avgIntroMs: avgIntroMs,
+                avgOutroMs: avgOutroMs,
+                adZonesJson: adZonesJson,
+                musicBoundaryCount: musicBoundaryCount,
+                silenceBoundaryCount: silenceBoundaryCount,
+                sampleCount: sampleCount,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                Value<int> avgIntroMs = const Value.absent(),
+                Value<int> avgOutroMs = const Value.absent(),
+                Value<String> adZonesJson = const Value.absent(),
+                Value<int> musicBoundaryCount = const Value.absent(),
+                Value<int> silenceBoundaryCount = const Value.absent(),
+                Value<int> sampleCount = const Value.absent(),
+                required int updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastShowPriorsCompanion.insert(
+                feedUrl: feedUrl,
+                avgIntroMs: avgIntroMs,
+                avgOutroMs: avgOutroMs,
+                adZonesJson: adZonesJson,
+                musicBoundaryCount: musicBoundaryCount,
+                silenceBoundaryCount: silenceBoundaryCount,
+                sampleCount: sampleCount,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PodcastShowPriorsTable, PodcastShowPrior>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PodcastShowPriorsTable,
+                    PodcastShowPrior
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PodcastShowPriorsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PodcastShowPriorsTable,
+      PodcastShowPrior,
+      $$PodcastShowPriorsTableFilterComposer,
+      $$PodcastShowPriorsTableOrderingComposer,
+      $$PodcastShowPriorsTableAnnotationComposer,
+      $$PodcastShowPriorsTableCreateCompanionBuilder,
+      $$PodcastShowPriorsTableUpdateCompanionBuilder,
+      (
+        PodcastShowPrior,
+        BaseReferences<
+          _$AppDatabase,
+          $PodcastShowPriorsTable,
+          PodcastShowPrior
+        >,
+      ),
+      PodcastShowPrior,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -11266,4 +14635,12 @@ class $AppDatabaseManager {
       $$FollowedArtistsTableTableManager(_db, _db.followedArtists);
   $$PinnedItemsTableTableTableManager get pinnedItemsTable =>
       $$PinnedItemsTableTableTableManager(_db, _db.pinnedItemsTable);
+  $$PodcastAdSegmentsTableTableManager get podcastAdSegments =>
+      $$PodcastAdSegmentsTableTableManager(_db, _db.podcastAdSegments);
+  $$PodcastAdExamplesTableTableManager get podcastAdExamples =>
+      $$PodcastAdExamplesTableTableManager(_db, _db.podcastAdExamples);
+  $$PodcastAdFingerprintsTableTableManager get podcastAdFingerprints =>
+      $$PodcastAdFingerprintsTableTableManager(_db, _db.podcastAdFingerprints);
+  $$PodcastShowPriorsTableTableManager get podcastShowPriors =>
+      $$PodcastShowPriorsTableTableManager(_db, _db.podcastShowPriors);
 }

@@ -136,6 +136,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
   _VerticalDragMode _dragMode = _VerticalDragMode.none;
   bool _ignoreDrawerDrag = false;
   late final AnimationController _drawerCtrl;
+  late final ValueNotifier<SkippedAdNotice?> _skippedAdNotifier;
   String? _playerToastText;
   String? _playerToastActionLabel;
   VoidCallback? _playerToastAction;
@@ -149,6 +150,18 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
       duration: const Duration(milliseconds: 280),
     );
     widget.controller.addListener(_onSheetAnimTick);
+    _skippedAdNotifier = ref.read(audioHandlerProvider).skippedAdNotifier;
+    _skippedAdNotifier.addListener(_onAdSkipped);
+  }
+
+  void _onAdSkipped() {
+    final notice = _skippedAdNotifier.value;
+    if (notice == null || !mounted) return;
+    _showPlayerToast(
+      'Skipped ad',
+      actionLabel: 'Undo',
+      onAction: () => unawaited(ref.read(audioHandlerProvider).undoLastSkippedAd()),
+    );
   }
 
   void _onSheetAnimTick() {
@@ -160,6 +173,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
   @override
   void dispose() {
     widget.controller.removeListener(_onSheetAnimTick);
+    _skippedAdNotifier.removeListener(_onAdSkipped);
     _drawerCtrl.dispose();
     _playerToastTimer?.cancel();
     super.dispose();

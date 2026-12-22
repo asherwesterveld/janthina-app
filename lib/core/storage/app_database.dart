@@ -206,6 +206,66 @@ class PinnedItemsTable extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+@TableIndex(name: 'idx_ad_segments_episode', columns: {#episodeId})
+class PodcastAdSegments extends Table {
+  TextColumn get id => text()();
+  TextColumn get episodeId => text()();
+  TextColumn get feedUrl => text()();
+  IntColumn get startMs => integer()();
+  IntColumn get endMs => integer()();
+  TextColumn get source => text()();
+  RealColumn get confidence => real().withDefault(const Constant(1.0))();
+  TextColumn get status => text().withDefault(const Constant('active'))();
+  TextColumn get snippet => text().withDefault(const Constant(''))();
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@TableIndex(name: 'idx_ad_examples_feed', columns: {#feedUrl})
+class PodcastAdExamples extends Table {
+  TextColumn get id => text()();
+  TextColumn get feedUrl => text()();
+  TextColumn get episodeId => text()();
+  BoolColumn get isAd => boolean()();
+  TextColumn get snippet => text()();
+  IntColumn get startMs => integer()();
+  IntColumn get endMs => integer()();
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class PodcastAdFingerprints extends Table {
+  TextColumn get id => text()();
+  TextColumn get feedUrl => text()();
+  TextColumn get episodeId => text()();
+  TextColumn get label => text()();
+  IntColumn get durationMs => integer()();
+  TextColumn get signatureJson => text()();
+  IntColumn get hitCount => integer().withDefault(const Constant(1))();
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class PodcastShowPriors extends Table {
+  TextColumn get feedUrl => text()();
+  IntColumn get avgIntroMs => integer().withDefault(const Constant(0))();
+  IntColumn get avgOutroMs => integer().withDefault(const Constant(0))();
+  TextColumn get adZonesJson => text().withDefault(const Constant('[]'))();
+  IntColumn get musicBoundaryCount => integer().withDefault(const Constant(0))();
+  IntColumn get silenceBoundaryCount => integer().withDefault(const Constant(0))();
+  IntColumn get sampleCount => integer().withDefault(const Constant(0))();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl};
+}
+
 @DriftDatabase(
   tables: [
     Albums,
@@ -221,6 +281,10 @@ class PinnedItemsTable extends Table {
     DislikedTracks,
     FollowedArtists,
     PinnedItemsTable,
+    PodcastAdSegments,
+    PodcastAdExamples,
+    PodcastAdFingerprints,
+    PodcastShowPriors,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -230,7 +294,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.named(String name) : super(driftDatabase(name: name));
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -256,6 +320,14 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(dislikedTracks);
             await m.createTable(followedArtists);
             await m.createTable(pinnedItemsTable);
+          }
+          if (from < 6) {
+            await m.createTable(podcastAdSegments);
+            await m.createTable(podcastAdExamples);
+            await m.createTable(podcastAdFingerprints);
+            await m.createTable(podcastShowPriors);
+            await m.createIndex(idxAdSegmentsEpisode);
+            await m.createIndex(idxAdExamplesFeed);
           }
           // Commit the version alongside the data, even if the process exits
           // before Drift records the successful upgrade after this callback.
