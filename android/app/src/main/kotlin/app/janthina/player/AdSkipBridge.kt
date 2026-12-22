@@ -70,7 +70,10 @@ object AdSkipBridge {
                         }
                     } catch (e: Throwable) {
                         Log.w("AdSkipBridge", "AICore checkStatus failed", e)
-                        "error:${e.javaClass.simpleName}:${e.message ?: ""}"
+                        val top = e.stackTrace.firstOrNull()?.let {
+                            "${it.className}.${it.methodName}:${it.lineNumber}"
+                        } ?: ""
+                        "error:${e.javaClass.simpleName}:${e.message ?: ""} @ $top"
                     }
                     mainHandler.post { result.success(statusStr) }
                 }
