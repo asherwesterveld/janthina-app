@@ -1312,6 +1312,84 @@ class AdSkipService {
     return best;
   }
 
+  /// Encodes matched audio/RSS anchors as compact JSON for persistence in
+  /// `PodcastLocalTranscripts.offsetSummary`.
+  static String encodeAnchors(List<AnchorMatch> anchors) {
+    final sorted = List<AnchorMatch>.from(anchors)
+      ..sort((a, b) {
+        final c = a.rssMs.compareTo(b.rssMs);
+        return c != 0 ? c : a.audioMs.compareTo(b.audioMs);
+      });
+    return jsonEncode([
+      for (final a in sorted) {'a': a.audioMs, 'r': a.rssMs},
+    ]);
+  }
+
+  /// Decodes anchors persisted by [encodeAnchors]. Returns empty if legacy format.
+  static List<AnchorMatch> decodeAnchors(String offsetSummary) {
+    final trimmed = offsetSummary.trim();
+    if (!trimmed.startsWith('[')) return const [];
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is! List) return const [];
+      final out = <AnchorMatch>[];
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final a = (item['a'] as num?)?.toInt();
+        final r = (item['r'] as num?)?.toInt();
+        if (a == null || r == null) continue;
+        out.add(AnchorMatch(audioMs: a, rssMs: r, score: 1.0));
+      }
+      out.sort((x, y) {
+        final c = x.rssMs.compareTo(y.rssMs);
+        return c != 0 ? c : x.audioMs.compareTo(y.audioMs);
+      });
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Remaps a single RSS timestamp (cue or chapter) onto the downloaded MP3
+  /// timeline using a piecewise offset map built from [anchors].
+  static Duration remapTimestamp(
+    Duration rssTime,
+    List<AnchorMatch> anchors,
+  ) {
+    if (anchors.isEmpty) return rssTime;
+    final sorted = List<AnchorMatch>.from(anchors)
+      ..sort((a, b) {
+        final c = a.rssMs.compareTo(b.rssMs);
+        return c != 0 ? c : a.audioMs.compareTo(b.audioMs);
+      });
+    final rssMs = rssTime.inMilliseconds;
+    int offset;
+    if (sorted.length == 1 || rssMs <= sorted.first.rssMs) {
+      offset = sorted.first.offsetMs;
+    } else if (rssMs >= sorted.last.rssMs) {
+      offset = sorted.last.offsetMs;
+    } else {
+      offset = sorted.last.offsetMs;
+      for (var i = 0; i + 1 < sorted.length; i++) {
+        final a = sorted[i];
+        final b = sorted[i + 1];
+        if (rssMs >= a.rssMs && rssMs <= b.rssMs) {
+          final delta = b.offsetMs - a.offsetMs;
+          if (delta.abs() < 10000) {
+            final span = (b.rssMs - a.rssMs).clamp(1, 1 << 30);
+            final frac = (rssMs - a.rssMs) / span;
+            offset = (a.offsetMs + delta * frac).round();
+          } else {
+            final mid = (a.rssMs + b.rssMs) ~/ 2;
+            offset = rssMs < mid ? a.offsetMs : b.offsetMs;
+          }
+          break;
+        }
+      }
+    }
+    return Duration(milliseconds: math.max(0, rssMs + offset));
+  }
+
   /// Remaps every RSS transcript cue timestamp onto the actual downloaded MP3
   /// timeline using a piecewise offset map built from matched audio anchors.
   static List<TranscriptCue> remapRssCues(
@@ -1324,41 +1402,10 @@ class AdSkipService {
         final c = a.rssMs.compareTo(b.rssMs);
         return c != 0 ? c : a.audioMs.compareTo(b.audioMs);
       });
-
-    int offsetForRssMs(int rssMs) {
-      if (sorted.length == 1 || rssMs <= sorted.first.rssMs) {
-        return sorted.first.offsetMs;
-      }
-      if (rssMs >= sorted.last.rssMs) {
-        return sorted.last.offsetMs;
-      }
-      for (var i = 0; i + 1 < sorted.length; i++) {
-        final a = sorted[i];
-        final b = sorted[i + 1];
-        if (rssMs >= a.rssMs && rssMs <= b.rssMs) {
-          final delta = b.offsetMs - a.offsetMs;
-          if (delta.abs() < 10000) {
-            final span = (b.rssMs - a.rssMs).clamp(1, 1 << 30);
-            final frac = (rssMs - a.rssMs) / span;
-            return (a.offsetMs + delta * frac).round();
-          }
-          // Step jump at a DAI insertion: use before-offset until midpoint.
-          final mid = (a.rssMs + b.rssMs) ~/ 2;
-          return rssMs < mid ? a.offsetMs : b.offsetMs;
-        }
-      }
-      return sorted.last.offsetMs;
-    }
-
     return [
       for (final c in rssCues)
         TranscriptCue(
-          startTime: Duration(
-            milliseconds: math.max(
-              0,
-              c.startTime.inMilliseconds + offsetForRssMs(c.startTime.inMilliseconds),
-            ),
-          ),
+          startTime: remapTimestamp(c.startTime, sorted),
           text: c.text,
           speaker: c.speaker,
         ),
@@ -1528,70 +1575,96 @@ class AdSkipService {
         }
       }
 
-      // First find an interior unmatched point if we don't have one yet.
+      // Phase 1: find a confirmed spoken interior unmatched point u (>=4 words),
+      // while narrowing lo (confirmed pre-DAI) and hi (confirmed post-DAI).
       if (uStart == null) {
         for (var iter = 0; iter < 4 && hi - lo > 30000; iter++) {
           final mid = (lo + hi) ~/ 2;
           final res = await probe(mid, hintRssMs: mid - a.offsetMs);
-          if (res.match != null) {
+          if (res.match != null &&
+              (res.match!.offsetMs - a.offsetMs).abs() < 12000) {
             refinedAnchors.add(res.match!);
-            if ((res.match!.offsetMs - a.offsetMs).abs() < 10000) {
-              lo = mid;
-            } else {
-              hi = mid;
-            }
-          } else {
-            if (res.text != null && res.text!.isNotEmpty) {
-              daiSnippets.add(res.text!);
-            }
+            lo = mid;
+          } else if (res.match != null &&
+              (res.match!.offsetMs - b.offsetMs).abs() < 12000) {
+            refinedAnchors.add(res.match!);
+            hi = mid;
+          } else if (res.text != null &&
+              _normalizeWords(res.text!).length >= 4) {
+            daiSnippets.add(res.text!);
             uStart = mid;
+            break;
+          } else {
+            // Silence/music/short clip — inconclusive; do not shrink lo or hi.
             break;
           }
         }
       }
 
-      // Tighten [lo, edgeHi] with up to 5 probes to pinpoint the DAI start edge within <=12s.
-      final knownInsideMs = uStart;
+      // Phase 2: tighten BOTH left edge [lo, edgeHi] and right edge [edgeLo, hi]
+      // only moving edges on confirmed match or confirmed spoken (>=4 words) DAI.
+      var edgeHi = uStart ?? hi;
+      var edgeLo = uStart ?? lo;
       if (uStart != null) {
-        var edgeHi = uStart;
-        for (var iter = 0; iter < 5 && edgeHi - lo > 12000; iter++) {
+        for (var iter = 0; iter < 3 && edgeHi - lo > 15000; iter++) {
           final mid = (lo + edgeHi) ~/ 2;
           final res = await probe(mid, hintRssMs: mid - a.offsetMs);
           if (res.match != null &&
-              (res.match!.offsetMs - a.offsetMs).abs() < 10000) {
+              (res.match!.offsetMs - a.offsetMs).abs() < 12000) {
             refinedAnchors.add(res.match!);
             lo = mid;
-          } else {
-            if (res.text != null && res.text!.isNotEmpty) {
-              daiSnippets.insert(0, res.text!);
-            }
+          } else if (res.text != null &&
+              _normalizeWords(res.text!).length >= 4) {
+            daiSnippets.insert(0, res.text!);
             edgeHi = mid;
+          } else {
+            break;
           }
         }
-        uStart = edgeHi;
+        for (var iter = 0; iter < 3 && hi - edgeLo > 15000; iter++) {
+          final mid = (edgeLo + hi) ~/ 2;
+          final res = await probe(mid, hintRssMs: mid - b.offsetMs);
+          if (res.match != null &&
+              (res.match!.offsetMs - b.offsetMs).abs() < 12000) {
+            refinedAnchors.add(res.match!);
+            hi = mid;
+          } else if (res.text != null &&
+              _normalizeWords(res.text!).length >= 4) {
+            daiSnippets.add(res.text!);
+            edgeLo = mid;
+          } else {
+            break;
+          }
+        }
       }
 
-      var rawStart = uStart != null
-          ? (uStart - lo <= 15000 ? uStart : (lo + uStart) ~/ 2)
-          : (lo + hi) ~/ 2;
-      if (knownInsideMs != null) {
-        final minStartToCover = math.max(0, knownInsideMs - jumpMs + 5000);
-        rawStart = rawStart.clamp(minStartToCover, knownInsideMs);
+      final minStart = lo;
+      final maxStart = math.max(lo, hi - jumpMs);
+      var rawStart = (hi - lo <= jumpMs + 25000)
+          ? (lo + (hi - jumpMs)) ~/ 2
+          : (uStart != null ? edgeHi : (lo + hi) ~/ 2);
+      rawStart = rawStart.clamp(minStart, maxStart);
+      if (uStart != null) {
+        final minCover = math.max(minStart, uStart - jumpMs + 5000);
+        rawStart = rawStart.clamp(minCover, math.max(minCover, math.min(uStart, maxStart)));
       }
-      final validBoundaries = boundariesMs
-          .where((bMs) => bMs >= lo && (uStart == null || bMs <= uStart + 5000))
+      final validStartBounds = boundariesMs
+          .where((bMs) => bMs >= minStart && bMs <= math.min(maxStart + 6000, hi))
           .toList();
       final snappedStart = _snapToNearestBoundary(
         rawStart,
-        validBoundaries,
+        validStartBounds,
         toleranceMs: 6000,
       );
       final snappedEnd = _snapToNearestBoundary(
         snappedStart + jumpMs,
         boundariesMs,
-        toleranceMs: 6000,
+        toleranceMs: 5000,
       );
-      final finalEnd = math.max(snappedStart + 15000, snappedEnd);
+      final finalEnd = math.min(
+        hi + 6000,
+        math.max(snappedStart + 15000, snappedEnd),
+      );
       final combinedMid = daiSnippets.isNotEmpty
           ? daiSnippets.join(' ')
           : 'Dynamic mid-roll ad (+${jumpMs ~/ 1000}s)';
@@ -1665,11 +1738,12 @@ class AdSkipService {
       );
     }
 
-    refinedAnchors.sort((a, b) => a.rssMs.compareTo(b.rssMs));
+    refinedAnchors.sort((a, b) {
+      final c = a.rssMs.compareTo(b.rssMs);
+      return c != 0 ? c : a.audioMs.compareTo(b.audioMs);
+    });
     final remapped = remapRssCues(rssCues, refinedAnchors);
-    final summary = refinedAnchors
-        .map((a) => '${a.audioMs ~/ 1000}s:+${a.offsetMs ~/ 1000}s')
-        .join(',');
+    final summary = encodeAnchors(refinedAnchors);
     notes.add('Remapped ${remapped.length} RSS cues using ${refinedAnchors.length} anchor(s)');
     return (
       daiRanges: daiRanges,

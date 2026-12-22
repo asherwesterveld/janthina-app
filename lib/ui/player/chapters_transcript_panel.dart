@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
+import '../../core/podcasts/ad_skip_service.dart';
 import '../../core/podcasts/podcast_service.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/app_database.dart' show PodcastLocalTranscript;
@@ -240,7 +241,7 @@ class _ChaptersTranscriptPanelState
         if (snap.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
-        final chapters = snap.data?.$1 ?? const <PodcastChapter>[];
+        final baseChapters = snap.data?.$1 ?? const <PodcastChapter>[];
         final baseCues = snap.data?.$2 ?? const <TranscriptCue>[];
 
         return StreamBuilder<PodcastLocalTranscript?>(
@@ -253,6 +254,23 @@ class _ChaptersTranscriptPanelState
                 ? LibraryDb.decodeTranscriptCues(local.cuesJson)
                 : const <TranscriptCue>[];
             final cues = localCues.isNotEmpty ? localCues : baseCues;
+            final anchors = (local != null && local.source == 'rss_remapped')
+                ? AdSkipService.decodeAnchors(local.offsetSummary)
+                : const <AnchorMatch>[];
+            final chapters = (anchors.isNotEmpty && baseChapters.isNotEmpty)
+                ? [
+                    for (final ch in baseChapters)
+                      PodcastChapter(
+                        title: ch.title,
+                        startTime: AdSkipService.remapTimestamp(
+                          ch.startTime,
+                          anchors,
+                        ),
+                        imgUrl: ch.imgUrl,
+                        url: ch.url,
+                      ),
+                  ]
+                : baseChapters;
 
             if (chapters.isEmpty && cues.isEmpty) {
           return Center(

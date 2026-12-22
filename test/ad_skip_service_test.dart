@@ -234,6 +234,28 @@ Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
       expect(remapped[2].startTime.inMilliseconds, 965000);
       expect(remapped[3].startTime.inMilliseconds, 1153000);
     });
+
+    test('encodeAnchors / decodeAnchors round-trip and remapTimestamp', () {
+      const anchors = [
+        AnchorMatch(audioMs: 165000, rssMs: 0, score: 1.0),
+        AnchorMatch(audioMs: 1015000, rssMs: 850000, score: 1.0),
+        AnchorMatch(audioMs: 1103000, rssMs: 850001, score: 1.0),
+      ];
+      final encoded = AdSkipService.encodeAnchors(anchors);
+      final decoded = AdSkipService.decodeAnchors(encoded);
+      expect(decoded.length, 3);
+      expect(
+        AdSkipService.remapTimestamp(const Duration(seconds: 60), decoded)
+            .inMilliseconds,
+        225000,
+      );
+      expect(
+        AdSkipService.remapTimestamp(const Duration(seconds: 900), decoded)
+            .inMilliseconds,
+        1152999,
+      );
+      expect(AdSkipService.decodeAnchors('45s:+45s'), isEmpty);
+    });
   });
 
   group('Drift v7 ad-skip & local transcript persistence', () {
