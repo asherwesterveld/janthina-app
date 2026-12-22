@@ -169,7 +169,7 @@ Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
     test('matchAnchorToRss matches fuzzy speech and rejects unmatched DAI ads', () {
       const cues = [
         TranscriptCue(
-          startTime: Duration(seconds: 0),
+          startTime: Duration.zero,
           text: 'Welcome back to Linux Unplugged where we talk about NixOS builds.',
         ),
         TranscriptCue(

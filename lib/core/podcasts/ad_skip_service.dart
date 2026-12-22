@@ -220,12 +220,15 @@ class AdSkipService {
     }
   }
 
-  Future<String?> transcribeAudioWindow(
+  Future<({bool ok, String text, String mode, String? error})>
+      transcribeAudioWindowDetailed(
     String filePath, {
     required int startMs,
     int durationMs = 18000,
   }) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return (ok: false, text: '', mode: 'unsupported', error: 'Android only');
+    }
     try {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         'transcribeAudioWindow',
@@ -235,20 +238,37 @@ class AdSkipService {
           'durationMs': durationMs,
         },
       );
-      if (raw == null) return null;
+      if (raw == null) {
+        return (ok: false, text: '', mode: 'none', error: 'null response');
+      }
       final ok = raw['ok'] == true;
       final text = (raw['text'] as String?)?.trim() ?? '';
+      final mode = (raw['mode'] as String?) ?? 'none';
+      final error = raw['error'] as String?;
       if (!ok && text.isEmpty) {
         AppLogger.instance.log(
-          'AdSkip STT @ ${startMs ~/ 1000}s failed: ${raw['error']}',
+          'AdSkip STT @ ${startMs ~/ 1000}s failed ($mode): $error',
         );
-        return null;
       }
-      return text;
+      return (ok: ok, text: text, mode: mode, error: error);
     } catch (e) {
       AppLogger.instance.log('AdSkip STT @ ${startMs ~/ 1000}s error: $e');
-      return null;
+      return (ok: false, text: '', mode: 'none', error: '$e');
     }
+  }
+
+  Future<String?> transcribeAudioWindow(
+    String filePath, {
+    required int startMs,
+    int durationMs = 18000,
+  }) async {
+    final res = await transcribeAudioWindowDetailed(
+      filePath,
+      startMs: startMs,
+      durationMs: durationMs,
+    );
+    if (!res.ok && res.text.isEmpty) return null;
+    return res.text;
   }
 
   Future<void> onPodcastDownloaded(
@@ -423,19 +443,22 @@ class AdSkipService {
             filePath: localFilePath,
             durationMs: durationMs,
           );
-          if (generated.isNotEmpty) {
-            effectiveCues = generated;
+          if (generated.cues.isNotEmpty) {
+            effectiveCues = generated.cues;
             await libraryDb.upsertLocalTranscript(
               episodeId: episode.id,
               source: 'on_device',
-              cues: generated,
-              offsetSummary: 'generated:${generated.length}',
+              cues: generated.cues,
+              offsetSummary: 'generated:${generated.cues.length}',
             );
             notes.add(
-              'Generated on-device transcript (${generated.length} cues)',
+              'Generated on-device transcript (${generated.cues.length} cues)',
             );
           } else {
-            notes.add('On-device transcript generation returned 0 cues');
+            final errSuffix = generated.firstError != null
+                ? ': ${generated.firstError}'
+                : '';
+            notes.add('On-device transcript generation returned 0 cues$errSuffix');
           }
         }
       }
@@ -1324,18 +1347,29 @@ class AdSkipService {
     final daiRanges = <AdRange>[];
     final anchors = <AnchorMatch>[];
 
+    String? firstSttError;
+    String preview(String s) => s.length > 60 ? '${s.substring(0, 60)}...' : s;
+
     Future<({AnchorMatch? match, String? text})> probe(
       int audioMs, {
       int windowMs = 18000,
       int? hintRssMs,
     }) async {
-      final text = await transcribeAudioWindow(
+      final res = await transcribeAudioWindowDetailed(
         filePath,
         startMs: audioMs,
         durationMs: windowMs,
       );
-      if (text == null || text.isEmpty) {
-        return (match: null, text: text);
+      if (!res.ok && res.text.isEmpty) {
+        if (firstSttError == null && res.error != null) {
+          firstSttError = res.error;
+          notes.add('STT error @ ${audioMs ~/ 1000}s (${res.mode}): ${res.error}');
+        }
+        return (match: null, text: null);
+      }
+      final text = res.text;
+      if (text.isEmpty) {
+        return (match: null, text: '');
       }
       var match = matchAnchorToRss(
         text,
@@ -1361,12 +1395,13 @@ class AdSkipService {
         anchors.add(res.match!);
         notes.add(
           'Anchor @ ${t ~/ 1000}s → RSS ${res.match!.rssMs ~/ 1000}s '
-          '(offset ${res.match!.offsetMs ~/ 1000}s, score ${res.match!.score.toStringAsFixed(2)})',
+          '(offset ${res.match!.offsetMs ~/ 1000}s, score ${res.match!.score.toStringAsFixed(2)}) '
+          '"${preview(res.text ?? '')}"',
         );
         break;
       } else if (res.text != null && res.text!.isNotEmpty) {
         preRollSnippet ??= res.text;
-        notes.add('Pre-roll @ ${t ~/ 1000}s unmatched (likely DAI)');
+        notes.add('Pre-roll @ ${t ~/ 1000}s unmatched (likely DAI): "${preview(res.text!)}"');
       }
     }
     if (firstMatch != null && firstMatch.offsetMs >= 12000) {
@@ -1515,7 +1550,8 @@ class AdSkipService {
     );
   }
 
-  Future<List<TranscriptCue>> _generateOnDeviceTranscript({
+  Future<({List<TranscriptCue> cues, String? firstError})>
+      _generateOnDeviceTranscript({
     required String filePath,
     required int durationMs,
     int chunkMs = 30000,
@@ -1523,23 +1559,26 @@ class AdSkipService {
   }) async {
     final limitMs = math.min(durationMs, maxDurationMs);
     final cues = <TranscriptCue>[];
+    String? firstError;
     for (var start = 0; start + 3000 < limitMs; start += chunkMs) {
       final span = math.min(chunkMs, limitMs - start);
-      final text = await transcribeAudioWindow(
+      final res = await transcribeAudioWindowDetailed(
         filePath,
         startMs: start,
         durationMs: span,
       );
-      if (text != null && text.trim().isNotEmpty) {
+      if (!res.ok && res.text.isEmpty) {
+        firstError ??= res.error;
+      } else if (res.text.trim().isNotEmpty) {
         cues.add(
           TranscriptCue(
             startTime: Duration(milliseconds: start),
-            text: text.trim(),
+            text: res.text.trim(),
           ),
         );
       }
     }
-    return cues;
+    return (cues: cues, firstError: firstError);
   }
 }
 

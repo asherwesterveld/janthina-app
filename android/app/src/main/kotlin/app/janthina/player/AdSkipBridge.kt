@@ -673,12 +673,16 @@ object AdSkipBridge {
                 }
                 pfd = ParcelFileDescriptor.open(pcmFile, ParcelFileDescriptor.MODE_READ_ONLY)
                 val request = speechRecognizerRequest {
-                    audioSource = AudioSource.fromPfd(pfd)
+                    audioSource = AudioSource.fromPfd(pfd, AudioSource.Mode.ONE_SHOT)
                 }
                 val finals = mutableListOf<String>()
                 var lastPartial = ""
                 var errorMsg: String? = null
                 val timeoutMs = (durationMs.toLong() + 15_000L).coerceIn(25_000L, 60_000L)
+                Log.i(
+                    "AdSkipBridge",
+                    "STT start mode=$modeLabel bytes=${pcmFile.length()} timeout=${timeoutMs}ms",
+                )
                 withTimeoutOrNull(timeoutMs) {
                     recognizer.startRecognition(request).collect { response ->
                         when (response) {
@@ -692,12 +696,18 @@ object AdSkipBridge {
                             }
                             is SpeechRecognizerResponse.ErrorResponse -> {
                                 errorMsg = response.e.message ?: response.e.javaClass.simpleName
+                                Log.w("AdSkipBridge", "STT ErrorResponse ($modeLabel): $errorMsg")
                             }
                             else -> {}
                         }
                     }
                 }
                 val text = if (finals.isNotEmpty()) finals.joinToString(" ") else lastPartial
+                val preview = text.take(60)
+                Log.i(
+                    "AdSkipBridge",
+                    "STT done mode=$modeLabel len=${text.length} err=$errorMsg text=\"$preview\"",
+                )
                 if (errorMsg != null && text.isEmpty()) {
                     lastErr = errorMsg
                     continue

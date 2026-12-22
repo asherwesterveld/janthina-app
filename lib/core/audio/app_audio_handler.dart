@@ -237,7 +237,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
     PodcastAdSegment? insideSeg;
     for (final seg in _activeAdSegments) {
-      if (seg.status != 'active') continue;
+      if (seg.status != 'active' &&
+          !_undoneSegmentIdsThisSession.contains(seg.id)) {
+        continue;
+      }
       if (posMs >= seg.startMs && posMs < seg.endMs - 1500) {
         insideSeg = seg;
         break;
@@ -251,7 +254,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       return;
     }
 
-    final shouldAutoSkip = _settings.smartAdSkipEnabled &&
+    final shouldAutoSkip = insideSeg.status == 'active' &&
+        _settings.smartAdSkipEnabled &&
         _engine.isPlaying &&
         !_autoSkippedOnceThisSession.contains(insideSeg.id) &&
         !_undoneSegmentIdsThisSession.contains(insideSeg.id);
@@ -286,6 +290,16 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (notice == null) return;
     skippedAdNotifier.value = null;
     _undoneSegmentIdsThisSession.add(notice.segmentId);
+    PodcastAdSegment? match;
+    for (final seg in _activeAdSegments) {
+      if (seg.id == notice.segmentId) {
+        match = seg;
+        break;
+      }
+    }
+    if (match != null) {
+      activeManualSkipAdNotifier.value = match;
+    }
     await seek(Duration(milliseconds: notice.startMs));
     final track = _snapshot.currentTrack;
     if (track != null && _adSkipService != null) {
