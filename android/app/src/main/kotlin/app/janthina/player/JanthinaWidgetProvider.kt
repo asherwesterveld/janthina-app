@@ -23,6 +23,9 @@ import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -130,7 +133,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             )
         )
 
-        private val executor = Executors.newSingleThreadExecutor()
+        private val executor = Executors.newFixedThreadPool(4)
         @Volatile private var cachedArtUrl: String = ""
         @Volatile private var cachedArt: Bitmap? = null
         @Volatile private var cachedAccentColor: Int = Color.parseColor("#6B5335")
@@ -192,7 +195,76 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        private fun tileCacheFile(context: Context, url: String): File {
+            val dir = File(context.cacheDir, "widget_tiles")
+            if (!dir.exists()) dir.mkdirs()
+            val safe = url.hashCode().toUInt().toString(16)
+            return File(dir, "$safe.png")
+        }
+
+        private fun loadTileFromDisk(context: Context, url: String): Bitmap? {
+            return try {
+                val file = tileCacheFile(context, url)
+                if (file.exists() && file.length() > 0L) {
+                    BitmapFactory.decodeFile(file.absolutePath)
+                } else {
+                    null
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        private fun saveTileToDisk(context: Context, url: String, bitmap: Bitmap) {
+            try {
+                val file = tileCacheFile(context, url)
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        private fun fetchTileBitmap(context: Context, url: String) {
+            if (!inFlightTileUrls.add(url)) return
+            executor.execute {
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                        instanceFollowRedirects = true
+                    }
+                    val code = conn.responseCode
+                    if (code == 404 || code == 410) {
+                        failedTileUrls.add(url)
+                        refreshAll(context)
+                        return@execute
+                    }
+                    if (code in 200..299) {
+                        val raw = conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                        if (raw != null) {
+                            val rounded = roundBitmap(raw, 32f, 180)
+                            cachedTileArt[url] = rounded
+                            saveTileToDisk(context, url, rounded)
+                            failedTileUrls.remove(url)
+                            refreshAll(context)
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Transient network failure: do NOT blacklist URL.
+                } finally {
+                    try {
+                        conn?.disconnect()
+                    } catch (_: Exception) {
+                    }
+                    inFlightTileUrls.remove(url)
+                }
+            }
+        }
+
         fun updateWidgetTiles(context: Context, tiles: List<Map<String, Any?>>) {
+            failedTileUrls.clear()
             val arr = JSONArray()
             val urlsToFetch = mutableListOf<String>()
             for (tile in tiles.take(27)) {
@@ -204,8 +276,13 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                 obj.put("kind", (tile["kind"] as? String) ?: "")
                 obj.put("itemId", (tile["itemId"] as? String) ?: "")
                 arr.put(obj)
-                if (artUrl.isNotEmpty() && !cachedTileArt.containsKey(artUrl) && !failedTileUrls.contains(artUrl)) {
-                    urlsToFetch.add(artUrl)
+                if (artUrl.isNotEmpty() && !cachedTileArt.containsKey(artUrl)) {
+                    val disk = loadTileFromDisk(context, artUrl)
+                    if (disk != null) {
+                        cachedTileArt[artUrl] = disk
+                    } else {
+                        urlsToFetch.add(artUrl)
+                    }
                 }
             }
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -213,25 +290,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             refreshAll(context)
 
             for (url in urlsToFetch.distinct()) {
-                if (!inFlightTileUrls.add(url)) continue
-                executor.execute {
-                    try {
-                        val stream = URL(url).openStream()
-                        val raw = BitmapFactory.decodeStream(stream)
-                        stream.close()
-                        if (raw != null) {
-                            cachedTileArt[url] = roundBitmap(raw, 32f, 180)
-                        } else {
-                            failedTileUrls.add(url)
-                        }
-                        refreshAll(context)
-                    } catch (_: Exception) {
-                        failedTileUrls.add(url)
-                        refreshAll(context)
-                    } finally {
-                        inFlightTileUrls.remove(url)
-                    }
-                }
+                fetchTileBitmap(context, url)
             }
         }
 
@@ -430,7 +489,9 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                         val kind = obj.optString("kind")
                         val itemId = obj.optString("itemId")
                         val tileTitle = obj.optString("title")
-                        val bmp = cachedTileArt[artUrl]
+                        val bmp = cachedTileArt[artUrl] ?: loadTileFromDisk(context, artUrl)?.also {
+                            cachedTileArt[artUrl] = it
+                        }
                         if (bmp != null) {
                             views.setInt(viewId, "setBackgroundResource", 0)
                             views.setImageViewBitmap(viewId, bmp)
@@ -440,26 +501,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                 views.setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(tilePlaceholder))
                             }
-                            if (inFlightTileUrls.add(artUrl)) {
-                                executor.execute {
-                                    try {
-                                        val stream = URL(artUrl).openStream()
-                                        val raw = BitmapFactory.decodeStream(stream)
-                                        stream.close()
-                                        if (raw != null) {
-                                            cachedTileArt[artUrl] = roundBitmap(raw, 32f, 180)
-                                        } else {
-                                            failedTileUrls.add(artUrl)
-                                        }
-                                        refreshAll(context)
-                                    } catch (_: Exception) {
-                                        failedTileUrls.add(artUrl)
-                                        refreshAll(context)
-                                    } finally {
-                                        inFlightTileUrls.remove(artUrl)
-                                    }
-                                }
-                            }
+                            fetchTileBitmap(context, artUrl)
                         }
                         val tileIntent = Intent(context, JanthinaWidgetProvider::class.java).apply {
                             action = ACTION_PLAY_TILE
