@@ -116,9 +116,22 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
     return '${mb.toStringAsFixed(2)} MB';
   }
 
-  Future<void> _playBook(List<AudioTrack> tracks) async {
+  Future<void> _playBook(
+    List<AudioTrack> tracks, {
+    bool fromStart = false,
+  }) async {
     if (tracks.isEmpty) return;
-    await ref.read(audioHandlerProvider).playQueue(tracks);
+    if (fromStart) {
+      final db = ref.read(libraryDbProvider);
+      await db.saveResumePosition(tracks.first.id, Duration.zero);
+      if (tracks.first.id != widget.book.id) {
+        await db.saveResumePosition(widget.book.id, Duration.zero);
+      }
+    }
+    await ref.read(audioHandlerProvider).playQueue(
+          tracks,
+          startPosition: fromStart ? Duration.zero : null,
+        );
   }
 
   Future<void> _playChapter(
@@ -388,8 +401,36 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                 ],
                 Row(
                   children: [
+                    if (hasProgress) ...[
+                      Expanded(
+                        child: FilledButton.tonal(
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
+                          onPressed: tracks.isEmpty
+                              ? null
+                              : () => _playBook(tracks, fromStart: true),
+                          child: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.replay_rounded, size: 17),
+                                SizedBox(width: 4),
+                                Text('Start'),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Expanded(
+                      flex: hasProgress ? 2 : 3,
                       child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
                         onPressed:
                             tracks.isEmpty ? null : () => _playBook(tracks),
                         icon: const Icon(Icons.play_arrow_rounded),
@@ -399,50 +440,71 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                                   ? 'Resume • ${_formatHumanDuration(remaining)}'
                                   : 'Resume')
                               : 'Listen',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    FilledButton.tonalIcon(
-                      onPressed: () async {
-                        final targetPos =
-                            hasProgress ? Duration.zero : details.totalDuration;
-                        final targetId =
-                            tracks.isNotEmpty ? tracks.first.id : book.id;
-                        await ref
-                            .read(libraryDbProvider)
-                            .saveResumePosition(targetId, targetPos);
-                        if (targetId != book.id) {
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.tonal(
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () async {
+                          final isFinished = totalMs > 0 && resumeMs >= totalMs - 5000;
+                          final targetPos =
+                              isFinished ? Duration.zero : details.totalDuration;
+                          final targetId =
+                              tracks.isNotEmpty ? tracks.first.id : book.id;
                           await ref
                               .read(libraryDbProvider)
-                              .saveResumePosition(book.id, targetPos);
-                        }
-                        if (mounted) {
-                          setState(() {
-                            _details = AudiobookDetails(
-                              book: book,
-                              tracks: tracks,
-                              chapters: details.chapters,
-                              overview: details.overview,
-                              narrators: details.narrators,
-                              publisher: details.publisher,
-                              genres: details.genres,
-                              tags: details.tags,
-                              language: details.language,
-                              sizeBytes: details.sizeBytes,
-                              resumePosition: targetPos,
-                              totalDuration: details.totalDuration,
-                            );
-                          });
-                        }
-                      },
-                      icon: Icon(
-                        hasProgress
-                            ? Icons.restart_alt_rounded
-                            : Icons.check_rounded,
-                        size: 18,
+                              .saveResumePosition(targetId, targetPos);
+                          if (targetId != book.id) {
+                            await ref
+                                .read(libraryDbProvider)
+                                .saveResumePosition(book.id, targetPos);
+                          }
+                          if (mounted) {
+                            setState(() {
+                              _details = AudiobookDetails(
+                                book: book,
+                                tracks: tracks,
+                                chapters: details.chapters,
+                                overview: details.overview,
+                                narrators: details.narrators,
+                                publisher: details.publisher,
+                                genres: details.genres,
+                                tags: details.tags,
+                                language: details.language,
+                                sizeBytes: details.sizeBytes,
+                                resumePosition: targetPos,
+                                totalDuration: details.totalDuration,
+                              );
+                            });
+                          }
+                        },
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                (totalMs > 0 && resumeMs >= totalMs - 5000)
+                                    ? Icons.check_circle_rounded
+                                    : Icons.check_circle_outline_rounded,
+                                size: 17,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                (totalMs > 0 && resumeMs >= totalMs - 5000)
+                                    ? 'Played'
+                                    : 'Mark',
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      label: Text(hasProgress ? 'Reset' : 'Finished'),
                     ),
                   ],
                 ),

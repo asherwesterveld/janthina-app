@@ -1,12 +1,19 @@
 package app.janthina.player
 
 import android.content.Context
+import android.content.Intent
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer as PlatformSpeechRecognizer
 import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -27,6 +34,7 @@ import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -716,6 +724,7 @@ object AdSkipBridge {
                     "ok" to true,
                     "text" to text,
                     "mode" to modeLabel,
+                    "bytes" to pcmFile.length(),
                     "error" to errorMsg,
                 )
             } catch (e: Throwable) {
@@ -726,12 +735,120 @@ object AdSkipBridge {
                 try { recognizer.close() } catch (_: Throwable) {}
             }
         }
+        val ctx = appContext
+        if (ctx != null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            PlatformSpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)
+        ) {
+            val (platformText, platformErr) = transcribeWithPlatformOnDeviceRecognizer(
+                ctx,
+                pcmFile,
+                durationMs,
+            )
+            if (platformText.isNotEmpty()) {
+                return hashMapOf(
+                    "ok" to true,
+                    "text" to platformText,
+                    "mode" to "platform_on_device",
+                    "bytes" to pcmFile.length(),
+                    "error" to platformErr,
+                )
+            }
+            if (platformErr != null) {
+                lastErr = "mlkit=($lastErr) platform=($platformErr)"
+            }
+        }
         return hashMapOf(
             "ok" to false,
             "text" to "",
             "mode" to "none",
+            "bytes" to pcmFile.length(),
             "error" to (lastErr ?: "speech_unavailable"),
         )
+    }
+
+    private suspend fun transcribeWithPlatformOnDeviceRecognizer(
+        context: Context,
+        pcmFile: File,
+        durationMs: Int,
+    ): Pair<String, String?> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return "" to "api_below_33"
+        }
+        val deferred = CompletableDeferred<Pair<String, String?>>()
+        var recognizer: PlatformSpeechRecognizer? = null
+        var pfd: ParcelFileDescriptor? = null
+        val timeoutMs = (durationMs.toLong() + 15_000L).coerceIn(25_000L, 60_000L)
+        withContext(Dispatchers.Main) {
+            try {
+                recognizer = PlatformSpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+                pfd = ParcelFileDescriptor.open(pcmFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                var lastPartial = ""
+                recognizer?.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {}
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val list = partialResults
+                            ?.getStringArrayList(PlatformSpeechRecognizer.RESULTS_RECOGNITION)
+                        val t = list?.firstOrNull()?.trim().orEmpty()
+                        if (t.isNotEmpty()) lastPartial = t
+                    }
+                    override fun onResults(results: Bundle?) {
+                        val list = results
+                            ?.getStringArrayList(PlatformSpeechRecognizer.RESULTS_RECOGNITION)
+                        val t = list?.firstOrNull()?.trim().orEmpty()
+                        val best = t.ifEmpty { lastPartial }
+                        if (!deferred.isCompleted) deferred.complete(best to null)
+                    }
+                    override fun onError(error: Int) {
+                        if (!deferred.isCompleted) {
+                            deferred.complete(lastPartial to "error_code_$error")
+                        }
+                    }
+                })
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                    )
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pfd)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16000)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                    putExtra(
+                        RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                    )
+                }
+                Log.i(
+                    "AdSkipBridge",
+                    "Platform STT start bytes=${pcmFile.length()} timeout=${timeoutMs}ms",
+                )
+                recognizer?.startListening(intent)
+            } catch (e: Throwable) {
+                if (!deferred.isCompleted) {
+                    deferred.complete("" to "${e.javaClass.simpleName}:${e.message ?: ""}")
+                }
+            }
+        }
+        val res = try {
+            withTimeoutOrNull(timeoutMs) { deferred.await() } ?: ("" to "timeout")
+        } finally {
+            withContext(Dispatchers.Main) {
+                try { recognizer?.destroy() } catch (_: Throwable) {}
+                try { pfd?.close() } catch (_: Throwable) {}
+            }
+        }
+        Log.i(
+            "AdSkipBridge",
+            "Platform STT done len=${res.first.length} err=${res.second} text=\"${res.first.take(60)}\"",
+        )
+        return res
     }
 
     private fun decodeWindowTo16kMonoPcmFile(

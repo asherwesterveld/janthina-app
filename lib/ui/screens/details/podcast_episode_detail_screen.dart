@@ -86,15 +86,20 @@ class _PodcastEpisodeDetailScreenState
     } catch (_) {}
   }
 
-  Future<void> _playEpisode({Duration? seekTo}) async {
+  Future<void> _playEpisode({Duration? seekTo, bool fromStart = false}) async {
     final handler = ref.read(audioHandlerProvider);
+    if (fromStart) {
+      await ref
+          .read(libraryDbProvider)
+          .saveResumePosition(widget.episode.id, Duration.zero);
+    }
     final queue = widget.allEpisodes;
     final idx = queue?.indexWhere((e) => e.id == widget.episode.id) ?? -1;
     // Bind the chapter to this load, not whichever item is active afterwards.
     await handler.playQueue(
       idx >= 0 ? queue! : [widget.episode],
       initialIndex: idx >= 0 ? idx : 0,
-      startPosition: seekTo,
+      startPosition: fromStart ? Duration.zero : seekTo,
     );
   }
 
@@ -319,32 +324,74 @@ class _PodcastEpisodeDetailScreenState
                 ],
                 Row(
                   children: [
+                    if (hasProgress) ...[
+                      Expanded(
+                        child: FilledButton.tonal(
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
+                          onPressed: () => unawaited(_playEpisode(fromStart: true)),
+                          child: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.replay_rounded, size: 17),
+                                SizedBox(width: 4),
+                                Text('Start'),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Expanded(
+                      flex: hasProgress ? 2 : 3,
                       child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
                         onPressed: () => unawaited(_playEpisode()),
                         icon: const Icon(Icons.play_arrow_rounded),
                         label: Text(
                           hasProgress && remaining > Duration.zero
-                              ? 'Resume • ${formatDuration(remaining)} left'
-                              : 'Play Episode',
+                              ? 'Resume • ${formatDuration(remaining)}'
+                              : (hasProgress ? 'Resume' : 'Play Episode'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    FilledButton.tonalIcon(
-                      onPressed: () async {
-                        await ref
-                            .read(libraryDbProvider)
-                            .setEpisodePlayed(ep.id, !isPlayed);
-                        ref.invalidate(podcastInboxProvider);
-                      },
-                      icon: Icon(
-                        isPlayed
-                            ? Icons.check_circle_rounded
-                            : Icons.check_circle_outline_rounded,
-                        size: 18,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.tonal(
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () async {
+                          await ref
+                              .read(libraryDbProvider)
+                              .setEpisodePlayed(ep.id, !isPlayed);
+                          ref.invalidate(podcastInboxProvider);
+                        },
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isPlayed
+                                    ? Icons.check_circle_rounded
+                                    : Icons.check_circle_outline_rounded,
+                                size: 17,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(isPlayed ? 'Played' : 'Mark'),
+                            ],
+                          ),
+                        ),
                       ),
-                      label: Text(isPlayed ? 'Played' : 'Mark Played'),
                     ),
                   ],
                 ),

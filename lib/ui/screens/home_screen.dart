@@ -579,6 +579,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     startPosition: saved.position,
                   ));
             },
+            onLongPress: () => showTrackOptionsSheet(context, ref, track),
           ),
         ));
       }
@@ -608,6 +609,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       startPosition: saved.position,
                     ));
               },
+              onLongPress: () => showTrackOptionsSheet(context, ref, track),
             ),
           ));
         }
@@ -646,6 +648,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 [p.ep.copyWith(resumePosition: p.pos)],
               ),
             ),
+            onLongPress: () => showTrackOptionsSheet(context, ref, p.ep),
           ),
         ));
       }
@@ -670,6 +673,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 [track.copyWith(resumePosition: savedPod.position)],
               ),
             ),
+            onLongPress: () => showTrackOptionsSheet(context, ref, track),
           ),
         ));
       } else if (inboxEpisodes.isNotEmpty) {
@@ -685,6 +689,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               progress: 0.0,
               onTap: () =>
                   unawaited(ref.read(audioHandlerProvider).playSingle(oldest)),
+              onLongPress: () => showTrackOptionsSheet(context, ref, oldest),
             ),
           ));
         }
@@ -720,6 +725,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               context,
               buildZoomFadeRoute(AlbumDetailScreen(album: bk.book)),
             ),
+            onLongPress: () => showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.album(bk.book),
+            ),
           ),
         ));
       }
@@ -744,6 +754,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 [track.copyWith(resumePosition: savedBook.position)],
               ),
             ),
+            onLongPress: () => showTrackOptionsSheet(context, ref, track),
           ),
         ));
       }
@@ -1013,6 +1024,7 @@ class _ContinueItem {
     required this.kind,
     required this.progress,
     required this.onTap,
+    this.onLongPress,
   });
 
   final String title;
@@ -1021,6 +1033,7 @@ class _ContinueItem {
   final MediaKind kind;
   final double? progress;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 }
 
 class _ContinueListeningRow extends StatelessWidget {
@@ -1048,6 +1061,7 @@ class _ContinueListeningRow extends StatelessWidget {
           return InkWell(
             borderRadius: BorderRadius.circular(10),
             onTap: item.onTap,
+            onLongPress: item.onLongPress,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: SizedBox(
@@ -1256,12 +1270,7 @@ class _ForYouGridSection extends ConsumerWidget {
           circular: p.kind == PinnedItemKind.artist,
           icon: Icons.push_pin_rounded,
           onTap: () => unawaited(_openPinned(context, ref, p)),
-          onLongPress: () async {
-            await ref.read(pinnedItemsProvider.notifier).togglePin(p);
-            if (context.mounted) {
-              showAppToast(context, ref, 'Unpinned "${p.title}"');
-            }
-          },
+          onLongPress: () => unawaited(_openPinnedMenu(context, ref, p)),
         ),
       );
     }
@@ -1374,14 +1383,42 @@ class _ForYouGridSection extends ConsumerWidget {
                         RegExp(r'^featuring\s+', caseSensitive: false),
                         '',
                       ),
-          onLongPress: !tile.isMix || offline ? null : () => showMediaContextMenu(
-            context, ref, MediaMenuTarget.autoMix(
-              route: (id: tile.mixId!, recommendation: true),
-              title: tile.title,
-              subtitle: tile.subtitle,
-              artworkUrl: artwork?.call(tile.artworkItemId),
-            ),
-          ),
+          onLongPress: tile.isMix
+              ? () => showMediaContextMenu(
+                    context,
+                    ref,
+                    MediaMenuTarget.autoMix(
+                      route: (id: tile.mixId!, recommendation: true),
+                      title: tile.title,
+                      subtitle: tile.subtitle,
+                      artworkUrl: artwork?.call(tile.artworkItemId),
+                    ),
+                  )
+              : () {
+                  final rawId = _dialTrackId(tile.trackIds.first);
+                  final dlTrack = downloads?[rawId]?.toAudioTrack();
+                  final songs =
+                      ref.read(songsProvider).value ?? const <AudioTrack>[];
+                  final libTrack = songs.cast<AudioTrack?>().firstWhere(
+                        (s) => s!.id == rawId,
+                        orElse: () => null,
+                      );
+                  final track = dlTrack ??
+                      libTrack ??
+                      AudioTrack(
+                        id: rawId,
+                        title: tile.title,
+                        artist: tile.subtitle
+                            .trim()
+                            .replaceFirst(
+                              RegExp(r'^featuring\s+', caseSensitive: false),
+                              '',
+                            ),
+                        artworkUrl: artwork?.call(tile.artworkItemId),
+                        kind: MediaKind.music,
+                      );
+                  showTrackOptionsSheet(context, ref, track);
+                },
           onTap: () async {
             if (offline) {
               final tracks = offlineTracks();
@@ -1436,6 +1473,16 @@ class _ForYouGridSection extends ConsumerWidget {
           previewUrls: card.previewArtworkUrls,
           accent: accent,
           icon: icon,
+          onLongPress: () => showMediaContextMenu(
+            context,
+            ref,
+            MediaMenuTarget.autoMix(
+              route: (id: card.endpoint, recommendation: false),
+              title: displayTitle,
+              subtitle: card.subtitle,
+              artworkUrl: card.artworkUrl,
+            ),
+          ),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -1634,6 +1681,88 @@ class _ForYouGridSection extends ConsumerWidget {
             builder: (_) => PodcastDetailScreen(show: show),
           ),
         );
+    }
+  }
+
+  Future<void> _openPinnedMenu(
+    BuildContext context,
+    WidgetRef ref,
+    PinnedItem item,
+  ) async {
+    switch (item.kind) {
+      case PinnedItemKind.song:
+        final songs = ref.read(songsProvider).value ?? const <AudioTrack>[];
+        final match = songs.cast<AudioTrack?>().firstWhere(
+              (t) => t!.id == item.id,
+              orElse: () => null,
+            );
+        final track = match ??
+            AudioTrack(
+              id: item.id,
+              title: item.title,
+              artist: item.subtitle,
+              albumId: item.albumId,
+              artistId: item.artistId,
+              artworkUrl: item.artworkUrl,
+              kind: MediaKind.music,
+            );
+        showTrackOptionsSheet(context, ref, track);
+      case PinnedItemKind.album:
+        await showMediaContextMenu(
+          context,
+          ref,
+          MediaMenuTarget.album(
+            AlbumItem(
+              id: item.id,
+              title: item.title,
+              artist: item.subtitle,
+              artistId: item.artistId,
+              artworkUrl: item.artworkUrl,
+            ),
+          ),
+        );
+      case PinnedItemKind.artist:
+        await showMediaContextMenu(
+          context,
+          ref,
+          MediaMenuTarget.artist(
+            ArtistItem(
+              id: item.id,
+              name: item.title,
+              artworkUrl: item.artworkUrl,
+            ),
+          ),
+        );
+      case PinnedItemKind.playlist:
+        await showMediaContextMenu(
+          context,
+          ref,
+          MediaMenuTarget.playlist(
+            PlaylistItem(
+              id: item.id,
+              name: item.title,
+              artworkUrl: item.artworkUrl,
+            ),
+          ),
+        );
+      case PinnedItemKind.podcast:
+        final shows = ref.read(podcastsProvider);
+        final show = shows.cast<PodcastShow?>().firstWhere(
+              (s) => s!.feedUrl == (item.feedUrl ?? item.id),
+              orElse: () => null,
+            );
+        if (show != null) {
+          await showMediaContextMenu(
+            context,
+            ref,
+            MediaMenuTarget.podcastShow(show),
+          );
+        } else {
+          await ref.read(pinnedItemsProvider.notifier).togglePin(item);
+          if (context.mounted) {
+            showAppToast(context, ref, 'Unpinned "${item.title}"');
+          }
+        }
     }
   }
 }
@@ -1921,6 +2050,11 @@ class _NewReleasesSection extends ConsumerWidget {
                           context,
                           buildZoomFadeRoute(AlbumDetailScreen(album: album)),
                         ),
+                        onLongPress: () => showMediaContextMenu(
+                          context,
+                          ref,
+                          MediaMenuTarget.album(album),
+                        ),
                         child: SizedBox(
                           width: w,
                           child: Column(
@@ -1974,13 +2108,13 @@ class _NewReleasesSection extends ConsumerWidget {
   }
 }
 
-class _SquareAlbumCarousel extends StatelessWidget {
+class _SquareAlbumCarousel extends ConsumerWidget {
   const _SquareAlbumCarousel({required this.albums});
 
   final List<AlbumItem> albums;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final w = _shelfItemWidth(context);
     return SizedBox(
       height: w + 46,
@@ -1999,6 +2133,11 @@ class _SquareAlbumCarousel extends StatelessWidget {
               buildZoomFadeRoute(
                 AlbumDetailScreen(album: album, heroTag: heroTag),
               ),
+            ),
+            onLongPress: () => showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.album(album),
             ),
             child: SizedBox(
               width: w,
@@ -2042,7 +2181,7 @@ class _SquareAlbumCarousel extends StatelessWidget {
   }
 }
 
-class _BookRectCarousel extends StatelessWidget {
+class _BookRectCarousel extends ConsumerWidget {
   const _BookRectCarousel({
     required this.books,
     this.showProgress = false,
@@ -2052,7 +2191,7 @@ class _BookRectCarousel extends StatelessWidget {
   final bool showProgress;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final w = _shelfItemWidth(context);
     final h = w * 1.48;
@@ -2078,6 +2217,11 @@ class _BookRectCarousel extends StatelessWidget {
               buildZoomFadeRoute(
                 AlbumDetailScreen(album: book, heroTag: heroTag),
               ),
+            ),
+            onLongPress: () => showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.album(book),
             ),
             child: SizedBox(
               width: w,
@@ -2167,7 +2311,7 @@ class _BookRectCarousel extends StatelessWidget {
   }
 }
 
-class _PodcastShowsCarousel extends StatelessWidget {
+class _PodcastShowsCarousel extends ConsumerWidget {
   const _PodcastShowsCarousel({
     required this.shows,
     required this.inboxEpisodes,
@@ -2177,7 +2321,7 @@ class _PodcastShowsCarousel extends StatelessWidget {
   final List<AudioTrack> inboxEpisodes;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final w = _shelfItemWidth(context);
     final counts = <String, int>{};
@@ -2203,6 +2347,11 @@ class _PodcastShowsCarousel extends StatelessWidget {
               MaterialPageRoute(
                 builder: (_) => PodcastDetailScreen(show: show),
               ),
+            ),
+            onLongPress: () => showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.podcastShow(show),
             ),
             child: SizedBox(
               width: w,

@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 import '../../core/audio/app_audio_handler.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../core/storage/app_database.dart';
 import '../screens/dislikes_screen.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/cast_sheet.dart';
@@ -1814,6 +1815,63 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                 ],
               ),
             ] else ...[
+              ValueListenableBuilder<PodcastAdSegment?>(
+                valueListenable: handler.activeManualSkipAdNotifier,
+                builder: (context, manualAd, _) {
+                  return AnimatedSize(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: manualAd == null
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Material(
+                                color: Colors.amber.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(999),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(999),
+                                  onTap: handler.skipActiveManualAd,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color:
+                                            Colors.amber.withValues(alpha: 0.7),
+                                      ),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.fast_forward_rounded,
+                                          size: 15,
+                                          color: Color(0xFFFFCA28),
+                                        ),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          'Skip Ad',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFFFFCA28),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                  );
+                },
+              ),
               Row(
                 children: [
                   Expanded(

@@ -220,14 +220,20 @@ class AdSkipService {
     }
   }
 
-  Future<({bool ok, String text, String mode, String? error})>
+  Future<({bool ok, String text, String mode, int bytes, String? error})>
       transcribeAudioWindowDetailed(
     String filePath, {
     required int startMs,
     int durationMs = 18000,
   }) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return (ok: false, text: '', mode: 'unsupported', error: 'Android only');
+      return (
+        ok: false,
+        text: '',
+        mode: 'unsupported',
+        bytes: 0,
+        error: 'Android only',
+      );
     }
     try {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
@@ -239,21 +245,28 @@ class AdSkipService {
         },
       );
       if (raw == null) {
-        return (ok: false, text: '', mode: 'none', error: 'null response');
+        return (
+          ok: false,
+          text: '',
+          mode: 'none',
+          bytes: 0,
+          error: 'null response',
+        );
       }
       final ok = raw['ok'] == true;
       final text = (raw['text'] as String?)?.trim() ?? '';
       final mode = (raw['mode'] as String?) ?? 'none';
+      final bytes = (raw['bytes'] as num?)?.toInt() ?? 0;
       final error = raw['error'] as String?;
       if (!ok && text.isEmpty) {
         AppLogger.instance.log(
-          'AdSkip STT @ ${startMs ~/ 1000}s failed ($mode): $error',
+          'AdSkip STT @ ${startMs ~/ 1000}s failed ($mode, ${bytes}B): $error',
         );
       }
-      return (ok: ok, text: text, mode: mode, error: error);
+      return (ok: ok, text: text, mode: mode, bytes: bytes, error: error);
     } catch (e) {
       AppLogger.instance.log('AdSkip STT @ ${startMs ~/ 1000}s error: $e');
-      return (ok: false, text: '', mode: 'none', error: '$e');
+      return (ok: false, text: '', mode: 'none', bytes: 0, error: '$e');
     }
   }
 
@@ -1348,6 +1361,7 @@ class AdSkipService {
     final anchors = <AnchorMatch>[];
 
     String? firstSttError;
+    var loggedFirstProbe = false;
     String preview(String s) => s.length > 60 ? '${s.substring(0, 60)}...' : s;
 
     Future<({AnchorMatch? match, String? text})> probe(
@@ -1360,10 +1374,21 @@ class AdSkipService {
         startMs: audioMs,
         durationMs: windowMs,
       );
+      if (!loggedFirstProbe) {
+        loggedFirstProbe = true;
+        notes.add(
+          'STT probe @ ${audioMs ~/ 1000}s: mode=${res.mode}, '
+          'bytes=${res.bytes}, len=${res.text.length}'
+          '${res.error != null ? ", err=${res.error}" : ""}',
+        );
+      }
       if (!res.ok && res.text.isEmpty) {
         if (firstSttError == null && res.error != null) {
           firstSttError = res.error;
-          notes.add('STT error @ ${audioMs ~/ 1000}s (${res.mode}): ${res.error}');
+          notes.add(
+            'STT error @ ${audioMs ~/ 1000}s (${res.mode}, ${res.bytes}B): '
+            '${res.error}',
+          );
         }
         return (match: null, text: null);
       }
