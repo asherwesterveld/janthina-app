@@ -1676,6 +1676,94 @@ Invalid line without timestamp
       expect(statesAfterKeep3['pod:test|4']?.inboxState, 0);
       expect(statesAfterKeep3['pod:test|3']?.inboxState, -1);
     });
+
+    test('LibraryDb does not backfill dismissed inbox episodes and seeds initial inbox', () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+
+      const feedUrl = 'https://example.com/no-backfill.xml';
+      await db.upsertPodcast(const PodcastShow(
+        feedUrl: feedUrl,
+        title: 'No Backfill Show',
+        author: 'Host',
+      ));
+
+      final eps = [
+        for (var i = 1; i <= 6; i++)
+          AudioTrack(
+            id: 'pod:nb|$i',
+            title: 'Ep $i',
+            artist: 'No Backfill Show',
+            kind: MediaKind.podcast,
+            publishedAt: DateTime.utc(2026, 2, i),
+          ),
+      ];
+      await db.replacePodcastEpisodes(feedUrl, eps);
+
+      // Dismiss one of the latest 3 — older episodes (#1-#3) must not backfill.
+      await db.setEpisodeInInbox('pod:nb|6', false);
+      var states = await db.getEpisodeStates();
+      var inbox = await db
+          .watchCachedInboxEpisodes([feedUrl], episodeStates: states)
+          .first;
+      expect(inbox.map((e) => e.id).toList(), ['pod:nb|4', 'pod:nb|5']);
+
+      // Dismiss the remaining 2 — inbox becomes empty, no backfill.
+      await db.setEpisodeInInbox('pod:nb|5', false);
+      await db.setEpisodeInInbox('pod:nb|4', false);
+      states = await db.getEpisodeStates();
+      inbox = await db
+          .watchCachedInboxEpisodes([feedUrl], episodeStates: states)
+          .first;
+      expect(inbox, isEmpty);
+
+      // Newly published episode enters the inbox automatically.
+      final withNew = [
+        ...eps,
+        AudioTrack(
+          id: 'pod:nb|7',
+          title: 'Ep 7',
+          artist: 'No Backfill Show',
+          kind: MediaKind.podcast,
+          publishedAt: DateTime.utc(2026, 2, 7),
+        ),
+      ];
+      await db.replacePodcastEpisodes(feedUrl, withNew);
+      states = await db.getEpisodeStates();
+      inbox = await db
+          .watchCachedInboxEpisodes([feedUrl], episodeStates: states)
+          .first;
+      expect(inbox.map((e) => e.id).toList(), ['pod:nb|7']);
+
+      // seedInitialShowInbox dismisses older episodes while preserving explicit pins.
+      const seedUrl = 'https://example.com/seed.xml';
+      await db.upsertPodcast(const PodcastShow(
+        feedUrl: seedUrl,
+        title: 'Seed Show',
+        author: 'Host',
+      ));
+      final seedEps = [
+        for (var i = 1; i <= 6; i++)
+          AudioTrack(
+            id: 'pod:seed|$i',
+            title: 'Ep $i',
+            artist: 'Seed Show',
+            kind: MediaKind.podcast,
+            publishedAt: DateTime.utc(2026, 3, i),
+          ),
+      ];
+      await db.replacePodcastEpisodes(seedUrl, seedEps);
+      await db.setEpisodeInInbox('pod:seed|1', true);
+      await db.seedInitialShowInbox(seedUrl);
+
+      final seededStates = await db.getEpisodeStates();
+      expect(seededStates['pod:seed|6'], isNull);
+      expect(seededStates['pod:seed|5'], isNull);
+      expect(seededStates['pod:seed|4'], isNull);
+      expect(seededStates['pod:seed|3']?.inboxState, -1);
+      expect(seededStates['pod:seed|2']?.inboxState, -1);
+      expect(seededStates['pod:seed|1']?.inboxState, 1);
+    });
   });
 
   group('Architecture follow-ups (#7-#11)', () {

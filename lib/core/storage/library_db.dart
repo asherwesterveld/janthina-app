@@ -590,13 +590,13 @@ class LibraryDb {
       final result = <AudioTrack>[];
       for (final r in rows) {
         final st = episodeStates?[r.id];
-        if (st?.inboxState == -1) continue;
         final isPinned = st?.inboxState == 1;
         if (!isPinned) {
           final seen = counts[r.feedUrl] ?? 0;
           if (seen >= perShowLimit) continue;
           counts[r.feedUrl] = seen + 1;
         }
+        if (st?.inboxState == -1) continue;
         result.add(_episodeFromRow(r));
       }
       result.sort((a, b) {
@@ -668,6 +668,34 @@ class LibraryDb {
         await upsertEpisodeStateFromSync(
           episodeId: rows[i].id,
           inboxState: i < keepLatest ? 0 : -1,
+          updatedAt: now,
+          localEdit: true,
+        );
+      }
+    });
+  }
+
+  /// Marks episodes beyond the newest [keepLatest] as dismissed (`-1`) so
+  /// subscribing to a show only puts its latest [keepLatest] episodes in the
+  /// inbox. Existing explicit pins (`1`) and played states are preserved.
+  Future<void> seedInitialShowInbox(
+    String feedUrl, {
+    int keepLatest = 3,
+  }) async {
+    final rows = await (_db.select(_db.podcastEpisodes)
+          ..where((t) => t.feedUrl.equals(feedUrl))
+          ..orderBy([(t) => OrderingTerm.desc(t.publishedAtMs)]))
+        .get();
+    if (rows.length <= keepLatest) return;
+    final existing = await getEpisodeStates();
+    final now = _nowMs();
+    await _db.transaction(() async {
+      for (var i = keepLatest; i < rows.length; i++) {
+        final st = existing[rows[i].id];
+        if (st != null && st.inboxState != 0) continue;
+        await upsertEpisodeStateFromSync(
+          episodeId: rows[i].id,
+          inboxState: -1,
           updatedAt: now,
           localEdit: true,
         );

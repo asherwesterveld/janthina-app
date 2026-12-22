@@ -779,11 +779,17 @@ class PodcastsNotifier extends Notifier<List<PodcastShow>> {
     await db.upsertPodcast(show);
     if (initialEpisodes != null && initialEpisodes.isNotEmpty) {
       await db.replacePodcastEpisodes(show.feedUrl, initialEpisodes);
+      await db.seedInitialShowInbox(show.feedUrl);
     } else {
       unawaited(
         ref
             .read(podcastServiceProvider)
             .refreshFeedIntoDb(show.feedUrl, db)
+            .then((_) async {
+              await db.seedInitialShowInbox(show.feedUrl);
+              ref.invalidate(podcastInboxProvider);
+              _triggerPodcastSyncIfAvailable();
+            })
             .catchError((_) => null),
       );
     }

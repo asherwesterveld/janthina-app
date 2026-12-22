@@ -970,7 +970,12 @@ class _MediaContextMenuSheetState
         final ep = t.track!;
         final st = epStates[ep.id];
         final isPlayed = st?.played ?? false;
-        final inInbox = st == null ? true : st.inboxState != -1;
+        final inboxIds = (ref.watch(podcastInboxProvider).value ??
+                const <AudioTrack>[])
+            .map((e) => e.id)
+            .toSet();
+        final inInbox = st?.inboxState == 1 ||
+            ((st?.inboxState ?? 0) != -1 && inboxIds.contains(ep.id));
         final marked = _wholeBookmarked ?? false;
         libraryItems.addAll([
           ListTile(
