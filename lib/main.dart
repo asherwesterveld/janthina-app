@@ -16,6 +16,7 @@ import 'core/audio/radio_service.dart';
 import 'core/cast/cast_manager.dart';
 import 'core/downloads/download_manager.dart';
 import 'core/logging/app_logger.dart';
+import 'core/models/media_models.dart';
 import 'core/plugin/janthina_plugin_client.dart';
 import 'core/podcasts/ad_skip_service.dart';
 import 'core/podcasts/podcast_service.dart';
@@ -187,19 +188,29 @@ class _RuntimeHost {
       );
       try {
         final shows = await libraryDb.getPodcasts();
-        for (final show in shows) {
+        final showSettings = await libraryDb.getAllShowSettings();
+        final epStates = await libraryDb.getEpisodeStates();
+        final disabledFeeds = storage.getAdSkipDisabledFeeds();
+        final enabledFeeds = shows
+            .where((s) => showSettings[s.feedUrl]?.autoAddToInbox ?? true)
+            .map((s) => s.feedUrl)
+            .toList();
+        for (final feedUrl in enabledFeeds) {
           try {
-            await podcastService.refreshFeedIntoDb(show.feedUrl, libraryDb);
+            await podcastService.refreshFeedIntoDb(feedUrl, libraryDb);
           } catch (_) {}
         }
+        final inboxEps = enabledFeeds.isEmpty
+            ? <AudioTrack>[]
+            : (await libraryDb
+                    .watchCachedInboxEpisodes(
+                      enabledFeeds,
+                      episodeStates: epStates,
+                    )
+                    .first)
+                .where((ep) => !(epStates[ep.id]?.played ?? false))
+                .toList();
         if (ignoreCharging || cfg.autoDownloadPodcastInbox) {
-          final epStates = await libraryDb.getEpisodeStates();
-          final inboxEps = await libraryDb
-              .watchCachedInboxEpisodes(
-                shows.map((s) => s.feedUrl).toList(),
-                episodeStates: epStates,
-              )
-              .first;
           for (final ep in inboxEps) {
             if (!downloads.state.isDownloaded(ep.id)) {
               try {
@@ -211,6 +222,7 @@ class _RuntimeHost {
             }
           }
         }
+        final inboxIds = inboxEps.map((e) => e.id).toSet();
         final analyzedIds = await libraryDb.getAdAnalyzedEpisodeIds();
         final showsByTitle = {
           for (final s in shows) s.title.toLowerCase(): s,
@@ -219,15 +231,18 @@ class _RuntimeHost {
             .where((d) => d.kind.name == 'podcast')
             .toList();
         for (final dl in downloaded) {
+          if (!inboxIds.contains(dl.trackId)) continue;
           if (analyzedIds.contains(dl.trackId)) continue;
+          final ep = dl.toAudioTrack();
+          final show = showsByTitle[ep.artist.toLowerCase()];
+          final feedUrl = show?.feedUrl ?? ep.albumId ?? '';
+          if (disabledFeeds.contains(feedUrl)) continue;
           if (!ignoreCharging &&
               cfg.adSkipChargingOnly &&
               !await adSkipService.isCharging()) {
             AppLogger.instance.log('AdSkip charging sweep paused (unplugged)');
             break;
           }
-          final ep = dl.toAudioTrack();
-          final show = showsByTitle[ep.artist.toLowerCase()];
           Podcast20Extras? extras;
           List<TranscriptCue> cues = const [];
           if (show != null) {
@@ -252,6 +267,8 @@ class _RuntimeHost {
     adSkipService.startListening();
     audioHandler.attachAdSkipService(adSkipService);
     downloads.onPodcastDownloadCompleted = (item, localPath) {
+      final feedUrl = item.albumId ?? '';
+      if (storage.isAdSkipDisabledForFeed(feedUrl)) return;
       unawaited(
         adSkipService.onPodcastDownloaded(
           item.toAudioTrack(),

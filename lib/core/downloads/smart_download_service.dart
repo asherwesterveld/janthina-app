@@ -54,33 +54,37 @@ class SmartDownloadService {
       if (settings.autoDownloadPodcastInbox) {
         final showSettings = await db.getAllShowSettings();
         final epStates = await db.getEpisodeStates();
-        for (final show in podcasts) {
+        final enabledFeeds = podcasts
+            .where((s) => showSettings[s.feedUrl]?.autoAddToInbox ?? true)
+            .map((s) => s.feedUrl)
+            .toList();
+        for (final feedUrl in enabledFeeds) {
           if (added >= maxNewPerRun || !hasRoom()) break;
-          final autoInbox = showSettings[show.feedUrl]?.autoAddToInbox ?? true;
-          if (!autoInbox) continue;
-
           try {
-            await podcastService.refreshFeedIntoDb(show.feedUrl, db);
-            final episodes = await db.getCachedEpisodes(show.feedUrl, limit: 50);
-            for (final ep in episodes) {
-              if (added >= maxNewPerRun || !hasRoom()) break;
-              final st = epStates[ep.id];
-              final inInbox = st == null || st.inboxState != -1;
-              if (!inInbox) continue;
-              if (downloadManager.state.isDownloaded(ep.id) ||
-                  downloadManager.state.isDownloading(ep.id)) {
-                continue;
-              }
-              await downloadManager.downloadTrack(
-                ep,
-                maxCapMb: capMb,
-                isSmart: true,
-              );
-              if (downloadManager.state.isDownloaded(ep.id)) {
-                added++;
-              }
-            }
+            await podcastService.refreshFeedIntoDb(feedUrl, db);
           } catch (_) {}
+        }
+        if (enabledFeeds.isNotEmpty) {
+          final inboxEps = await db
+              .watchCachedInboxEpisodes(enabledFeeds, episodeStates: epStates)
+              .first;
+          for (final ep in inboxEps) {
+            if (added >= maxNewPerRun || !hasRoom()) break;
+            final st = epStates[ep.id];
+            if (st?.played == true || st?.inboxState == -1) continue;
+            if (downloadManager.state.isDownloaded(ep.id) ||
+                downloadManager.state.isDownloading(ep.id)) {
+              continue;
+            }
+            await downloadManager.downloadTrack(
+              ep,
+              maxCapMb: capMb,
+              isSmart: true,
+            );
+            if (downloadManager.state.isDownloaded(ep.id)) {
+              added++;
+            }
+          }
         }
       }
 

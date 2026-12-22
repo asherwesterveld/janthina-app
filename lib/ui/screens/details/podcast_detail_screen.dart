@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../theme/app_theme.dart';
@@ -90,9 +91,13 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
         builder: (_) => _PodcastSettingsSheet(
           title: widget.show.title,
           initialAutoInbox: cfg.autoAddToInbox,
+          initialDisableAdSkip: ref
+              .read(appStorageProvider)
+              .isAdSkipDisabledForFeed(widget.show.feedUrl),
           initialSpeed: speed,
           onSave: ({
             required bool autoAddToInbox,
+            required bool disableAdSkip,
             required double defaultSpeed,
           }) async {
             await db.saveShowSettings(
@@ -101,6 +106,9 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
               autoDownload: false,
               defaultSpeed: defaultSpeed,
             );
+            await ref
+                .read(appStorageProvider)
+                .setAdSkipDisabledForFeed(widget.show.feedUrl, disableAdSkip);
             ref.invalidate(podcastInboxProvider);
           },
           onKeepLatest3: () async {
@@ -538,13 +546,21 @@ class _PodcastEpisodeRow extends ConsumerWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      isPlayed
-                          ? 'Played'
-                          : (savedPos > const Duration(seconds: 5)
-                              ? 'Resume ${formatDuration(savedPos)} / ${formatDuration(episode.duration)}'
-                              : (episode.duration > Duration.zero
-                                  ? formatDuration(episode.duration)
-                                  : 'Play episode')),
+                      [
+                        if (episode.publishedAt != null)
+                          DateFormat.yMMMd()
+                              .format(episode.publishedAt!.toLocal()),
+                        if (isPlayed)
+                          'Played'
+                        else if (savedPos > const Duration(seconds: 5))
+                          'Resume ${formatDuration(savedPos)} / ${formatDuration(episode.duration)}'
+                        else if (episode.duration > Duration.zero)
+                          formatDuration(episode.duration)
+                        else
+                          'Play episode',
+                      ].join(' • '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -632,6 +648,7 @@ class _PodcastSettingsSheet extends StatefulWidget {
   const _PodcastSettingsSheet({
     required this.title,
     required this.initialAutoInbox,
+    required this.initialDisableAdSkip,
     required this.initialSpeed,
     required this.onSave,
     this.onKeepLatest3,
@@ -640,9 +657,11 @@ class _PodcastSettingsSheet extends StatefulWidget {
 
   final String title;
   final bool initialAutoInbox;
+  final bool initialDisableAdSkip;
   final double initialSpeed;
   final Future<void> Function({
     required bool autoAddToInbox,
+    required bool disableAdSkip,
     required double defaultSpeed,
   }) onSave;
   final Future<void> Function()? onKeepLatest3;
@@ -654,6 +673,7 @@ class _PodcastSettingsSheet extends StatefulWidget {
 
 class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
   late bool _autoInbox;
+  late bool _disableAdSkip;
   late double _speed;
   late final TextEditingController _speedCtrl;
 
@@ -661,6 +681,7 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
   void initState() {
     super.initState();
     _autoInbox = widget.initialAutoInbox;
+    _disableAdSkip = widget.initialDisableAdSkip;
     _speed = widget.initialSpeed;
     _speedCtrl = TextEditingController(text: _speed.toStringAsFixed(2));
   }
@@ -675,6 +696,7 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
     unawaited(
       widget.onSave(
         autoAddToInbox: _autoInbox,
+        disableAdSkip: _disableAdSkip,
         defaultSpeed: _speed,
       ),
     );
@@ -704,6 +726,17 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
               value: _autoInbox,
               onChanged: (v) {
                 setState(() => _autoInbox = v);
+                _save();
+              },
+            ),
+            SwitchListTile(
+              title: const Text("Don't analyze for ads"),
+              subtitle: const Text(
+                'Skip automatic ad detection for ad-free shows',
+              ),
+              value: _disableAdSkip,
+              onChanged: (v) {
+                setState(() => _disableAdSkip = v);
                 _save();
               },
             ),

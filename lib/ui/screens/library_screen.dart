@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,9 +49,14 @@ enum _LibrarySort {
 }
 
 class LibraryScreen extends ConsumerStatefulWidget {
-  const LibraryScreen({super.key, required this.onOpenLogin});
+  const LibraryScreen({
+    super.key,
+    required this.onOpenLogin,
+    this.resetTickListenable,
+  });
 
   final VoidCallback onOpenLogin;
+  final ValueListenable<int>? resetTickListenable;
 
   @override
   ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
@@ -122,10 +128,40 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (ref.read(settingsProvider).offlineMode) {
       _scope = _LibraryScope.downloads;
     }
+    widget.resetTickListenable?.addListener(_onLibraryTabRetap);
+  }
+
+  @override
+  void didUpdateWidget(covariant LibraryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.resetTickListenable != widget.resetTickListenable) {
+      oldWidget.resetTickListenable?.removeListener(_onLibraryTabRetap);
+      widget.resetTickListenable?.addListener(_onLibraryTabRetap);
+    }
+  }
+
+  void _onLibraryTabRetap() {
+    if (!mounted) return;
+    setState(() {
+      _scope = ref.read(settingsProvider).offlineMode
+          ? _LibraryScope.downloads
+          : _LibraryScope.all;
+      _category = null;
+    });
+    if (_scrollController.hasClients) {
+      unawaited(
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
   }
 
   @override
   void dispose() {
+    widget.resetTickListenable?.removeListener(_onLibraryTabRetap);
     _scrollController.dispose();
     super.dispose();
   }

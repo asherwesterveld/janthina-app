@@ -64,6 +64,7 @@ class AppStorage {
   String get _audiobookLibIdKey => scope.key('jf_books_lib_id_v1');
   String get _homeFeedCacheKey => scope.key('home_feed_cache_v1');
   String get _deletedPodcastsKey => scope.key('plugin_deleted_podcasts_v1');
+  String get _adSkipDisabledFeedsKey => scope.key('ad_skip_disabled_feeds_v1');
   String get _followedArtistsKey => scope.key('followed_artists_v1');
   String get _followedArtistsUpdatedAtKey => scope.key('followed_artists_updated_at_v1');
   String get _dislikedTrackIdsKey => scope.key('disliked_track_ids_v1');
@@ -254,6 +255,27 @@ class AppStorage {
 
   Future<void> clearPluginSyncState() async {
     await _prefs.remove(_lastPodcastSyncKey);
+  }
+
+  Set<String> getAdSkipDisabledFeeds() {
+    final list = _prefs.getStringList(_adSkipDisabledFeedsKey);
+    return list == null ? <String>{} : list.toSet();
+  }
+
+  bool isAdSkipDisabledForFeed(String feedUrl) {
+    if (feedUrl.isEmpty) return false;
+    return getAdSkipDisabledFeeds().contains(feedUrl);
+  }
+
+  Future<void> setAdSkipDisabledForFeed(String feedUrl, bool disabled) async {
+    if (feedUrl.isEmpty) return;
+    final set = getAdSkipDisabledFeeds();
+    if (disabled) {
+      set.add(feedUrl);
+    } else {
+      set.remove(feedUrl);
+    }
+    await _prefs.setStringList(_adSkipDisabledFeedsKey, set.toList());
   }
 
   /// Read credentials before opening *any* user database or starting background

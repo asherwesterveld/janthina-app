@@ -29,6 +29,7 @@ class _AppShellState extends ConsumerState<AppShell>
   final ValueNotifier<int> _tabIndexNotifier = ValueNotifier<int>(0);
   final ValueNotifier<int> _searchFocusTickNotifier = ValueNotifier<int>(0);
   final ValueNotifier<int> _homeResetTickNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<int> _libraryResetTickNotifier = ValueNotifier<int>(0);
 
   final List<GlobalKey<NavigatorState>> _tabNavKeys = [
     GlobalKey<NavigatorState>(),
@@ -77,6 +78,7 @@ class _AppShellState extends ConsumerState<AppShell>
     _tabIndexNotifier.dispose();
     _searchFocusTickNotifier.dispose();
     _homeResetTickNotifier.dispose();
+    _libraryResetTickNotifier.dispose();
     super.dispose();
   }
 
@@ -156,6 +158,8 @@ class _AppShellState extends ConsumerState<AppShell>
         _homeResetTickNotifier.value++;
       } else if (index == 1) {
         _searchFocusTickNotifier.value++;
+      } else if (index == 2) {
+        _libraryResetTickNotifier.value++;
       }
     } else {
       setState(() {
@@ -281,6 +285,7 @@ class _AppShellState extends ConsumerState<AppShell>
                     2,
                     LibraryScreen(
                       onOpenLogin: () => setState(() => _skippedLogin = false),
+                      resetTickListenable: _libraryResetTickNotifier,
                     ),
                   )
                 else
