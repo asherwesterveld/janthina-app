@@ -2080,12 +2080,103 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               fg: fg,
                               fgMuted: fgMuted,
                             ),
-                          _PlayerPanel.info => LongFormInfoPanel(
+                          _PlayerPanel.info => Column(
                               key: ValueKey('info_${track.id}'),
-                              track: track,
-                              fg: fg,
-                              fgMuted: fgMuted,
-                              accent: accent,
+                              children: [
+                                if (track.kind == MediaKind.podcast)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor: fg,
+                                              side: BorderSide(
+                                                color: fgMuted.withValues(alpha: 0.35),
+                                              ),
+                                              padding: const EdgeInsets.symmetric(
+                                                vertical: 8,
+                                                horizontal: 10,
+                                              ),
+                                            ),
+                                            icon: const Icon(
+                                              Icons.auto_awesome_rounded,
+                                              size: 16,
+                                            ),
+                                            label: const Text(
+                                              'Analyze for Ads',
+                                              style: TextStyle(fontSize: 12),
+                                            ),
+                                            onPressed: () async {
+                                              final adSkip = ref.read(
+                                                adSkipServiceProvider,
+                                              );
+                                              if (adSkip == null) return;
+                                              _showPlayerToast(
+                                                'Analyzing episode for ads...',
+                                              );
+                                              final localPath = ref
+                                                  .read(downloadManagerProvider)
+                                                  .getLocalPath(track.id);
+                                              final segs = await adSkip
+                                                  .analyzeEpisode(
+                                                track,
+                                                localFilePath: localPath,
+                                                forceImmediate: true,
+                                              );
+                                              if (!mounted) return;
+                                              _showPlayerToast(
+                                                segs.isEmpty
+                                                    ? 'No ad segments detected yet'
+                                                    : 'Found ${segs.length} ad segment${segs.length == 1 ? '' : 's'}',
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor: accent,
+                                              side: BorderSide(
+                                                color: accent.withValues(alpha: 0.55),
+                                              ),
+                                              padding: const EdgeInsets.symmetric(
+                                                vertical: 8,
+                                                horizontal: 10,
+                                              ),
+                                            ),
+                                            icon: const Icon(
+                                              Icons.flag_rounded,
+                                              size: 16,
+                                            ),
+                                            label: const Text(
+                                              'Mark as Ad (-45s)',
+                                              style: TextStyle(fontSize: 12),
+                                            ),
+                                            onPressed: () async {
+                                              await handler
+                                                  .markRecentPodcastWindowAsAd();
+                                              if (!mounted) return;
+                                              _showPlayerToast(
+                                                'Marked last 45s as ad',
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                Expanded(
+                                  child: LongFormInfoPanel(
+                                    track: track,
+                                    fg: fg,
+                                    fgMuted: fgMuted,
+                                    accent: accent,
+                                  ),
+                                ),
+                              ],
                             ),
                           _PlayerPanel.chapters => ChaptersTranscriptPanel(
                               key: ValueKey('chapters_${track.id}'),

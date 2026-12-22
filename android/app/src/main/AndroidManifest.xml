@@ -62,6 +62,8 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="app.janthina.player.WIDGET_PLAY_PAUSE" />
                 <action android:name="app.janthina.player.WIDGET_FAVORITE" />
+                <action android:name="app.janthina.player.WIDGET_REWIND_10" />
+                <action android:name="app.janthina.player.WIDGET_PLAY_TILE" />
                 <action android:name="app.janthina.player.WIDGET_NEXT" />
             </intent-filter>
             <meta-data
@@ -91,5 +93,6 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
         </intent>
+        <package android:name="com.google.android.aicore" />
     </queries>
 </manifest>

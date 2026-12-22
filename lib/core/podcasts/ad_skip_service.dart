@@ -102,6 +102,18 @@ class AdSkipService {
     }
   }
 
+  Future<String> testGeminiNano() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return 'error:Unsupported:Android only';
+    }
+    try {
+      return (await _channel.invokeMethod<String>('testGeminiNano')) ??
+          'error:Empty:No response';
+    } catch (e) {
+      return 'error:${e.runtimeType}:$e';
+    }
+  }
+
   Future<void> onPodcastDownloaded(
     AudioTrack episode,
     String localPath, {

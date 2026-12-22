@@ -6,6 +6,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -54,16 +55,41 @@ object AdSkipBridge {
                 scope.launch {
                     val statusStr = try {
                         val client = Generation.getClient()
-                        when (client.checkStatus()) {
+                        when (val status = client.checkStatus()) {
                             FeatureStatus.AVAILABLE -> "available"
                             FeatureStatus.DOWNLOADABLE -> "downloadable"
                             FeatureStatus.DOWNLOADING -> "downloading"
-                            else -> "unavailable"
+                            FeatureStatus.UNAVAILABLE -> {
+                                Log.w("AdSkipBridge", "AICore checkStatus returned UNAVAILABLE")
+                                "unavailable"
+                            }
+                            else -> {
+                                Log.w("AdSkipBridge", "AICore checkStatus returned unknown code: $status")
+                                "unavailable"
+                            }
                         }
-                    } catch (_: Throwable) {
-                        "unavailable"
+                    } catch (e: Throwable) {
+                        Log.w("AdSkipBridge", "AICore checkStatus failed", e)
+                        "error:${e.javaClass.simpleName}:${e.message ?: ""}"
                     }
                     mainHandler.post { result.success(statusStr) }
+                }
+            }
+
+            "testGeminiNano" -> {
+                scope.launch {
+                    val startMs = System.currentTimeMillis()
+                    val output = try {
+                        val client = Generation.getClient()
+                        val response = client.generateContent("Reply with the single word READY.")
+                        val text = response.candidates.firstOrNull()?.text?.trim() ?: "(empty)"
+                        val elapsed = System.currentTimeMillis() - startMs
+                        "ok:${elapsed}ms:$text"
+                    } catch (e: Throwable) {
+                        Log.w("AdSkipBridge", "Gemini Nano test failed", e)
+                        "error:${e.javaClass.simpleName}:${e.message ?: ""}"
+                    }
+                    mainHandler.post { result.success(output) }
                 }
             }
 
@@ -96,7 +122,8 @@ object AdSkipBridge {
                         val client = Generation.getClient()
                         val response = client.generateContent(prompt)
                         response.candidates.firstOrNull()?.text ?: ""
-                    } catch (_: Throwable) {
+                    } catch (e: Throwable) {
+                        Log.w("AdSkipBridge", "Gemini Nano generateContent failed", e)
                         ""
                     }
                     mainHandler.post { result.success(text) }

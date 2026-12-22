@@ -11,3 +11,8 @@
 
 # Background Downloader
 -keep class com.bbflight.background_downloader.** { *; }
+
+# ML Kit GenAI / Android AICore
+-keep class com.google.mlkit.genai.** { *; }
+-keep class com.google.android.apps.aicore.** { *; }
+-keep class com.google.android.aicore.** { *; }

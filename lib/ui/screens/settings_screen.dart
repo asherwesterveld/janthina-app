@@ -285,36 +285,57 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Future.value('unavailable'),
             builder: (context, snap) {
               final status = snap.data ?? 'checking...';
+              final isError = status.startsWith('error:');
               final label = switch (status) {
-                'available' => 'Ready on Tensor NPU (Gemini Nano)',
+                'available' => 'Ready on Tensor NPU — tap to run a quick test',
                 'downloadable' => 'Downloadable — tap to download via AICore',
                 'downloading' => 'Downloading Gemini Nano model...',
                 'checking...' => 'Checking Android AICore...',
+                _ when isError =>
+                  'AICore error: ${status.substring('error:'.length)}',
                 _ => 'Unavailable — using local fingerprints & heuristics',
               };
               return ListTile(
                 leading: const Icon(Icons.memory_rounded),
                 title: const Text('Gemini Nano (Android AICore)'),
                 subtitle: Text(label),
-                onTap: status == 'downloadable'
-                    ? () async {
-                        final ok = await ref
-                                .read(adSkipServiceProvider)
-                                ?.downloadAiCoreModel() ??
-                            false;
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                ok
-                                    ? 'Gemini Nano downloaded'
-                                    : 'AICore download failed',
-                              ),
+                onTap: switch (status) {
+                  'available' => () async {
+                      final res = await ref
+                              .read(adSkipServiceProvider)
+                              ?.testGeminiNano() ??
+                          'error:Unavailable:Service missing';
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              res.startsWith('ok:')
+                                  ? 'Gemini Nano OK (${res.substring(3)})'
+                                  : 'Gemini Nano test failed: $res',
                             ),
-                          );
-                        }
+                          ),
+                        );
                       }
-                    : null,
+                    },
+                  'downloadable' => () async {
+                      final ok = await ref
+                              .read(adSkipServiceProvider)
+                              ?.downloadAiCoreModel() ??
+                          false;
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok
+                                  ? 'Gemini Nano downloaded'
+                                  : 'AICore download failed',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                  _ => null,
+                },
               );
             },
           ),
