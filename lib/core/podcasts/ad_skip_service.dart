@@ -132,7 +132,8 @@ class AdSkipService {
   final LibraryDb libraryDb;
   final MethodChannel _channel;
   VoidCallback? onSegmentsUpdated;
-  Future<void> Function()? onChargingSweepRequested;
+  Future<void> Function({bool ignoreCharging})? onChargingSweepRequested;
+  final ValueNotifier<bool> sweepRunningNotifier = ValueNotifier<bool>(false);
   bool _sweepRunning = false;
 
   static const _sponsorPatterns = <String>[
@@ -209,13 +210,15 @@ class AdSkipService {
     } catch (_) {}
   }
 
-  Future<void> runChargingSweep() async {
+  Future<void> runChargingSweep({bool ignoreCharging = false}) async {
     if (_sweepRunning) return;
     _sweepRunning = true;
+    sweepRunningNotifier.value = true;
     try {
-      await onChargingSweepRequested?.call();
+      await onChargingSweepRequested?.call(ignoreCharging: ignoreCharging);
     } finally {
       _sweepRunning = false;
+      sweepRunningNotifier.value = false;
       try {
         await _channel.invokeMethod<bool>('notifyChargingSweepComplete');
       } catch (_) {}

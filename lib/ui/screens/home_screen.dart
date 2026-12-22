@@ -452,7 +452,74 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               inboxEpisodes: inboxEpisodes,
             ),
           ],
-          const _SectionTitle('Podcast inbox'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 12, 10),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Podcast inbox',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                ),
+                if (inboxEpisodes.isNotEmpty)
+                  Builder(
+                    builder: (context) {
+                      final adSkip = ref.read(adSkipServiceProvider);
+                      if (adSkip == null) return const SizedBox.shrink();
+                      return ValueListenableBuilder<bool>(
+                        valueListenable: adSkip.sweepRunningNotifier,
+                        builder: (context, running, _) {
+                          return FilledButton.tonalIcon(
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                            ),
+                            onPressed: running
+                                ? null
+                                : () {
+                                    unawaited(
+                                      adSkip.runChargingSweep(
+                                        ignoreCharging: true,
+                                      ),
+                                    );
+                                    showAppToast(
+                                      context,
+                                      ref,
+                                      'Downloading & analyzing inbox episodes...',
+                                    );
+                                  },
+                            icon: running
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.download_for_offline_rounded,
+                                    size: 16,
+                                  ),
+                            label: Text(
+                              running ? 'Analyzing...' : 'Download & Analyze',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
           if (inboxEpisodes.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

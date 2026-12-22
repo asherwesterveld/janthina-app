@@ -176,11 +176,15 @@ class _RuntimeHost {
 
     final podcastService = PodcastService();
     final adSkipService = AdSkipService(libraryDb: libraryDb);
-    adSkipService.onChargingSweepRequested = () async {
+    adSkipService.onChargingSweepRequested = ({bool ignoreCharging = false}) async {
       final cfg = storage.loadSettings();
-      if (!cfg.smartAdSkipEnabled) return;
-      if (cfg.adSkipChargingOnly && !await adSkipService.isCharging()) return;
-      AppLogger.instance.log('AdSkip charging sweep started');
+      if (!ignoreCharging && !cfg.smartAdSkipEnabled) return;
+      if (!ignoreCharging && cfg.adSkipChargingOnly && !await adSkipService.isCharging()) return;
+      AppLogger.instance.log(
+        ignoreCharging
+            ? 'AdSkip manual download & analyze started'
+            : 'AdSkip charging sweep started',
+      );
       try {
         final shows = await libraryDb.getPodcasts();
         for (final show in shows) {
@@ -188,7 +192,7 @@ class _RuntimeHost {
             await podcastService.refreshFeedIntoDb(show.feedUrl, libraryDb);
           } catch (_) {}
         }
-        if (cfg.autoDownloadPodcastInbox) {
+        if (ignoreCharging || cfg.autoDownloadPodcastInbox) {
           final epStates = await libraryDb.getEpisodeStates();
           final inboxEps = await libraryDb
               .watchCachedInboxEpisodes(
@@ -198,9 +202,12 @@ class _RuntimeHost {
               .first;
           for (final ep in inboxEps) {
             if (!downloads.state.isDownloaded(ep.id)) {
-              unawaited(
-                downloads.downloadTrack(ep, maxCapMb: cfg.smartDownloadCapMb),
-              );
+              try {
+                await downloads.downloadTrack(
+                  ep,
+                  maxCapMb: cfg.smartDownloadCapMb,
+                );
+              } catch (_) {}
             }
           }
         }
@@ -213,7 +220,9 @@ class _RuntimeHost {
             .toList();
         for (final dl in downloaded) {
           if (analyzedIds.contains(dl.trackId)) continue;
-          if (cfg.adSkipChargingOnly && !await adSkipService.isCharging()) {
+          if (!ignoreCharging &&
+              cfg.adSkipChargingOnly &&
+              !await adSkipService.isCharging()) {
             AppLogger.instance.log('AdSkip charging sweep paused (unplugged)');
             break;
           }
