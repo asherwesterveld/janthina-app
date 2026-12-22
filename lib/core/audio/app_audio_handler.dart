@@ -162,8 +162,13 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   AdSkipService? _adSkipService;
   final ValueNotifier<SkippedAdNotice?> skippedAdNotifier =
       ValueNotifier<SkippedAdNotice?>(null);
+  final ValueNotifier<List<PodcastAdSegment>> activeAdSegmentsNotifier =
+      ValueNotifier<List<PodcastAdSegment>>(const []);
+  final ValueNotifier<PodcastAdSegment?> activeManualSkipAdNotifier =
+      ValueNotifier<PodcastAdSegment?>(null);
   List<PodcastAdSegment> _activeAdSegments = const [];
   String? _loadedAdSegmentsEpisodeId;
+  final Set<String> _autoSkippedOnceThisSession = {};
   final Set<String> _undoneSegmentIdsThisSession = {};
   int _lastAdSkipCheckMs = -1;
   int? _scrubSessionStartMs;
@@ -177,49 +182,103 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       final track = _snapshot.currentTrack;
       if (track != null && track.kind == MediaKind.podcast) {
         unawaited(_loadAdSegmentsForEpisode(track.id));
+      } else {
+        _activeAdSegments = const [];
+        activeAdSegmentsNotifier.value = const [];
+        activeManualSkipAdNotifier.value = null;
       }
     };
   }
 
   Future<void> _loadAdSegmentsForEpisode(String episodeId) async {
     if (_libraryDb == null) return;
+    if (_loadedAdSegmentsEpisodeId != episodeId) {
+      _autoSkippedOnceThisSession.clear();
+      _undoneSegmentIdsThisSession.clear();
+    }
     final segs = await _libraryDb.getAdSegments(episodeId);
     if (_snapshot.currentTrack?.id == episodeId) {
       _activeAdSegments = segs;
       _loadedAdSegmentsEpisodeId = episodeId;
+      activeAdSegmentsNotifier.value =
+          segs.where((s) => s.status == 'active').toList(growable: false);
+      _checkAdSkipAtPosition(positionNotifier.value, force: true);
     }
   }
 
-  void _checkAdSkipAtPosition(Duration pos) {
-    if (!_settings.smartAdSkipEnabled || !_engine.isPlaying) return;
+  void _checkAdSkipAtPosition(Duration pos, {bool force = false}) {
     final track = _snapshot.currentTrack;
-    if (track == null || track.kind != MediaKind.podcast) return;
+    if (track == null || track.kind != MediaKind.podcast) {
+      if (activeAdSegmentsNotifier.value.isNotEmpty) {
+        activeAdSegmentsNotifier.value = const [];
+      }
+      if (activeManualSkipAdNotifier.value != null) {
+        activeManualSkipAdNotifier.value = null;
+      }
+      return;
+    }
     if (_loadedAdSegmentsEpisodeId != track.id) {
       _loadedAdSegmentsEpisodeId = track.id;
+      _activeAdSegments = const [];
+      activeAdSegmentsNotifier.value = const [];
+      activeManualSkipAdNotifier.value = null;
       unawaited(_loadAdSegmentsForEpisode(track.id));
       return;
     }
-    if (_activeAdSegments.isEmpty) return;
+    if (_activeAdSegments.isEmpty) {
+      if (activeManualSkipAdNotifier.value != null) {
+        activeManualSkipAdNotifier.value = null;
+      }
+      return;
+    }
     final posMs = pos.inMilliseconds;
-    if ((posMs - _lastAdSkipCheckMs).abs() < 400) return;
+    if (!force && (posMs - _lastAdSkipCheckMs).abs() < 300) return;
     _lastAdSkipCheckMs = posMs;
 
+    PodcastAdSegment? insideSeg;
     for (final seg in _activeAdSegments) {
-      if (seg.status == 'undone' || _undoneSegmentIdsThisSession.contains(seg.id)) {
-        continue;
-      }
+      if (seg.status != 'active') continue;
       if (posMs >= seg.startMs && posMs < seg.endMs - 1500) {
-        skippedAdNotifier.value = SkippedAdNotice(
-          episodeId: track.id,
-          segmentId: seg.id,
-          startMs: seg.startMs,
-          endMs: seg.endMs,
-          snippet: seg.snippet,
-        );
-        unawaited(seek(Duration(milliseconds: seg.endMs)));
+        insideSeg = seg;
         break;
       }
     }
+
+    if (insideSeg == null) {
+      if (activeManualSkipAdNotifier.value != null) {
+        activeManualSkipAdNotifier.value = null;
+      }
+      return;
+    }
+
+    final shouldAutoSkip = _settings.smartAdSkipEnabled &&
+        _engine.isPlaying &&
+        !_autoSkippedOnceThisSession.contains(insideSeg.id) &&
+        !_undoneSegmentIdsThisSession.contains(insideSeg.id);
+
+    if (shouldAutoSkip) {
+      _autoSkippedOnceThisSession.add(insideSeg.id);
+      activeManualSkipAdNotifier.value = null;
+      skippedAdNotifier.value = SkippedAdNotice(
+        episodeId: track.id,
+        segmentId: insideSeg.id,
+        startMs: insideSeg.startMs,
+        endMs: insideSeg.endMs,
+        snippet: insideSeg.snippet,
+      );
+      unawaited(seek(Duration(milliseconds: insideSeg.endMs)));
+    } else {
+      if (activeManualSkipAdNotifier.value?.id != insideSeg.id) {
+        activeManualSkipAdNotifier.value = insideSeg;
+      }
+    }
+  }
+
+  Future<void> skipActiveManualAd() async {
+    final seg = activeManualSkipAdNotifier.value;
+    if (seg == null) return;
+    activeManualSkipAdNotifier.value = null;
+    await seek(Duration(milliseconds: seg.endMs));
   }
 
   Future<void> undoLastSkippedAd() async {
@@ -1717,6 +1776,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     }
     _finishedEntry = null;
     positionNotifier.value = position;
+    _checkAdSkipAtPosition(position, force: true);
     _persistLastPlaybackState(positionOverride: position);
     if (track.kind.isLongForm) unawaited(_saveResumePos(track.id, position));
     _emit(_snapshot.copyWith(position: position, clearCompletedLongForm: true));

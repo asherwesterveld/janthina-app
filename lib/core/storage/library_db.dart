@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:drift/drift.dart';
 import '../models/media_models.dart';
+import '../podcasts/podcast_service.dart' show TranscriptCue;
 import 'app_database.dart';
 
 class PodcastShowSettings {
@@ -1488,12 +1490,69 @@ class LibraryDb {
     await _db.into(_db.podcastShowPriors).insertOnConflictUpdate(entry);
   }
 
+  Future<PodcastLocalTranscript?> getLocalTranscript(String episodeId) {
+    return (_db.select(_db.podcastLocalTranscripts)
+          ..where((t) => t.episodeId.equals(episodeId)))
+        .getSingleOrNull();
+  }
+
+  Future<void> upsertLocalTranscript({
+    required String episodeId,
+    required String source,
+    required List<TranscriptCue> cues,
+    String offsetSummary = '',
+  }) async {
+    final payload = jsonEncode([
+      for (final c in cues)
+        {
+          's': c.startTime.inMilliseconds,
+          't': c.text,
+          if (c.speaker != null && c.speaker!.isNotEmpty) 'sp': c.speaker,
+        },
+    ]);
+    await _db.into(_db.podcastLocalTranscripts).insertOnConflictUpdate(
+          PodcastLocalTranscriptsCompanion.insert(
+            episodeId: episodeId,
+            source: source,
+            cuesJson: payload,
+            offsetSummary: Value(offsetSummary),
+            updatedAt: _nowMs(),
+          ),
+        );
+  }
+
+  static List<TranscriptCue> decodeTranscriptCues(String cuesJson) {
+    try {
+      final decoded = jsonDecode(cuesJson);
+      if (decoded is! List) return const [];
+      final out = <TranscriptCue>[];
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final s = (item['s'] as num?)?.toInt() ?? 0;
+        final t = (item['t'] as String?) ?? '';
+        if (t.trim().isEmpty) continue;
+        final sp = item['sp'] as String?;
+        out.add(
+          TranscriptCue(
+            startTime: Duration(milliseconds: s < 0 ? 0 : s),
+            text: t,
+            speaker: sp,
+          ),
+        );
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<void> clearAllAdSkipData() async {
     await _db.transaction(() async {
       await _db.delete(_db.podcastAdSegments).go();
       await _db.delete(_db.podcastAdExamples).go();
       await _db.delete(_db.podcastAdFingerprints).go();
       await _db.delete(_db.podcastShowPriors).go();
+      await _db.delete(_db.podcastLocalTranscripts).go();
     });
   }
 }

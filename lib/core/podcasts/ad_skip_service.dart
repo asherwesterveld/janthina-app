@@ -29,6 +29,24 @@ class AdRange {
   final double confidence;
 }
 
+/// Matched anchor point aligning an audio timestamp in the actual MP3
+/// against its corresponding cue timestamp in the clean RSS transcript.
+class AnchorMatch {
+  const AnchorMatch({
+    required this.audioMs,
+    required this.rssMs,
+    required this.score,
+    this.spokenText = '',
+  });
+
+  final int audioMs;
+  final int rssMs;
+  final double score;
+  final String spokenText;
+
+  int get offsetMs => audioMs - rssMs;
+}
+
 /// Diagnostic breakdown returned by [AdSkipService.analyzeEpisodeDetailed].
 class AdAnalysisReport {
   const AdAnalysisReport({
@@ -185,6 +203,54 @@ class AdSkipService {
     }
   }
 
+  Future<Map<String, dynamic>> checkSpeechStatus() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return const {'available': false, 'status': 'unsupported', 'mode': 'none'};
+    }
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'checkSpeechStatus',
+      );
+      if (raw == null) {
+        return const {'available': false, 'status': 'null', 'mode': 'none'};
+      }
+      return Map<String, dynamic>.from(raw);
+    } catch (e) {
+      return {'available': false, 'status': 'error:$e', 'mode': 'none'};
+    }
+  }
+
+  Future<String?> transcribeAudioWindow(
+    String filePath, {
+    required int startMs,
+    int durationMs = 18000,
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'transcribeAudioWindow',
+        {
+          'filePath': filePath,
+          'startMs': startMs,
+          'durationMs': durationMs,
+        },
+      );
+      if (raw == null) return null;
+      final ok = raw['ok'] == true;
+      final text = (raw['text'] as String?)?.trim() ?? '';
+      if (!ok && text.isEmpty) {
+        AppLogger.instance.log(
+          'AdSkip STT @ ${startMs ~/ 1000}s failed: ${raw['error']}',
+        );
+        return null;
+      }
+      return text;
+    } catch (e) {
+      AppLogger.instance.log('AdSkip STT @ ${startMs ~/ 1000}s error: $e');
+      return null;
+    }
+  }
+
   Future<void> onPodcastDownloaded(
     AudioTrack episode,
     String localPath, {
@@ -259,7 +325,7 @@ class AdSkipService {
     final notes = <String>[];
     var durationMs = episode.duration.inMilliseconds;
     final sponsors = extractSponsorsFromShowNotes(description);
-    final effectiveCues = cues ?? const <TranscriptCue>[];
+    var effectiveCues = cues ?? const <TranscriptCue>[];
     var fpHitCount = 0;
     var gapHitCount = 0;
     var geminiHitCount = 0;
@@ -268,6 +334,7 @@ class AdSkipService {
     var aiStatus = 'not_checked';
     var hadLocalFile = false;
     var rmsPer5Sec = const <double>[];
+    var allBoundariesMs = <int>[];
 
     // Stage 1 & 2: Native audio boundary + fingerprint + RMS envelope pass
     if (!kIsWeb &&
@@ -285,15 +352,22 @@ class AdSkipService {
           durationMs = (map['durationMs'] as num?)?.toInt() ?? durationMs;
           final rawRms = (map['rmsPer5Sec'] as List<dynamic>?) ?? const [];
           rmsPer5Sec = rawRms.whereType<num>().map((n) => n.toDouble()).toList();
+          final silList = ((map['silenceBoundariesMs'] as List<dynamic>?) ?? const [])
+              .whereType<num>()
+              .map((n) => n.toInt())
+              .toList();
+          final musList = ((map['musicBoundariesMs'] as List<dynamic>?) ?? const [])
+              .whereType<num>()
+              .map((n) => n.toInt())
+              .toList();
+          allBoundariesMs = [...silList, ...musList]..sort();
           final fpHits = await _matchFingerprints(map);
           fpHitCount = fpHits.length;
           detected.addAll(fpHits);
           await _updateShowPriorBoundaries(feedUrl, map);
-          final silCount = ((map['silenceBoundariesMs'] as List<dynamic>?) ?? const []).length;
-          final musCount = ((map['musicBoundariesMs'] as List<dynamic>?) ?? const []).length;
           notes.add(
             'Audio envelope: ${rmsPer5Sec.length}x5s buckets, '
-            '$silCount silence gaps, $musCount music shifts',
+            '${silList.length} silence gaps, ${musList.length} music shifts',
           );
         } else {
           notes.add('Native audio scan returned null for downloaded file');
@@ -305,25 +379,87 @@ class AdSkipService {
       notes.add('Episode not downloaded locally — skipped audio/fingerprint scan');
     }
 
-    // Stage 2b: Dynamic Ad Insertion (DAI) transcript-gap detection & drift diagnostic
+    // Stage 2b: On-device Speech Recognition DAI anchor alignment & transcript remapping
+    if (hadLocalFile && localFilePath != null && localFilePath.isNotEmpty && durationMs > 0) {
+      final speechStatus = await checkSpeechStatus();
+      final speechState = (speechStatus['status'] as String?) ?? 'unknown';
+      final speechMode = (speechStatus['mode'] as String?) ?? 'none';
+      notes.add('On-device STT: $speechState ($speechMode)');
+
+      final canTryStt = speechState == 'available' || speechState == 'downloadable';
+      if (canTryStt && effectiveCues.isNotEmpty) {
+        final alignResult = await _alignRssTranscriptWithAudio(
+          filePath: localFilePath,
+          rssCues: effectiveCues,
+          durationMs: durationMs,
+          boundariesMs: allBoundariesMs,
+        );
+        notes.addAll(alignResult.notes);
+        if (alignResult.daiRanges.isNotEmpty) {
+          gapHitCount += alignResult.daiRanges.length;
+          detected.addAll(alignResult.daiRanges);
+        }
+        if (alignResult.remappedCues != null && alignResult.remappedCues!.isNotEmpty) {
+          effectiveCues = alignResult.remappedCues!;
+          await libraryDb.upsertLocalTranscript(
+            episodeId: episode.id,
+            source: 'rss_remapped',
+            cues: effectiveCues,
+            offsetSummary: alignResult.offsetSummary,
+          );
+        }
+      } else if (canTryStt && effectiveCues.isEmpty) {
+        final cached = await libraryDb.getLocalTranscript(episode.id);
+        final cachedCues = cached != null
+            ? LibraryDb.decodeTranscriptCues(cached.cuesJson)
+            : const <TranscriptCue>[];
+        if (cachedCues.isNotEmpty) {
+          effectiveCues = cachedCues;
+          notes.add(
+            'Reused cached on-device transcript (${cachedCues.length} cues)',
+          );
+        } else {
+          final generated = await _generateOnDeviceTranscript(
+            filePath: localFilePath,
+            durationMs: durationMs,
+          );
+          if (generated.isNotEmpty) {
+            effectiveCues = generated;
+            await libraryDb.upsertLocalTranscript(
+              episodeId: episode.id,
+              source: 'on_device',
+              cues: generated,
+              offsetSummary: 'generated:${generated.length}',
+            );
+            notes.add(
+              'Generated on-device transcript (${generated.length} cues)',
+            );
+          } else {
+            notes.add('On-device transcript generation returned 0 cues');
+          }
+        }
+      }
+    }
+
+    // Stage 2c: Fallback RMS transcript-gap diagnostic when no DAI anchors matched
     if (effectiveCues.isNotEmpty) {
       final lastCueMs = effectiveCues.last.startTime.inMilliseconds;
       if (durationMs > 0 && durationMs - lastCueMs >= 20000) {
         final driftSec = (durationMs - lastCueMs) ~/ 1000;
         notes.add(
-          'DAI drift detected: audio is +${driftSec}s longer than RSS transcript',
+          'DAI drift remaining: audio is +${driftSec}s longer than transcript',
         );
       }
-      if (rmsPer5Sec.isNotEmpty) {
+      if (rmsPer5Sec.isNotEmpty && gapHitCount == 0) {
         final gapHits = detectTranscriptGapAds(
           cues: effectiveCues,
           rmsPer5Sec: rmsPer5Sec,
           durationMs: durationMs,
         );
-        gapHitCount = gapHits.length;
+        gapHitCount += gapHits.length;
         detected.addAll(gapHits);
         if (gapHits.isNotEmpty) {
-          notes.add('DAI check found ${gapHits.length} spoken gap(s) missing from transcript');
+          notes.add('RMS gap check found ${gapHits.length} spoken gap(s) missing from transcript');
         }
       }
     }
@@ -1009,4 +1145,404 @@ class AdSkipService {
     }
     return merged;
   }
+
+  static const _stopWords = <String>{
+    'the', 'and', 'for', 'that', 'this', 'with', 'you', 'your', 'are', 'but',
+    'not', 'have', 'from', 'they', 'was', 'were', 'been', 'will', 'would',
+    'can', 'could', 'just', 'like', 'about', 'what', 'when', 'where', 'which',
+    'there', 'their', 'then', 'than', 'into', 'out', 'all', 'also', 'our',
+  };
+
+  static List<String> _normalizeWords(String text) {
+    final cleaned = text.toLowerCase().replaceAll(RegExp(r'[^a-z0-9\s]'), ' ');
+    return cleaned
+        .split(RegExp(r'\s+'))
+        .where((w) => w.length >= 3 && !_stopWords.contains(w))
+        .toList();
+  }
+
+  static int _snapToNearestBoundary(
+    int targetMs,
+    List<int> boundariesMs, {
+    int toleranceMs = 10000,
+  }) {
+    if (boundariesMs.isEmpty) return targetMs;
+    var best = targetMs;
+    var bestDist = toleranceMs + 1;
+    for (final b in boundariesMs) {
+      final d = (b - targetMs).abs();
+      if (d < bestDist) {
+        bestDist = d;
+        best = b;
+      }
+    }
+    return bestDist <= toleranceMs ? best : targetMs;
+  }
+
+  /// Fuzzy-matches a short spoken transcript snippet from [audioMs] against a
+  /// sliding ~25s window in [rssCues]. Returns `null` when no window matches
+  /// (indicating spoken audio missing from the RSS transcript, i.e. a DAI ad).
+  static AnchorMatch? matchAnchorToRss(
+    String spokenText,
+    int audioMs,
+    List<TranscriptCue> rssCues, {
+    int? hintRssMs,
+    int searchWindowMs = 600000,
+    double minScore = 0.22,
+  }) {
+    if (rssCues.isEmpty) return null;
+    final spokenWords = _normalizeWords(spokenText);
+    if (spokenWords.length < 4) return null;
+    final spokenSet = spokenWords.toSet();
+    final spokenBigrams = <String>{
+      for (var i = 0; i + 1 < spokenWords.length; i++)
+        '${spokenWords[i]}_${spokenWords[i + 1]}',
+    };
+
+    var startIdx = 0;
+    var endIdx = rssCues.length;
+    if (hintRssMs != null) {
+      final minT = hintRssMs - searchWindowMs;
+      final maxT = hintRssMs + searchWindowMs;
+      while (startIdx < rssCues.length &&
+          rssCues[startIdx].startTime.inMilliseconds < minT) {
+        startIdx++;
+      }
+      endIdx = startIdx;
+      while (endIdx < rssCues.length &&
+          rssCues[endIdx].startTime.inMilliseconds <= maxT) {
+        endIdx++;
+      }
+      if (endIdx <= startIdx) {
+        startIdx = 0;
+        endIdx = rssCues.length;
+      }
+    }
+
+    AnchorMatch? best;
+    for (var i = startIdx; i < endIdx; i++) {
+      final winStartMs = rssCues[i].startTime.inMilliseconds;
+      final buf = StringBuffer();
+      var j = i;
+      while (j < endIdx &&
+          rssCues[j].startTime.inMilliseconds - winStartMs <= 25000) {
+        buf.write(' ');
+        buf.write(rssCues[j].text);
+        j++;
+      }
+      final candWords = _normalizeWords(buf.toString());
+      if (candWords.length < 3) continue;
+      final candSet = candWords.toSet();
+      final wordHits = spokenSet.intersection(candSet).length;
+      if (wordHits < 3) continue;
+
+      final containment = wordHits / spokenSet.length;
+      var bigramScore = 0.0;
+      if (spokenBigrams.isNotEmpty) {
+        final candBigrams = <String>{
+          for (var k = 0; k + 1 < candWords.length; k++)
+            '${candWords[k]}_${candWords[k + 1]}',
+        };
+        bigramScore = spokenBigrams.intersection(candBigrams).length /
+            spokenBigrams.length;
+      }
+      final score = (containment * 0.72) + (bigramScore * 0.28);
+      if (score >= minScore && (best == null || score > best.score)) {
+        best = AnchorMatch(
+          audioMs: audioMs,
+          rssMs: winStartMs,
+          score: score,
+          spokenText: spokenText,
+        );
+      }
+    }
+    return best;
+  }
+
+  /// Remaps every RSS transcript cue timestamp onto the actual downloaded MP3
+  /// timeline using a piecewise offset map built from matched audio anchors.
+  static List<TranscriptCue> remapRssCues(
+    List<TranscriptCue> rssCues,
+    List<AnchorMatch> anchors,
+  ) {
+    if (rssCues.isEmpty || anchors.isEmpty) return rssCues;
+    final sorted = List<AnchorMatch>.from(anchors)
+      ..sort((a, b) => a.rssMs.compareTo(b.rssMs));
+
+    int offsetForRssMs(int rssMs) {
+      if (sorted.length == 1 || rssMs <= sorted.first.rssMs) {
+        return sorted.first.offsetMs;
+      }
+      if (rssMs >= sorted.last.rssMs) {
+        return sorted.last.offsetMs;
+      }
+      for (var i = 0; i + 1 < sorted.length; i++) {
+        final a = sorted[i];
+        final b = sorted[i + 1];
+        if (rssMs >= a.rssMs && rssMs <= b.rssMs) {
+          final delta = b.offsetMs - a.offsetMs;
+          if (delta.abs() < 10000) {
+            final span = (b.rssMs - a.rssMs).clamp(1, 1 << 30);
+            final frac = (rssMs - a.rssMs) / span;
+            return (a.offsetMs + delta * frac).round();
+          }
+          // Step jump at a DAI insertion: use before-offset until midpoint.
+          final mid = (a.rssMs + b.rssMs) ~/ 2;
+          return rssMs < mid ? a.offsetMs : b.offsetMs;
+        }
+      }
+      return sorted.last.offsetMs;
+    }
+
+    return [
+      for (final c in rssCues)
+        TranscriptCue(
+          startTime: Duration(
+            milliseconds: math.max(
+              0,
+              c.startTime.inMilliseconds + offsetForRssMs(c.startTime.inMilliseconds),
+            ),
+          ),
+          text: c.text,
+          speaker: c.speaker,
+        ),
+    ];
+  }
+
+  Future<({
+    List<AdRange> daiRanges,
+    List<TranscriptCue>? remappedCues,
+    String offsetSummary,
+    List<String> notes,
+  })> _alignRssTranscriptWithAudio({
+    required String filePath,
+    required List<TranscriptCue> rssCues,
+    required int durationMs,
+    required List<int> boundariesMs,
+  }) async {
+    final notes = <String>[];
+    final daiRanges = <AdRange>[];
+    final anchors = <AnchorMatch>[];
+
+    Future<({AnchorMatch? match, String? text})> probe(
+      int audioMs, {
+      int windowMs = 18000,
+      int? hintRssMs,
+    }) async {
+      final text = await transcribeAudioWindow(
+        filePath,
+        startMs: audioMs,
+        durationMs: windowMs,
+      );
+      if (text == null || text.isEmpty) {
+        return (match: null, text: text);
+      }
+      var match = matchAnchorToRss(
+        text,
+        audioMs,
+        rssCues,
+        hintRssMs: hintRssMs,
+      );
+      if (match == null && hintRssMs != null) {
+        match = matchAnchorToRss(text, audioMs, rssCues);
+      }
+      return (match: match, text: text);
+    }
+
+    // 1. Pre-roll probes: stop as soon as we lock onto the show content.
+    final preRollProbes = [0, 25000, 50000, 75000];
+    AnchorMatch? firstMatch;
+    String? preRollSnippet;
+    for (final t in preRollProbes) {
+      if (t + 10000 >= durationMs) break;
+      final res = await probe(t, hintRssMs: t);
+      if (res.match != null) {
+        firstMatch = res.match;
+        anchors.add(res.match!);
+        notes.add(
+          'Anchor @ ${t ~/ 1000}s → RSS ${res.match!.rssMs ~/ 1000}s '
+          '(offset ${res.match!.offsetMs ~/ 1000}s, score ${res.match!.score.toStringAsFixed(2)})',
+        );
+        break;
+      } else if (res.text != null && res.text!.isNotEmpty) {
+        preRollSnippet ??= res.text;
+        notes.add('Pre-roll @ ${t ~/ 1000}s unmatched (likely DAI)');
+      }
+    }
+    if (firstMatch != null && firstMatch.offsetMs >= 12000) {
+      final daiEnd = _snapToNearestBoundary(firstMatch.offsetMs, boundariesMs);
+      daiRanges.add(
+        AdRange(
+          startMs: 0,
+          endMs: daiEnd,
+          source: 'dai_transcript_diff',
+          confidence: 0.92,
+          snippet: (preRollSnippet ?? 'Dynamic pre-roll ad').length > 140
+              ? (preRollSnippet ?? '').substring(0, 140)
+              : (preRollSnippet ?? 'Dynamic pre-roll ad'),
+        ),
+      );
+    }
+
+    // 2. Body probes every 8 minutes.
+    var lastOffset = firstMatch?.offsetMs ?? 0;
+    const stepMs = 480000;
+    for (var t = stepMs; t + 25000 < durationMs; t += stepMs) {
+      final res = await probe(t, hintRssMs: t - lastOffset);
+      if (res.match != null) {
+        anchors.add(res.match!);
+        lastOffset = res.match!.offsetMs;
+        notes.add(
+          'Anchor @ ${t ~/ 1000}s → RSS ${res.match!.rssMs ~/ 1000}s '
+          '(offset ${res.match!.offsetMs ~/ 1000}s, score ${res.match!.score.toStringAsFixed(2)})',
+        );
+      } else if (res.text != null && res.text!.isNotEmpty) {
+        final end = _snapToNearestBoundary(t + 18000, boundariesMs);
+        daiRanges.add(
+          AdRange(
+            startMs: _snapToNearestBoundary(t, boundariesMs),
+            endMs: math.max(t + 15000, end),
+            source: 'dai_transcript_diff',
+            confidence: 0.88,
+            snippet: res.text!.length > 140
+                ? res.text!.substring(0, 140)
+                : res.text!,
+          ),
+        );
+        notes.add('Mid-roll @ ${t ~/ 1000}s unmatched (likely DAI)');
+      }
+    }
+
+    // 3. Binary search wherever consecutive anchors show an offset jump >= 15s.
+    anchors.sort((a, b) => a.audioMs.compareTo(b.audioMs));
+    final refinedAnchors = List<AnchorMatch>.from(anchors);
+    for (var i = 0; i + 1 < anchors.length; i++) {
+      final a = anchors[i];
+      final b = anchors[i + 1];
+      final jumpMs = b.offsetMs - a.offsetMs;
+      if (jumpMs < 15000) continue;
+
+      notes.add(
+        'DAI jump detected (+${jumpMs ~/ 1000}s) between '
+        '${a.audioMs ~/ 1000}s and ${b.audioMs ~/ 1000}s — binary searching',
+      );
+      var lo = a.audioMs;
+      var hi = b.audioMs;
+      String? foundSnippet;
+      int? daiStartApprox;
+      for (var iter = 0; iter < 4 && hi - lo > 30000; iter++) {
+        final mid = (lo + hi) ~/ 2;
+        final res = await probe(mid, hintRssMs: mid - a.offsetMs);
+        if (res.match != null) {
+          refinedAnchors.add(res.match!);
+          if ((res.match!.offsetMs - a.offsetMs).abs() < 10000) {
+            lo = mid;
+          } else {
+            hi = mid;
+          }
+        } else {
+          foundSnippet ??= res.text;
+          daiStartApprox = mid;
+          break;
+        }
+      }
+      final rawStart = daiStartApprox ?? lo;
+      final snappedStart = _snapToNearestBoundary(rawStart, boundariesMs);
+      final snappedEnd = _snapToNearestBoundary(
+        snappedStart + jumpMs,
+        boundariesMs,
+      );
+      daiRanges.add(
+        AdRange(
+          startMs: snappedStart,
+          endMs: math.max(snappedStart + 15000, snappedEnd),
+          source: 'dai_transcript_diff',
+          confidence: 0.92,
+          snippet: (foundSnippet ?? 'Dynamic mid-roll ad (+${jumpMs ~/ 1000}s)')
+              .let((s) => s.length > 140 ? s.substring(0, 140) : s),
+        ),
+      );
+    }
+
+    // 4. Post-roll probe near the end of the episode.
+    if (durationMs > 90000) {
+      final postT = durationMs - 35000;
+      final res = await probe(postT, hintRssMs: postT - lastOffset);
+      if (res.match == null && res.text != null && res.text!.isNotEmpty) {
+        final remappedLastMs = rssCues.last.startTime.inMilliseconds + lastOffset;
+        if (durationMs - remappedLastMs >= 15000) {
+          final start = _snapToNearestBoundary(
+            math.max(0, remappedLastMs),
+            boundariesMs,
+          );
+          daiRanges.add(
+            AdRange(
+              startMs: start,
+              endMs: durationMs,
+              source: 'dai_transcript_diff',
+              confidence: 0.88,
+              snippet: res.text!.length > 140
+                  ? res.text!.substring(0, 140)
+                  : res.text!,
+            ),
+          );
+          notes.add('Post-roll @ ${postT ~/ 1000}s unmatched (likely DAI)');
+        }
+      }
+    }
+
+    if (refinedAnchors.isEmpty) {
+      notes.add('No RSS anchors matched — kept original RSS timestamps');
+      return (
+        daiRanges: daiRanges,
+        remappedCues: null,
+        offsetSummary: 'unmatched',
+        notes: notes,
+      );
+    }
+
+    refinedAnchors.sort((a, b) => a.rssMs.compareTo(b.rssMs));
+    final remapped = remapRssCues(rssCues, refinedAnchors);
+    final summary = refinedAnchors
+        .map((a) => '${a.audioMs ~/ 1000}s:+${a.offsetMs ~/ 1000}s')
+        .join(',');
+    notes.add('Remapped ${remapped.length} RSS cues using ${refinedAnchors.length} anchor(s)');
+    return (
+      daiRanges: daiRanges,
+      remappedCues: remapped,
+      offsetSummary: summary,
+      notes: notes,
+    );
+  }
+
+  Future<List<TranscriptCue>> _generateOnDeviceTranscript({
+    required String filePath,
+    required int durationMs,
+    int chunkMs = 30000,
+    int maxDurationMs = 60 * 60 * 1000,
+  }) async {
+    final limitMs = math.min(durationMs, maxDurationMs);
+    final cues = <TranscriptCue>[];
+    for (var start = 0; start + 3000 < limitMs; start += chunkMs) {
+      final span = math.min(chunkMs, limitMs - start);
+      final text = await transcribeAudioWindow(
+        filePath,
+        startMs: start,
+        durationMs: span,
+      );
+      if (text != null && text.trim().isNotEmpty) {
+        cues.add(
+          TranscriptCue(
+            startTime: Duration(milliseconds: start),
+            text: text.trim(),
+          ),
+        );
+      }
+    }
+    return cues;
+  }
+}
+
+extension _StrLet on String {
+  T let<T>(T Function(String s) fn) => fn(this);
 }

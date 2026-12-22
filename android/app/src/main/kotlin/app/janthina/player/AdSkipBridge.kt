@@ -6,6 +6,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -16,7 +17,13 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.common.audio.AudioSource
 import com.google.mlkit.genai.prompt.Generation
+import com.google.mlkit.genai.speechrecognition.SpeechRecognition
+import com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions
+import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
+import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
+import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -25,10 +32,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -156,6 +167,23 @@ object AdSkipBridge {
                         emptyList<Double>()
                     }
                     mainHandler.post { result.success(sig) }
+                }
+            }
+
+            "checkSpeechStatus" -> {
+                scope.launch {
+                    val resp = checkSpeechStatusNative()
+                    mainHandler.post { result.success(resp) }
+                }
+            }
+
+            "transcribeAudioWindow" -> {
+                val filePath = call.argument<String>("filePath") ?: ""
+                val startMs = call.argument<Int>("startMs") ?: 0
+                val durationMs = call.argument<Int>("durationMs") ?: 20_000
+                scope.launch {
+                    val resp = transcribeAudioWindowNative(filePath, startMs, durationMs)
+                    mainHandler.post { result.success(resp) }
                 }
             }
 
@@ -521,6 +549,329 @@ object AdSkipBridge {
                 if (counts[idx] > 0) sqrt(sumSq[idx] / counts[idx]) else 0.0
             }
             return normalizeVector(raw)
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private suspend fun checkSpeechStatusNative(): Map<String, Any?> {
+        return try {
+            val advOpts = speechRecognizerOptions {
+                locale = Locale.US
+                preferredMode = SpeechRecognizerOptions.Mode.MODE_ADVANCED
+            }
+            val advClient = SpeechRecognition.getClient(advOpts)
+            val advStatus = try {
+                advClient.checkStatus()
+            } finally {
+                try { advClient.close() } catch (_: Throwable) {}
+            }
+            if (advStatus != FeatureStatus.UNAVAILABLE) {
+                return hashMapOf(
+                    "available" to (advStatus == FeatureStatus.AVAILABLE),
+                    "status" to statusName(advStatus),
+                    "mode" to "advanced",
+                )
+            }
+            val basicOpts = speechRecognizerOptions {
+                locale = Locale.US
+                preferredMode = SpeechRecognizerOptions.Mode.MODE_BASIC
+            }
+            val basicClient = SpeechRecognition.getClient(basicOpts)
+            val basicStatus = try {
+                basicClient.checkStatus()
+            } finally {
+                try { basicClient.close() } catch (_: Throwable) {}
+            }
+            hashMapOf(
+                "available" to (basicStatus == FeatureStatus.AVAILABLE),
+                "status" to statusName(basicStatus),
+                "mode" to "basic",
+            )
+        } catch (e: Throwable) {
+            Log.w("AdSkipBridge", "checkSpeechStatus failed", e)
+            hashMapOf(
+                "available" to false,
+                "status" to "error:${e.javaClass.simpleName}:${e.message ?: ""}",
+                "mode" to "none",
+            )
+        }
+    }
+
+    private fun statusName(code: Int): String = when (code) {
+        FeatureStatus.AVAILABLE -> "available"
+        FeatureStatus.DOWNLOADABLE -> "downloadable"
+        FeatureStatus.DOWNLOADING -> "downloading"
+        FeatureStatus.UNAVAILABLE -> "unavailable"
+        else -> "unknown:$code"
+    }
+
+    private suspend fun transcribeAudioWindowNative(
+        filePath: String,
+        startMs: Int,
+        durationMs: Int,
+    ): Map<String, Any?> {
+        val ctx = appContext ?: return hashMapOf(
+            "ok" to false,
+            "text" to "",
+            "mode" to "none",
+            "error" to "no_context",
+        )
+        val outFile = File(ctx.cacheDir, "stt_window_${System.nanoTime()}.pcm")
+        try {
+            val decoded = decodeWindowTo16kMonoPcmFile(filePath, startMs, durationMs, outFile)
+            if (!decoded || !outFile.exists() || outFile.length() == 0L) {
+                return hashMapOf(
+                    "ok" to false,
+                    "text" to "",
+                    "mode" to "none",
+                    "error" to "decode_failed",
+                )
+            }
+            return transcribePcmFile(outFile, durationMs)
+        } catch (e: Throwable) {
+            Log.w("AdSkipBridge", "transcribeAudioWindow failed", e)
+            return hashMapOf(
+                "ok" to false,
+                "text" to "",
+                "mode" to "none",
+                "error" to "${e.javaClass.simpleName}:${e.message ?: ""}",
+            )
+        } finally {
+            try { outFile.delete() } catch (_: Throwable) {}
+        }
+    }
+
+    private suspend fun transcribePcmFile(pcmFile: File, durationMs: Int): Map<String, Any?> {
+        val modes = listOf(
+            "advanced" to SpeechRecognizerOptions.Mode.MODE_ADVANCED,
+            "basic" to SpeechRecognizerOptions.Mode.MODE_BASIC,
+        )
+        var lastErr: String? = null
+        for ((modeLabel, mode) in modes) {
+            val options = speechRecognizerOptions {
+                locale = Locale.US
+                preferredMode = mode
+            }
+            val recognizer = SpeechRecognition.getClient(options)
+            var pfd: ParcelFileDescriptor? = null
+            try {
+                var status = recognizer.checkStatus()
+                if (status == FeatureStatus.UNAVAILABLE) {
+                    continue
+                }
+                if (status == FeatureStatus.DOWNLOADABLE) {
+                    recognizer.download().collect { dl ->
+                        if (dl is DownloadStatus.DownloadCompleted) {
+                            status = FeatureStatus.AVAILABLE
+                        }
+                    }
+                }
+                if (status != FeatureStatus.AVAILABLE && status != FeatureStatus.DOWNLOADING) {
+                    lastErr = "status_${statusName(status)}"
+                    continue
+                }
+                pfd = ParcelFileDescriptor.open(pcmFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                val request = speechRecognizerRequest {
+                    audioSource = AudioSource.fromPfd(pfd)
+                }
+                val finals = mutableListOf<String>()
+                var lastPartial = ""
+                var errorMsg: String? = null
+                val timeoutMs = (durationMs.toLong() + 15_000L).coerceIn(25_000L, 60_000L)
+                withTimeoutOrNull(timeoutMs) {
+                    recognizer.startRecognition(request).collect { response ->
+                        when (response) {
+                            is SpeechRecognizerResponse.FinalTextResponse -> {
+                                val t = response.text.trim()
+                                if (t.isNotEmpty()) finals.add(t)
+                            }
+                            is SpeechRecognizerResponse.PartialTextResponse -> {
+                                val t = response.text.trim()
+                                if (t.isNotEmpty()) lastPartial = t
+                            }
+                            is SpeechRecognizerResponse.ErrorResponse -> {
+                                errorMsg = response.e.message ?: response.e.javaClass.simpleName
+                            }
+                            else -> {}
+                        }
+                    }
+                }
+                val text = if (finals.isNotEmpty()) finals.joinToString(" ") else lastPartial
+                if (errorMsg != null && text.isEmpty()) {
+                    lastErr = errorMsg
+                    continue
+                }
+                return hashMapOf(
+                    "ok" to true,
+                    "text" to text,
+                    "mode" to modeLabel,
+                    "error" to errorMsg,
+                )
+            } catch (e: Throwable) {
+                Log.w("AdSkipBridge", "transcribePcmFile ($modeLabel) failed", e)
+                lastErr = "${e.javaClass.simpleName}:${e.message ?: ""}"
+            } finally {
+                try { pfd?.close() } catch (_: Throwable) {}
+                try { recognizer.close() } catch (_: Throwable) {}
+            }
+        }
+        return hashMapOf(
+            "ok" to false,
+            "text" to "",
+            "mode" to "none",
+            "error" to (lastErr ?: "speech_unavailable"),
+        )
+    }
+
+    private fun decodeWindowTo16kMonoPcmFile(
+        filePath: String,
+        startMs: Int,
+        durationMs: Int,
+        outFile: File,
+    ): Boolean {
+        val file = File(filePath)
+        if (!file.exists() || !file.canRead() || durationMs <= 0) return false
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(filePath)
+            var audioTrack = -1
+            var format: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val f = extractor.getTrackFormat(i)
+                val mime = f.getString(MediaFormat.KEY_MIME) ?: ""
+                if (mime.startsWith("audio/")) {
+                    audioTrack = i
+                    format = f
+                    break
+                }
+            }
+            if (audioTrack < 0 || format == null) return false
+            extractor.selectTrack(audioTrack)
+            val startUs = startMs.coerceAtLeast(0).toLong() * 1000L
+            val endUs = (startMs.coerceAtLeast(0) + durationMs).toLong() * 1000L
+            extractor.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+
+            var sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            } else {
+                44100
+            }
+            var channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            } else {
+                1
+            }
+
+            val mime = format.getString(MediaFormat.KEY_MIME)!!
+            val codec = MediaCodec.createDecoderByType(mime)
+            codec.configure(format, null, null, 0)
+            codec.start()
+
+            val targetRate = 16_000.0
+            var resamplePhase = 0.0
+            val outByteBuf = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN)
+            val bufferInfo = MediaCodec.BufferInfo()
+            var inputDone = false
+            var outputDone = false
+            val maxBytes = ((durationMs.toLong() * 16_000L * 2L) / 1000L) + 32_000L
+            var totalWritten = 0L
+
+            FileOutputStream(outFile).use { fos ->
+                try {
+                    while (!outputDone && totalWritten < maxBytes) {
+                        if (!inputDone) {
+                            val inIdx = codec.dequeueInputBuffer(10_000L)
+                            if (inIdx >= 0) {
+                                val inBuf = codec.getInputBuffer(inIdx)
+                                if (inBuf != null) {
+                                    val read = extractor.readSampleData(inBuf, 0)
+                                    val pts = extractor.sampleTime
+                                    if (read < 0 || pts > endUs) {
+                                        codec.queueInputBuffer(
+                                            inIdx, 0, 0, 0L,
+                                            MediaCodec.BUFFER_FLAG_END_OF_STREAM,
+                                        )
+                                        inputDone = true
+                                    } else {
+                                        codec.queueInputBuffer(inIdx, 0, read, pts, 0)
+                                        extractor.advance()
+                                    }
+                                }
+                            }
+                        }
+
+                        val outIdx = codec.dequeueOutputBuffer(bufferInfo, 10_000L)
+                        if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                            val outFmt = codec.outputFormat
+                            if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                                sampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                            }
+                            if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                                channels = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            }
+                        } else if (outIdx >= 0) {
+                            if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                outputDone = true
+                            }
+                            val pts = bufferInfo.presentationTimeUs
+                            val outBuf = codec.getOutputBuffer(outIdx)
+                            if (outBuf != null && bufferInfo.size > 0 && pts >= startUs) {
+                                outBuf.position(bufferInfo.offset)
+                                outBuf.limit(bufferInfo.offset + bufferInfo.size)
+                                val shortBuf = outBuf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                                val totalShorts = shortBuf.remaining()
+                                val ch = channels.coerceAtLeast(1)
+                                val frameCount = totalShorts / ch
+                                if (frameCount > 0) {
+                                    val mono = FloatArray(frameCount)
+                                    var f = 0
+                                    while (f < frameCount) {
+                                        var sum = 0f
+                                        val base = f * ch
+                                        for (c in 0 until ch) {
+                                            sum += shortBuf.get(base + c).toFloat()
+                                        }
+                                        mono[f] = sum / ch
+                                        f++
+                                    }
+                                    val step = sampleRate.toDouble() / targetRate
+                                    outByteBuf.clear()
+                                    while (resamplePhase < frameCount) {
+                                        val idx0 = resamplePhase.toInt()
+                                        val frac = (resamplePhase - idx0).toFloat()
+                                        val s0 = mono[idx0]
+                                        val s1 = if (idx0 + 1 < frameCount) mono[idx0 + 1] else s0
+                                        val sample = (s0 + (s1 - s0) * frac)
+                                            .toInt()
+                                            .coerceIn(-32768, 32767)
+                                            .toShort()
+                                        if (outByteBuf.remaining() < 2) {
+                                            val len = outByteBuf.position()
+                                            fos.write(outByteBuf.array(), 0, len)
+                                            totalWritten += len
+                                            outByteBuf.clear()
+                                        }
+                                        outByteBuf.putShort(sample)
+                                        resamplePhase += step
+                                    }
+                                    resamplePhase -= frameCount
+                                    val len = outByteBuf.position()
+                                    if (len > 0) {
+                                        fos.write(outByteBuf.array(), 0, len)
+                                        totalWritten += len
+                                    }
+                                }
+                            }
+                            codec.releaseOutputBuffer(outIdx, false)
+                        }
+                    }
+                } finally {
+                    codec.stop()
+                    codec.release()
+                }
+            }
+            return totalWritten > 0L
         } finally {
             extractor.release()
         }

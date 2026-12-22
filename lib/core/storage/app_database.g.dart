@@ -9554,6 +9554,379 @@ class PodcastShowPriorsCompanion extends UpdateCompanion<PodcastShowPrior> {
   }
 }
 
+class $PodcastLocalTranscriptsTable extends PodcastLocalTranscripts
+    with TableInfo<$PodcastLocalTranscriptsTable, PodcastLocalTranscript> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PodcastLocalTranscriptsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _episodeIdMeta = const VerificationMeta(
+    'episodeId',
+  );
+  @override
+  late final GeneratedColumn<String> episodeId = GeneratedColumn<String>(
+    'episode_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cuesJsonMeta = const VerificationMeta(
+    'cuesJson',
+  );
+  @override
+  late final GeneratedColumn<String> cuesJson = GeneratedColumn<String>(
+    'cues_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _offsetSummaryMeta = const VerificationMeta(
+    'offsetSummary',
+  );
+  @override
+  late final GeneratedColumn<String> offsetSummary = GeneratedColumn<String>(
+    'offset_summary',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    episodeId,
+    source,
+    cuesJson,
+    offsetSummary,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_local_transcripts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PodcastLocalTranscript> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('episode_id')) {
+      context.handle(
+        _episodeIdMeta,
+        episodeId.isAcceptableOrUnknown(data['episode_id']!, _episodeIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_episodeIdMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('cues_json')) {
+      context.handle(
+        _cuesJsonMeta,
+        cuesJson.isAcceptableOrUnknown(data['cues_json']!, _cuesJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cuesJsonMeta);
+    }
+    if (data.containsKey('offset_summary')) {
+      context.handle(
+        _offsetSummaryMeta,
+        offsetSummary.isAcceptableOrUnknown(
+          data['offset_summary']!,
+          _offsetSummaryMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {episodeId};
+  @override
+  PodcastLocalTranscript map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PodcastLocalTranscript(
+      episodeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}episode_id'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      cuesJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cues_json'],
+      )!,
+      offsetSummary: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}offset_summary'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PodcastLocalTranscriptsTable createAlias(String alias) {
+    return $PodcastLocalTranscriptsTable(attachedDatabase, alias);
+  }
+}
+
+class PodcastLocalTranscript extends DataClass
+    implements Insertable<PodcastLocalTranscript> {
+  final String episodeId;
+  final String source;
+  final String cuesJson;
+  final String offsetSummary;
+  final int updatedAt;
+  const PodcastLocalTranscript({
+    required this.episodeId,
+    required this.source,
+    required this.cuesJson,
+    required this.offsetSummary,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['episode_id'] = Variable<String>(episodeId);
+    map['source'] = Variable<String>(source);
+    map['cues_json'] = Variable<String>(cuesJson);
+    map['offset_summary'] = Variable<String>(offsetSummary);
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  PodcastLocalTranscriptsCompanion toCompanion(bool nullToAbsent) {
+    return PodcastLocalTranscriptsCompanion(
+      episodeId: Value(episodeId),
+      source: Value(source),
+      cuesJson: Value(cuesJson),
+      offsetSummary: Value(offsetSummary),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory PodcastLocalTranscript.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PodcastLocalTranscript(
+      episodeId: serializer.fromJson<String>(json['episodeId']),
+      source: serializer.fromJson<String>(json['source']),
+      cuesJson: serializer.fromJson<String>(json['cuesJson']),
+      offsetSummary: serializer.fromJson<String>(json['offsetSummary']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'episodeId': serializer.toJson<String>(episodeId),
+      'source': serializer.toJson<String>(source),
+      'cuesJson': serializer.toJson<String>(cuesJson),
+      'offsetSummary': serializer.toJson<String>(offsetSummary),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  PodcastLocalTranscript copyWith({
+    String? episodeId,
+    String? source,
+    String? cuesJson,
+    String? offsetSummary,
+    int? updatedAt,
+  }) => PodcastLocalTranscript(
+    episodeId: episodeId ?? this.episodeId,
+    source: source ?? this.source,
+    cuesJson: cuesJson ?? this.cuesJson,
+    offsetSummary: offsetSummary ?? this.offsetSummary,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  PodcastLocalTranscript copyWithCompanion(
+    PodcastLocalTranscriptsCompanion data,
+  ) {
+    return PodcastLocalTranscript(
+      episodeId: data.episodeId.present ? data.episodeId.value : this.episodeId,
+      source: data.source.present ? data.source.value : this.source,
+      cuesJson: data.cuesJson.present ? data.cuesJson.value : this.cuesJson,
+      offsetSummary: data.offsetSummary.present
+          ? data.offsetSummary.value
+          : this.offsetSummary,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastLocalTranscript(')
+          ..write('episodeId: $episodeId, ')
+          ..write('source: $source, ')
+          ..write('cuesJson: $cuesJson, ')
+          ..write('offsetSummary: $offsetSummary, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(episodeId, source, cuesJson, offsetSummary, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PodcastLocalTranscript &&
+          other.episodeId == this.episodeId &&
+          other.source == this.source &&
+          other.cuesJson == this.cuesJson &&
+          other.offsetSummary == this.offsetSummary &&
+          other.updatedAt == this.updatedAt);
+}
+
+class PodcastLocalTranscriptsCompanion
+    extends UpdateCompanion<PodcastLocalTranscript> {
+  final Value<String> episodeId;
+  final Value<String> source;
+  final Value<String> cuesJson;
+  final Value<String> offsetSummary;
+  final Value<int> updatedAt;
+  final Value<int> rowid;
+  const PodcastLocalTranscriptsCompanion({
+    this.episodeId = const Value.absent(),
+    this.source = const Value.absent(),
+    this.cuesJson = const Value.absent(),
+    this.offsetSummary = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastLocalTranscriptsCompanion.insert({
+    required String episodeId,
+    required String source,
+    required String cuesJson,
+    this.offsetSummary = const Value.absent(),
+    required int updatedAt,
+    this.rowid = const Value.absent(),
+  }) : episodeId = Value(episodeId),
+       source = Value(source),
+       cuesJson = Value(cuesJson),
+       updatedAt = Value(updatedAt);
+  static Insertable<PodcastLocalTranscript> custom({
+    Expression<String>? episodeId,
+    Expression<String>? source,
+    Expression<String>? cuesJson,
+    Expression<String>? offsetSummary,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (episodeId != null) 'episode_id': episodeId,
+      if (source != null) 'source': source,
+      if (cuesJson != null) 'cues_json': cuesJson,
+      if (offsetSummary != null) 'offset_summary': offsetSummary,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastLocalTranscriptsCompanion copyWith({
+    Value<String>? episodeId,
+    Value<String>? source,
+    Value<String>? cuesJson,
+    Value<String>? offsetSummary,
+    Value<int>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return PodcastLocalTranscriptsCompanion(
+      episodeId: episodeId ?? this.episodeId,
+      source: source ?? this.source,
+      cuesJson: cuesJson ?? this.cuesJson,
+      offsetSummary: offsetSummary ?? this.offsetSummary,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (episodeId.present) {
+      map['episode_id'] = Variable<String>(episodeId.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (cuesJson.present) {
+      map['cues_json'] = Variable<String>(cuesJson.value);
+    }
+    if (offsetSummary.present) {
+      map['offset_summary'] = Variable<String>(offsetSummary.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastLocalTranscriptsCompanion(')
+          ..write('episodeId: $episodeId, ')
+          ..write('source: $source, ')
+          ..write('cuesJson: $cuesJson, ')
+          ..write('offsetSummary: $offsetSummary, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -9586,6 +9959,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $PodcastAdFingerprintsTable(this);
   late final $PodcastShowPriorsTable podcastShowPriors =
       $PodcastShowPriorsTable(this);
+  late final $PodcastLocalTranscriptsTable podcastLocalTranscripts =
+      $PodcastLocalTranscriptsTable(this);
   late final Index idxAlbumsKindTitle = Index(
     'idx_albums_kind_title',
     'CREATE INDEX idx_albums_kind_title ON albums (kind, title)',
@@ -9636,6 +10011,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     podcastAdExamples,
     podcastAdFingerprints,
     podcastShowPriors,
+    podcastLocalTranscripts,
     idxAlbumsKindTitle,
     idxTracksAlbum,
     idxTracksKindTitle,
@@ -14605,6 +14981,239 @@ typedef $$PodcastShowPriorsTableProcessedTableManager =
       PodcastShowPrior,
       PrefetchHooks Function()
     >;
+typedef $$PodcastLocalTranscriptsTableCreateCompanionBuilder =
+    PodcastLocalTranscriptsCompanion Function({
+      required String episodeId,
+      required String source,
+      required String cuesJson,
+      Value<String> offsetSummary,
+      required int updatedAt,
+      Value<int> rowid,
+    });
+typedef $$PodcastLocalTranscriptsTableUpdateCompanionBuilder =
+    PodcastLocalTranscriptsCompanion Function({
+      Value<String> episodeId,
+      Value<String> source,
+      Value<String> cuesJson,
+      Value<String> offsetSummary,
+      Value<int> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$PodcastLocalTranscriptsTableFilterComposer
+    extends Composer<_$AppDatabase, $PodcastLocalTranscriptsTable> {
+  $$PodcastLocalTranscriptsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get episodeId => $composableBuilder(
+    column: $table.episodeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cuesJson => $composableBuilder(
+    column: $table.cuesJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get offsetSummary => $composableBuilder(
+    column: $table.offsetSummary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PodcastLocalTranscriptsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PodcastLocalTranscriptsTable> {
+  $$PodcastLocalTranscriptsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get episodeId => $composableBuilder(
+    column: $table.episodeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cuesJson => $composableBuilder(
+    column: $table.cuesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get offsetSummary => $composableBuilder(
+    column: $table.offsetSummary,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PodcastLocalTranscriptsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PodcastLocalTranscriptsTable> {
+  $$PodcastLocalTranscriptsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get episodeId =>
+      $composableBuilder(column: $table.episodeId, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get cuesJson =>
+      $composableBuilder(column: $table.cuesJson, builder: (column) => column);
+
+  GeneratedColumn<String> get offsetSummary => $composableBuilder(
+    column: $table.offsetSummary,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$PodcastLocalTranscriptsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PodcastLocalTranscriptsTable,
+          PodcastLocalTranscript,
+          $$PodcastLocalTranscriptsTableFilterComposer,
+          $$PodcastLocalTranscriptsTableOrderingComposer,
+          $$PodcastLocalTranscriptsTableAnnotationComposer,
+          $$PodcastLocalTranscriptsTableCreateCompanionBuilder,
+          $$PodcastLocalTranscriptsTableUpdateCompanionBuilder,
+          (
+            PodcastLocalTranscript,
+            BaseReferences<
+              _$AppDatabase,
+              $PodcastLocalTranscriptsTable,
+              PodcastLocalTranscript
+            >,
+          ),
+          PodcastLocalTranscript,
+          PrefetchHooks Function()
+        > {
+  $$PodcastLocalTranscriptsTableTableManager(
+    _$AppDatabase db,
+    $PodcastLocalTranscriptsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PodcastLocalTranscriptsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$PodcastLocalTranscriptsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$PodcastLocalTranscriptsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> episodeId = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<String> cuesJson = const Value.absent(),
+                Value<String> offsetSummary = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastLocalTranscriptsCompanion(
+                episodeId: episodeId,
+                source: source,
+                cuesJson: cuesJson,
+                offsetSummary: offsetSummary,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String episodeId,
+                required String source,
+                required String cuesJson,
+                Value<String> offsetSummary = const Value.absent(),
+                required int updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastLocalTranscriptsCompanion.insert(
+                episodeId: episodeId,
+                source: source,
+                cuesJson: cuesJson,
+                offsetSummary: offsetSummary,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $PodcastLocalTranscriptsTable,
+                    PodcastLocalTranscript
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PodcastLocalTranscriptsTable,
+                    PodcastLocalTranscript
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PodcastLocalTranscriptsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PodcastLocalTranscriptsTable,
+      PodcastLocalTranscript,
+      $$PodcastLocalTranscriptsTableFilterComposer,
+      $$PodcastLocalTranscriptsTableOrderingComposer,
+      $$PodcastLocalTranscriptsTableAnnotationComposer,
+      $$PodcastLocalTranscriptsTableCreateCompanionBuilder,
+      $$PodcastLocalTranscriptsTableUpdateCompanionBuilder,
+      (
+        PodcastLocalTranscript,
+        BaseReferences<
+          _$AppDatabase,
+          $PodcastLocalTranscriptsTable,
+          PodcastLocalTranscript
+        >,
+      ),
+      PodcastLocalTranscript,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -14643,4 +15252,9 @@ class $AppDatabaseManager {
       $$PodcastAdFingerprintsTableTableManager(_db, _db.podcastAdFingerprints);
   $$PodcastShowPriorsTableTableManager get podcastShowPriors =>
       $$PodcastShowPriorsTableTableManager(_db, _db.podcastShowPriors);
+  $$PodcastLocalTranscriptsTableTableManager get podcastLocalTranscripts =>
+      $$PodcastLocalTranscriptsTableTableManager(
+        _db,
+        _db.podcastLocalTranscripts,
+      );
 }

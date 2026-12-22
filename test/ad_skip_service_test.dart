@@ -165,9 +165,59 @@ Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
         isTrue,
       );
     });
+
+    test('matchAnchorToRss matches fuzzy speech and rejects unmatched DAI ads', () {
+      const cues = [
+        TranscriptCue(
+          startTime: Duration(seconds: 0),
+          text: 'Welcome back to Linux Unplugged where we talk about NixOS builds.',
+        ),
+        TranscriptCue(
+          startTime: Duration(seconds: 15),
+          text: 'Chris and Brent explore homelab storage servers and ZFS snapshots.',
+        ),
+        TranscriptCue(
+          startTime: Duration(seconds: 40),
+          text: 'Later we review the Fedora desktop release and Wayland improvements.',
+        ),
+      ];
+      final hit = AdSkipService.matchAnchorToRss(
+        'welcome back to linux unplugged talking about nix os builds homelab storage',
+        45000,
+        cues,
+      );
+      expect(hit, isNotNull);
+      expect(hit!.rssMs, 0);
+      expect(hit.offsetMs, 45000);
+
+      final miss = AdSkipService.matchAnchorToRss(
+        'try delicious meal kits delivered fresh weekly to your front doorstep',
+        10000,
+        cues,
+      );
+      expect(miss, isNull);
+    });
+
+    test('remapRssCues applies pre-roll shift and mid-roll DAI step jump', () {
+      const cues = [
+        TranscriptCue(startTime: Duration(seconds: 10), text: 'Intro'),
+        TranscriptCue(startTime: Duration(seconds: 100), text: 'Before DAI'),
+        TranscriptCue(startTime: Duration(seconds: 600), text: 'After DAI'),
+        TranscriptCue(startTime: Duration(seconds: 700), text: 'Outro'),
+      ];
+      const anchors = [
+        AnchorMatch(audioMs: 55000, rssMs: 10000, score: 0.8), // +45s pre-roll
+        AnchorMatch(audioMs: 735000, rssMs: 600000, score: 0.8), // +135s after mid-roll (+90s)
+      ];
+      final remapped = AdSkipService.remapRssCues(cues, anchors);
+      expect(remapped[0].startTime.inMilliseconds, 55000); // +45s
+      expect(remapped[1].startTime.inMilliseconds, 145000); // +45s (before midpoint)
+      expect(remapped[2].startTime.inMilliseconds, 735000); // +135s
+      expect(remapped[3].startTime.inMilliseconds, 835000); // +135s
+    });
   });
 
-  group('Drift v6 ad-skip persistence', () {
+  group('Drift v7 ad-skip & local transcript persistence', () {
     late AppDatabase db;
     late LibraryDb libraryDb;
 
@@ -242,10 +292,31 @@ Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
       );
       expect((await libraryDb.getShowPrior('feed1'))?.feedUrl, 'feed1');
 
+      await libraryDb.upsertLocalTranscript(
+        episodeId: 'ep1',
+        source: 'rss_remapped',
+        offsetSummary: '45s:+45s',
+        cues: const [
+          TranscriptCue(
+            startTime: Duration(seconds: 45),
+            text: 'Remapped cue one',
+            speaker: 'Chris',
+          ),
+        ],
+      );
+      final local = await libraryDb.getLocalTranscript('ep1');
+      expect(local, isNotNull);
+      expect(local!.source, 'rss_remapped');
+      final decoded = LibraryDb.decodeTranscriptCues(local.cuesJson);
+      expect(decoded.length, 1);
+      expect(decoded.first.startTime.inMilliseconds, 45000);
+      expect(decoded.first.speaker, 'Chris');
+
       await libraryDb.clearAllAdSkipData();
       expect(await libraryDb.getAdSegments('ep1'), isEmpty);
       expect(await libraryDb.getAllAdFingerprints(), isEmpty);
       expect(await libraryDb.getShowPrior('feed1'), isNull);
+      expect(await libraryDb.getLocalTranscript('ep1'), isNull);
     });
   });
 }

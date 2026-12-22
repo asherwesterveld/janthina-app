@@ -266,6 +266,17 @@ class PodcastShowPriors extends Table {
   Set<Column> get primaryKey => {feedUrl};
 }
 
+class PodcastLocalTranscripts extends Table {
+  TextColumn get episodeId => text()();
+  TextColumn get source => text()();
+  TextColumn get cuesJson => text()();
+  TextColumn get offsetSummary => text().withDefault(const Constant(''))();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {episodeId};
+}
+
 @DriftDatabase(
   tables: [
     Albums,
@@ -285,6 +296,7 @@ class PodcastShowPriors extends Table {
     PodcastAdExamples,
     PodcastAdFingerprints,
     PodcastShowPriors,
+    PodcastLocalTranscripts,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -294,7 +306,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.named(String name) : super(driftDatabase(name: name));
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -328,6 +340,9 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(podcastShowPriors);
             await m.createIndex(idxAdSegmentsEpisode);
             await m.createIndex(idxAdExamplesFeed);
+          }
+          if (from < 7) {
+            await m.createTable(podcastLocalTranscripts);
           }
           // Commit the version alongside the data, even if the process exits
           // before Drift records the successful upgrade after this callback.

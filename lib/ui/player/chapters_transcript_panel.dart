@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/podcasts/podcast_service.dart';
 import '../../core/providers/app_providers.dart';
+import '../../core/storage/library_db.dart';
 import '../theme/app_theme.dart';
 
 class ChaptersTranscriptPanel extends ConsumerStatefulWidget {
@@ -77,6 +78,7 @@ class _ChaptersTranscriptPanelState
 
   Future<(List<PodcastChapter>, List<TranscriptCue>)> _loadPodcastData() async {
     final svc = ref.read(podcastServiceProvider);
+    final db = ref.read(libraryDbProvider);
     var extras = svc.extrasForEpisode(widget.track.id);
     if (extras == null) {
       final show = ref.read(podcastsProvider).cast<PodcastShow?>().firstWhere(
@@ -87,14 +89,16 @@ class _ChaptersTranscriptPanelState
         extras = await svc.fetchEpisodeExtras(show, widget.track.id);
       }
     }
-    final results = await Future.wait([
-      svc.fetchChapters(widget.track, extras),
-      svc.fetchTranscript(extras),
-    ]);
-    return (
-      results[0] as List<PodcastChapter>,
-      results[1] as List<TranscriptCue>,
-    );
+    final chaptersFuture = svc.fetchChapters(widget.track, extras);
+    final localTranscript = await db.getLocalTranscript(widget.track.id);
+    final localCues = localTranscript != null
+        ? LibraryDb.decodeTranscriptCues(localTranscript.cuesJson)
+        : const <TranscriptCue>[];
+    final transcriptCues = localCues.isNotEmpty
+        ? localCues
+        : await svc.fetchTranscript(extras);
+    final chapters = await chaptersFuture;
+    return (chapters, transcriptCues);
   }
 
   List<TranscriptCue> _cuesForChapter(
