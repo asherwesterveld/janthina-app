@@ -166,6 +166,31 @@ Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
       );
     });
 
+    test('buildCandidateChunks overlaps trailing cues across consecutive chunks', () {
+      final cues = List<TranscriptCue>.generate(
+        40,
+        (i) => TranscriptCue(
+          startTime: Duration(seconds: i * 10),
+          text: 'Cue $i ${'word ' * 35}',
+        ),
+      );
+      final chunks = AdSkipService.buildCandidateChunks(
+        cues,
+        maxChunkChars: 1200,
+        overlapChars: 400,
+        maxChunks: 20,
+      );
+      expect(chunks.length, greaterThanOrEqualTo(2));
+      for (var i = 0; i < chunks.length - 1; i++) {
+        final tail = chunks[i].last;
+        expect(
+          chunks[i + 1].any((c) => c.startTime == tail.startTime && c.text == tail.text),
+          isTrue,
+          reason: 'Chunk ${i + 1} should overlap tail cue of chunk $i',
+        );
+      }
+    });
+
     test('matchAnchorToRss matches fuzzy speech and rejects unmatched DAI ads', () {
       const cues = [
         TranscriptCue(

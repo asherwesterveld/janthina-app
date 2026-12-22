@@ -1127,6 +1127,7 @@ class AdSkipService {
     List<TranscriptCue> cues, {
     List<String> sponsors = const [],
     int maxChunkChars = 4200,
+    int overlapChars = 600,
     int maxChunks = 10,
   }) {
     if (cues.isEmpty) return const [];
@@ -1137,8 +1138,19 @@ class AdSkipService {
       final len = cue.text.length + 14;
       if (cur.isNotEmpty && chars + len > maxChunkChars) {
         allChunks.add(cur);
-        cur = <TranscriptCue>[];
-        chars = 0;
+        final overlap = <TranscriptCue>[];
+        var ovChars = 0;
+        if (overlapChars > 0 && cur.length > 1) {
+          for (var k = cur.length - 1; k >= 1; k--) {
+            final c = cur[k];
+            final cLen = c.text.length + 14;
+            if (overlap.isNotEmpty && ovChars + cLen > overlapChars) break;
+            overlap.add(c);
+            ovChars += cLen;
+          }
+        }
+        cur = overlap.reversed.toList();
+        chars = ovChars;
       }
       cur.add(cue);
       chars += len;

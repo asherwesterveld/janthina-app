@@ -859,23 +859,6 @@ object AdSkipBridge {
 
     private suspend fun checkSpeechStatusNative(): Map<String, Any?> {
         return try {
-            val advOpts = speechRecognizerOptions {
-                locale = Locale.US
-                preferredMode = SpeechRecognizerOptions.Mode.MODE_ADVANCED
-            }
-            val advClient = SpeechRecognition.getClient(advOpts)
-            val advStatus = try {
-                advClient.checkStatus()
-            } finally {
-                try { advClient.close() } catch (_: Throwable) {}
-            }
-            if (advStatus != FeatureStatus.UNAVAILABLE) {
-                return hashMapOf(
-                    "available" to (advStatus == FeatureStatus.AVAILABLE),
-                    "status" to statusName(advStatus),
-                    "mode" to "advanced",
-                )
-            }
             val basicOpts = speechRecognizerOptions {
                 locale = Locale.US
                 preferredMode = SpeechRecognizerOptions.Mode.MODE_BASIC
@@ -886,10 +869,27 @@ object AdSkipBridge {
             } finally {
                 try { basicClient.close() } catch (_: Throwable) {}
             }
+            if (basicStatus != FeatureStatus.UNAVAILABLE) {
+                return hashMapOf(
+                    "available" to (basicStatus == FeatureStatus.AVAILABLE),
+                    "status" to statusName(basicStatus),
+                    "mode" to "basic",
+                )
+            }
+            val advOpts = speechRecognizerOptions {
+                locale = Locale.US
+                preferredMode = SpeechRecognizerOptions.Mode.MODE_ADVANCED
+            }
+            val advClient = SpeechRecognition.getClient(advOpts)
+            val advStatus = try {
+                advClient.checkStatus()
+            } finally {
+                try { advClient.close() } catch (_: Throwable) {}
+            }
             hashMapOf(
-                "available" to (basicStatus == FeatureStatus.AVAILABLE),
-                "status" to statusName(basicStatus),
-                "mode" to "basic",
+                "available" to (advStatus == FeatureStatus.AVAILABLE),
+                "status" to statusName(advStatus),
+                "mode" to "advanced",
             )
         } catch (e: Throwable) {
             Log.w("AdSkipBridge", "checkSpeechStatus failed", e)
@@ -961,8 +961,8 @@ object AdSkipBridge {
             return existing to existingMode
         }
         val modes = listOf(
-            "advanced" to SpeechRecognizerOptions.Mode.MODE_ADVANCED,
             "basic" to SpeechRecognizerOptions.Mode.MODE_BASIC,
+            "advanced" to SpeechRecognizerOptions.Mode.MODE_ADVANCED,
         )
         for ((modeLabel, mode) in modes) {
             val options = speechRecognizerOptions {
@@ -1042,7 +1042,7 @@ object AdSkipBridge {
                         "AdSkipBridge",
                         "STT done mode=$modeLabel len=${text.length} err=$errorMsg text=\"$preview\"",
                     )
-                    if (errorMsg != null && text.isEmpty()) {
+                    if (errorMsg != null && (attempt == 0 || text.isEmpty())) {
                         lastErr = errorMsg
                         closeCachedSpeechRecognizer()
                         continue
@@ -1050,6 +1050,7 @@ object AdSkipBridge {
                     return@withLock hashMapOf<String, Any?>(
                         "ok" to true,
                         "text" to text,
+                        "utterances" to finals.toList(),
                         "mode" to modeLabel,
                         "bytes" to pcmFile.length(),
                         "error" to errorMsg,
@@ -1375,15 +1376,50 @@ object AdSkipBridge {
                 }
                 val ok = res["ok"] as? Boolean ?: false
                 val text = (res["text"] as? String)?.trim().orEmpty()
+                @Suppress("UNCHECKED_CAST")
+                val rawUtterances = (res["utterances"] as? List<String>)?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
                 if (!ok && text.isEmpty()) {
                     if (firstError == null) firstError = res["error"] as? String
+                } else if (rawUtterances.size >= 2) {
+                    val totalChars = rawUtterances.sumOf { it.length.coerceAtLeast(1) }
+                    var cumChars = 0
+                    for (u in rawUtterances) {
+                        val uStartMs = chunk.startMs + ((cumChars.toLong() * chunk.durationMs) / totalChars).toInt()
+                        cues.add(
+                            hashMapOf(
+                                "startMs" to uStartMs,
+                                "text" to u,
+                            ),
+                        )
+                        cumChars += u.length.coerceAtLeast(1)
+                    }
                 } else if (text.isNotEmpty()) {
-                    cues.add(
-                        hashMapOf(
-                            "startMs" to chunk.startMs,
-                            "text" to text,
-                        ),
-                    )
+                    val sentences = if (text.length > 180) {
+                        text.split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+                    } else {
+                        emptyList()
+                    }
+                    if (sentences.size >= 2) {
+                        val totalChars = sentences.sumOf { it.length.coerceAtLeast(1) }
+                        var cumChars = 0
+                        for (s in sentences) {
+                            val sStartMs = chunk.startMs + ((cumChars.toLong() * chunk.durationMs) / totalChars).toInt()
+                            cues.add(
+                                hashMapOf(
+                                    "startMs" to sStartMs,
+                                    "text" to s,
+                                ),
+                            )
+                            cumChars += s.length.coerceAtLeast(1)
+                        }
+                    } else {
+                        cues.add(
+                            hashMapOf(
+                                "startMs" to chunk.startMs,
+                                "text" to text,
+                            ),
+                        )
+                    }
                 }
             }
         } finally {
