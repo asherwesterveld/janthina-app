@@ -109,7 +109,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [ ] **App page design polish & layout lock-in** (final visual/spacing pass across Home, Library, Search, Album, Artist, Audiobook, Podcast, and Now Playing screens)
 - [x] **Android Home Screen Widget Polish** (live artwork sync, working background Play/Pause/Favorite, dynamic quick-access tiles)
 - [x] **Custom Janthina Cast Web Receiver (`janthina.app/cast/`) & Media Controls**:
-  - [x] Register Cast Receiver App ID (`788D3B5E`, published)
+  - [x] Register Cast Receiver App ID (`750848E1`, custom receiver)
   - [x] Custom Web Receiver UI: Janthina branding + snail logo, dynamic album-art background, touch Previous/Play-Pause/Next controls, and YouTube Music–style Up Next artwork strip for Nest Hub / Chromecast TV displays *(ready in `/home/asher/janthina-website` for GitHub Pages)*
   - [x] **Optional live synced lyrics on Cast display** (toggleable)
   - [x] **Media card & Cast controls**: Favorite button when playing music; playback speed + `-10s` / `+30s` controls when playing spoken word (podcasts & audiobooks)

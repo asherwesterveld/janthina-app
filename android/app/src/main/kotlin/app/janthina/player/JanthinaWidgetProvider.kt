@@ -305,8 +305,8 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                 }
             }
             val rows = when {
-                actualHeight >= 275 -> 3
-                actualHeight >= 185 -> 2
+                actualHeight >= 345 -> 3
+                actualHeight >= 250 -> 2
                 else -> 1
             }
 
@@ -426,6 +426,22 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                             views.setInt(viewId, "setBackgroundResource", R.drawable.widget_tile_placeholder)
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                 views.setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(tilePlaceholder))
+                            }
+                            if (artUrl.isNotEmpty() && inFlightTileUrls.add(artUrl)) {
+                                executor.execute {
+                                    try {
+                                        val stream = URL(artUrl).openStream()
+                                        val raw = BitmapFactory.decodeStream(stream)
+                                        stream.close()
+                                        if (raw != null) {
+                                            cachedTileArt[artUrl] = roundBitmap(raw, 32f, 180)
+                                            refreshAll(context)
+                                        }
+                                    } catch (_: Exception) {
+                                    } finally {
+                                        inFlightTileUrls.remove(artUrl)
+                                    }
+                                }
                             }
                         }
                         val tileIntent = Intent(context, JanthinaWidgetProvider::class.java).apply {

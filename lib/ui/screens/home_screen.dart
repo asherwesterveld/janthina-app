@@ -1305,12 +1305,14 @@ class _ForYouGridSection extends ConsumerWidget {
                     t.previewArtworkIds.isNotEmpty
                 ? artwork?.call(t.previewArtworkIds.first)
                 : null;
+            final resolvedArt = primaryArt?.isNotEmpty == true
+                ? primaryArt!
+                : (fallbackArt ?? '');
+            if (resolvedArt.isEmpty) continue;
             widgetTiles.add({
               'id': t.id,
               'title': t.title,
-              'artworkUrl': primaryArt?.isNotEmpty == true
-                  ? primaryArt!
-                  : (fallbackArt ?? ''),
+              'artworkUrl': resolvedArt,
               'kind': isMix ? 'mix' : 'song',
               'itemId': isMix ? t.mixId! : t.trackIds.first,
             });
