@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -133,6 +134,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     with SingleTickerProviderStateMixin {
   _PlayerPanel _activeTab = _PlayerPanel.queue;
   _VerticalDragMode _dragMode = _VerticalDragMode.none;
+  bool _ignoreDrawerDrag = false;
   late final AnimationController _drawerCtrl;
   String? _playerToastText;
   String? _playerToastActionLabel;
@@ -523,7 +525,18 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
               height: currentHeight,
               width: double.infinity,
               child: GestureDetector(
-                onVerticalDragStart: (_) {
+                onVerticalDragStart: (details) {
+                  final screenHeight = MediaQuery.sizeOf(context).height;
+                  final bottomGuard =
+                      math.max(MediaQuery.paddingOf(context).bottom, 24.0) +
+                          20.0;
+                  if (_drawerCtrl.value < 0.05 &&
+                      details.globalPosition.dy >= screenHeight - bottomGuard) {
+                    _ignoreDrawerDrag = true;
+                    _dragMode = _VerticalDragMode.none;
+                    return;
+                  }
+                  _ignoreDrawerDrag = false;
                   if (widget.controller.value < 0.99) {
                     _dragMode = _VerticalDragMode.sheet;
                   } else if (_drawerCtrl.value > 0.01) {
@@ -533,6 +546,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   }
                 },
                 onVerticalDragUpdate: (details) {
+                  if (_ignoreDrawerDrag) return;
                   final dy = details.primaryDelta ?? 0.0;
                   if (_dragMode == _VerticalDragMode.none) {
                     if (dy < 0) {
@@ -561,6 +575,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   }
                 },
                 onVerticalDragEnd: (details) {
+                  if (_ignoreDrawerDrag) {
+                    _ignoreDrawerDrag = false;
+                    return;
+                  }
                   if (_dragMode == _VerticalDragMode.drawer) {
                     _onDrawerDragEnd(details);
                   } else if (_dragMode == _VerticalDragMode.sheet) {
@@ -569,6 +587,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   _dragMode = _VerticalDragMode.none;
                 },
                 onVerticalDragCancel: () {
+                  if (_ignoreDrawerDrag) {
+                    _ignoreDrawerDrag = false;
+                    return;
+                  }
                   if (_dragMode == _VerticalDragMode.drawer) {
                     _onDrawerDragCancel();
                   } else if (_dragMode == _VerticalDragMode.sheet) {
@@ -1918,6 +1940,17 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onVerticalDragStart: (details) {
+                    final screenHeight = MediaQuery.sizeOf(context).height;
+                    final bottomGuard =
+                        math.max(MediaQuery.paddingOf(context).bottom, 24.0) +
+                            20.0;
+                    if (_drawerCtrl.value < 0.05 &&
+                        details.globalPosition.dy >=
+                            screenHeight - bottomGuard) {
+                      _ignoreDrawerDrag = true;
+                      return;
+                    }
+                    _ignoreDrawerDrag = false;
                     if (_drawerCtrl.value < 0.05) {
                       final third = screenWidth / 3;
                       final idx =
@@ -1925,10 +1958,24 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                       setState(() => _activeTab = tabs[idx].$1);
                     }
                   },
-                  onVerticalDragUpdate: (det) =>
-                      _onDrawerDragUpdate(det, drawerTravel),
-                  onVerticalDragEnd: _onDrawerDragEnd,
-                  onVerticalDragCancel: _onDrawerDragCancel,
+                  onVerticalDragUpdate: (det) {
+                    if (_ignoreDrawerDrag) return;
+                    _onDrawerDragUpdate(det, drawerTravel);
+                  },
+                  onVerticalDragEnd: (det) {
+                    if (_ignoreDrawerDrag) {
+                      _ignoreDrawerDrag = false;
+                      return;
+                    }
+                    _onDrawerDragEnd(det);
+                  },
+                  onVerticalDragCancel: () {
+                    if (_ignoreDrawerDrag) {
+                      _ignoreDrawerDrag = false;
+                      return;
+                    }
+                    _onDrawerDragCancel();
+                  },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Column(
