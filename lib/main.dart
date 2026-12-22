@@ -280,6 +280,7 @@ class _RuntimeHost {
             description: extras?.formattedDescription ?? ep.description,
             forceImmediate: true,
             manageNotification: false,
+            notificationPrefix: '(${i + 1}/${pending.length}) ',
           );
         }
       } catch (e) {

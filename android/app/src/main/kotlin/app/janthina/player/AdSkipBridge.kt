@@ -55,7 +55,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -75,6 +78,7 @@ object AdSkipBridge {
     private const val REQ_RECORD_AUDIO = 4107
     private const val NOTIF_CHANNEL_ANALYSIS = "janthina_ad_analysis"
     internal const val NOTIF_ID_ANALYSIS = 4108
+    internal const val NOTIF_ID_WORKER = 4109
     private const val PERIODIC_SYNC_WORK = "janthina_charging_podcast_sync"
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -83,7 +87,12 @@ object AdSkipBridge {
     private var currentActivity: Activity? = null
     private var pendingPermResult: MethodChannel.Result? = null
     @Volatile
+    internal var isForegroundServiceRunning = false
+    @Volatile
     private var activeSweepDeferred: CompletableDeferred<Boolean>? = null
+    private val sttMutex = Mutex()
+    private var cachedRecognizer: com.google.mlkit.genai.speechrecognition.SpeechRecognizer? = null
+    private var cachedRecognizerMode: String? = null
 
     internal fun buildAnalysisNotification(
         context: Context,
@@ -116,16 +125,56 @@ object AdSkipBridge {
             .build()
     }
 
+    internal fun postNotificationUpdate(
+        context: Context,
+        title: String,
+        body: String,
+        current: Int = 0,
+        total: Int = 0,
+    ) {
+        if (isForegroundServiceRunning) {
+            try {
+                val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                mgr.notify(
+                    NOTIF_ID_ANALYSIS,
+                    buildAnalysisNotification(context, title, body, current, total),
+                )
+                return
+            } catch (_: Throwable) {
+            }
+        }
+        try {
+            val intent = Intent(context, AdAnalysisForegroundService::class.java).apply {
+                action = AdAnalysisForegroundService.ACTION_UPDATE
+                putExtra(AdAnalysisForegroundService.EXTRA_TITLE, title)
+                putExtra(AdAnalysisForegroundService.EXTRA_BODY, body)
+                putExtra(AdAnalysisForegroundService.EXTRA_CURRENT, current)
+                putExtra(AdAnalysisForegroundService.EXTRA_TOTAL, total)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        } catch (e: Throwable) {
+            Log.w("AdSkipBridge", "startForegroundService fallback to notify", e)
+            try {
+                val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                mgr.notify(
+                    NOTIF_ID_ANALYSIS,
+                    buildAnalysisNotification(context, title, body, current, total),
+                )
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     internal fun createAnalysisForegroundInfo(context: Context, text: String): ForegroundInfo {
         val notif = buildAnalysisNotification(context, "Janthina", text)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(
-                NOTIF_ID_ANALYSIS,
+                NOTIF_ID_WORKER,
                 notif,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
         } else {
-            ForegroundInfo(NOTIF_ID_ANALYSIS, notif)
+            ForegroundInfo(NOTIF_ID_WORKER, notif)
         }
     }
 
@@ -339,6 +388,26 @@ object AdSkipBridge {
                 }
             }
 
+            "transcribeAudioFull" -> {
+                val filePath = call.argument<String>("filePath") ?: ""
+                val durationMs = call.argument<Int>("durationMs") ?: 0
+                val chunkMs = call.argument<Int>("chunkMs") ?: 30_000
+                val maxDurationMs = call.argument<Int>("maxDurationMs") ?: 60 * 60 * 1000
+                val episodeTitle = call.argument<String>("episodeTitle") ?: ""
+                val notificationPrefix = call.argument<String>("notificationPrefix") ?: ""
+                scope.launch {
+                    val resp = transcribeAudioFullNative(
+                        filePath = filePath,
+                        durationMs = durationMs,
+                        chunkMs = chunkMs,
+                        maxDurationMs = maxDurationMs,
+                        episodeTitle = episodeTitle,
+                        notificationPrefix = notificationPrefix,
+                    )
+                    mainHandler.post { result.success(resp) }
+                }
+            }
+
             "scheduleChargingAnalysis" -> {
                 val episodeId = call.argument<String>("episodeId") ?: ""
                 val feedUrl = call.argument<String>("feedUrl") ?: ""
@@ -424,31 +493,15 @@ object AdSkipBridge {
                     val body = call.argument<String>("body") ?: ""
                     val current = call.argument<Int>("current") ?: 0
                     val total = call.argument<Int>("total") ?: 0
-                    try {
-                        val intent = Intent(ctx, AdAnalysisForegroundService::class.java).apply {
-                            action = AdAnalysisForegroundService.ACTION_UPDATE
-                            putExtra(AdAnalysisForegroundService.EXTRA_TITLE, title)
-                            putExtra(AdAnalysisForegroundService.EXTRA_BODY, body)
-                            putExtra(AdAnalysisForegroundService.EXTRA_CURRENT, current)
-                            putExtra(AdAnalysisForegroundService.EXTRA_TOTAL, total)
-                        }
-                        ContextCompat.startForegroundService(ctx, intent)
-                    } catch (e: Throwable) {
-                        Log.w("AdSkipBridge", "startForegroundService fallback to notify", e)
-                        try {
-                            val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                            mgr.notify(
-                                NOTIF_ID_ANALYSIS,
-                                buildAnalysisNotification(ctx, title, body, current, total),
-                            )
-                        } catch (_: Throwable) {
-                        }
-                    }
+                    postNotificationUpdate(ctx, title, body, current, total)
                 }
                 result.success(true)
             }
 
             "stopAnalysisNotification" -> {
+                scope.launch {
+                    sttMutex.withLock { closeCachedSpeechRecognizer() }
+                }
                 if (ctx != null) {
                     try {
                         val intent = Intent(ctx, AdAnalysisForegroundService::class.java).apply {
@@ -892,22 +945,35 @@ object AdSkipBridge {
         }
     }
 
-    private suspend fun transcribePcmFile(pcmFile: File, durationMs: Int): Map<String, Any?> {
+    private fun closeCachedSpeechRecognizer() {
+        val existing = cachedRecognizer
+        cachedRecognizer = null
+        cachedRecognizerMode = null
+        if (existing != null) {
+            try { existing.close() } catch (_: Throwable) {}
+        }
+    }
+
+    private suspend fun getOrCreateSpeechRecognizer(): Pair<com.google.mlkit.genai.speechrecognition.SpeechRecognizer, String>? {
+        val existing = cachedRecognizer
+        val existingMode = cachedRecognizerMode
+        if (existing != null && existingMode != null) {
+            return existing to existingMode
+        }
         val modes = listOf(
             "advanced" to SpeechRecognizerOptions.Mode.MODE_ADVANCED,
             "basic" to SpeechRecognizerOptions.Mode.MODE_BASIC,
         )
-        var lastErr: String? = null
         for ((modeLabel, mode) in modes) {
             val options = speechRecognizerOptions {
                 locale = Locale.US
                 preferredMode = mode
             }
             val recognizer = SpeechRecognition.getClient(options)
-            var pfd: ParcelFileDescriptor? = null
             try {
                 var status = recognizer.checkStatus()
                 if (status == FeatureStatus.UNAVAILABLE) {
+                    try { recognizer.close() } catch (_: Throwable) {}
                     continue
                 }
                 if (status == FeatureStatus.DOWNLOADABLE) {
@@ -917,66 +983,89 @@ object AdSkipBridge {
                         }
                     }
                 }
-                if (status != FeatureStatus.AVAILABLE && status != FeatureStatus.DOWNLOADING) {
-                    lastErr = "status_${statusName(status)}"
-                    continue
+                if (status == FeatureStatus.AVAILABLE || status == FeatureStatus.DOWNLOADING) {
+                    cachedRecognizer = recognizer
+                    cachedRecognizerMode = modeLabel
+                    return recognizer to modeLabel
                 }
-                pfd = ParcelFileDescriptor.open(pcmFile, ParcelFileDescriptor.MODE_READ_ONLY)
-                val request = speechRecognizerRequest {
-                    audioSource = AudioSource.fromPfd(pfd, AudioSource.Mode.ONE_SHOT)
-                }
-                val finals = mutableListOf<String>()
-                var lastPartial = ""
-                var errorMsg: String? = null
-                val timeoutMs = (durationMs.toLong() + 15_000L).coerceIn(25_000L, 60_000L)
-                Log.i(
-                    "AdSkipBridge",
-                    "STT start mode=$modeLabel bytes=${pcmFile.length()} timeout=${timeoutMs}ms",
-                )
-                withTimeoutOrNull(timeoutMs) {
-                    recognizer.startRecognition(request).collect { response ->
-                        when (response) {
-                            is SpeechRecognizerResponse.FinalTextResponse -> {
-                                val t = response.text.trim()
-                                if (t.isNotEmpty()) finals.add(t)
-                            }
-                            is SpeechRecognizerResponse.PartialTextResponse -> {
-                                val t = response.text.trim()
-                                if (t.isNotEmpty()) lastPartial = t
-                            }
-                            is SpeechRecognizerResponse.ErrorResponse -> {
-                                errorMsg = response.e.message ?: response.e.javaClass.simpleName
-                                Log.w("AdSkipBridge", "STT ErrorResponse ($modeLabel): $errorMsg")
-                            }
-                            else -> {}
-                        }
-                    }
-                }
-                val text = if (finals.isNotEmpty()) finals.joinToString(" ") else lastPartial
-                val preview = text.take(60)
-                Log.i(
-                    "AdSkipBridge",
-                    "STT done mode=$modeLabel len=${text.length} err=$errorMsg text=\"$preview\"",
-                )
-                if (errorMsg != null && text.isEmpty()) {
-                    lastErr = errorMsg
-                    continue
-                }
-                return hashMapOf(
-                    "ok" to true,
-                    "text" to text,
-                    "mode" to modeLabel,
-                    "bytes" to pcmFile.length(),
-                    "error" to errorMsg,
-                )
+                try { recognizer.close() } catch (_: Throwable) {}
             } catch (e: Throwable) {
-                Log.w("AdSkipBridge", "transcribePcmFile ($modeLabel) failed", e)
-                lastErr = "${e.javaClass.simpleName}:${e.message ?: ""}"
-            } finally {
-                try { pfd?.close() } catch (_: Throwable) {}
+                Log.w("AdSkipBridge", "getOrCreateSpeechRecognizer ($modeLabel) failed", e)
                 try { recognizer.close() } catch (_: Throwable) {}
             }
         }
+        return null
+    }
+
+    private suspend fun transcribePcmFile(pcmFile: File, durationMs: Int): Map<String, Any?> {
+        var lastErr: String? = null
+        val mlkitResult = sttMutex.withLock {
+            for (attempt in 0..1) {
+                val pair = getOrCreateSpeechRecognizer() ?: break
+                val (recognizer, modeLabel) = pair
+                var pfd: ParcelFileDescriptor? = null
+                try {
+                    pfd = ParcelFileDescriptor.open(pcmFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                    val request = speechRecognizerRequest {
+                        audioSource = AudioSource.fromPfd(pfd, AudioSource.Mode.ONE_SHOT)
+                    }
+                    val finals = mutableListOf<String>()
+                    var lastPartial = ""
+                    var errorMsg: String? = null
+                    val timeoutMs = (durationMs.toLong() + 15_000L).coerceIn(25_000L, 60_000L)
+                    Log.i(
+                        "AdSkipBridge",
+                        "STT start mode=$modeLabel bytes=${pcmFile.length()} timeout=${timeoutMs}ms attempt=${attempt + 1}",
+                    )
+                    withTimeoutOrNull(timeoutMs) {
+                        recognizer.startRecognition(request).collect { response ->
+                            when (response) {
+                                is SpeechRecognizerResponse.FinalTextResponse -> {
+                                    val t = response.text.trim()
+                                    if (t.isNotEmpty()) finals.add(t)
+                                }
+                                is SpeechRecognizerResponse.PartialTextResponse -> {
+                                    val t = response.text.trim()
+                                    if (t.isNotEmpty()) lastPartial = t
+                                }
+                                is SpeechRecognizerResponse.ErrorResponse -> {
+                                    errorMsg = response.e.message ?: response.e.javaClass.simpleName
+                                    Log.w("AdSkipBridge", "STT ErrorResponse ($modeLabel): $errorMsg")
+                                }
+                                else -> {}
+                            }
+                        }
+                    }
+                    val text = if (finals.isNotEmpty()) finals.joinToString(" ") else lastPartial
+                    val preview = text.take(60)
+                    Log.i(
+                        "AdSkipBridge",
+                        "STT done mode=$modeLabel len=${text.length} err=$errorMsg text=\"$preview\"",
+                    )
+                    if (errorMsg != null && text.isEmpty()) {
+                        lastErr = errorMsg
+                        closeCachedSpeechRecognizer()
+                        continue
+                    }
+                    return@withLock hashMapOf<String, Any?>(
+                        "ok" to true,
+                        "text" to text,
+                        "mode" to modeLabel,
+                        "bytes" to pcmFile.length(),
+                        "error" to errorMsg,
+                    )
+                } catch (e: Throwable) {
+                    Log.w("AdSkipBridge", "transcribePcmFile ($modeLabel) failed", e)
+                    lastErr = "${e.javaClass.simpleName}:${e.message ?: ""}"
+                    closeCachedSpeechRecognizer()
+                } finally {
+                    try { pfd?.close() } catch (_: Throwable) {}
+                }
+            }
+            null
+        }
+        if (mlkitResult != null) return mlkitResult
+
         val ctx = appContext
         if (ctx != null &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -1006,6 +1095,311 @@ object AdSkipBridge {
             "mode" to "none",
             "bytes" to pcmFile.length(),
             "error" to (lastErr ?: "speech_unavailable"),
+        )
+    }
+
+    private data class DecodedChunk(
+        val index: Int,
+        val startMs: Int,
+        val durationMs: Int,
+        val file: File?,
+        val silent: Boolean,
+    )
+
+    private suspend fun transcribeAudioFullNative(
+        filePath: String,
+        durationMs: Int,
+        chunkMs: Int,
+        maxDurationMs: Int,
+        episodeTitle: String,
+        notificationPrefix: String,
+    ): Map<String, Any?> {
+        val ctx = appContext ?: return hashMapOf(
+            "cues" to emptyList<Map<String, Any?>>(),
+            "firstError" to "no_context",
+            "chunksProcessed" to 0,
+            "silentSkipped" to 0,
+        )
+        val audioFile = File(filePath)
+        if (!audioFile.exists() || !audioFile.canRead() || durationMs <= 0 || chunkMs <= 0) {
+            return hashMapOf(
+                "cues" to emptyList<Map<String, Any?>>(),
+                "firstError" to "invalid_audio_file",
+                "chunksProcessed" to 0,
+                "silentSkipped" to 0,
+            )
+        }
+        val limitMs = minOf(durationMs, maxDurationMs).coerceAtLeast(1)
+        val totalChunks = ((limitMs - 3000 + chunkMs - 1) / chunkMs).coerceAtLeast(1)
+        val chunkTargetBytes = (chunkMs.toLong() * 16_000L * 2L) / 1000L
+        val channel = Channel<DecodedChunk>(capacity = 3)
+        val cues = mutableListOf<Map<String, Any?>>()
+        var firstError: String? = null
+        var processed = 0
+        var silentSkipped = 0
+
+        val producer = scope.launch(Dispatchers.IO) {
+            val extractor = MediaExtractor()
+            var codec: MediaCodec? = null
+            var curFile: File? = null
+            var curFos: FileOutputStream? = null
+            var curIdx = 0
+            var curWritten = 0L
+            var curSumSq = 0.0
+            var curSamples = 0L
+
+            suspend fun finishCurrentChunk(isFinal: Boolean) {
+                val f = curFile ?: return
+                val fos = curFos
+                curFile = null
+                curFos = null
+                try { fos?.flush() } catch (_: Throwable) {}
+                try { fos?.close() } catch (_: Throwable) {}
+                val startMs = curIdx * chunkMs
+                val actualMs = ((curWritten * 1000L) / (16_000L * 2L)).toInt()
+                val written = curWritten
+                val samples = curSamples
+                val sumSq = curSumSq
+                curWritten = 0L
+                curSumSq = 0.0
+                curSamples = 0L
+                if (isFinal && actualMs < 3000 && curIdx > 0) {
+                    try { f.delete() } catch (_: Throwable) {}
+                    return
+                }
+                if (written <= 0L) {
+                    try { f.delete() } catch (_: Throwable) {}
+                    return
+                }
+                val rms = if (samples > 0L) sqrt(sumSq / samples) else 0.0
+                val isSilent = rms < 0.005
+                if (isSilent) {
+                    try { f.delete() } catch (_: Throwable) {}
+                    channel.send(DecodedChunk(curIdx, startMs, actualMs.coerceAtLeast(1000), null, true))
+                } else {
+                    channel.send(DecodedChunk(curIdx, startMs, actualMs.coerceAtLeast(1000), f, false))
+                }
+                curIdx++
+            }
+
+            fun openNextChunk(): FileOutputStream {
+                val f = File(ctx.cacheDir, "stt_full_${System.nanoTime()}_${curIdx}.pcm")
+                curFile = f
+                val fos = FileOutputStream(f)
+                curFos = fos
+                curWritten = 0L
+                curSumSq = 0.0
+                curSamples = 0L
+                return fos
+            }
+
+            try {
+                extractor.setDataSource(filePath)
+                var audioTrack = -1
+                var format: MediaFormat? = null
+                for (i in 0 until extractor.trackCount) {
+                    val f = extractor.getTrackFormat(i)
+                    val mime = f.getString(MediaFormat.KEY_MIME) ?: ""
+                    if (mime.startsWith("audio/")) {
+                        audioTrack = i
+                        format = f
+                        break
+                    }
+                }
+                if (audioTrack < 0 || format == null) {
+                    firstError = "no_audio_track"
+                    return@launch
+                }
+                extractor.selectTrack(audioTrack)
+                var sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                    format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                } else {
+                    44100
+                }
+                var channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                    format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                } else {
+                    1
+                }
+                val mime = format.getString(MediaFormat.KEY_MIME)!!
+                codec = MediaCodec.createDecoderByType(mime)
+                codec.configure(format, null, null, 0)
+                codec.start()
+
+                val targetRate = 16_000.0
+                val limitUs = limitMs.toLong() * 1000L
+                var resamplePhase = 0.0
+                val outByteBuf = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN)
+                val bufferInfo = MediaCodec.BufferInfo()
+                var inputDone = false
+                var outputDone = false
+                var fos = openNextChunk()
+
+                while (!outputDone && curIdx < totalChunks + 1) {
+                    if (!inputDone) {
+                        val inIdx = codec.dequeueInputBuffer(10_000L)
+                        if (inIdx >= 0) {
+                            val inBuf = codec.getInputBuffer(inIdx)
+                            if (inBuf != null) {
+                                val read = extractor.readSampleData(inBuf, 0)
+                                val pts = extractor.sampleTime
+                                if (read < 0 || pts > limitUs) {
+                                    codec.queueInputBuffer(
+                                        inIdx, 0, 0, 0L,
+                                        MediaCodec.BUFFER_FLAG_END_OF_STREAM,
+                                    )
+                                    inputDone = true
+                                } else {
+                                    codec.queueInputBuffer(inIdx, 0, read, pts, 0)
+                                    extractor.advance()
+                                }
+                            }
+                        }
+                    }
+
+                    val outIdx = codec.dequeueOutputBuffer(bufferInfo, 10_000L)
+                    if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        val outFmt = codec.outputFormat
+                        if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                            sampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        }
+                        if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                            channels = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        }
+                    } else if (outIdx >= 0) {
+                        if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            outputDone = true
+                        }
+                        val outBuf = codec.getOutputBuffer(outIdx)
+                        if (outBuf != null && bufferInfo.size > 0) {
+                            outBuf.position(bufferInfo.offset)
+                            outBuf.limit(bufferInfo.offset + bufferInfo.size)
+                            val shortBuf = outBuf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                            val totalShorts = shortBuf.remaining()
+                            val ch = channels.coerceAtLeast(1)
+                            val frameCount = totalShorts / ch
+                            if (frameCount > 0) {
+                                val mono = FloatArray(frameCount)
+                                var f = 0
+                                while (f < frameCount) {
+                                    var sum = 0f
+                                    val base = f * ch
+                                    for (c in 0 until ch) {
+                                        sum += shortBuf.get(base + c).toFloat()
+                                    }
+                                    mono[f] = sum / ch
+                                    f++
+                                }
+                                val step = sampleRate.toDouble() / targetRate
+                                outByteBuf.clear()
+                                while (resamplePhase < frameCount) {
+                                    val idx0 = resamplePhase.toInt()
+                                    val frac = (resamplePhase - idx0).toFloat()
+                                    val s0 = mono[idx0]
+                                    val s1 = if (idx0 + 1 < frameCount) mono[idx0 + 1] else s0
+                                    val sampleInt = (s0 + (s1 - s0) * frac)
+                                        .toInt()
+                                        .coerceIn(-32768, 32767)
+                                    val norm = sampleInt / 32768.0
+                                    curSumSq += norm * norm
+                                    curSamples++
+                                    if (outByteBuf.remaining() < 2) {
+                                        val len = outByteBuf.position()
+                                        fos.write(outByteBuf.array(), 0, len)
+                                        curWritten += len
+                                        outByteBuf.clear()
+                                        if (curWritten >= chunkTargetBytes) {
+                                            finishCurrentChunk(false)
+                                            if (curIdx * chunkMs >= limitMs) {
+                                                outputDone = true
+                                                break
+                                            }
+                                            fos = openNextChunk()
+                                        }
+                                    }
+                                    outByteBuf.putShort(sampleInt.toShort())
+                                    resamplePhase += step
+                                }
+                                resamplePhase -= frameCount
+                                val len = outByteBuf.position()
+                                if (len > 0 && curFos != null) {
+                                    fos.write(outByteBuf.array(), 0, len)
+                                    curWritten += len
+                                    if (curWritten >= chunkTargetBytes) {
+                                        finishCurrentChunk(false)
+                                        if (curIdx * chunkMs < limitMs && !outputDone) {
+                                            fos = openNextChunk()
+                                        } else {
+                                            outputDone = true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        codec.releaseOutputBuffer(outIdx, false)
+                    }
+                }
+                finishCurrentChunk(true)
+            } catch (e: Throwable) {
+                Log.w("AdSkipBridge", "transcribeAudioFullNative producer failed", e)
+                if (firstError == null) firstError = "${e.javaClass.simpleName}:${e.message ?: ""}"
+            } finally {
+                try { curFos?.close() } catch (_: Throwable) {}
+                try { curFile?.delete() } catch (_: Throwable) {}
+                try { codec?.stop() } catch (_: Throwable) {}
+                try { codec?.release() } catch (_: Throwable) {}
+                try { extractor.release() } catch (_: Throwable) {}
+                channel.close()
+            }
+        }
+
+        try {
+            for (chunk in channel) {
+                processed++
+                val stepNum = (chunk.index + 1).coerceAtMost(totalChunks)
+                postNotificationUpdate(
+                    ctx,
+                    "${notificationPrefix}Transcribing $stepNum/$totalChunks",
+                    episodeTitle,
+                    stepNum,
+                    totalChunks,
+                )
+                if (chunk.silent || chunk.file == null) {
+                    silentSkipped++
+                    continue
+                }
+                val res = try {
+                    transcribePcmFile(chunk.file, chunk.durationMs)
+                } finally {
+                    try { chunk.file.delete() } catch (_: Throwable) {}
+                }
+                val ok = res["ok"] as? Boolean ?: false
+                val text = (res["text"] as? String)?.trim().orEmpty()
+                if (!ok && text.isEmpty()) {
+                    if (firstError == null) firstError = res["error"] as? String
+                } else if (text.isNotEmpty()) {
+                    cues.add(
+                        hashMapOf(
+                            "startMs" to chunk.startMs,
+                            "text" to text,
+                        ),
+                    )
+                }
+            }
+        } finally {
+            producer.cancel()
+            while (true) {
+                val leftover = channel.tryReceive().getOrNull() ?: break
+                try { leftover.file?.delete() } catch (_: Throwable) {}
+            }
+            sttMutex.withLock { closeCachedSpeechRecognizer() }
+        }
+
+        return hashMapOf(
+            "cues" to cues,
+            "firstError" to firstError,
+            "chunksProcessed" to processed,
+            "silentSkipped" to silentSkipped,
         )
     }
 
@@ -1318,8 +1712,14 @@ class ChargingPodcastSyncWorker(
 class AdAnalysisForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onDestroy() {
+        AdSkipBridge.isForegroundServiceRunning = false
+        super.onDestroy()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            AdSkipBridge.isForegroundServiceRunning = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -1338,6 +1738,7 @@ class AdAnalysisForegroundService : Service() {
         } else {
             startForeground(AdSkipBridge.NOTIF_ID_ANALYSIS, notif)
         }
+        AdSkipBridge.isForegroundServiceRunning = true
         return START_NOT_STICKY
     }
 

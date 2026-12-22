@@ -441,10 +441,11 @@ class AdSkipService {
     String? description,
     bool forceImmediate = false,
     bool manageNotification = true,
+    String notificationPrefix = '',
   }) async {
     if (manageNotification) {
       await updateAnalysisNotification(
-        title: 'Analyzing podcast ads',
+        title: '${notificationPrefix}Analyzing podcast ads',
         body: episode.title,
       );
     }
@@ -524,6 +525,10 @@ class AdSkipService {
         );
       }
       if (canTryStt && hasSpeechPerm && effectiveCues.isNotEmpty) {
+        await updateAnalysisNotification(
+          title: '${notificationPrefix}Aligning transcript',
+          body: episode.title,
+        );
         final alignResult = await _alignRssTranscriptWithAudio(
           filePath: localFilePath,
           rssCues: effectiveCues,
@@ -558,7 +563,12 @@ class AdSkipService {
           final generated = await _generateOnDeviceTranscript(
             filePath: localFilePath,
             durationMs: durationMs,
+            episodeTitle: episode.title,
+            notificationPrefix: notificationPrefix,
           );
+          if (generated.silentSkipped > 0) {
+            notes.add('Skipped ${generated.silentSkipped} silent chunk(s)');
+          }
           if (generated.cues.isNotEmpty) {
             effectiveCues = generated.cues;
             await libraryDb.upsertLocalTranscript(
@@ -616,6 +626,12 @@ class AdSkipService {
           sponsors: sponsors,
         );
         for (var i = 0; i < chunks.length; i++) {
+          await updateAnalysisNotification(
+            title: '${notificationPrefix}Scanning ads ${i + 1}/${chunks.length}',
+            body: episode.title,
+            current: i + 1,
+            total: chunks.length,
+          );
           final prompt = buildFewShotPrompt(
             cues: chunks[i],
             confirmedExamples: examples.confirmed,
@@ -1878,17 +1894,67 @@ class AdSkipService {
     );
   }
 
-  Future<({List<TranscriptCue> cues, String? firstError})>
+  Future<({List<TranscriptCue> cues, String? firstError, int silentSkipped})>
       _generateOnDeviceTranscript({
     required String filePath,
     required int durationMs,
+    String episodeTitle = '',
+    String notificationPrefix = '',
     int chunkMs = 30000,
     int maxDurationMs = 60 * 60 * 1000,
   }) async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+          'transcribeAudioFull',
+          {
+            'filePath': filePath,
+            'durationMs': durationMs,
+            'chunkMs': chunkMs,
+            'maxDurationMs': maxDurationMs,
+            'episodeTitle': episodeTitle,
+            'notificationPrefix': notificationPrefix,
+          },
+        );
+        if (raw != null) {
+          final rawCues = (raw['cues'] as List<dynamic>?) ?? const [];
+          final cues = <TranscriptCue>[];
+          for (final item in rawCues) {
+            if (item is Map) {
+              final startMs = (item['startMs'] as num?)?.toInt() ?? 0;
+              final text = (item['text'] as String?)?.trim() ?? '';
+              if (text.isNotEmpty) {
+                cues.add(
+                  TranscriptCue(
+                    startTime: Duration(milliseconds: startMs),
+                    text: text,
+                  ),
+                );
+              }
+            }
+          }
+          return (
+            cues: cues,
+            firstError: raw['firstError'] as String?,
+            silentSkipped: (raw['silentSkipped'] as num?)?.toInt() ?? 0,
+          );
+        }
+      } catch (_) {}
+    }
+
     final limitMs = math.min(durationMs, maxDurationMs);
+    final totalChunks = ((limitMs - 3000 + chunkMs - 1) ~/ chunkMs).clamp(1, 9999);
     final cues = <TranscriptCue>[];
     String? firstError;
+    var chunkIndex = 0;
     for (var start = 0; start + 3000 < limitMs; start += chunkMs) {
+      chunkIndex++;
+      await updateAnalysisNotification(
+        title: '${notificationPrefix}Transcribing $chunkIndex/$totalChunks',
+        body: episodeTitle,
+        current: chunkIndex,
+        total: totalChunks,
+      );
       final span = math.min(chunkMs, limitMs - start);
       final res = await transcribeAudioWindowDetailed(
         filePath,
@@ -1906,6 +1972,6 @@ class AdSkipService {
         );
       }
     }
-    return (cues: cues, firstError: firstError);
+    return (cues: cues, firstError: firstError, silentSkipped: 0);
   }
 }
