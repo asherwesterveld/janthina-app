@@ -626,9 +626,7 @@ class AdSkipService {
       notes: notes,
     );
     AppLogger.instance.log(
-      'AdSkip [${episode.title}]: ${report.shortSummary} | '
-      'sponsors=${sponsors.length} | fp=$fpHitCount gap=$gapHitCount '
-      'nano=$geminiHitCount heur=$heuristicHitCount',
+      'AdSkip Report [${episode.title}]:\n${report.toDiagnosticText()}',
     );
     return report;
   }
@@ -1522,9 +1520,20 @@ class AdSkipService {
     anchors.sort((a, b) => a.audioMs.compareTo(b.audioMs));
     final refinedAnchors = List<AnchorMatch>.from(anchors);
     final earliestAnchor = anchors.isNotEmpty ? anchors.first : null;
+    int plateauMedianOffset(AnchorMatch refAnchor) {
+      final vals = anchors
+          .where((x) => (x.offsetMs - refAnchor.offsetMs).abs() <= 10000)
+          .map((x) => x.offsetMs)
+          .toList()
+        ..sort();
+      if (vals.isEmpty) return refAnchor.offsetMs;
+      return vals[vals.length ~/ 2];
+    }
+
     if (earliestAnchor != null && earliestAnchor.offsetMs >= 12000) {
+      final preOffset = plateauMedianOffset(earliestAnchor);
       final daiEnd = _snapToNearestBoundary(
-        earliestAnchor.offsetMs,
+        math.max(15000, preOffset - 2000),
         boundariesMs,
         toleranceMs: 6000,
       );
@@ -1554,8 +1563,11 @@ class AdSkipService {
     for (var i = 0; i + 1 < anchors.length; i++) {
       final a = anchors[i];
       final b = anchors[i + 1];
-      final jumpMs = b.offsetMs - a.offsetMs;
-      if (jumpMs < 15000) continue;
+      final rawJumpMs = b.offsetMs - a.offsetMs;
+      if (rawJumpMs < 15000) continue;
+      final beforeOffset = plateauMedianOffset(a);
+      final afterOffset = plateauMedianOffset(b);
+      final jumpMs = math.max(15000, afterOffset - beforeOffset);
 
       notes.add(
         'DAI jump detected (+${jumpMs ~/ 1000}s) between '
@@ -1680,7 +1692,7 @@ class AdSkipService {
         ),
       );
       // Pin exact before/after boundary anchors so remapRssCues steps right at the DAI.
-      final splitRssMs = math.max(0, snappedStart - a.offsetMs);
+      final splitRssMs = math.max(0, snappedStart - beforeOffset);
       refinedAnchors.add(
         AnchorMatch(
           audioMs: snappedStart,

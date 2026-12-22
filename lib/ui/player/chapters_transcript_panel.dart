@@ -33,6 +33,9 @@ class _ChaptersTranscriptPanelState
   final ScrollController _scrollCtrl = ScrollController();
   Future<(List<PodcastChapter>, List<TranscriptCue>)>? _podcastFuture;
   Future<AudiobookDetails?>? _bookFuture;
+  StreamSubscription<PodcastLocalTranscript?>? _localTranscriptSub;
+  List<TranscriptCue> _localCues = const [];
+  List<AnchorMatch> _localAnchors = const [];
   bool _syncToAudio = true;
   int? _manualExpandedChapter;
   int _lastSyncedChapter = -1;
@@ -52,19 +55,42 @@ class _ChaptersTranscriptPanelState
       _manualExpandedChapter = null;
       _lastSyncedChapter = -1;
       _lastSyncedCue = -1;
+      _localCues = const [];
+      _localAnchors = const [];
       _load();
     }
   }
 
   @override
   void dispose() {
+    _localTranscriptSub?.cancel();
     _scrollCtrl.dispose();
     super.dispose();
   }
 
   void _load() {
+    _localTranscriptSub?.cancel();
+    _localTranscriptSub = null;
     if (widget.track.kind == MediaKind.podcast) {
       _podcastFuture = _loadPodcastData();
+      _localTranscriptSub = ref
+          .read(libraryDbProvider)
+          .watchLocalTranscript(widget.track.id)
+          .listen((local) {
+        if (!mounted) return;
+        final cues = local != null
+            ? LibraryDb.decodeTranscriptCues(local.cuesJson)
+            : const <TranscriptCue>[];
+        final anchors = (local != null && local.source == 'rss_remapped')
+            ? AdSkipService.decodeAnchors(local.offsetSummary)
+            : const <AnchorMatch>[];
+        setState(() {
+          _localCues = cues;
+          _localAnchors = anchors;
+          _lastSyncedCue = -1;
+          _lastSyncedChapter = -1;
+        });
+      });
     } else {
       final bookId = widget.track.albumId ?? widget.track.id;
       _bookFuture = ref.read(jellyfinClientProvider).getAudiobookDetails(
@@ -243,36 +269,23 @@ class _ChaptersTranscriptPanelState
         }
         final baseChapters = snap.data?.$1 ?? const <PodcastChapter>[];
         final baseCues = snap.data?.$2 ?? const <TranscriptCue>[];
+        final cues = _localCues.isNotEmpty ? _localCues : baseCues;
+        final chapters = (_localAnchors.isNotEmpty && baseChapters.isNotEmpty)
+            ? [
+                for (final ch in baseChapters)
+                  PodcastChapter(
+                    title: ch.title,
+                    startTime: AdSkipService.remapTimestamp(
+                      ch.startTime,
+                      _localAnchors,
+                    ),
+                    imgUrl: ch.imgUrl,
+                    url: ch.url,
+                  ),
+              ]
+            : baseChapters;
 
-        return StreamBuilder<PodcastLocalTranscript?>(
-          stream: ref
-              .read(libraryDbProvider)
-              .watchLocalTranscript(widget.track.id),
-          builder: (context, localSnap) {
-            final local = localSnap.data;
-            final localCues = local != null
-                ? LibraryDb.decodeTranscriptCues(local.cuesJson)
-                : const <TranscriptCue>[];
-            final cues = localCues.isNotEmpty ? localCues : baseCues;
-            final anchors = (local != null && local.source == 'rss_remapped')
-                ? AdSkipService.decodeAnchors(local.offsetSummary)
-                : const <AnchorMatch>[];
-            final chapters = (anchors.isNotEmpty && baseChapters.isNotEmpty)
-                ? [
-                    for (final ch in baseChapters)
-                      PodcastChapter(
-                        title: ch.title,
-                        startTime: AdSkipService.remapTimestamp(
-                          ch.startTime,
-                          anchors,
-                        ),
-                        imgUrl: ch.imgUrl,
-                        url: ch.url,
-                      ),
-                  ]
-                : baseChapters;
-
-            if (chapters.isEmpty && cues.isEmpty) {
+        if (chapters.isEmpty && cues.isEmpty) {
           return Center(
             child: Text(
               'No chapters or transcript available for this episode.',
@@ -523,8 +536,6 @@ class _ChaptersTranscriptPanelState
                 ),
               ),
           ],
-        );
-          },
         );
       },
     );
