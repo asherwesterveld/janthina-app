@@ -305,17 +305,26 @@ class AdSkipService {
       notes.add('Episode not downloaded locally — skipped audio/fingerprint scan');
     }
 
-    // Stage 2b: Dynamic Ad Insertion (DAI) transcript-gap detection
-    if (effectiveCues.isNotEmpty && rmsPer5Sec.isNotEmpty) {
-      final gapHits = detectTranscriptGapAds(
-        cues: effectiveCues,
-        rmsPer5Sec: rmsPer5Sec,
-        durationMs: durationMs,
-      );
-      gapHitCount = gapHits.length;
-      detected.addAll(gapHits);
-      if (gapHits.isNotEmpty) {
-        notes.add('DAI check found ${gapHits.length} spoken gap(s) missing from transcript');
+    // Stage 2b: Dynamic Ad Insertion (DAI) transcript-gap detection & drift diagnostic
+    if (effectiveCues.isNotEmpty) {
+      final lastCueMs = effectiveCues.last.startTime.inMilliseconds;
+      if (durationMs > 0 && durationMs - lastCueMs >= 20000) {
+        final driftSec = (durationMs - lastCueMs) ~/ 1000;
+        notes.add(
+          'DAI drift detected: audio is +${driftSec}s longer than RSS transcript',
+        );
+      }
+      if (rmsPer5Sec.isNotEmpty) {
+        final gapHits = detectTranscriptGapAds(
+          cues: effectiveCues,
+          rmsPer5Sec: rmsPer5Sec,
+          durationMs: durationMs,
+        );
+        gapHitCount = gapHits.length;
+        detected.addAll(gapHits);
+        if (gapHits.isNotEmpty) {
+          notes.add('DAI check found ${gapHits.length} spoken gap(s) missing from transcript');
+        }
       }
     }
 
@@ -707,6 +716,19 @@ class AdSkipService {
         .replaceAll('&amp;', '&')
         .replaceAll('&nbsp;', ' ');
     final sponsors = <String>{};
+    const stopHeadings = <String>[
+      'links',
+      'show notes',
+      'chapters',
+      'support ',
+      'contact',
+      'feedback',
+      'follow',
+      'music',
+      'credits',
+      'timestamps',
+      'episode links',
+    ];
     final sectionMatch = RegExp(
       r'(?:sponsored by|our sponsors?|supported by|sponsors)\s*:?',
       caseSensitive: false,
@@ -715,7 +737,14 @@ class AdSkipService {
       final tail = plain.substring(sectionMatch.end);
       for (final rawLine in tail.split('\n')) {
         final line = rawLine.trim();
-        if (line.isEmpty) continue;
+        if (line.isEmpty) {
+          if (sponsors.isNotEmpty) break;
+          continue;
+        }
+        final lowerLine = line.toLowerCase();
+        if (stopHeadings.any((h) => lowerLine == h || lowerLine == '$h:' || lowerLine.startsWith(h))) {
+          break;
+        }
         final isBullet = line.startsWith('•') ||
             line.startsWith('-') ||
             line.startsWith('*') ||
@@ -729,10 +758,10 @@ class AdSkipService {
         if (cleaned.length >= 2 &&
             cleaned.length <= 40 &&
             !cleaned.toLowerCase().startsWith('http') &&
-            !cleaned.toLowerCase().startsWith('support ')) {
+            !stopHeadings.any((h) => cleaned.toLowerCase().startsWith(h))) {
           sponsors.add(cleaned);
         }
-        if (sponsors.length >= 10) break;
+        if (sponsors.length >= 8) break;
       }
     }
     return sponsors.toList();
@@ -844,12 +873,15 @@ class AdSkipService {
   }) {
     final sb = StringBuffer()
       ..writeln(
-        'Identify podcast ad reads, sponsor messages, and promo-code breaks.',
+        'Identify ONLY full paid podcast ad reads / sponsor breaks (15+ seconds long).',
       )
       ..writeln(
-        'Return ONLY a JSON array of objects: [{"startMs": int, "endMs": int, "snippet": "short quote"}].',
+        'Return the FULL span from opening cue to closing cue. Ignore casual topic mentions, listener boosts/donations, and community events.',
       )
-      ..writeln('If there are no ads, return [].');
+      ..writeln(
+        'Return ONLY a JSON array: [{"startMs": int, "endMs": int, "snippet": "short quote"}].',
+      )
+      ..writeln('If there are no paid ads, return [].');
 
     if (sponsors.isNotEmpty) {
       sb.writeln('Known sponsors listed in episode show notes: ${sponsors.join(', ')}.');
@@ -903,7 +935,7 @@ class AdSkipService {
       for (final item in decoded.whereType<Map<String, dynamic>>()) {
         final s = ((item['startMs'] as num?)?.toInt() ?? 0).clamp(0, maxDurationMs);
         final e = ((item['endMs'] as num?)?.toInt() ?? 0).clamp(0, maxDurationMs);
-        if (e - s < 5000) continue;
+        if (e - s < 15000) continue;
         out.add(
           AdRange(
             startMs: s,

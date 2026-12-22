@@ -287,79 +287,72 @@ object AdSkipBridge {
                 1
             }
 
-            // Cap full decoding to 60 minutes (first 3600 1-sec frames) to protect memory/time.
-            val maxSeconds = (durationMs / 1000).coerceIn(1, 3600)
-            val rmsFrames = DoubleArray(maxSeconds)
-            val zcrFrames = DoubleArray(maxSeconds)
+            // Fast seek-sampled decoding every 5 seconds (up to 100 min = 1200 buckets).
+            // Decoding 2-3 frames per step takes ~5-10s instead of 3+ min for a 76-min MP3.
+            val totalSeconds = (durationMs / 1000).coerceAtLeast(1)
+            val buckets = ((totalSeconds + 4) / 5).coerceIn(1, 1200)
+            val rmsPer5Sec = DoubleArray(buckets)
+            val zcrPer5Sec = DoubleArray(buckets)
 
             val mime = format.getString(MediaFormat.KEY_MIME)!!
             val codec = MediaCodec.createDecoderByType(mime)
             codec.configure(format, null, null, 0)
             codec.start()
-
             val bufferInfo = MediaCodec.BufferInfo()
-            var inputDone = false
-            var outputDone = false
-            var sampleCursor = 0L
-            val samplesPerSec = (sampleRate * channels).coerceAtLeast(1)
-            val sumSq = DoubleArray(maxSeconds)
-            val zcCount = IntArray(maxSeconds)
-            val sampleCount = IntArray(maxSeconds)
-            var prevSample = 0.0
-
             try {
-                while (!outputDone) {
-                    if (!inputDone) {
-                        val inIdx = codec.dequeueInputBuffer(10_000L)
-                        if (inIdx >= 0) {
-                            val inBuf = codec.getInputBuffer(inIdx)
-                            if (inBuf != null) {
-                                val read = extractor.readSampleData(inBuf, 0)
-                                if (read < 0) {
-                                    codec.queueInputBuffer(
-                                        inIdx, 0, 0, 0L,
-                                        MediaCodec.BUFFER_FLAG_END_OF_STREAM
-                                    )
-                                    inputDone = true
-                                } else {
-                                    codec.queueInputBuffer(inIdx, 0, read, extractor.sampleTime, 0)
-                                    extractor.advance()
+                for (b in 0 until buckets) {
+                    val seekUs = b * 5_000_000L
+                    extractor.seekTo(seekUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                    codec.flush()
+
+                    var sumSq = 0.0
+                    var zc = 0
+                    var count = 0
+                    var prev = 0.0
+                    var queued = 0
+                    var drained = 0
+                    while (queued < 3 && drained < 3) {
+                        if (queued < 3) {
+                            val inIdx = codec.dequeueInputBuffer(5_000L)
+                            if (inIdx >= 0) {
+                                val inBuf = codec.getInputBuffer(inIdx)
+                                if (inBuf != null) {
+                                    val read = extractor.readSampleData(inBuf, 0)
+                                    if (read < 0) {
+                                        break
+                                    } else {
+                                        codec.queueInputBuffer(inIdx, 0, read, extractor.sampleTime, 0)
+                                        extractor.advance()
+                                        queued++
+                                    }
                                 }
                             }
+                        }
+                        val outIdx = codec.dequeueOutputBuffer(bufferInfo, 5_000L)
+                        if (outIdx >= 0) {
+                            val outBuf = codec.getOutputBuffer(outIdx)
+                            if (outBuf != null && bufferInfo.size > 0) {
+                                outBuf.position(bufferInfo.offset)
+                                outBuf.limit(bufferInfo.offset + bufferInfo.size)
+                                val shortBuf = outBuf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                                var i = 0
+                                val n = shortBuf.remaining()
+                                while (i < n) {
+                                    val v = shortBuf.get(i) / 32768.0
+                                    sumSq += v * v
+                                    if ((v >= 0 && prev < 0) || (v < 0 && prev >= 0)) zc++
+                                    prev = v
+                                    count++
+                                    i += 4 * channels
+                                }
+                            }
+                            codec.releaseOutputBuffer(outIdx, false)
+                            drained++
                         }
                     }
-
-                    val outIdx = codec.dequeueOutputBuffer(bufferInfo, 10_000L)
-                    if (outIdx >= 0) {
-                        if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                            outputDone = true
-                        }
-                        val outBuf = codec.getOutputBuffer(outIdx)
-                        if (outBuf != null && bufferInfo.size > 0) {
-                            outBuf.position(bufferInfo.offset)
-                            outBuf.limit(bufferInfo.offset + bufferInfo.size)
-                            val shortBuf = outBuf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-                            // Subsample every 4th sample for fast envelope analysis.
-                            var i = 0
-                            val n = shortBuf.remaining()
-                            while (i < n) {
-                                val sec = ((sampleCursor + i) / samplesPerSec).toInt()
-                                if (sec >= maxSeconds) {
-                                    outputDone = true
-                                    break
-                                }
-                                val v = shortBuf.get(i) / 32768.0
-                                sumSq[sec] += v * v
-                                if ((v >= 0 && prevSample < 0) || (v < 0 && prevSample >= 0)) {
-                                    zcCount[sec]++
-                                }
-                                prevSample = v
-                                sampleCount[sec]++
-                                i += 4 * channels
-                            }
-                            sampleCursor += n
-                        }
-                        codec.releaseOutputBuffer(outIdx, false)
+                    if (count > 0) {
+                        rmsPer5Sec[b] = sqrt(sumSq / count)
+                        zcrPer5Sec[b] = zc.toDouble() / count
                     }
                 }
             } finally {
@@ -367,82 +360,61 @@ object AdSkipBridge {
                 codec.release()
             }
 
-            for (s in 0 until maxSeconds) {
-                val c = sampleCount[s]
-                if (c > 0) {
-                    rmsFrames[s] = sqrt(sumSq[s] / c)
-                    zcrFrames[s] = zcCount[s].toDouble() / c
-                }
-            }
-
             val silenceBoundaries = mutableListOf<Int>()
             val musicBoundaries = mutableListOf<Int>()
             var inSilence = false
-            for (s in 0 until maxSeconds) {
-                if (rmsFrames[s] < 0.015) {
+            for (b in 0 until buckets) {
+                if (rmsPer5Sec[b] < 0.015) {
                     if (!inSilence) {
-                        silenceBoundaries.add(s * 1000)
+                        silenceBoundaries.add(b * 5000)
                         inSilence = true
                     }
                 } else {
                     inSilence = false
                 }
-                if (s > 0 && abs(rmsFrames[s] - rmsFrames[s - 1]) > 0.09 &&
-                    abs(zcrFrames[s] - zcrFrames[s - 1]) > 0.04
+                if (b > 0 && abs(rmsPer5Sec[b] - rmsPer5Sec[b - 1]) > 0.09 &&
+                    abs(zcrPer5Sec[b] - zcrPer5Sec[b - 1]) > 0.04
                 ) {
-                    musicBoundaries.add(s * 1000)
+                    musicBoundaries.add(b * 5000)
                 }
             }
 
-            // Build 32-bin normalized energy windows for fast fingerprint matching:
-            // first 3 min, last 3 min, and 30s windows around detected boundaries.
-            val candidateStarts = linkedSetOf<Int>()
-            var t = 0
-            while (t < minOf(180, maxSeconds)) {
-                candidateStarts.add(t)
-                t += 30
+            // Build 32-bin normalized energy windows for fast fingerprint matching.
+            val candidateBuckets = linkedSetOf<Int>()
+            var tb = 0
+            while (tb < minOf(36, buckets)) {
+                candidateBuckets.add(tb)
+                tb += 6
             }
-            val tailStart = (maxSeconds - 180).coerceAtLeast(0)
-            t = tailStart
-            while (t < maxSeconds) {
-                candidateStarts.add(t)
-                t += 30
+            val tailBucket = (buckets - 36).coerceAtLeast(0)
+            tb = tailBucket
+            while (tb < buckets) {
+                candidateBuckets.add(tb)
+                tb += 6
             }
             for (bMs in (silenceBoundaries + musicBoundaries).take(40)) {
-                val bSec = (bMs / 1000).coerceIn(0, (maxSeconds - 1).coerceAtLeast(0))
-                candidateStarts.add(bSec)
+                candidateBuckets.add((bMs / 5000).coerceIn(0, buckets - 1))
             }
 
             val windows = mutableListOf<Map<String, Any?>>()
-            for (startSec in candidateStarts.take(60)) {
-                val endSec = (startSec + 30).coerceAtMost(maxSeconds)
-                if (endSec - startSec < 5) continue
-                val sig = buildSignature(rmsFrames, startSec, endSec)
+            for (startB in candidateBuckets.take(60)) {
+                val endB = (startB + 6).coerceAtMost(buckets)
+                if (endB - startB < 2) continue
+                val sig = buildSignature(rmsPer5Sec, startB, endB)
                 windows.add(
                     hashMapOf(
-                        "startMs" to startSec * 1000,
-                        "endMs" to endSec * 1000,
+                        "startMs" to startB * 5000,
+                        "endMs" to endB * 5000,
                         "signature" to sig
                     )
                 )
             }
 
-            val buckets = (maxSeconds + 4) / 5
-            val rmsPer5Sec = DoubleArray(buckets) { b ->
-                val a = b * 5
-                val z = minOf(maxSeconds, a + 5)
-                var maxRms = 0.0
-                for (s in a until z) {
-                    if (rmsFrames[s] > maxRms) maxRms = rmsFrames[s]
-                }
-                maxRms
-            }.toList()
-
             return hashMapOf(
                 "durationMs" to durationMs,
                 "silenceBoundariesMs" to silenceBoundaries.take(100),
                 "musicBoundariesMs" to musicBoundaries.take(100),
-                "rmsPer5Sec" to rmsPer5Sec,
+                "rmsPer5Sec" to rmsPer5Sec.toList(),
                 "windows" to windows
             )
         } finally {

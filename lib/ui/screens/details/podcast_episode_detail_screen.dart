@@ -466,15 +466,42 @@ class _PodcastEpisodeDetailScreenState
                                         style: const TextStyle(fontSize: 12),
                                       )
                                     : null,
-                                trailing: Text(
-                                  s.status == 'undone' ? 'Undone' : 'Active',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: s.status == 'undone'
-                                        ? scheme.onSurfaceVariant
-                                        : scheme.primary,
-                                  ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      s.status == 'undone' ? 'Undone' : 'Active',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: s.status == 'undone'
+                                            ? scheme.onSurfaceVariant
+                                            : scheme.primary,
+                                      ),
+                                    ),
+                                    if (s.status != 'undone')
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.close_rounded,
+                                          size: 18,
+                                        ),
+                                        tooltip: 'Not an ad',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () async {
+                                          final adSkip = ref.read(
+                                            adSkipServiceProvider,
+                                          );
+                                          if (adSkip == null) return;
+                                          await adSkip.recordUndoSkip(
+                                            segmentId: s.id,
+                                            episode: ep,
+                                            startMs: s.startMs,
+                                            endMs: s.endMs,
+                                            snippet: s.snippet,
+                                          );
+                                        },
+                                      ),
+                                  ],
                                 ),
                                 onTap: () => unawaited(
                                   _playEpisode(

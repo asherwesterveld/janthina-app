@@ -19,7 +19,7 @@ void main() {
 ```json
 [
   {"startMs": 12000, "endMs": 55000, "snippet": "Brought to you by Squarespace"},
-  {"startMs": 90000, "endMs": 92000, "snippet": "Too short"},
+  {"startMs": 90000, "endMs": 98000, "snippet": "8s boost false positive"},
   {"startMs": 180000, "endMs": 240000, "snippet": "Use code TEST"}
 ]
 ```
@@ -106,17 +106,20 @@ void main() {
       expect(prompt, contains('[0] Hello listeners'));
     });
 
-    test('extractSponsorsFromShowNotes parses LINUX Unplugged sponsor block', () {
+    test('extractSponsorsFromShowNotes parses LINUX Unplugged sponsor block and stops at Links', () {
       const notes = '''
 We get together to remember some of our favorite moments over the years.
 
 Sponsored By:
 • Managed Nebula (https://defined.net/unplugged) : Meet Managed Nebula.
 • Quince (https://www.quince.com) : Quality essentials, use code linuxunplugged.
+
+Links:
+• LinuxFest Northwest 2027 (https://linuxfestnorthwest.org)
 Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
 ''';
       final sponsors = AdSkipService.extractSponsorsFromShowNotes(notes);
-      expect(sponsors, containsAll(['Managed Nebula', 'Quince']));
+      expect(sponsors, equals(['Managed Nebula', 'Quince']));
     });
 
     test('detectTranscriptGapAds catches spoken DAI gaps and ignores silence', () {
