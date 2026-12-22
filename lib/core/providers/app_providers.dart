@@ -549,6 +549,10 @@ final podcastServiceProvider = Provider<PodcastService>((ref) {
   return PodcastService();
 });
 
+final adAnalyzedEpisodesProvider = StreamProvider<Map<String, int>>((ref) {
+  return ref.watch(libraryDbProvider).watchAdAnalyzedEpisodeCounts();
+});
+
 final lyricsServiceProvider = Provider<LyricsService>((ref) {
   return LyricsService();
 });

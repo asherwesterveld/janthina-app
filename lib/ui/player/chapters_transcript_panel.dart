@@ -31,6 +31,7 @@ class ChaptersTranscriptPanel extends ConsumerStatefulWidget {
 class _ChaptersTranscriptPanelState
     extends ConsumerState<ChaptersTranscriptPanel> {
   final ScrollController _scrollCtrl = ScrollController();
+  final GlobalKey _activeCueKey = GlobalKey();
   Future<(List<PodcastChapter>, List<TranscriptCue>)>? _podcastFuture;
   Future<AudiobookDetails?>? _bookFuture;
   StreamSubscription<PodcastLocalTranscript?>? _localTranscriptSub;
@@ -148,13 +149,19 @@ class _ChaptersTranscriptPanelState
   Widget _buildCueTile(TranscriptCue cue, {bool isActive = false}) {
     final handler = ref.read(audioHandlerProvider);
     return InkWell(
+      key: isActive ? _activeCueKey : null,
       onTap:
           cue.startTime > Duration.zero ? () => handler.seek(cue.startTime) : null,
       child: Container(
-        color: isActive
-            ? widget.accent.withValues(alpha: 0.14)
-            : Colors.transparent,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isActive
+              ? widget.accent.withValues(alpha: 0.24)
+              : Colors.transparent,
+          border: isActive
+              ? Border(left: BorderSide(color: widget.accent, width: 3))
+              : null,
+        ),
+        padding: EdgeInsets.fromLTRB(isActive ? 9 : 12, 6, 12, 6),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -186,6 +193,34 @@ class _ChaptersTranscriptPanelState
         ),
       ),
     );
+  }
+
+  void _scrollToActiveCue(double fallbackOffset) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _activeCueKey.currentContext;
+      if (ctx != null) {
+        unawaited(
+          Scrollable.ensureVisible(
+            ctx,
+            alignment: 0.35,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+        return;
+      }
+      if (!_scrollCtrl.hasClients) return;
+      final clamped =
+          fallbackOffset.clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+      unawaited(
+        _scrollCtrl.animateTo(
+          clamped,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    });
   }
 
   void _scrollToOffset(double offset) {
@@ -306,7 +341,7 @@ class _ChaptersTranscriptPanelState
         if (chapters.isEmpty) {
           if (_syncToAudio && activeCue >= 0 && activeCue != _lastSyncedCue) {
             _lastSyncedCue = activeCue;
-            _scrollToOffset(activeCue * 44.0 - 90.0);
+            _scrollToActiveCue(activeCue * 44.0 - 90.0);
           }
           return Stack(
             children: [
@@ -364,7 +399,7 @@ class _ChaptersTranscriptPanelState
             final approxOffset = (chIdx * 54.0) +
                 (cueInChapter > 0 ? cueInChapter * 44.0 : 0.0) -
                 72.0;
-            _scrollToOffset(approxOffset);
+            _scrollToActiveCue(approxOffset);
           } else if (activeChapter >= 0 && activeChapter != _lastSyncedChapter) {
             _lastSyncedChapter = activeChapter;
             _scrollToOffset(activeChapter * 54.0);

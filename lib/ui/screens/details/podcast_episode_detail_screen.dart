@@ -128,6 +128,9 @@ class _PodcastEpisodeDetailScreenState
     final isDownloaded = ref.watch(
       downloadsProvider.select((s) => s.isDownloaded(ep.id)),
     );
+    final adCount = ref.watch(
+      adAnalyzedEpisodesProvider.select((a) => a.value?[ep.id]),
+    );
     final dlProgress = ref.watch(
       downloadProgressProvider.select((m) => m[ep.id]),
     );
@@ -184,18 +187,33 @@ class _PodcastEpisodeDetailScreenState
                       )
                     : Icon(
                         isDownloaded
-                            ? Icons.download_done_rounded
+                            ? (adCount != null
+                                ? Icons.shield_rounded
+                                : Icons.download_done_rounded)
                             : Icons.download_for_offline_outlined,
-                        color: isDownloaded ? scheme.primary : null,
+                        color: isDownloaded
+                            ? ((adCount ?? 0) > 0
+                                ? const Color(0xFFFFCA28)
+                                : scheme.primary)
+                            : null,
                       ),
                 style: isDownloaded
                     ? IconButton.styleFrom(
-                        backgroundColor: scheme.primary.withValues(alpha: 0.18),
+                        backgroundColor: ((adCount ?? 0) > 0
+                                ? const Color(0xFFFFCA28)
+                                : scheme.primary)
+                            .withValues(alpha: 0.18),
                       )
                     : null,
                 tooltip: dlProgress != null
                     ? 'Cancel download'
-                    : (isDownloaded ? 'Remove download' : 'Download episode'),
+                    : (isDownloaded
+                        ? (adCount != null
+                            ? (adCount > 0
+                                ? 'Downloaded • $adCount ad${adCount == 1 ? '' : 's'} blocked'
+                                : 'Downloaded • Checked for ads')
+                            : 'Remove download')
+                        : 'Download episode'),
                 onPressed: () {
                   final mgr = ref.read(downloadManagerProvider);
                   if (dlProgress != null) {

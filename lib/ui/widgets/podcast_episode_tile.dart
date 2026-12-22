@@ -28,6 +28,9 @@ class PodcastEpisodeTile extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final bool downloaded = isDownloaded ??
         ref.watch(downloadsProvider.select((s) => s.isDownloaded(episode.id)));
+    final adCount = ref.watch(
+      adAnalyzedEpisodesProvider.select((a) => a.value?[episode.id]),
+    );
     final dlProg = ref.watch(
       downloadProgressProvider.select((m) => m[episode.id]),
     );
@@ -127,6 +130,18 @@ class PodcastEpisodeTile extends ConsumerWidget {
                   value: dlProg > 0 ? dlProg : null,
                   strokeWidth: 2,
                   color: scheme.primary,
+                ),
+              ),
+              const SizedBox(width: 4),
+            ] else if (downloaded && adCount != null) ...[
+              Tooltip(
+                message: adCount > 0
+                    ? '$adCount ad${adCount == 1 ? '' : 's'} blocked'
+                    : 'Checked for ads',
+                child: Icon(
+                  Icons.shield_rounded,
+                  size: 13,
+                  color: adCount > 0 ? const Color(0xFFFFCA28) : scheme.primary,
                 ),
               ),
               const SizedBox(width: 4),

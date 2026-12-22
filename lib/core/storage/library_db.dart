@@ -1513,6 +1513,41 @@ class LibraryDb {
         .watchSingleOrNull();
   }
 
+  /// Reactive map of analyzed podcast episode IDs to active ad count.
+  /// Any episode present in `podcastLocalTranscripts` or `podcastAdSegments`
+  /// is included (with count `0` if checked and clean).
+  Stream<Map<String, int>> watchAdAnalyzedEpisodeCounts() {
+    return _db.customSelect(
+      '''
+      SELECT episode_id, 0 AS ad_count FROM podcast_local_transcripts
+      UNION ALL
+      SELECT episode_id, SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS ad_count
+      FROM podcast_ad_segments
+      GROUP BY episode_id
+      ''',
+      readsFrom: {_db.podcastLocalTranscripts, _db.podcastAdSegments},
+    ).watch().map((rows) {
+      final out = <String, int>{};
+      for (final row in rows) {
+        final id = row.read<String>('episode_id');
+        final count = row.read<int>('ad_count');
+        out[id] = (out[id] ?? 0) + count;
+      }
+      return out;
+    });
+  }
+
+  Future<Set<String>> getAdAnalyzedEpisodeIds() async {
+    final rows = await _db.customSelect(
+      '''
+      SELECT episode_id FROM podcast_local_transcripts
+      UNION
+      SELECT DISTINCT episode_id FROM podcast_ad_segments
+      ''',
+    ).get();
+    return rows.map((r) => r.read<String>('episode_id')).toSet();
+  }
+
   Future<void> upsertLocalTranscript({
     required String episodeId,
     required String source,

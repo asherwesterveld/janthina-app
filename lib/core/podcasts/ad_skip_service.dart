@@ -132,6 +132,8 @@ class AdSkipService {
   final LibraryDb libraryDb;
   final MethodChannel _channel;
   VoidCallback? onSegmentsUpdated;
+  Future<void> Function()? onChargingSweepRequested;
+  bool _sweepRunning = false;
 
   static const _sponsorPatterns = <String>[
     'brought to you by',
@@ -165,9 +167,59 @@ class AdSkipService {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onChargingAnalysisReady') {
         await consumePendingChargingResults();
+      } else if (call.method == 'onChargingSweepDue') {
+        await runChargingSweep();
       }
     });
     unawaited(consumePendingChargingResults());
+    unawaited(schedulePeriodicChargingSync());
+    unawaited(_maybeRunPendingChargingSweep());
+  }
+
+  Future<bool> schedulePeriodicChargingSync() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return (await _channel.invokeMethod<bool>(
+            'schedulePeriodicChargingSync',
+          )) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> isCharging() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return (await _channel.invokeMethod<bool>('isCharging')) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _maybeRunPendingChargingSweep() async {
+    try {
+      final pending = (await _channel.invokeMethod<bool>(
+            'consumePendingChargingSweep',
+          )) ??
+          false;
+      if (pending && await isCharging()) {
+        await runChargingSweep();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> runChargingSweep() async {
+    if (_sweepRunning) return;
+    _sweepRunning = true;
+    try {
+      await onChargingSweepRequested?.call();
+    } finally {
+      _sweepRunning = false;
+      try {
+        await _channel.invokeMethod<bool>('notifyChargingSweepComplete');
+      } catch (_) {}
+    }
   }
 
   Future<String> checkAiCoreStatus() async {
@@ -610,6 +662,14 @@ class AdSkipService {
     }
 
     sw.stop();
+    if (await libraryDb.getLocalTranscript(episode.id) == null) {
+      await libraryDb.upsertLocalTranscript(
+        episodeId: episode.id,
+        source: 'analyzed_clean',
+        cues: const [],
+        offsetSummary: 'clean',
+      );
+    }
     final saved = await libraryDb.getAdSegments(episode.id);
     final report = AdAnalysisReport(
       segments: saved,
@@ -1754,9 +1814,22 @@ class AdSkipService {
       final c = a.rssMs.compareTo(b.rssMs);
       return c != 0 ? c : a.audioMs.compareTo(b.audioMs);
     });
-    final remapped = remapRssCues(rssCues, refinedAnchors);
-    final summary = encodeAnchors(refinedAnchors);
-    notes.add('Remapped ${remapped.length} RSS cues using ${refinedAnchors.length} anchor(s)');
+    // Smooth non-synthetic anchors onto their plateau median offset to kill ±4s probe jitter.
+    final smoothedAnchors = [
+      for (final anchor in refinedAnchors)
+        if (anchor.score >= 0.999)
+          anchor
+        else
+          AnchorMatch(
+            audioMs: math.max(0, anchor.rssMs + plateauMedianOffset(anchor)),
+            rssMs: anchor.rssMs,
+            score: anchor.score,
+            spokenText: anchor.spokenText,
+          ),
+    ];
+    final remapped = remapRssCues(rssCues, smoothedAnchors);
+    final summary = encodeAnchors(smoothedAnchors);
+    notes.add('Remapped ${remapped.length} RSS cues using ${smoothedAnchors.length} anchor(s)');
     return (
       daiRanges: daiRanges,
       remappedCues: remapped,

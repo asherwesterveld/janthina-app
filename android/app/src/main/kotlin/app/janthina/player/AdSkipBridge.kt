@@ -2,13 +2,17 @@ package app.janthina.player
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -19,12 +23,17 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer as PlatformSpeechRecognizer
 import android.util.Log
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.google.mlkit.genai.common.DownloadStatus
@@ -53,6 +62,7 @@ import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -60,12 +70,74 @@ object AdSkipBridge {
     private const val CHANNEL_NAME = "app.janthina.player/ad_skip"
     private const val PREFS_PENDING = "janthina_ad_skip_pending"
     private const val REQ_RECORD_AUDIO = 4107
+    private const val NOTIF_CHANNEL_ANALYSIS = "janthina_ad_analysis"
+    private const val NOTIF_ID_ANALYSIS = 4108
+    private const val PERIODIC_SYNC_WORK = "janthina_charging_podcast_sync"
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val channels = mutableMapOf<Int, MethodChannel>()
     private var appContext: Context? = null
     private var currentActivity: Activity? = null
     private var pendingPermResult: MethodChannel.Result? = null
+    @Volatile
+    private var activeSweepDeferred: CompletableDeferred<Boolean>? = null
+
+    internal fun createAnalysisForegroundInfo(context: Context, text: String): ForegroundInfo {
+        val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(
+                NOTIF_CHANNEL_ANALYSIS,
+                "Podcast Ad Analysis",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Runs smart podcast sync and ad detection while charging"
+                setShowBadge(false)
+            }
+            mgr.createNotificationChannel(ch)
+        }
+        val notif = NotificationCompat.Builder(context, NOTIF_CHANNEL_ANALYSIS)
+            .setContentTitle("Janthina")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_media_ff)
+            .setOngoing(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(
+                NOTIF_ID_ANALYSIS,
+                notif,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
+        } else {
+            ForegroundInfo(NOTIF_ID_ANALYSIS, notif)
+        }
+    }
+
+    internal suspend fun dispatchChargingSweep(context: Context): Boolean {
+        if (channels.isEmpty()) {
+            context.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("pending_charging_sweep", true)
+                .apply()
+            return false
+        }
+        val deferred = CompletableDeferred<Boolean>()
+        activeSweepDeferred = deferred
+        mainHandler.post {
+            channels.values.forEach { ch ->
+                try {
+                    ch.invokeMethod("onChargingSweepDue", null)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        return try {
+            withTimeoutOrNull(15 * 60_000L) { deferred.await() } ?: false
+        } finally {
+            if (activeSweepDeferred === deferred) activeSweepDeferred = null
+        }
+    }
 
     fun attachActivity(activity: Activity) {
         currentActivity = activity
@@ -278,6 +350,56 @@ object AdSkipBridge {
                     ExistingWorkPolicy.KEEP,
                     work
                 )
+                result.success(true)
+            }
+
+            "schedulePeriodicChargingSync" -> {
+                if (ctx == null) {
+                    result.success(false)
+                    return
+                }
+                val constraints = Constraints.Builder()
+                    .setRequiresCharging(true)
+                    .setRequiresBatteryNotLow(true)
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+                val req = PeriodicWorkRequestBuilder<ChargingPodcastSyncWorker>(
+                    2,
+                    TimeUnit.HOURS,
+                )
+                    .setConstraints(constraints)
+                    .build()
+                WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
+                    PERIODIC_SYNC_WORK,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    req,
+                )
+                result.success(true)
+            }
+
+            "isCharging" -> {
+                val charging = if (ctx == null) {
+                    false
+                } else {
+                    val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+                    bm.isCharging
+                }
+                result.success(charging)
+            }
+
+            "consumePendingChargingSweep" -> {
+                if (ctx == null) {
+                    result.success(false)
+                    return
+                }
+                val prefs = ctx.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
+                val pending = prefs.getBoolean("pending_charging_sweep", false)
+                if (pending) prefs.edit().remove("pending_charging_sweep").apply()
+                result.success(pending)
+            }
+
+            "notifyChargingSweepComplete" -> {
+                activeSweepDeferred?.complete(true)
                 result.success(true)
             }
 
@@ -1092,12 +1214,40 @@ class AdAnalysisWorker(
     workerParams: WorkerParameters
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        try {
+            setForeground(
+                AdSkipBridge.createAnalysisForegroundInfo(
+                    applicationContext,
+                    "Analyzing podcast audio...",
+                ),
+            )
+        } catch (_: Throwable) {
+        }
         val episodeId = inputData.getString("episodeId") ?: return@withContext Result.failure()
         val feedUrl = inputData.getString("feedUrl") ?: ""
         val filePath = inputData.getString("filePath") ?: return@withContext Result.failure()
         val map = AdSkipBridge.analyzeAudioNative(filePath) ?: return@withContext Result.success()
         val json = JSONObject(map).toString()
         AdSkipBridge.savePendingResult(applicationContext, episodeId, feedUrl, filePath, json)
+        Result.success()
+    }
+}
+
+class ChargingPodcastSyncWorker(
+    appContext: Context,
+    workerParams: WorkerParameters,
+) : CoroutineWorker(appContext, workerParams) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        try {
+            setForeground(
+                AdSkipBridge.createAnalysisForegroundInfo(
+                    applicationContext,
+                    "Syncing podcasts & checking for ads...",
+                ),
+            )
+        } catch (_: Throwable) {
+        }
+        AdSkipBridge.dispatchChargingSweep(applicationContext)
         Result.success()
     }
 }

@@ -18,6 +18,7 @@ import 'core/downloads/download_manager.dart';
 import 'core/logging/app_logger.dart';
 import 'core/plugin/janthina_plugin_client.dart';
 import 'core/podcasts/ad_skip_service.dart';
+import 'core/podcasts/podcast_service.dart';
 import 'core/providers/app_providers.dart';
 import 'core/services/widget_sync_service.dart';
 import 'core/storage/app_storage.dart';
@@ -173,7 +174,73 @@ class _RuntimeHost {
     audioHandler.onFetchAutoplayRadio = radioService.fetchAutoplayTracks;
     audioHandler.onRadioCompletion = radioService.recordCompletion;
 
-    final adSkipService = AdSkipService(libraryDb: libraryDb)..startListening();
+    final podcastService = PodcastService();
+    final adSkipService = AdSkipService(libraryDb: libraryDb);
+    adSkipService.onChargingSweepRequested = () async {
+      final cfg = storage.loadSettings();
+      if (!cfg.smartAdSkipEnabled) return;
+      if (cfg.adSkipChargingOnly && !await adSkipService.isCharging()) return;
+      AppLogger.instance.log('AdSkip charging sweep started');
+      try {
+        final shows = await libraryDb.getPodcasts();
+        for (final show in shows) {
+          try {
+            await podcastService.refreshFeedIntoDb(show.feedUrl, libraryDb);
+          } catch (_) {}
+        }
+        if (cfg.autoDownloadPodcastInbox) {
+          final epStates = await libraryDb.getEpisodeStates();
+          final inboxEps = await libraryDb
+              .watchCachedInboxEpisodes(
+                shows.map((s) => s.feedUrl).toList(),
+                episodeStates: epStates,
+              )
+              .first;
+          for (final ep in inboxEps) {
+            if (!downloads.state.isDownloaded(ep.id)) {
+              unawaited(
+                downloads.downloadTrack(ep, maxCapMb: cfg.smartDownloadCapMb),
+              );
+            }
+          }
+        }
+        final analyzedIds = await libraryDb.getAdAnalyzedEpisodeIds();
+        final showsByTitle = {
+          for (final s in shows) s.title.toLowerCase(): s,
+        };
+        final downloaded = downloads.state.items.values
+            .where((d) => d.kind.name == 'podcast')
+            .toList();
+        for (final dl in downloaded) {
+          if (analyzedIds.contains(dl.trackId)) continue;
+          if (cfg.adSkipChargingOnly && !await adSkipService.isCharging()) {
+            AppLogger.instance.log('AdSkip charging sweep paused (unplugged)');
+            break;
+          }
+          final ep = dl.toAudioTrack();
+          final show = showsByTitle[ep.artist.toLowerCase()];
+          Podcast20Extras? extras;
+          List<TranscriptCue> cues = const [];
+          if (show != null) {
+            try {
+              extras = await podcastService.fetchEpisodeExtras(show, ep.id);
+              cues = await podcastService.fetchTranscript(extras);
+            } catch (_) {}
+          }
+          await adSkipService.analyzeEpisodeDetailed(
+            ep,
+            localFilePath: dl.localPath,
+            cues: cues,
+            description: extras?.formattedDescription ?? ep.description,
+            forceImmediate: true,
+          );
+        }
+      } catch (e) {
+        AppLogger.instance.log('AdSkip charging sweep error: $e');
+      }
+      AppLogger.instance.log('AdSkip charging sweep finished');
+    };
+    adSkipService.startListening();
     audioHandler.attachAdSkipService(adSkipService);
     downloads.onPodcastDownloadCompleted = (item, localPath) {
       unawaited(
