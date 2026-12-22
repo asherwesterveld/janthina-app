@@ -6,6 +6,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../logging/app_logger.dart';
 import '../models/media_models.dart';
 import '../storage/app_database.dart';
 import '../storage/library_db.dart';
@@ -28,16 +29,80 @@ class AdRange {
   final double confidence;
 }
 
+/// Diagnostic breakdown returned by [AdSkipService.analyzeEpisodeDetailed].
+class AdAnalysisReport {
+  const AdAnalysisReport({
+    required this.segments,
+    required this.hadLocalFile,
+    required this.transcriptCueCount,
+    required this.sponsorsExtracted,
+    required this.aiCoreStatus,
+    required this.chunksSentToGemini,
+    required this.geminiHits,
+    required this.fingerprintHits,
+    required this.transcriptGapHits,
+    required this.heuristicHits,
+    required this.elapsedMs,
+    this.notes = const [],
+  });
+
+  final List<PodcastAdSegment> segments;
+  final bool hadLocalFile;
+  final int transcriptCueCount;
+  final List<String> sponsorsExtracted;
+  final String aiCoreStatus;
+  final int chunksSentToGemini;
+  final int geminiHits;
+  final int fingerprintHits;
+  final int transcriptGapHits;
+  final int heuristicHits;
+  final int elapsedMs;
+  final List<String> notes;
+
+  String get shortSummary {
+    final count = segments.length;
+    final parts = <String>[
+      count == 0 ? '0 ads' : '$count ad${count == 1 ? '' : 's'}',
+      '$transcriptCueCount cues',
+      if (chunksSentToGemini > 0) '$chunksSentToGemini NPU chunks',
+      '${(elapsedMs / 1000).toStringAsFixed(1)}s',
+    ];
+    return parts.join(' • ');
+  }
+
+  String toDiagnosticText() {
+    final sb = StringBuffer()
+      ..writeln('Result: ${segments.length} saved ad segment(s)')
+      ..writeln('Audio file scanned: ${hadLocalFile ? 'Yes (MediaCodec)' : 'No (not downloaded)'}')
+      ..writeln('RSS transcript cues: $transcriptCueCount')
+      ..writeln('Show-notes sponsors: ${sponsorsExtracted.isEmpty ? 'None found' : sponsorsExtracted.join(', ')}')
+      ..writeln('Gemini Nano (AICore): $aiCoreStatus ($chunksSentToGemini chunks sent)')
+      ..writeln(
+        'Hits: fingerprint=$fingerprintHits, transcript_gap=$transcriptGapHits, '
+        'gemini_nano=$geminiHits, heuristic=$heuristicHits',
+      )
+      ..writeln('Elapsed: ${elapsedMs}ms');
+    if (notes.isNotEmpty) {
+      sb.writeln('\nNotes:');
+      for (final n in notes) {
+        sb.writeln('• $n');
+      }
+    }
+    return sb.toString().trim();
+  }
+}
+
 /// On-device Pixel AI + local feedback-loop smart podcast ad-skipping engine.
 ///
 /// Pipeline:
 /// 1. Fast Pass (Local Fingerprint Bank): matches 32-bin energy signatures
 ///    against confirmed ads/intros/outros across all shows.
-/// 2. Boundary & Prior Pass: uses MediaCodec silence/music shifts + per-show
-///    priors to pick high-probability windows.
-/// 3. NPU Pass (Gemini Nano via Android AICore): classifies candidate
-///    transcript chunks with per-show few-shot examples (with keyword fallback
-///    when AICore is unavailable).
+/// 2. Boundary & DAI Transcript-Gap Pass: uses MediaCodec RMS/ZCR envelopes to
+///    locate silence/music shifts and spoken-audio gaps missing from RSS
+///    transcripts (common for Dynamic Ad Insertion).
+/// 3. NPU Pass (Gemini Nano via Android AICore): sends full-episode candidate
+///    transcript chunks with show-notes sponsors and per-show few-shot examples
+///    (with keyword + sponsor heuristic fallback).
 /// 4. Feedback Loop: Undo Skip / Mark as Ad / rapid +30s scrubs update local
 ///    Drift tables so accuracy improves per show over time.
 class AdSkipService {
@@ -53,13 +118,19 @@ class AdSkipService {
   static const _sponsorPatterns = <String>[
     'brought to you by',
     'sponsored by',
+    'sponsor of today',
+    'our sponsor',
+    'thanks to our sponsor',
+    'this episode is supported by',
     'promo code',
     'use code',
     'offer code',
     'special offer',
     'check out our sponsor',
-    'this episode is supported by',
-    'thanks to our sponsor',
+    'head to ',
+    'free shipping',
+    'percent off',
+    '% off',
     'squarespace',
     'betterhelp',
     'athletic greens',
@@ -162,17 +233,48 @@ class AdSkipService {
     AudioTrack episode, {
     String? localFilePath,
     List<TranscriptCue>? cues,
+    String? description,
     bool forceImmediate = false,
   }) async {
+    final report = await analyzeEpisodeDetailed(
+      episode,
+      localFilePath: localFilePath,
+      cues: cues,
+      description: description,
+      forceImmediate: forceImmediate,
+    );
+    return report.segments;
+  }
+
+  Future<AdAnalysisReport> analyzeEpisodeDetailed(
+    AudioTrack episode, {
+    String? localFilePath,
+    List<TranscriptCue>? cues,
+    String? description,
+    bool forceImmediate = false,
+  }) async {
+    final sw = Stopwatch()..start();
     final feedUrl = episode.albumId ?? episode.artist;
     final detected = <AdRange>[];
+    final notes = <String>[];
     var durationMs = episode.duration.inMilliseconds;
+    final sponsors = extractSponsorsFromShowNotes(description);
+    final effectiveCues = cues ?? const <TranscriptCue>[];
+    var fpHitCount = 0;
+    var gapHitCount = 0;
+    var geminiHitCount = 0;
+    var heuristicHitCount = 0;
+    var chunksSent = 0;
+    var aiStatus = 'not_checked';
+    var hadLocalFile = false;
+    var rmsPer5Sec = const <double>[];
 
-    // Stage 1 & 2: Native audio boundary + fingerprint window pass
+    // Stage 1 & 2: Native audio boundary + fingerprint + RMS envelope pass
     if (!kIsWeb &&
         defaultTargetPlatform == TargetPlatform.android &&
         localFilePath != null &&
         localFilePath.isNotEmpty) {
+      hadLocalFile = true;
       try {
         final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
           'analyzeAudioFile',
@@ -181,44 +283,108 @@ class AdSkipService {
         if (raw != null) {
           final map = Map<String, dynamic>.from(raw);
           durationMs = (map['durationMs'] as num?)?.toInt() ?? durationMs;
+          final rawRms = (map['rmsPer5Sec'] as List<dynamic>?) ?? const [];
+          rmsPer5Sec = rawRms.whereType<num>().map((n) => n.toDouble()).toList();
           final fpHits = await _matchFingerprints(map);
+          fpHitCount = fpHits.length;
           detected.addAll(fpHits);
           await _updateShowPriorBoundaries(feedUrl, map);
+          final silCount = ((map['silenceBoundariesMs'] as List<dynamic>?) ?? const []).length;
+          final musCount = ((map['musicBoundariesMs'] as List<dynamic>?) ?? const []).length;
+          notes.add(
+            'Audio envelope: ${rmsPer5Sec.length}x5s buckets, '
+            '$silCount silence gaps, $musCount music shifts',
+          );
+        } else {
+          notes.add('Native audio scan returned null for downloaded file');
         }
-      } catch (_) {}
+      } catch (e) {
+        notes.add('Native audio scan error: $e');
+      }
+    } else {
+      notes.add('Episode not downloaded locally — skipped audio/fingerprint scan');
     }
 
-    // Stage 3: Gemini Nano NPU pass on transcript cues (or keyword heuristic fallback)
-    if (cues != null && cues.isNotEmpty) {
+    // Stage 2b: Dynamic Ad Insertion (DAI) transcript-gap detection
+    if (effectiveCues.isNotEmpty && rmsPer5Sec.isNotEmpty) {
+      final gapHits = detectTranscriptGapAds(
+        cues: effectiveCues,
+        rmsPer5Sec: rmsPer5Sec,
+        durationMs: durationMs,
+      );
+      gapHitCount = gapHits.length;
+      detected.addAll(gapHits);
+      if (gapHits.isNotEmpty) {
+        notes.add('DAI check found ${gapHits.length} spoken gap(s) missing from transcript');
+      }
+    }
+
+    // Stage 3: Full-episode chunked Gemini Nano NPU pass + sponsor heuristic fallback
+    if (effectiveCues.isNotEmpty) {
       final examples = await libraryDb.getShowAdExamples(feedUrl);
       final prior = await libraryDb.getShowPrior(feedUrl);
-      final aiStatus = await checkAiCoreStatus();
-      List<AdRange> transcriptRanges = const [];
+      aiStatus = await checkAiCoreStatus();
+      final maxDur = durationMs > 0 ? durationMs : 4 * 3600 * 1000;
+
       if (aiStatus == 'available') {
-        final prompt = buildFewShotPrompt(
-          cues: cues,
-          confirmedExamples: examples.confirmed,
-          falsePositiveExamples: examples.falsePositives,
-          prior: prior,
-          durationMs: durationMs,
+        final chunks = buildCandidateChunks(
+          effectiveCues,
+          sponsors: sponsors,
         );
-        try {
-          final response = await _channel.invokeMethod<String>(
-            'analyzeTranscriptWithGeminiNano',
-            {'prompt': prompt},
+        for (var i = 0; i < chunks.length; i++) {
+          final prompt = buildFewShotPrompt(
+            cues: chunks[i],
+            confirmedExamples: examples.confirmed,
+            falsePositiveExamples: examples.falsePositives,
+            sponsors: sponsors,
+            prior: prior,
+            durationMs: durationMs,
           );
-          if (response != null && response.isNotEmpty) {
-            transcriptRanges = parseGeminiAdJson(
-              response,
-              maxDurationMs: durationMs > 0 ? durationMs : 4 * 3600 * 1000,
+          chunksSent++;
+          try {
+            final response = await _channel.invokeMethod<String>(
+              'analyzeTranscriptWithGeminiNano',
+              {'prompt': prompt},
             );
+            if (response != null && response.trim().isNotEmpty) {
+              final parsed = parseGeminiAdJson(
+                response,
+                maxDurationMs: maxDur,
+              );
+              geminiHitCount += parsed.length;
+              detected.addAll(parsed);
+              if (parsed.isEmpty) {
+                final preview = response.replaceAll('\n', ' ');
+                final short = preview.length > 90
+                    ? '${preview.substring(0, 90)}...'
+                    : preview;
+                notes.add('Chunk ${i + 1}: 0 hits ("$short")');
+              } else {
+                notes.add('Chunk ${i + 1}: ${parsed.length} hit(s)');
+              }
+            } else {
+              notes.add('Chunk ${i + 1}: empty Gemini Nano response');
+            }
+          } catch (e) {
+            notes.add('Chunk ${i + 1} error: $e');
           }
-        } catch (_) {}
+        }
+      } else {
+        notes.add('Gemini Nano unavailable ($aiStatus) — used heuristics only');
       }
-      if (transcriptRanges.isEmpty) {
-        transcriptRanges = detectHeuristicAdRanges(cues);
+
+      final heuristicHits = detectHeuristicAdRanges(
+        effectiveCues,
+        extraSponsors: sponsors,
+      );
+      heuristicHitCount = heuristicHits.length;
+      detected.addAll(heuristicHits);
+      if (heuristicHits.isNotEmpty) {
+        notes.add('Keyword/sponsor heuristic found ${heuristicHits.length} candidate(s)');
       }
-      detected.addAll(transcriptRanges);
+    } else {
+      aiStatus = await checkAiCoreStatus();
+      notes.add('No RSS <podcast:transcript> available for this episode');
     }
 
     final merged = mergeAdRanges(detected);
@@ -244,7 +410,29 @@ class AdSkipService {
       }
       onSegmentsUpdated?.call();
     }
-    return libraryDb.getAdSegments(episode.id);
+
+    sw.stop();
+    final saved = await libraryDb.getAdSegments(episode.id);
+    final report = AdAnalysisReport(
+      segments: saved,
+      hadLocalFile: hadLocalFile,
+      transcriptCueCount: effectiveCues.length,
+      sponsorsExtracted: sponsors,
+      aiCoreStatus: aiStatus,
+      chunksSentToGemini: chunksSent,
+      geminiHits: geminiHitCount,
+      fingerprintHits: fpHitCount,
+      transcriptGapHits: gapHitCount,
+      heuristicHits: heuristicHitCount,
+      elapsedMs: sw.elapsedMilliseconds,
+      notes: notes,
+    );
+    AppLogger.instance.log(
+      'AdSkip [${episode.title}]: ${report.shortSummary} | '
+      'sponsors=${sponsors.length} | fp=$fpHitCount gap=$gapHitCount '
+      'nano=$geminiHitCount heur=$heuristicHitCount',
+    );
+    return report;
   }
 
   Future<void> _processNativeAnalysis({
@@ -510,10 +698,147 @@ class AdSkipService {
     return dot / (math.sqrt(normA) * math.sqrt(normB));
   }
 
+  /// Extracts sponsor names (e.g. "Managed Nebula", "Quince") from show notes.
+  static List<String> extractSponsorsFromShowNotes(String? description) {
+    if (description == null || description.trim().isEmpty) return const [];
+    final plain = description
+        .replaceAll(RegExp(r'<br\s*/?>|</p>|</li>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'<[^>]+>'), ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&nbsp;', ' ');
+    final sponsors = <String>{};
+    final sectionMatch = RegExp(
+      r'(?:sponsored by|our sponsors?|supported by|sponsors)\s*:?',
+      caseSensitive: false,
+    ).firstMatch(plain);
+    if (sectionMatch != null) {
+      final tail = plain.substring(sectionMatch.end);
+      for (final rawLine in tail.split('\n')) {
+        final line = rawLine.trim();
+        if (line.isEmpty) continue;
+        final isBullet = line.startsWith('•') ||
+            line.startsWith('-') ||
+            line.startsWith('*') ||
+            RegExp(r'^[A-Z][\w\s&.\-]{1,36}\s*[\(:—-]').hasMatch(line);
+        if (!isBullet && sponsors.isNotEmpty) break;
+        final cleaned = line
+            .replaceFirst(RegExp(r'^[•\-*\d.)]+\s*'), '')
+            .split(RegExp(r'\s*(?:\(|:|—|–|\s-\s)'))
+            .first
+            .trim();
+        if (cleaned.length >= 2 &&
+            cleaned.length <= 40 &&
+            !cleaned.toLowerCase().startsWith('http') &&
+            !cleaned.toLowerCase().startsWith('support ')) {
+          sponsors.add(cleaned);
+        }
+        if (sponsors.length >= 10) break;
+      }
+    }
+    return sponsors.toList();
+  }
+
+  /// Detects spoken audio windows missing from an RSS transcript (likely DAI ads).
+  static List<AdRange> detectTranscriptGapAds({
+    required List<TranscriptCue> cues,
+    required List<double> rmsPer5Sec,
+    required int durationMs,
+    double speechRmsThreshold = 0.025,
+  }) {
+    if (cues.isEmpty || rmsPer5Sec.isEmpty) return const [];
+    bool hasSpeechEnergy(int startMs, int endMs) {
+      final startBucket = (startMs ~/ 5000).clamp(0, rmsPer5Sec.length - 1);
+      final endBucket = (endMs ~/ 5000).clamp(0, rmsPer5Sec.length - 1);
+      var active = 0;
+      var total = 0;
+      for (var b = startBucket; b <= endBucket; b++) {
+        total++;
+        if (rmsPer5Sec[b] >= speechRmsThreshold) active++;
+      }
+      return total > 0 && active / total >= 0.4;
+    }
+
+    final hits = <AdRange>[];
+    final firstStart = cues.first.startTime.inMilliseconds;
+    if (firstStart >= 20000 && hasSpeechEnergy(0, firstStart)) {
+      hits.add(
+        AdRange(
+          startMs: 0,
+          endMs: firstStart,
+          source: 'transcript_gap',
+          confidence: 0.78,
+          snippet: 'Pre-roll audio missing from RSS transcript (likely DAI ad)',
+        ),
+      );
+    }
+    for (var i = 0; i + 1 < cues.length; i++) {
+      final gapStart = cues[i].startTime.inMilliseconds + 8000;
+      final gapEnd = cues[i + 1].startTime.inMilliseconds;
+      if (gapEnd - gapStart >= 25000 && hasSpeechEnergy(gapStart, gapEnd)) {
+        hits.add(
+          AdRange(
+            startMs: gapStart,
+            endMs: gapEnd,
+            source: 'transcript_gap',
+            confidence: 0.75,
+            snippet: 'Spoken audio missing from RSS transcript (likely DAI ad)',
+          ),
+        );
+      }
+    }
+    return mergeAdRanges(hits);
+  }
+
+  /// Splits a long transcript into high-signal chunks covering intro, sponsor
+  /// mentions, middle samples, and outro so Gemini Nano scans the whole episode.
+  static List<List<TranscriptCue>> buildCandidateChunks(
+    List<TranscriptCue> cues, {
+    List<String> sponsors = const [],
+    int maxChunkChars = 4200,
+    int maxChunks = 10,
+  }) {
+    if (cues.isEmpty) return const [];
+    final allChunks = <List<TranscriptCue>>[];
+    var cur = <TranscriptCue>[];
+    var chars = 0;
+    for (final cue in cues) {
+      final len = cue.text.length + 14;
+      if (cur.isNotEmpty && chars + len > maxChunkChars) {
+        allChunks.add(cur);
+        cur = <TranscriptCue>[];
+        chars = 0;
+      }
+      cur.add(cue);
+      chars += len;
+    }
+    if (cur.isNotEmpty) allChunks.add(cur);
+    if (allChunks.length <= maxChunks) return allChunks;
+
+    final selected = <int>{0, allChunks.length - 1};
+    final lowerSponsors = sponsors.map((s) => s.toLowerCase()).toList();
+    for (var i = 1; i < allChunks.length - 1 && selected.length < maxChunks; i++) {
+      final text = allChunks[i].map((c) => c.text.toLowerCase()).join(' ');
+      if (lowerSponsors.any(text.contains) ||
+          _sponsorPatterns.any(text.contains)) {
+        selected.add(i);
+      }
+    }
+    final remaining = maxChunks - selected.length;
+    if (remaining > 0) {
+      final step = allChunks.length / (remaining + 1);
+      for (var k = 1; k <= remaining; k++) {
+        selected.add((k * step).floor().clamp(0, allChunks.length - 1));
+      }
+    }
+    final sorted = selected.toList()..sort();
+    return [for (final idx in sorted) allChunks[idx]];
+  }
+
   static String buildFewShotPrompt({
     required List<TranscriptCue> cues,
     required List<PodcastAdExample> confirmedExamples,
     required List<PodcastAdExample> falsePositiveExamples,
+    List<String> sponsors = const [],
     PodcastShowPrior? prior,
     int durationMs = 0,
   }) {
@@ -526,6 +851,9 @@ class AdSkipService {
       )
       ..writeln('If there are no ads, return [].');
 
+    if (sponsors.isNotEmpty) {
+      sb.writeln('Known sponsors listed in episode show notes: ${sponsors.join(', ')}.');
+    }
     if (prior != null && prior.sampleCount > 0) {
       sb.writeln(
         'Show priors: avgIntroMs=${prior.avgIntroMs}, avgOutroMs=${prior.avgOutroMs}, adZones=${prior.adZonesJson}.',
@@ -591,12 +919,20 @@ class AdSkipService {
     }
   }
 
-  static List<AdRange> detectHeuristicAdRanges(List<TranscriptCue> cues) {
+  static List<AdRange> detectHeuristicAdRanges(
+    List<TranscriptCue> cues, {
+    List<String> extraSponsors = const [],
+  }) {
+    final lowerSponsors = extraSponsors
+        .map((s) => s.toLowerCase())
+        .where((s) => s.length >= 3)
+        .toList();
     final ranges = <AdRange>[];
     for (var i = 0; i < cues.length; i++) {
       final cue = cues[i];
       final lower = cue.text.toLowerCase();
-      if (_sponsorPatterns.any(lower.contains)) {
+      if (_sponsorPatterns.any(lower.contains) ||
+          lowerSponsors.any(lower.contains)) {
         final start = cue.startTime.inMilliseconds;
         final nextStart = i + 1 < cues.length
             ? cues[i + 1].startTime.inMilliseconds

@@ -427,10 +427,22 @@ object AdSkipBridge {
                 )
             }
 
+            val buckets = (maxSeconds + 4) / 5
+            val rmsPer5Sec = DoubleArray(buckets) { b ->
+                val a = b * 5
+                val z = minOf(maxSeconds, a + 5)
+                var maxRms = 0.0
+                for (s in a until z) {
+                    if (rmsFrames[s] > maxRms) maxRms = rmsFrames[s]
+                }
+                maxRms
+            }.toList()
+
             return hashMapOf(
                 "durationMs" to durationMs,
                 "silenceBoundariesMs" to silenceBoundaries.take(100),
                 "musicBoundariesMs" to musicBoundaries.take(100),
+                "rmsPer5Sec" to rmsPer5Sec,
                 "windows" to windows
             )
         } finally {

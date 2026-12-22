@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/models/media_models.dart';
+import '../../../core/podcasts/ad_skip_service.dart';
 import '../../../core/podcasts/podcast_service.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../core/storage/app_database.dart' show PodcastAdSegment;
 import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
@@ -35,6 +37,8 @@ class _PodcastEpisodeDetailScreenState
   List<PodcastChapter> _chapters = const [];
   List<Map<String, dynamic>> _bookmarks = const [];
   bool _loadingExtras = true;
+  bool _analyzingAds = false;
+  AdAnalysisReport? _lastAdReport;
 
   @override
   void initState() {
@@ -343,6 +347,158 @@ class _PodcastEpisodeDetailScreenState
                       label: Text(isPlayed ? 'Played' : 'Mark Played'),
                     ),
                   ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _analyzingAds
+                            ? null
+                            : () async {
+                                final adSkip = ref.read(adSkipServiceProvider);
+                                if (adSkip == null) return;
+                                setState(() => _analyzingAds = true);
+                                try {
+                                  final svc = ref.read(podcastServiceProvider);
+                                  var extras = _extras ??
+                                      svc.extrasForEpisode(ep.id);
+                                  if (extras == null) {
+                                    final show = _resolveShow();
+                                    if (show != null) {
+                                      extras = await svc.fetchEpisodeExtras(
+                                        show,
+                                        ep.id,
+                                      );
+                                    }
+                                  }
+                                  final cues = await svc.fetchTranscript(extras);
+                                  final localPath = ref
+                                      .read(downloadManagerProvider)
+                                      .getLocalPath(ep.id);
+                                  final report =
+                                      await adSkip.analyzeEpisodeDetailed(
+                                    ep,
+                                    localFilePath: localPath,
+                                    cues: cues,
+                                    description: notes,
+                                    forceImmediate: true,
+                                  );
+                                  if (mounted) {
+                                    setState(() => _lastAdReport = report);
+                                  }
+                                } finally {
+                                  if (mounted) {
+                                    setState(() => _analyzingAds = false);
+                                  }
+                                }
+                              },
+                        icon: _analyzingAds
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.auto_awesome_rounded, size: 18),
+                        label: Text(
+                          _analyzingAds ? 'Analyzing for Ads...' : 'Analyze for Ads',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                StreamBuilder<List<PodcastAdSegment>>(
+                  stream: ref.read(libraryDbProvider).watchAdSegments(ep.id),
+                  builder: (context, snap) {
+                    final segs = snap.data ?? const <PodcastAdSegment>[];
+                    if (segs.isEmpty && _lastAdReport == null) {
+                      return const SizedBox.shrink();
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Card(
+                        margin: EdgeInsets.zero,
+                        clipBehavior: Clip.antiAlias,
+                        child: ExpansionTile(
+                          initiallyExpanded: _lastAdReport != null,
+                          leading: Icon(
+                            Icons.fast_forward_rounded,
+                            color: scheme.primary,
+                          ),
+                          title: Text(
+                            segs.isEmpty
+                                ? 'Smart Ad Check'
+                                : 'Detected Ads (${segs.length})',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                          subtitle: _lastAdReport != null
+                              ? Text(
+                                  _lastAdReport!.shortSummary,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                )
+                              : null,
+                          childrenPadding:
+                              const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final s in segs)
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  '${formatDuration(Duration(milliseconds: s.startMs))} – '
+                                  '${formatDuration(Duration(milliseconds: s.endMs))} • ${s.source}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                subtitle: s.snippet.isNotEmpty
+                                    ? Text(
+                                        s.snippet,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 12),
+                                      )
+                                    : null,
+                                trailing: Text(
+                                  s.status == 'undone' ? 'Undone' : 'Active',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: s.status == 'undone'
+                                        ? scheme.onSurfaceVariant
+                                        : scheme.primary,
+                                  ),
+                                ),
+                                onTap: () => unawaited(
+                                  _playEpisode(
+                                    seekTo: Duration(milliseconds: s.startMs),
+                                  ),
+                                ),
+                              ),
+                            if (_lastAdReport != null) ...[
+                              const Divider(height: 16),
+                              SelectableText(
+                                _lastAdReport!.toDiagnosticText(),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  height: 1.4,
+                                  fontFamily: 'monospace',
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 20),
                 Text(

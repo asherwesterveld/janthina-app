@@ -2147,29 +2147,52 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                               final localPath = ref
                                                   .read(downloadManagerProvider)
                                                   .getLocalPath(track.id);
-                                              final segs = await adSkip
-                                                  .analyzeEpisode(
+                                              final report = await adSkip
+                                                  .analyzeEpisodeDetailed(
                                                 track,
                                                 localFilePath: localPath,
                                                 cues: cues,
+                                                description: track.description,
                                                 forceImmediate: true,
                                               );
                                               if (!mounted) return;
-                                              if (segs.isEmpty) {
-                                                _showPlayerToast(
-                                                  cues.isEmpty
-                                                      ? 'No ads found (no RSS transcript; audio scanned)'
-                                                      : 'No ad segments detected',
-                                                );
-                                              } else {
-                                                final sources = segs
-                                                    .map((s) => s.source)
-                                                    .toSet()
-                                                    .join(', ');
-                                                _showPlayerToast(
-                                                  'Found ${segs.length} ad segment${segs.length == 1 ? '' : 's'} ($sources)',
-                                                );
-                                              }
+                                              _showPlayerToast(
+                                                report.shortSummary,
+                                                actionLabel: 'Details',
+                                                onAction: () {
+                                                  if (!context.mounted) return;
+                                                  showDialog<void>(
+                                                    context: context,
+                                                    builder: (ctx) => AlertDialog(
+                                                      title: const Text(
+                                                        'Ad Analysis Diagnostics',
+                                                      ),
+                                                      content:
+                                                          SingleChildScrollView(
+                                                        child: SelectableText(
+                                                          report
+                                                              .toDiagnosticText(),
+                                                          style:
+                                                              const TextStyle(
+                                                            fontSize: 12,
+                                                            height: 1.4,
+                                                            fontFamily:
+                                                                'monospace',
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      actions: [
+                                                        TextButton(
+                                                          onPressed: () =>
+                                                              Navigator.pop(ctx),
+                                                          child:
+                                                              const Text('Close'),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  );
+                                                },
+                                              );
                                             },
                                           ),
                                         ),

@@ -105,6 +105,63 @@ void main() {
       expect(prompt, contains('NOT_AD: "Host joking about coffee"'));
       expect(prompt, contains('[0] Hello listeners'));
     });
+
+    test('extractSponsorsFromShowNotes parses LINUX Unplugged sponsor block', () {
+      const notes = '''
+We get together to remember some of our favorite moments over the years.
+
+Sponsored By:
+• Managed Nebula (https://defined.net/unplugged) : Meet Managed Nebula.
+• Quince (https://www.quince.com) : Quality essentials, use code linuxunplugged.
+Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
+''';
+      final sponsors = AdSkipService.extractSponsorsFromShowNotes(notes);
+      expect(sponsors, containsAll(['Managed Nebula', 'Quince']));
+    });
+
+    test('detectTranscriptGapAds catches spoken DAI gaps and ignores silence', () {
+      const cues = [
+        TranscriptCue(startTime: Duration(seconds: 40), text: 'Welcome'),
+        TranscriptCue(startTime: Duration(seconds: 50), text: 'Topic one'),
+        TranscriptCue(startTime: Duration(seconds: 100), text: 'Topic two'),
+      ];
+      // 24 x 5s buckets (0..120s). Pre-roll 0-40s has speech (0.06).
+      // Mid-roll gap 58-100s is silent (0.005) so should NOT trigger.
+      final rms = List<double>.generate(24, (b) => b < 8 ? 0.06 : 0.005);
+      final hits = AdSkipService.detectTranscriptGapAds(
+        cues: cues,
+        rmsPer5Sec: rms,
+        durationMs: 120000,
+      );
+      expect(hits.length, 1);
+      expect(hits.first.startMs, 0);
+      expect(hits.first.endMs, 40000);
+      expect(hits.first.source, 'transcript_gap');
+    });
+
+    test('buildCandidateChunks splits long transcripts and keeps intro/sponsor/outro', () {
+      final cues = List<TranscriptCue>.generate(
+        220,
+        (i) => TranscriptCue(
+          startTime: Duration(seconds: i * 20),
+          text: i == 110
+              ? 'This segment is sponsored by Quince with free shipping ${'a' * 120}'
+              : 'Normal discussion line number $i ${'word ' * 25}',
+        ),
+      );
+      final chunks = AdSkipService.buildCandidateChunks(
+        cues,
+        sponsors: const ['Quince'],
+        maxChunks: 6,
+      );
+      expect(chunks.length, lessThanOrEqualTo(6));
+      expect(chunks.first.first.startTime, Duration.zero);
+      expect(chunks.last.last.startTime, cues.last.startTime);
+      expect(
+        chunks.any((ch) => ch.any((c) => c.text.contains('Quince'))),
+        isTrue,
+      );
+    });
   });
 
   group('Drift v6 ad-skip persistence', () {
