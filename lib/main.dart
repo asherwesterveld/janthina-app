@@ -186,6 +186,10 @@ class _RuntimeHost {
             ? 'AdSkip manual download & analyze started'
             : 'AdSkip charging sweep started',
       );
+      await adSkipService.updateAnalysisNotification(
+        title: 'Podcast inbox sync',
+        body: 'Refreshing feeds & downloads...',
+      );
       try {
         final shows = await libraryDb.getPodcasts();
         final showSettings = await libraryDb.getAllShowSettings();
@@ -211,15 +215,22 @@ class _RuntimeHost {
                 .where((ep) => !(epStates[ep.id]?.played ?? false))
                 .toList();
         if (ignoreCharging || cfg.autoDownloadPodcastInbox) {
-          for (final ep in inboxEps) {
-            if (!downloads.state.isDownloaded(ep.id)) {
-              try {
-                await downloads.downloadTrack(
-                  ep,
-                  maxCapMb: cfg.smartDownloadCapMb,
-                );
-              } catch (_) {}
-            }
+          final missing = inboxEps
+              .where((ep) => !downloads.state.isDownloaded(ep.id))
+              .toList();
+          for (var i = 0; i < missing.length; i++) {
+            await adSkipService.updateAnalysisNotification(
+              title: 'Downloading inbox (${i + 1}/${missing.length})',
+              body: missing[i].title,
+              current: i,
+              total: missing.length,
+            );
+            try {
+              await downloads.downloadTrack(
+                missing[i],
+                maxCapMb: cfg.smartDownloadCapMb,
+              );
+            } catch (_) {}
           }
         }
         final inboxIds = inboxEps.map((e) => e.id).toSet();
@@ -227,22 +238,33 @@ class _RuntimeHost {
         final showsByTitle = {
           for (final s in shows) s.title.toLowerCase(): s,
         };
-        final downloaded = downloads.state.items.values
-            .where((d) => d.kind.name == 'podcast')
+        final pending = downloads.state.items.values
+            .where((d) {
+              if (d.kind.name != 'podcast') return false;
+              if (!inboxIds.contains(d.trackId)) return false;
+              if (analyzedIds.contains(d.trackId)) return false;
+              final ep = d.toAudioTrack();
+              final show = showsByTitle[ep.artist.toLowerCase()];
+              final feedUrl = show?.feedUrl ?? ep.albumId ?? '';
+              return !disabledFeeds.contains(feedUrl);
+            })
             .toList();
-        for (final dl in downloaded) {
-          if (!inboxIds.contains(dl.trackId)) continue;
-          if (analyzedIds.contains(dl.trackId)) continue;
-          final ep = dl.toAudioTrack();
-          final show = showsByTitle[ep.artist.toLowerCase()];
-          final feedUrl = show?.feedUrl ?? ep.albumId ?? '';
-          if (disabledFeeds.contains(feedUrl)) continue;
+        for (var i = 0; i < pending.length; i++) {
+          final dl = pending[i];
           if (!ignoreCharging &&
               cfg.adSkipChargingOnly &&
               !await adSkipService.isCharging()) {
             AppLogger.instance.log('AdSkip charging sweep paused (unplugged)');
             break;
           }
+          final ep = dl.toAudioTrack();
+          await adSkipService.updateAnalysisNotification(
+            title: 'Analyzing ads (${i + 1}/${pending.length})',
+            body: ep.title,
+            current: i,
+            total: pending.length,
+          );
+          final show = showsByTitle[ep.artist.toLowerCase()];
           Podcast20Extras? extras;
           List<TranscriptCue> cues = const [];
           if (show != null) {
@@ -257,10 +279,13 @@ class _RuntimeHost {
             cues: cues,
             description: extras?.formattedDescription ?? ep.description,
             forceImmediate: true,
+            manageNotification: false,
           );
         }
       } catch (e) {
         AppLogger.instance.log('AdSkip charging sweep error: $e');
+      } finally {
+        await adSkipService.stopAnalysisNotification();
       }
       AppLogger.instance.log('AdSkip charging sweep finished');
     };

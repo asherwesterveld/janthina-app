@@ -2,8 +2,10 @@ package app.janthina.player
 
 import android.Manifest
 import android.app.Activity
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,6 +18,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
@@ -71,7 +74,7 @@ object AdSkipBridge {
     private const val PREFS_PENDING = "janthina_ad_skip_pending"
     private const val REQ_RECORD_AUDIO = 4107
     private const val NOTIF_CHANNEL_ANALYSIS = "janthina_ad_analysis"
-    private const val NOTIF_ID_ANALYSIS = 4108
+    internal const val NOTIF_ID_ANALYSIS = 4108
     private const val PERIODIC_SYNC_WORK = "janthina_charging_podcast_sync"
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -82,7 +85,13 @@ object AdSkipBridge {
     @Volatile
     private var activeSweepDeferred: CompletableDeferred<Boolean>? = null
 
-    internal fun createAnalysisForegroundInfo(context: Context, text: String): ForegroundInfo {
+    internal fun buildAnalysisNotification(
+        context: Context,
+        title: String,
+        body: String,
+        current: Int = 0,
+        total: Int = 0,
+    ): Notification {
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(
@@ -95,14 +104,20 @@ object AdSkipBridge {
             }
             mgr.createNotificationChannel(ch)
         }
-        val notif = NotificationCompat.Builder(context, NOTIF_CHANNEL_ANALYSIS)
-            .setContentTitle("Janthina")
-            .setContentText(text)
+        return NotificationCompat.Builder(context, NOTIF_CHANNEL_ANALYSIS)
+            .setContentTitle(title)
+            .setContentText(body)
             .setSmallIcon(android.R.drawable.ic_media_ff)
+            .setProgress(total.coerceAtLeast(0), current.coerceAtLeast(0), total <= 0)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
+    }
+
+    internal fun createAnalysisForegroundInfo(context: Context, text: String): ForegroundInfo {
+        val notif = buildAnalysisNotification(context, "Janthina", text)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(
                 NOTIF_ID_ANALYSIS,
@@ -400,6 +415,54 @@ object AdSkipBridge {
 
             "notifyChargingSweepComplete" -> {
                 activeSweepDeferred?.complete(true)
+                result.success(true)
+            }
+
+            "updateAnalysisNotification" -> {
+                if (ctx != null) {
+                    val title = call.argument<String>("title") ?: "Analyzing podcast ads"
+                    val body = call.argument<String>("body") ?: ""
+                    val current = call.argument<Int>("current") ?: 0
+                    val total = call.argument<Int>("total") ?: 0
+                    try {
+                        val intent = Intent(ctx, AdAnalysisForegroundService::class.java).apply {
+                            action = AdAnalysisForegroundService.ACTION_UPDATE
+                            putExtra(AdAnalysisForegroundService.EXTRA_TITLE, title)
+                            putExtra(AdAnalysisForegroundService.EXTRA_BODY, body)
+                            putExtra(AdAnalysisForegroundService.EXTRA_CURRENT, current)
+                            putExtra(AdAnalysisForegroundService.EXTRA_TOTAL, total)
+                        }
+                        ContextCompat.startForegroundService(ctx, intent)
+                    } catch (e: Throwable) {
+                        Log.w("AdSkipBridge", "startForegroundService fallback to notify", e)
+                        try {
+                            val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                            mgr.notify(
+                                NOTIF_ID_ANALYSIS,
+                                buildAnalysisNotification(ctx, title, body, current, total),
+                            )
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+                result.success(true)
+            }
+
+            "stopAnalysisNotification" -> {
+                if (ctx != null) {
+                    try {
+                        val intent = Intent(ctx, AdAnalysisForegroundService::class.java).apply {
+                            action = AdAnalysisForegroundService.ACTION_STOP
+                        }
+                        ctx.startService(intent)
+                    } catch (_: Throwable) {
+                    }
+                    try {
+                        val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        mgr.cancel(NOTIF_ID_ANALYSIS)
+                    } catch (_: Throwable) {
+                    }
+                }
                 result.success(true)
             }
 
@@ -1249,5 +1312,41 @@ class ChargingPodcastSyncWorker(
         }
         AdSkipBridge.dispatchChargingSweep(applicationContext)
         Result.success()
+    }
+}
+
+class AdAnalysisForegroundService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Analyzing podcast ads"
+        val body = intent?.getStringExtra(EXTRA_BODY) ?: ""
+        val current = intent?.getIntExtra(EXTRA_CURRENT, 0) ?: 0
+        val total = intent?.getIntExtra(EXTRA_TOTAL, 0) ?: 0
+        val notif = AdSkipBridge.buildAnalysisNotification(this, title, body, current, total)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                AdSkipBridge.NOTIF_ID_ANALYSIS,
+                notif,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
+        } else {
+            startForeground(AdSkipBridge.NOTIF_ID_ANALYSIS, notif)
+        }
+        return START_NOT_STICKY
+    }
+
+    companion object {
+        const val ACTION_UPDATE = "app.janthina.player.AD_ANALYSIS_UPDATE"
+        const val ACTION_STOP = "app.janthina.player.AD_ANALYSIS_STOP"
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_BODY = "body"
+        const val EXTRA_CURRENT = "current"
+        const val EXTRA_TOTAL = "total"
     }
 }

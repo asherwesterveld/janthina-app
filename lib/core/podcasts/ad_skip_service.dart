@@ -198,6 +198,30 @@ class AdSkipService {
     }
   }
 
+  Future<void> updateAnalysisNotification({
+    required String title,
+    required String body,
+    int current = 0,
+    int total = 0,
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('updateAnalysisNotification', {
+        'title': title,
+        'body': body,
+        'current': current,
+        'total': total,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> stopAnalysisNotification() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('stopAnalysisNotification');
+    } catch (_) {}
+  }
+
   Future<void> _maybeRunPendingChargingSweep() async {
     try {
       final pending = (await _channel.invokeMethod<bool>(
@@ -416,8 +440,16 @@ class AdSkipService {
     List<TranscriptCue>? cues,
     String? description,
     bool forceImmediate = false,
+    bool manageNotification = true,
   }) async {
-    final sw = Stopwatch()..start();
+    if (manageNotification) {
+      await updateAnalysisNotification(
+        title: 'Analyzing podcast ads',
+        body: episode.title,
+      );
+    }
+    try {
+      final sw = Stopwatch()..start();
     final feedUrl = episode.albumId ?? episode.artist;
     final detected = <AdRange>[];
     final notes = <String>[];
@@ -692,6 +724,11 @@ class AdSkipService {
       'AdSkip Report [${episode.title}]:\n${report.toDiagnosticText()}',
     );
     return report;
+    } finally {
+      if (manageNotification) {
+        await stopAnalysisNotification();
+      }
+    }
   }
 
   Future<void> _processNativeAnalysis({
