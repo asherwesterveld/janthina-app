@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -660,6 +661,19 @@ class CastManager {
     if (!_isAndroid || !state.isConnected) return;
     try {
       await _channel.invokeMethod<void>('setRepeatMode', {'mode': mode});
+    } catch (_) {}
+  }
+
+  Future<void> sendCustomMessage(
+    String namespace,
+    Map<String, dynamic> payload,
+  ) async {
+    if (!_isAndroid || !state.isConnected) return;
+    try {
+      await _channel.invokeMethod<bool>('sendCustomMessage', {
+        'namespace': namespace,
+        'payload': jsonEncode(payload),
+      });
     } catch (_) {}
   }
 

@@ -6,16 +6,24 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Build
+import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 class JanthinaWidgetProvider : AppWidgetProvider() {
@@ -25,8 +33,18 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         for (appWidgetId in appWidgetIds) {
-            updateAppWidget(context, appWidgetManager, appWidgetId, cachedArt)
+            updateAppWidget(context, appWidgetManager, appWidgetId)
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        updateAppWidget(context, appWidgetManager, appWidgetId)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -35,6 +53,30 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             ACTION_PLAY_PAUSE -> MainActivity.sendWidgetCommand(context, "togglePlayPause")
             ACTION_FAVORITE -> MainActivity.sendWidgetCommand(context, "toggleFavorite")
             ACTION_NEXT -> MainActivity.sendWidgetCommand(context, "skipNext")
+            ACTION_PLAY_TILE -> {
+                val index = intent.getIntExtra("tile_index", -1)
+                val kind = intent.getStringExtra("tile_kind") ?: ""
+                val itemId = intent.getStringExtra("tile_item_id") ?: ""
+                val title = intent.getStringExtra("tile_title") ?: ""
+                if (itemId.isNotEmpty()) {
+                    MainActivity.sendWidgetCommand(
+                        context,
+                        "playForYouTile",
+                        hashMapOf(
+                            "index" to index,
+                            "kind" to kind,
+                            "itemId" to itemId,
+                            "title" to title
+                        ),
+                        bringToFront = true
+                    )
+                } else {
+                    val launch = Intent(context, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    context.startActivity(launch)
+                }
+            }
         }
     }
 
@@ -43,10 +85,27 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
         const val ACTION_PLAY_PAUSE = "app.janthina.player.WIDGET_PLAY_PAUSE"
         const val ACTION_FAVORITE = "app.janthina.player.WIDGET_FAVORITE"
         const val ACTION_NEXT = "app.janthina.player.WIDGET_NEXT"
+        const val ACTION_PLAY_TILE = "app.janthina.player.WIDGET_PLAY_TILE"
+
+        private val TILE_IDS = intArrayOf(
+            R.id.widget_tile_0,
+            R.id.widget_tile_1,
+            R.id.widget_tile_2,
+            R.id.widget_tile_3,
+            R.id.widget_tile_4,
+            R.id.widget_tile_5,
+            R.id.widget_tile_6,
+            R.id.widget_tile_7,
+            R.id.widget_tile_8,
+            R.id.widget_tile_9
+        )
 
         private val executor = Executors.newSingleThreadExecutor()
         @Volatile private var cachedArtUrl: String = ""
         @Volatile private var cachedArt: Bitmap? = null
+        @Volatile private var cachedAccentColor: Int = Color.parseColor("#6B5335")
+        private val cachedTileArt = ConcurrentHashMap<String, Bitmap>()
+        private val inFlightTileUrls = ConcurrentHashMap.newKeySet<String>()
 
         private var artGeneration = 0L
 
@@ -74,7 +133,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                 cachedArt = null
                 artGeneration++
             }
-            refreshAll(context, cachedArt)
+            refreshAll(context)
 
             if (artworkUrl.isNotEmpty() && changed) {
                 val generation = artGeneration
@@ -84,11 +143,13 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                         val raw = BitmapFactory.decodeStream(stream)
                         stream.close()
                         if (raw != null) {
-                            val rounded = roundBitmap(raw, 28f)
+                            val accent = extractDominantColor(raw)
+                            val rounded = roundBitmap(raw, 28f, 224)
                             synchronized(this) {
                                 if (artGeneration == generation) {
                                     cachedArt = rounded
-                                    refreshAll(context, cachedArt)
+                                    cachedAccentColor = accent
+                                    refreshAll(context)
                                 }
                             }
                         }
@@ -98,41 +159,110 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun refreshAll(context: Context, bitmap: Bitmap?) {
+        fun updateWidgetTiles(context: Context, tiles: List<Map<String, Any?>>) {
+            val arr = JSONArray()
+            val urlsToFetch = mutableListOf<String>()
+            for (tile in tiles.take(10)) {
+                val obj = JSONObject()
+                val artUrl = (tile["artworkUrl"] as? String) ?: ""
+                obj.put("id", (tile["id"] as? String) ?: "")
+                obj.put("title", (tile["title"] as? String) ?: "")
+                obj.put("artworkUrl", artUrl)
+                obj.put("kind", (tile["kind"] as? String) ?: "")
+                obj.put("itemId", (tile["itemId"] as? String) ?: "")
+                arr.put(obj)
+                if (artUrl.isNotEmpty() && !cachedTileArt.containsKey(artUrl)) {
+                    urlsToFetch.add(artUrl)
+                }
+            }
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putString("tilesJson", arr.toString()).apply()
+            refreshAll(context)
+
+            for (url in urlsToFetch.distinct()) {
+                if (!inFlightTileUrls.add(url)) continue
+                executor.execute {
+                    try {
+                        val stream = URL(url).openStream()
+                        val raw = BitmapFactory.decodeStream(stream)
+                        stream.close()
+                        if (raw != null) {
+                            cachedTileArt[url] = roundBitmap(raw, 22f, 160)
+                            refreshAll(context)
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        inFlightTileUrls.remove(url)
+                    }
+                }
+            }
+        }
+
+        private fun refreshAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(
                 ComponentName(context, JanthinaWidgetProvider::class.java)
             )
             for (id in ids) {
-                updateAppWidget(context, manager, id, bitmap)
+                updateAppWidget(context, manager, id)
             }
         }
 
         private fun updateAppWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
-            appWidgetId: Int,
-            artBitmap: Bitmap?
+            appWidgetId: Int
         ) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val title = prefs.getString("title", "Janthina") ?: "Janthina"
             val artist = prefs.getString("artist", "Tap to play music") ?: ""
             val isPlaying = prefs.getBoolean("isPlaying", false)
             val isFavorite = prefs.getBoolean("isFavorite", false)
+            val tilesJson = prefs.getString("tilesJson", "[]") ?: "[]"
+
+            val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+            val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+            val showRow2 = minHeight >= 175
 
             val views = RemoteViews(context.packageName, R.layout.janthina_widget)
             views.setTextViewText(R.id.widget_title, title)
             views.setTextViewText(R.id.widget_artist, artist)
             views.setTextViewText(R.id.widget_btn_play_pause, if (isPlaying) "❚❚" else "▶")
             views.setTextViewText(R.id.widget_btn_favorite, if (isFavorite) "♥" else "♡")
+            views.setViewVisibility(R.id.widget_row_2, if (showRow2) View.VISIBLE else View.GONE)
 
+            // Dynamic Material You tinting derived from current album art (API 31+)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val hsv = FloatArray(3)
+                Color.colorToHSV(cachedAccentColor, hsv)
+                val topBg = Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.65f).coerceIn(0.15f, 0.55f), 0.23f))
+                val bottomBg = Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.45f).coerceIn(0.10f, 0.40f), 0.42f))
+                val playBg = Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.45f).coerceIn(0.18f, 0.45f), 0.94f))
+                val favBg = Color.HSVToColor(floatArrayOf(10f, 0.18f, 0.95f))
+                val tilePlaceholder = Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.55f).coerceIn(0.12f, 0.45f), 0.24f))
+                val darkIcon = Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.70f).coerceIn(0.25f, 0.65f), 0.18f))
+
+                views.setColorStateList(R.id.widget_top_pill, "setBackgroundTintList", ColorStateList.valueOf(topBg))
+                views.setColorStateList(R.id.widget_bottom_pill, "setBackgroundTintList", ColorStateList.valueOf(bottomBg))
+                views.setColorStateList(R.id.widget_btn_play_pause, "setBackgroundTintList", ColorStateList.valueOf(playBg))
+                views.setColorStateList(R.id.widget_btn_favorite, "setBackgroundTintList", ColorStateList.valueOf(favBg))
+                views.setTextColor(R.id.widget_btn_play_pause, darkIcon)
+                views.setTextColor(R.id.widget_btn_favorite, if (isFavorite) Color.parseColor("#B3261E") else darkIcon)
+                for (tileId in TILE_IDS) {
+                    views.setColorStateList(tileId, "setBackgroundTintList", ColorStateList.valueOf(tilePlaceholder))
+                }
+            }
+
+            val artBitmap = cachedArt
             if (artBitmap != null) {
                 views.setImageViewBitmap(R.id.widget_art, artBitmap)
             } else {
                 views.setImageViewResource(R.id.widget_art, R.mipmap.ic_launcher_foreground)
             }
 
-            val launchIntent = Intent(context, MainActivity::class.java)
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
             val openPending = PendingIntent.getActivity(
                 context,
                 0,
@@ -140,6 +270,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root, openPending)
+            views.setOnClickPendingIntent(R.id.widget_top_pill, openPending)
 
             val playIntent = Intent(context, JanthinaWidgetProvider::class.java).apply {
                 action = ACTION_PLAY_PAUSE
@@ -163,26 +294,81 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_btn_favorite, favPending)
 
-            val nextIntent = Intent(context, JanthinaWidgetProvider::class.java).apply {
-                action = ACTION_NEXT
+            val parsedTiles = try {
+                JSONArray(tilesJson)
+            } catch (_: Exception) {
+                JSONArray()
             }
-            val nextPending = PendingIntent.getBroadcast(
-                context,
-                3,
-                nextIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_tile_next, nextPending)
-            views.setOnClickPendingIntent(R.id.widget_tile_liked, openPending)
-            views.setOnClickPendingIntent(R.id.widget_tile_podcasts, openPending)
-            views.setOnClickPendingIntent(R.id.widget_tile_search, openPending)
+
+            for (i in TILE_IDS.indices) {
+                val viewId = TILE_IDS[i]
+                if (i < parsedTiles.length()) {
+                    val obj = parsedTiles.optJSONObject(i)
+                    val artUrl = obj?.optString("artworkUrl") ?: ""
+                    val kind = obj?.optString("kind") ?: ""
+                    val itemId = obj?.optString("itemId") ?: ""
+                    val tileTitle = obj?.optString("title") ?: ""
+                    val bmp = if (artUrl.isNotEmpty()) cachedTileArt[artUrl] else null
+                    if (bmp != null) {
+                        views.setImageViewBitmap(viewId, bmp)
+                    } else {
+                        views.setImageViewBitmap(viewId, null)
+                    }
+                    val tileIntent = Intent(context, JanthinaWidgetProvider::class.java).apply {
+                        action = ACTION_PLAY_TILE
+                        putExtra("tile_index", i)
+                        putExtra("tile_kind", kind)
+                        putExtra("tile_item_id", itemId)
+                        putExtra("tile_title", tileTitle)
+                    }
+                    val tilePending = PendingIntent.getBroadcast(
+                        context,
+                        10 + i,
+                        tileIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    views.setOnClickPendingIntent(viewId, tilePending)
+                } else {
+                    views.setImageViewBitmap(viewId, null)
+                    views.setOnClickPendingIntent(viewId, openPending)
+                }
+            }
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
 
-        private fun roundBitmap(source: Bitmap, radiusPx: Float): Bitmap {
-            val size = minOf(source.width, source.height).coerceAtMost(240)
-            val scaled = Bitmap.createScaledBitmap(source, size, size, true)
+        private fun extractDominantColor(source: Bitmap): Int {
+            val scaled = Bitmap.createScaledBitmap(source, 16, 16, true)
+            var rSum = 0L
+            var gSum = 0L
+            var bSum = 0L
+            var count = 0L
+            for (x in 0 until scaled.width) {
+                for (y in 0 until scaled.height) {
+                    val c = scaled.getPixel(x, y)
+                    val r = Color.red(c)
+                    val g = Color.green(c)
+                    val b = Color.blue(c)
+                    val luma = (0.299 * r + 0.587 * g + 0.114 * b)
+                    if (luma > 25 && luma < 235) {
+                        rSum += r
+                        gSum += g
+                        bSum += b
+                        count++
+                    }
+                }
+            }
+            if (count == 0L) return Color.parseColor("#6B5335")
+            return Color.rgb((rSum / count).toInt(), (gSum / count).toInt(), (bSum / count).toInt())
+        }
+
+        private fun roundBitmap(source: Bitmap, radiusPx: Float, targetSize: Int): Bitmap {
+            val minDim = minOf(source.width, source.height)
+            val cropX = (source.width - minDim) / 2
+            val cropY = (source.height - minDim) / 2
+            val square = Bitmap.createBitmap(source, cropX, cropY, minDim, minDim)
+            val size = minDim.coerceAtMost(targetSize)
+            val scaled = Bitmap.createScaledBitmap(square, size, size, true)
             val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)

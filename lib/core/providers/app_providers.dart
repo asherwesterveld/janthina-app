@@ -16,6 +16,7 @@ import '../models/media_models.dart';
 import '../models/recommendation_exclusion.dart';
 import '../plugin/janthina_plugin_client.dart';
 import '../podcasts/podcast_service.dart';
+import '../services/widget_sync_service.dart';
 import '../storage/app_database.dart' show Bookmark;
 import '../storage/app_storage.dart';
 import '../storage/library_db.dart';
@@ -54,6 +55,8 @@ final smartDownloadServiceProvider = Provider<SmartDownloadService>((ref) {
 final castManagerProvider = Provider<CastManager>((ref) {
   throw UnimplementedError('Must be overridden in main()');
 });
+
+final widgetSyncServiceProvider = Provider<WidgetSyncService?>((ref) => null);
 
 final discoveryServiceProvider = Provider<DiscoveryService>((ref) {
   return DiscoveryService();

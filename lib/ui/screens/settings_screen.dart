@@ -195,6 +195,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             leading: const Icon(Icons.replay_5_rounded),
             onTap: () => _pickAutoRewind(context, settings, notifier),
           ),
+          SwitchListTile(
+            title: const Text('Show lyrics on Cast displays'),
+            subtitle: const Text(
+              'Display live synced lyrics on Chromecast TVs and Nest Hubs when using the custom receiver',
+            ),
+            secondary: const Icon(Icons.lyrics_rounded),
+            value: settings.showLyricsOnCast,
+            onChanged: (v) =>
+                notifier.update(settings.copyWith(showLyricsOnCast: v)),
+          ),
 
           const Divider(height: 24),
           const _SettingsSection('Smart Downloads & Offline'),

@@ -628,6 +628,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             child: _SyncedQueuePager(
                               key: ValueKey('pv_$qKey'),
                               currentIndex: playback.currentIndex,
+                              currentTrackId: playback.currentTrack?.id,
                               itemCount: playback.queue.length,
                               physics: d > 0.52
                                   ? const NeverScrollableScrollPhysics()
@@ -636,7 +637,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               itemBuilder: (context, idx) {
                                     final qTrack = playback.queue[idx];
                                     final isUnowned = qTrack.isUnowned;
-                                    return Center(
+                                    return KeyedSubtree(
+                                      key: ValueKey('full_${qTrack.id}_$idx'),
+                                      child: Center(
                                       child: SizedBox(
                                         width: drawerArtSize,
                                         height: drawerArtSize,
@@ -690,6 +693,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                             ),
                                           ],
                                         ),
+                                      ),
                                       ),
                                     );
                                   },
@@ -883,11 +887,14 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                         '${pagerKeyPrefix}_${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}',
                       ),
                       currentIndex: playback.currentIndex,
+                      currentTrackId: playback.currentTrack?.id,
                       itemCount: playback.queue.length,
                       onUserPageSettled: handler.jumpToQueueIndex,
                       itemBuilder: (context, idx) {
                               final qTrack = playback.queue[idx];
-                              return Padding(
+                              return KeyedSubtree(
+                                key: ValueKey('mini_${qTrack.id}_$idx'),
+                                child: Padding(
                                 padding: const EdgeInsets.only(left: 12),
                                 child: Row(
                                   children: [
@@ -907,6 +914,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                     const SizedBox(width: 10),
                                     Expanded(child: buildMeta(qTrack)),
                                   ],
+                                ),
                                 ),
                               );
                       },
@@ -2426,10 +2434,12 @@ class _SyncedQueuePager extends StatefulWidget {
     required this.itemCount,
     required this.itemBuilder,
     required this.onUserPageSettled,
+    this.currentTrackId,
     this.physics,
   });
 
   final int currentIndex;
+  final String? currentTrackId;
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
   final ValueChanged<int> onUserPageSettled;
@@ -2458,7 +2468,9 @@ class _SyncedQueuePagerState extends State<_SyncedQueuePager> {
   @override
   void didUpdateWidget(covariant _SyncedQueuePager oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.currentIndex != oldWidget.currentIndex &&
+    final indexChanged = widget.currentIndex != oldWidget.currentIndex;
+    final trackChanged = widget.currentTrackId != oldWidget.currentTrackId;
+    if ((indexChanged || trackChanged) &&
         widget.currentIndex >= 0 &&
         widget.currentIndex < widget.itemCount) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2469,7 +2481,7 @@ class _SyncedQueuePagerState extends State<_SyncedQueuePager> {
         }
         final currentPage = _ctrl.page?.round() ?? -1;
         if (currentPage != widget.currentIndex) {
-          if ((currentPage - widget.currentIndex).abs() > 1) {
+          if (!indexChanged || (currentPage - widget.currentIndex).abs() > 1) {
             _isProgrammatic = true;
             _ctrl.jumpToPage(widget.currentIndex);
             _isProgrammatic = false;

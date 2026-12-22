@@ -63,6 +63,17 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
           _lastTrackId = widget.track.id;
           _lastScrolledIdx = -1;
           _autoScroll = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            handler.syncCastReceiverOverlay(
+              lyrics: [
+                for (final line in result.lines)
+                  {
+                    'timeMs': line.start?.inMilliseconds ?? -1,
+                    'text': line.text,
+                  },
+              ],
+            );
+          });
         }
 
         return Consumer(

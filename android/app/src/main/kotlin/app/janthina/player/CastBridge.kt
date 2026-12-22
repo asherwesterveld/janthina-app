@@ -815,6 +815,26 @@ object CastBridge {
                 }
             }
 
+            "sendCustomMessage" -> {
+                val namespace = call.argument<String>("namespace") ?: ""
+                val payload = call.argument<String>("payload") ?: "{}"
+                mainHandler.post {
+                    val session = activeSession
+                    if (session == null || !session.isConnected || namespace.isEmpty()) {
+                        result.success(false)
+                        return@post
+                    }
+                    try {
+                        session.sendMessage(namespace, payload)
+                            .setResultCallback { r ->
+                                result.success(r.isSuccess)
+                            }
+                    } catch (e: RuntimeException) {
+                        result.success(false)
+                    }
+                }
+            }
+
             else -> result.notImplemented()
         }
     }

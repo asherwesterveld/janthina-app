@@ -150,6 +150,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   bool _localSuppressedForCast = false;
   bool _wasCasting = false;
   Duration _lastCastBroadcastPos = Duration.zero;
+  String? _castExpectedTrackId;
+  DateTime? _castJumpGuardUntil;
 
   final ValueNotifier<PlaybackSnapshot> snapshotNotifier =
       ValueNotifier<PlaybackSnapshot>(const PlaybackSnapshot());
@@ -368,6 +370,8 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (cs == null) return;
 
     if (!cs.isConnected) {
+      _castExpectedTrackId = null;
+      _castJumpGuardUntil = null;
       if (!cs.isConnecting) {
         _localSuppressedForCast = false;
       }
@@ -400,13 +404,25 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
     var syncedIdx = _snapshot.currentIndex;
     var syncedTrack = _snapshot.currentTrack;
-    if (cs.currentTrackId != null &&
-        cs.currentTrackId != _snapshot.currentTrack?.id) {
-      final foundIdx =
-          _snapshot.queue.indexWhere((t) => t.id == cs.currentTrackId);
-      if (foundIdx >= 0) {
-        syncedIdx = foundIdx;
-        syncedTrack = _snapshot.queue[foundIdx];
+    final guardActive = _castExpectedTrackId != null &&
+        _castJumpGuardUntil != null &&
+        DateTime.now().isBefore(_castJumpGuardUntil!);
+    if (guardActive) {
+      if (cs.currentTrackId == _castExpectedTrackId) {
+        _castExpectedTrackId = null;
+        _castJumpGuardUntil = null;
+      }
+    } else {
+      _castExpectedTrackId = null;
+      _castJumpGuardUntil = null;
+      if (cs.currentTrackId != null &&
+          cs.currentTrackId != _snapshot.currentTrack?.id) {
+        final foundIdx =
+            _snapshot.queue.indexWhere((t) => t.id == cs.currentTrackId);
+        if (foundIdx >= 0) {
+          syncedIdx = foundIdx;
+          syncedTrack = _snapshot.queue[foundIdx];
+        }
       }
     }
 
@@ -449,18 +465,109 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         }
         _maybePrefetchAutoplayRadio();
       }
+      if (justConnected || trackChanged) {
+        syncCastReceiverOverlay();
+      }
     }
   }
 
+  List<MediaControl> _buildMediaControls({
+    required bool isSpokenWord,
+    required bool isPlaying,
+    required bool isFavorite,
+    required double speed,
+  }) {
+    if (isSpokenWord) {
+      final label = speed == speed.roundToDouble()
+          ? '${speed.toStringAsFixed(1)}x'
+          : '${speed.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '')}x';
+      return [
+        MediaControl.rewind,
+        if (isPlaying) MediaControl.pause else MediaControl.play,
+        MediaControl.fastForward,
+        MediaControl.custom(
+          androidIcon: 'drawable/ic_media_speed',
+          label: label,
+          name: 'cycleSpeed',
+        ),
+      ];
+    }
+    return [
+      MediaControl.skipToPrevious,
+      if (isPlaying) MediaControl.pause else MediaControl.play,
+      MediaControl.skipToNext,
+      MediaControl.custom(
+        androidIcon: isFavorite
+            ? 'drawable/ic_media_fav_filled'
+            : 'drawable/ic_media_fav_outline',
+        label: isFavorite ? 'Unfavorite' : 'Favorite',
+        name: 'toggleFavorite',
+      ),
+    ];
+  }
+
+  static const castNamespace = 'urn:x-cast:app.janthina.cast';
+  List<Map<String, dynamic>>? _lastCastLyrics;
+  String? _lastCastLyricsTrackId;
+
+  /// Pushes Up Next artwork, favorite/speed metadata, and optional synced lyrics
+  /// to the custom Janthina Cast Web Receiver over [castNamespace].
+  void syncCastReceiverOverlay({List<Map<String, dynamic>>? lyrics}) {
+    final cast = _cast;
+    if (cast == null || !cast.state.isConnected) return;
+    final track = _snapshot.currentTrack;
+    if (track == null) return;
+    if (lyrics != null) {
+      _lastCastLyrics = lyrics;
+      _lastCastLyricsTrackId = track.id;
+    } else if (_lastCastLyricsTrackId != track.id) {
+      _lastCastLyrics = null;
+      _lastCastLyricsTrackId = null;
+    }
+    final showLyrics = _settings.showLyricsOnCast;
+    final curIdx = _snapshot.currentIndex;
+    final upNext = <Map<String, dynamic>>[];
+    if (curIdx >= 0 && curIdx + 1 < _snapshot.queue.length) {
+      for (final t in _snapshot.queue.sublist(curIdx + 1).take(8)) {
+        upNext.add({
+          'id': t.id,
+          'title': t.title,
+          'artist': t.artist,
+          'artworkUrl': t.artworkUrl ?? '',
+        });
+      }
+    }
+    unawaited(
+      cast.sendCustomMessage(castNamespace, {
+        'trackId': track.id,
+        'title': track.title,
+        'artist': track.artist,
+        'album': track.album ?? '',
+        'artworkUrl': track.artworkUrl ?? '',
+        'mediaKind': track.kind.name,
+        'isFavorite': track.isFavorite,
+        'speed': _snapshot.speed,
+        'upNext': upNext,
+        'showLyrics': showLyrics,
+        'lyrics': showLyrics && _lastCastLyricsTrackId == track.id
+            ? (_lastCastLyrics ?? const [])
+            : const [],
+      }),
+    );
+  }
+
   void _broadcastCastPlaybackState(CastState cs) {
-    final isLongForm = _snapshot.currentTrack?.kind.isLongForm ?? false;
+    final track = _snapshot.currentTrack;
+    final isLongForm = track?.kind.isLongForm ?? false;
+    final isFav = track?.isFavorite ?? false;
     playbackState.add(
       playbackState.value.copyWith(
-        controls: [
-          if (isLongForm) MediaControl.rewind else MediaControl.skipToPrevious,
-          if (cs.isPlaying) MediaControl.pause else MediaControl.play,
-          if (isLongForm) MediaControl.fastForward else MediaControl.skipToNext,
-        ],
+        controls: _buildMediaControls(
+          isSpokenWord: isLongForm,
+          isPlaying: cs.isPlaying,
+          isFavorite: isFav,
+          speed: _snapshot.speed,
+        ),
         systemActions: const {
           MediaAction.play,
           MediaAction.pause,
@@ -660,15 +767,18 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       _syncLocalTrackIndex(_localEngine.currentIndex);
     }
     final playing = _localEngine.isPlaying;
-    final isLongForm = _snapshot.currentTrack?.kind.isLongForm ?? false;
+    final track = _snapshot.currentTrack;
+    final isLongForm = track?.kind.isLongForm ?? false;
+    final isFav = track?.isFavorite ?? false;
 
     playbackState.add(
       playbackState.value.copyWith(
-        controls: [
-          if (isLongForm) MediaControl.rewind else MediaControl.skipToPrevious,
-          if (playing) MediaControl.pause else MediaControl.play,
-          if (isLongForm) MediaControl.fastForward else MediaControl.skipToNext,
-        ],
+        controls: _buildMediaControls(
+          isSpokenWord: isLongForm,
+          isPlaying: playing,
+          isFavorite: isFav,
+          speed: _snapshot.speed,
+        ),
         systemActions: const {
           MediaAction.play,
           MediaAction.pause,
@@ -1000,6 +1110,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       queue: nextQueue,
       currentIndex: _queueCtrl.currentIndex,
     ));
+    if (cast != null) {
+      _castExpectedTrackId = _queueCtrl.currentTrack?.id;
+      _castJumpGuardUntil = DateTime.now().add(const Duration(milliseconds: 2500));
+      syncCastReceiverOverlay();
+    }
     _persistLastPlaybackState();
     if (cast == null) await _localEngine.moveTrack(oldIndex, newIndex);
     await _writes;
@@ -1126,6 +1241,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       if (length != _snapshot.queue.length) index = _snapshot.currentIndex;
     }
     _queueCtrl.jumpTo(index);
+    if (_isCasting) {
+      _castExpectedTrackId = track.id;
+      _castJumpGuardUntil = DateTime.now().add(const Duration(milliseconds: 2500));
+    }
     _finishedEntry = null;
     positionNotifier.value = resumeAt;
     mediaItem.add(_toMediaItem(track));
@@ -1586,6 +1705,29 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       await _storage.saveSpeed(track.kind, speed);
     }
     _emit(_snapshot.copyWith(speed: speed));
+    if (_isCasting && _cast != null) {
+      _broadcastCastPlaybackState(_cast.state);
+      syncCastReceiverOverlay();
+    } else {
+      _broadcastPlaybackState(_localEngine.playbackEvent);
+    }
+  }
+
+  @override
+  Future<dynamic> customAction(String name, [Map<String, dynamic>? extras]) async {
+    switch (name) {
+      case 'toggleFavorite':
+        await toggleCurrentTrackFavorite();
+        return null;
+      case 'cycleSpeed':
+        const steps = [1.0, 1.25, 1.5, 1.75, 2.0];
+        final cur = _snapshot.speed;
+        final next = steps.firstWhere((s) => s > cur + 0.01, orElse: () => 1.0);
+        await setPlaybackSpeed(next);
+        return null;
+      default:
+        return super.customAction(name, extras);
+    }
   }
 
   Future<void> toggleCurrentTrackFavorite() async {
@@ -1599,6 +1741,12 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       currentTrack: updatedTrack,
       queue: _queueCtrl.queue,
     ));
+    if (_isCasting && _cast != null) {
+      _broadcastCastPlaybackState(_cast.state);
+      syncCastReceiverOverlay();
+    } else {
+      _broadcastPlaybackState(_localEngine.playbackEvent);
+    }
     try {
       await _jellyfin.toggleFavorite(track.id, nextFav);
     } catch (e) {

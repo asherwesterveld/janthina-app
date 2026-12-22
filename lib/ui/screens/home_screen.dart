@@ -1291,6 +1291,29 @@ class _ForYouGridSection extends ConsumerWidget {
           .map((p) => _dialTrackId(p.id))
           .toSet();
       final artwork = offline ? null : ref.watch(jellyfinClientProvider).artworkUrl;
+      if (mood == null && !offline) {
+        final widgetSync = ref.read(widgetSyncServiceProvider);
+        if (widgetSync != null) {
+          final widgetTiles = <Map<String, dynamic>>[];
+          for (final t in response.tiles) {
+            if (t.id.isEmpty || t.title.isEmpty) continue;
+            final isMix = t.isMix && (t.mixId?.isNotEmpty ?? false);
+            final isSong = !t.isMix && t.tileType == 'song' && t.trackIds.isNotEmpty;
+            if (!isMix && !isSong) continue;
+            widgetTiles.add({
+              'id': t.id,
+              'title': t.title,
+              'artworkUrl': artwork?.call(t.artworkItemId) ?? '',
+              'kind': isMix ? 'mix' : 'song',
+              'itemId': isMix ? t.mixId! : t.trackIds.first,
+            });
+            if (widgetTiles.length >= 10) break;
+          }
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            widgetSync.updateForYouTiles(widgetTiles);
+          });
+        }
+      }
       // The download manager is already bound to the current account. Verify
       // it still has a real file for each candidate, and preserve tile order.
       final downloads = offline

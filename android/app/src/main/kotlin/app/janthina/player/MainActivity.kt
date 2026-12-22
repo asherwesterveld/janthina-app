@@ -37,6 +37,8 @@ class MainActivity : AudioServiceActivity() {
     companion object {
         @Volatile
         private var widgetChannel: MethodChannel? = null
+        @Volatile
+        private var pendingCommand: Pair<String, Any?>? = null
 
         private fun attachWidgetChannel(context: Context, engine: FlutterEngine) {
             val appCtx = context.applicationContext
@@ -46,38 +48,68 @@ class MainActivity : AudioServiceActivity() {
             )
             widgetChannel = channel
             channel.setMethodCallHandler { call, result ->
-                if (call.method == "updateWidget") {
-                    val title = call.argument<String>("title") ?: "Janthina"
-                    val artist = call.argument<String>("artist") ?: ""
-                    val artworkUrl = call.argument<String>("artworkUrl") ?: ""
-                    val isPlaying = call.argument<Boolean>("isPlaying") ?: false
-                    val isFavorite = call.argument<Boolean>("isFavorite") ?: false
-                    JanthinaWidgetProvider.updateWidgetState(
-                        appCtx,
-                        title,
-                        artist,
-                        artworkUrl,
-                        isPlaying,
-                        isFavorite
-                    )
-                    result.success(null)
-                } else {
-                    result.notImplemented()
+                when (call.method) {
+                    "updateWidget" -> {
+                        val title = call.argument<String>("title") ?: "Janthina"
+                        val artist = call.argument<String>("artist") ?: ""
+                        val artworkUrl = call.argument<String>("artworkUrl") ?: ""
+                        val isPlaying = call.argument<Boolean>("isPlaying") ?: false
+                        val isFavorite = call.argument<Boolean>("isFavorite") ?: false
+                        JanthinaWidgetProvider.updateWidgetState(
+                            appCtx,
+                            title,
+                            artist,
+                            artworkUrl,
+                            isPlaying,
+                            isFavorite
+                        )
+                        result.success(null)
+                    }
+                    "updateWidgetTiles" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val tiles = (call.argument<List<Map<String, Any?>>>("tiles")) ?: emptyList()
+                        JanthinaWidgetProvider.updateWidgetTiles(appCtx, tiles)
+                        result.success(null)
+                    }
+                    "consumePendingCommand" -> {
+                        val pending = pendingCommand
+                        pendingCommand = null
+                        if (pending != null) {
+                            result.success(hashMapOf("method" to pending.first, "args" to pending.second))
+                        } else {
+                            result.success(null)
+                        }
+                    }
+                    else -> result.notImplemented()
                 }
             }
         }
 
-        fun sendWidgetCommand(context: Context, method: String) {
+        fun sendWidgetCommand(
+            context: Context,
+            method: String,
+            args: Any? = null,
+            bringToFront: Boolean = false
+        ) {
             val ch = widgetChannel
-            if (ch != null) {
-                Handler(Looper.getMainLooper()).post {
-                    ch.invokeMethod(method, null)
-                }
-            } else {
+            if (bringToFront) {
                 val launch = Intent(context, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 }
                 context.startActivity(launch)
+            }
+            if (ch != null) {
+                Handler(Looper.getMainLooper()).post {
+                    ch.invokeMethod(method, args)
+                }
+            } else {
+                pendingCommand = Pair(method, args)
+                if (!bringToFront) {
+                    val launch = Intent(context, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    context.startActivity(launch)
+                }
             }
         }
     }

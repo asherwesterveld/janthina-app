@@ -48,6 +48,7 @@ class AppSettings {
     this.smartDownloadCapMb = 2048,
     this.autoDownloadPodcastInbox = false,
     this.autoDeletePlayedPodcasts = true,
+    this.showLyricsOnCast = true,
     this.kidsSpeedDialQuota = 2,
     this.christmasStartMonth = 11,
     this.christmasStartDay = 25,
@@ -64,6 +65,7 @@ class AppSettings {
   final int smartDownloadCapMb;
   final bool autoDownloadPodcastInbox;
   final bool autoDeletePlayedPodcasts;
+  final bool showLyricsOnCast;
   final int kidsSpeedDialQuota;
   final int christmasStartMonth;
   final int christmasStartDay;
@@ -99,6 +101,7 @@ class AppSettings {
     int? smartDownloadCapMb,
     bool? autoDownloadPodcastInbox,
     bool? autoDeletePlayedPodcasts,
+    bool? showLyricsOnCast,
     int? kidsSpeedDialQuota,
     int? christmasStartMonth,
     int? christmasStartDay,
@@ -118,6 +121,7 @@ class AppSettings {
           autoDownloadPodcastInbox ?? this.autoDownloadPodcastInbox,
       autoDeletePlayedPodcasts:
           autoDeletePlayedPodcasts ?? this.autoDeletePlayedPodcasts,
+      showLyricsOnCast: showLyricsOnCast ?? this.showLyricsOnCast,
       kidsSpeedDialQuota:
           (kidsSpeedDialQuota ?? this.kidsSpeedDialQuota).clamp(0, 4),
       christmasStartMonth: christmasStartMonth ?? this.christmasStartMonth,
@@ -181,6 +185,7 @@ class AppSettings {
         'smartDownloadCapMb': smartDownloadCapMb,
         'autoDownloadPodcastInbox': autoDownloadPodcastInbox,
         'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
+        'showLyricsOnCast': showLyricsOnCast,
         'kidsSpeedDialQuota': kidsSpeedDialQuota,
         'christmasStartMonth': christmasStartMonth,
         'christmasStartDay': christmasStartDay,
@@ -208,6 +213,7 @@ class AppSettings {
           (json['autoDownloadPodcastInbox'] as bool?) ?? false,
       autoDeletePlayedPodcasts:
           (json['autoDeletePlayedPodcasts'] as bool?) ?? true,
+      showLyricsOnCast: (json['showLyricsOnCast'] as bool?) ?? true,
       kidsSpeedDialQuota:
           ((json['kidsSpeedDialQuota'] as int?) ?? 2).clamp(0, 4),
     )._withWindow(json);
@@ -226,6 +232,7 @@ class AppSettings {
           smartDownloadCapMb == other.smartDownloadCapMb &&
           autoDownloadPodcastInbox == other.autoDownloadPodcastInbox &&
           autoDeletePlayedPodcasts == other.autoDeletePlayedPodcasts &&
+          showLyricsOnCast == other.showLyricsOnCast &&
           kidsSpeedDialQuota == other.kidsSpeedDialQuota &&
           christmasStartMonth == other.christmasStartMonth &&
           christmasStartDay == other.christmasStartDay &&
@@ -243,6 +250,7 @@ class AppSettings {
         smartDownloadCapMb,
         autoDownloadPodcastInbox,
         autoDeletePlayedPodcasts,
+        showLyricsOnCast,
         kidsSpeedDialQuota,
         christmasStartMonth,
         christmasStartDay,

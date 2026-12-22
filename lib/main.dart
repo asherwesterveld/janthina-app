@@ -172,7 +172,25 @@ class _RuntimeHost {
     audioHandler.onFetchAutoplayRadio = radioService.fetchAutoplayTracks;
     audioHandler.onRadioCompletion = radioService.recordCompletion;
 
-    final widgets = WidgetSyncService(audioHandler)..start();
+    final widgets = WidgetSyncService(audioHandler)
+      ..onPlayForYouTile = (kind, itemId, title) async {
+        try {
+          if (kind == 'mix') {
+            final res = await pluginClient.getRecommendationMix(itemId);
+            if (res != null && res.tracks.isNotEmpty) {
+              await audioHandler.playQueue(res.tracks);
+            }
+          } else if (kind == 'song') {
+            final tracks = await jellyfin.getTracksByIds([itemId]);
+            if (tracks.isNotEmpty) {
+              await audioHandler.playQueue(tracks);
+            }
+          }
+        } catch (e) {
+          AppLogger.instance.log('Widget tile playback failed ($kind/$itemId): $e');
+        }
+      }
+      ..start();
 
     Future<void> replace(AppStorage next, bool expired) async {
       root.value = const SizedBox.shrink();
@@ -206,6 +224,7 @@ class _RuntimeHost {
         streamResolverProvider.overrideWithValue(streamResolver),
         audioHandlerProvider.overrideWithValue(audioHandler),
         radioServiceProvider.overrideWithValue(radioService),
+        widgetSyncServiceProvider.overrideWithValue(widgets),
       ],
       child: JanthinaApp(key: appKey, dynamicSeed: dynamicSeed),
     );

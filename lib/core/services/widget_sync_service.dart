@@ -9,29 +9,72 @@ class WidgetSyncService {
   final AppAudioHandler audioHandler;
   static const _channel = MethodChannel('app.janthina.player/widget');
 
+  /// Optional callback invoked when the user taps a For You tile on the widget.
+  Future<void> Function(String kind, String itemId, String title)? onPlayForYouTile;
+
   String? _lastTrackId;
   bool? _lastPlaying;
   bool? _lastFavorite;
+  String _lastTilesKey = '';
   bool _started = false;
 
   void start() {
     if (_started) return;
     _started = true;
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'togglePlayPause') {
-        if (audioHandler.snapshot.isPlaying) {
-          await audioHandler.pause();
-        } else {
-          await audioHandler.play();
-        }
-      } else if (call.method == 'toggleFavorite') {
-        await audioHandler.toggleCurrentTrackFavorite();
-      } else if (call.method == 'skipNext') {
-        await audioHandler.skipToNext();
-      }
+      await _dispatchMethod(call.method, call.arguments);
     });
     audioHandler.snapshotNotifier.addListener(_onSnapshot);
     _onSnapshot();
+    unawaited(_drainPendingCommand());
+  }
+
+  Future<void> _drainPendingCommand() async {
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'consumePendingCommand',
+      );
+      if (raw == null) return;
+      final method = raw['method'] as String?;
+      if (method != null) {
+        await _dispatchMethod(method, raw['args']);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _dispatchMethod(String method, dynamic args) async {
+    if (method == 'togglePlayPause') {
+      if (audioHandler.snapshot.isPlaying) {
+        await audioHandler.pause();
+      } else {
+        await audioHandler.play();
+      }
+    } else if (method == 'toggleFavorite') {
+      await audioHandler.toggleCurrentTrackFavorite();
+    } else if (method == 'skipNext') {
+      await audioHandler.skipToNext();
+    } else if (method == 'playForYouTile' && args is Map) {
+      final kind = (args['kind'] as String?) ?? '';
+      final itemId = (args['itemId'] as String?) ?? '';
+      final title = (args['title'] as String?) ?? '';
+      if (itemId.isNotEmpty) {
+        await onPlayForYouTile?.call(kind, itemId, title);
+      }
+    }
+  }
+
+  void updateForYouTiles(List<Map<String, dynamic>> tiles) {
+    final trimmed = tiles.take(10).toList();
+    final key = trimmed
+        .map((t) => '${t['id']}:${t['artworkUrl']}')
+        .join('|');
+    if (key == _lastTilesKey) return;
+    _lastTilesKey = key;
+    unawaited(
+      _channel.invokeMethod<void>('updateWidgetTiles', {
+        'tiles': trimmed,
+      }).catchError((_) {}),
+    );
   }
 
   void _onSnapshot() {
