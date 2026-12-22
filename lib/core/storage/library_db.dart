@@ -1402,6 +1402,17 @@ class LibraryDb {
         .write(PodcastAdSegmentsCompanion(status: Value(status)));
   }
 
+  Future<void> clearAutoAdSegments(String episodeId) async {
+    await (_db.delete(_db.podcastAdSegments)
+          ..where(
+            (t) =>
+                t.episodeId.equals(episodeId) &
+                t.status.equals('active') &
+                t.source.isNotValue('user_mark'),
+          ))
+        .go();
+  }
+
   Future<void> addAdExample({
     required String id,
     required String feedUrl,

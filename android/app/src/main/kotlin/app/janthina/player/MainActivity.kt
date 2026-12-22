@@ -27,6 +27,7 @@ class MainActivity : AudioServiceActivity() {
         attachWidgetChannel(this, flutterEngine)
         CastBridge.attach(this, flutterEngine)
         AdSkipBridge.attach(this, flutterEngine)
+        AdSkipBridge.attachActivity(this)
         // Also attach to AudioService's shared FlutterEngine if different
         val serviceEngine = AudioServicePlugin.getFlutterEngine(this)
         if (serviceEngine != null && serviceEngine != flutterEngine) {
@@ -34,6 +35,20 @@ class MainActivity : AudioServiceActivity() {
             CastBridge.attach(this, serviceEngine)
             AdSkipBridge.attach(this, serviceEngine)
         }
+    }
+
+    override fun onDestroy() {
+        AdSkipBridge.detachActivity(this)
+        super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (AdSkipBridge.onRequestPermissionsResult(requestCode, grantResults)) return
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     companion object {

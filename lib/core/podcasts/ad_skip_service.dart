@@ -203,6 +203,16 @@ class AdSkipService {
     }
   }
 
+  Future<bool> ensureSpeechPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return (await _channel.invokeMethod<bool>('ensureSpeechPermission')) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<Map<String, dynamic>> checkSpeechStatus() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return const {'available': false, 'status': 'unsupported', 'mode': 'none'};
@@ -420,7 +430,13 @@ class AdSkipService {
       notes.add('On-device STT: $speechState ($speechMode)');
 
       final canTryStt = speechState == 'available' || speechState == 'downloadable';
-      if (canTryStt && effectiveCues.isNotEmpty) {
+      final hasSpeechPerm = canTryStt ? await ensureSpeechPermission() : false;
+      if (canTryStt && !hasSpeechPerm) {
+        notes.add(
+          'Audio permission denied — enable microphone permission to run on-device STT for DAI detection & transcript sync',
+        );
+      }
+      if (canTryStt && hasSpeechPerm && effectiveCues.isNotEmpty) {
         final alignResult = await _alignRssTranscriptWithAudio(
           filePath: localFilePath,
           rssCues: effectiveCues,
@@ -441,7 +457,7 @@ class AdSkipService {
             offsetSummary: alignResult.offsetSummary,
           );
         }
-      } else if (canTryStt && effectiveCues.isEmpty) {
+      } else if (canTryStt && hasSpeechPerm && effectiveCues.isEmpty) {
         final cached = await libraryDb.getLocalTranscript(episode.id);
         final cachedCues = cached != null
             ? LibraryDb.decodeTranscriptCues(cached.cuesJson)
@@ -570,6 +586,7 @@ class AdSkipService {
 
     final merged = mergeAdRanges(detected);
     if (merged.isNotEmpty) {
+      await libraryDb.clearAutoAdSegments(episode.id);
       final now = DateTime.now().millisecondsSinceEpoch;
       final companions = [
         for (final r in merged)
@@ -1437,8 +1454,8 @@ class AdSkipService {
           endMs: daiEnd,
           source: 'dai_transcript_diff',
           confidence: 0.92,
-          snippet: (preRollSnippet ?? 'Dynamic pre-roll ad').length > 140
-              ? (preRollSnippet ?? '').substring(0, 140)
+          snippet: (preRollSnippet ?? 'Dynamic pre-roll ad').length > 600
+              ? (preRollSnippet ?? '').substring(0, 600)
               : (preRollSnippet ?? 'Dynamic pre-roll ad'),
         ),
       );
@@ -1464,8 +1481,8 @@ class AdSkipService {
             endMs: math.max(t + 15000, end),
             source: 'dai_transcript_diff',
             confidence: 0.88,
-            snippet: res.text!.length > 140
-                ? res.text!.substring(0, 140)
+            snippet: res.text!.length > 600
+                ? res.text!.substring(0, 600)
                 : res.text!,
           ),
         );
@@ -1519,7 +1536,7 @@ class AdSkipService {
           source: 'dai_transcript_diff',
           confidence: 0.92,
           snippet: (foundSnippet ?? 'Dynamic mid-roll ad (+${jumpMs ~/ 1000}s)')
-              .let((s) => s.length > 140 ? s.substring(0, 140) : s),
+              .let((s) => s.length > 600 ? s.substring(0, 600) : s),
         ),
       );
     }
@@ -1541,8 +1558,8 @@ class AdSkipService {
               endMs: durationMs,
               source: 'dai_transcript_diff',
               confidence: 0.88,
-              snippet: res.text!.length > 140
-                  ? res.text!.substring(0, 140)
+              snippet: res.text!.length > 600
+                  ? res.text!.substring(0, 600)
                   : res.text!,
             ),
           );

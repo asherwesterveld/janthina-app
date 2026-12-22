@@ -7,6 +7,7 @@ import '../../../core/podcasts/ad_skip_service.dart';
 import '../../../core/podcasts/podcast_service.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/storage/app_database.dart' show PodcastAdSegment;
+import '../../../core/storage/library_db.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
@@ -35,7 +36,9 @@ class _PodcastEpisodeDetailScreenState
     extends ConsumerState<PodcastEpisodeDetailScreen> {
   Podcast20Extras? _extras;
   List<PodcastChapter> _chapters = const [];
+  List<TranscriptCue> _transcriptCues = const [];
   List<Map<String, dynamic>> _bookmarks = const [];
+  final Set<String> _expandedAdIds = {};
   bool _loadingExtras = true;
   bool _analyzingAds = false;
   AdAnalysisReport? _lastAdReport;
@@ -69,10 +72,20 @@ class _PodcastEpisodeDetailScreenState
     if (extras?.chaptersUrl != null) {
       chapters = await svc.fetchChapters(widget.episode, extras);
     }
+    final local = await ref
+        .read(libraryDbProvider)
+        .getLocalTranscript(widget.episode.id);
+    final localCues = local != null
+        ? LibraryDb.decodeTranscriptCues(local.cuesJson)
+        : const <TranscriptCue>[];
+    final cues = localCues.isNotEmpty
+        ? localCues
+        : await svc.fetchTranscript(extras);
     if (mounted) {
       setState(() {
         _extras = extras;
         _chapters = chapters;
+        _transcriptCues = cues;
         _loadingExtras = false;
       });
     }
@@ -430,8 +443,23 @@ class _PodcastEpisodeDetailScreenState
                                     description: notes,
                                     forceImmediate: true,
                                   );
+                                  final localAfter = await ref
+                                      .read(libraryDbProvider)
+                                      .getLocalTranscript(ep.id);
+                                  final updatedCues = localAfter != null
+                                      ? LibraryDb.decodeTranscriptCues(
+                                          localAfter.cuesJson,
+                                        )
+                                      : const <TranscriptCue>[];
                                   if (mounted) {
-                                    setState(() => _lastAdReport = report);
+                                    setState(() {
+                                      _lastAdReport = report;
+                                      if (updatedCues.isNotEmpty) {
+                                        _transcriptCues = updatedCues;
+                                      } else if (cues.isNotEmpty) {
+                                        _transcriptCues = cues;
+                                      }
+                                    });
                                   }
                                 } finally {
                                   if (mounted) {
@@ -493,69 +521,173 @@ class _PodcastEpisodeDetailScreenState
                               const EdgeInsets.fromLTRB(16, 0, 16, 12),
                           expandedCrossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            for (final s in segs)
-                              ListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  '${formatDuration(Duration(milliseconds: s.startMs))} – '
-                                  '${formatDuration(Duration(milliseconds: s.endMs))} • ${s.source}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                subtitle: s.snippet.isNotEmpty
-                                    ? Text(
-                                        s.snippet,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 12),
-                                      )
-                                    : null,
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
+                            for (final s in segs) ...[
+                              () {
+                                final isExpanded = _expandedAdIds.contains(s.id);
+                                final overlapping = _transcriptCues
+                                    .where(
+                                      (c) =>
+                                          c.startTime.inMilliseconds >=
+                                              s.startMs - 2000 &&
+                                          c.startTime.inMilliseconds <=
+                                              s.endMs + 2000,
+                                    )
+                                    .toList();
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      s.status == 'undone' ? 'Undone' : 'Active',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: s.status == 'undone'
-                                            ? scheme.onSurfaceVariant
-                                            : scheme.primary,
+                                    ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              '${formatDuration(Duration(milliseconds: s.startMs))} – '
+                                              '${formatDuration(Duration(milliseconds: s.endMs))} • ${s.source}',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 13,
+                                              ),
+                                            ),
+                                          ),
+                                          Icon(
+                                            isExpanded
+                                                ? Icons.expand_less_rounded
+                                                : Icons.expand_more_rounded,
+                                            size: 18,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ],
                                       ),
+                                      subtitle: !isExpanded &&
+                                              s.snippet.isNotEmpty
+                                          ? Text(
+                                              s.snippet,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                              ),
+                                            )
+                                          : null,
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            s.status == 'undone'
+                                                ? 'Undone'
+                                                : 'Active',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: s.status == 'undone'
+                                                  ? scheme.onSurfaceVariant
+                                                  : scheme.primary,
+                                            ),
+                                          ),
+                                          if (s.status != 'undone')
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.close_rounded,
+                                                size: 18,
+                                              ),
+                                              tooltip: 'Not an ad',
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              onPressed: () async {
+                                                final adSkip = ref.read(
+                                                  adSkipServiceProvider,
+                                                );
+                                                if (adSkip == null) return;
+                                                await adSkip.recordUndoSkip(
+                                                  segmentId: s.id,
+                                                  episode: ep,
+                                                  startMs: s.startMs,
+                                                  endMs: s.endMs,
+                                                  snippet: s.snippet,
+                                                );
+                                              },
+                                            ),
+                                        ],
+                                      ),
+                                      onTap: () => setState(() {
+                                        if (isExpanded) {
+                                          _expandedAdIds.remove(s.id);
+                                        } else {
+                                          _expandedAdIds.add(s.id);
+                                        }
+                                      }),
                                     ),
-                                    if (s.status != 'undone')
-                                      IconButton(
-                                        icon: const Icon(
-                                          Icons.close_rounded,
-                                          size: 18,
+                                    if (isExpanded)
+                                      Container(
+                                        width: double.infinity,
+                                        margin: const EdgeInsets.only(bottom: 8),
+                                        padding: const EdgeInsets.all(10),
+                                        decoration: BoxDecoration(
+                                          color: scheme.surfaceContainerHighest
+                                              .withValues(alpha: 0.55),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
                                         ),
-                                        tooltip: 'Not an ad',
-                                        visualDensity: VisualDensity.compact,
-                                        onPressed: () async {
-                                          final adSkip = ref.read(
-                                            adSkipServiceProvider,
-                                          );
-                                          if (adSkip == null) return;
-                                          await adSkip.recordUndoSkip(
-                                            segmentId: s.id,
-                                            episode: ep,
-                                            startMs: s.startMs,
-                                            endMs: s.endMs,
-                                            snippet: s.snippet,
-                                          );
-                                        },
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            if (overlapping.isNotEmpty)
+                                              for (final c in overlapping)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                    bottom: 4,
+                                                  ),
+                                                  child: Text(
+                                                    '[${formatDuration(c.startTime)}] ${c.text}',
+                                                    style: const TextStyle(
+                                                      fontSize: 12,
+                                                      height: 1.35,
+                                                    ),
+                                                  ),
+                                                )
+                                            else
+                                              Text(
+                                                s.snippet.isNotEmpty
+                                                    ? s.snippet
+                                                    : 'No transcript text available for this segment.',
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  height: 1.35,
+                                                ),
+                                              ),
+                                            const SizedBox(height: 6),
+                                            Align(
+                                              alignment: Alignment.centerRight,
+                                              child: TextButton.icon(
+                                                style: TextButton.styleFrom(
+                                                  visualDensity:
+                                                      VisualDensity.compact,
+                                                ),
+                                                onPressed: () => unawaited(
+                                                  _playEpisode(
+                                                    seekTo: Duration(
+                                                      milliseconds: s.startMs,
+                                                    ),
+                                                  ),
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.play_arrow_rounded,
+                                                  size: 16,
+                                                ),
+                                                label: const Text('Jump to ad'),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                   ],
-                                ),
-                                onTap: () => unawaited(
-                                  _playEpisode(
-                                    seekTo: Duration(milliseconds: s.startMs),
-                                  ),
-                                ),
-                              ),
+                                );
+                              }(),
+                            ],
                             if (_lastAdReport != null) ...[
                               const Divider(height: 16),
                               SelectableText(

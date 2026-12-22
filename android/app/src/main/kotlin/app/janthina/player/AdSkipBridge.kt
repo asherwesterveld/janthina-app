@@ -1,7 +1,10 @@
 package app.janthina.player
 
+import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -15,6 +18,8 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer as PlatformSpeechRecognizer
 import android.util.Log
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -54,10 +59,33 @@ import kotlin.math.sqrt
 object AdSkipBridge {
     private const val CHANNEL_NAME = "app.janthina.player/ad_skip"
     private const val PREFS_PENDING = "janthina_ad_skip_pending"
+    private const val REQ_RECORD_AUDIO = 4107
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val channels = mutableMapOf<Int, MethodChannel>()
     private var appContext: Context? = null
+    private var currentActivity: Activity? = null
+    private var pendingPermResult: MethodChannel.Result? = null
+
+    fun attachActivity(activity: Activity) {
+        currentActivity = activity
+    }
+
+    fun detachActivity(activity: Activity) {
+        if (currentActivity === activity) {
+            currentActivity = null
+        }
+    }
+
+    fun onRequestPermissionsResult(requestCode: Int, grantResults: IntArray): Boolean {
+        if (requestCode != REQ_RECORD_AUDIO) return false
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        val pending = pendingPermResult
+        pendingPermResult = null
+        mainHandler.post { pending?.success(granted) }
+        return true
+    }
 
     fun attach(context: Context, engine: FlutterEngine) {
         appContext = context.applicationContext
@@ -182,6 +210,35 @@ object AdSkipBridge {
                 scope.launch {
                     val resp = checkSpeechStatusNative()
                     mainHandler.post { result.success(resp) }
+                }
+            }
+
+            "ensureSpeechPermission" -> {
+                if (ctx == null) {
+                    result.success(false)
+                    return
+                }
+                val granted = ContextCompat.checkSelfPermission(
+                    ctx,
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (granted) {
+                    result.success(true)
+                    return
+                }
+                val act = currentActivity
+                if (act == null) {
+                    result.success(false)
+                    return
+                }
+                pendingPermResult?.success(false)
+                pendingPermResult = result
+                mainHandler.post {
+                    ActivityCompat.requestPermissions(
+                        act,
+                        arrayOf(Manifest.permission.RECORD_AUDIO),
+                        REQ_RECORD_AUDIO,
+                    )
                 }
             }
 
