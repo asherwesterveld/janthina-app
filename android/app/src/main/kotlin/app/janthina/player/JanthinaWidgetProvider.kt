@@ -136,6 +136,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
         @Volatile private var cachedAccentColor: Int = Color.parseColor("#6B5335")
         private val cachedTileArt = ConcurrentHashMap<String, Bitmap>()
         private val inFlightTileUrls = ConcurrentHashMap.newKeySet<String>()
+        private val failedTileUrls = ConcurrentHashMap.newKeySet<String>()
 
         private var artGeneration = 0L
 
@@ -194,7 +195,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
         fun updateWidgetTiles(context: Context, tiles: List<Map<String, Any?>>) {
             val arr = JSONArray()
             val urlsToFetch = mutableListOf<String>()
-            for (tile in tiles.take(MAX_TILES)) {
+            for (tile in tiles.take(27)) {
                 val obj = JSONObject()
                 val artUrl = (tile["artworkUrl"] as? String) ?: ""
                 obj.put("id", (tile["id"] as? String) ?: "")
@@ -203,7 +204,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                 obj.put("kind", (tile["kind"] as? String) ?: "")
                 obj.put("itemId", (tile["itemId"] as? String) ?: "")
                 arr.put(obj)
-                if (artUrl.isNotEmpty() && !cachedTileArt.containsKey(artUrl)) {
+                if (artUrl.isNotEmpty() && !cachedTileArt.containsKey(artUrl) && !failedTileUrls.contains(artUrl)) {
                     urlsToFetch.add(artUrl)
                 }
             }
@@ -220,9 +221,13 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                         stream.close()
                         if (raw != null) {
                             cachedTileArt[url] = roundBitmap(raw, 32f, 180)
-                            refreshAll(context)
+                        } else {
+                            failedTileUrls.add(url)
                         }
+                        refreshAll(context)
                     } catch (_: Exception) {
+                        failedTileUrls.add(url)
+                        refreshAll(context)
                     } finally {
                         inFlightTileUrls.remove(url)
                     }
@@ -400,6 +405,14 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             } catch (_: Exception) {
                 JSONArray()
             }
+            val validTiles = mutableListOf<JSONObject>()
+            for (i in 0 until parsedTiles.length()) {
+                val obj = parsedTiles.optJSONObject(i) ?: continue
+                val artUrl = obj.optString("artworkUrl")
+                if (artUrl.isNotEmpty() && !failedTileUrls.contains(artUrl)) {
+                    validTiles.add(obj)
+                }
+            }
 
             for (r in 0 until MAX_ROWS) {
                 views.setViewVisibility(ROW_IDS[r], if (r < rows) View.VISIBLE else View.GONE)
@@ -411,13 +424,13 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                     }
                     views.setViewVisibility(viewId, View.VISIBLE)
                     val tileIdx = r * cols + c
-                    if (tileIdx < parsedTiles.length()) {
-                        val obj = parsedTiles.optJSONObject(tileIdx)
-                        val artUrl = obj?.optString("artworkUrl") ?: ""
-                        val kind = obj?.optString("kind") ?: ""
-                        val itemId = obj?.optString("itemId") ?: ""
-                        val tileTitle = obj?.optString("title") ?: ""
-                        val bmp = if (artUrl.isNotEmpty()) cachedTileArt[artUrl] else null
+                    if (tileIdx < validTiles.size) {
+                        val obj = validTiles[tileIdx]
+                        val artUrl = obj.optString("artworkUrl")
+                        val kind = obj.optString("kind")
+                        val itemId = obj.optString("itemId")
+                        val tileTitle = obj.optString("title")
+                        val bmp = cachedTileArt[artUrl]
                         if (bmp != null) {
                             views.setInt(viewId, "setBackgroundResource", 0)
                             views.setImageViewBitmap(viewId, bmp)
@@ -427,7 +440,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                 views.setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(tilePlaceholder))
                             }
-                            if (artUrl.isNotEmpty() && inFlightTileUrls.add(artUrl)) {
+                            if (inFlightTileUrls.add(artUrl)) {
                                 executor.execute {
                                     try {
                                         val stream = URL(artUrl).openStream()
@@ -435,9 +448,13 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                                         stream.close()
                                         if (raw != null) {
                                             cachedTileArt[artUrl] = roundBitmap(raw, 32f, 180)
-                                            refreshAll(context)
+                                        } else {
+                                            failedTileUrls.add(artUrl)
                                         }
+                                        refreshAll(context)
                                     } catch (_: Exception) {
+                                        failedTileUrls.add(artUrl)
+                                        refreshAll(context)
                                     } finally {
                                         inFlightTileUrls.remove(artUrl)
                                     }

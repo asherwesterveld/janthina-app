@@ -1316,7 +1316,7 @@ class _ForYouGridSection extends ConsumerWidget {
               'kind': isMix ? 'mix' : 'song',
               'itemId': isMix ? t.mixId! : t.trackIds.first,
             });
-            if (widgetTiles.length >= 21) break;
+            if (widgetTiles.length >= 27) break;
           }
           WidgetsBinding.instance.addPostFrameCallback((_) {
             widgetSync.updateForYouTiles(widgetTiles);
