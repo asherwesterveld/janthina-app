@@ -2116,6 +2116,34 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                               _showPlayerToast(
                                                 'Analyzing episode for ads...',
                                               );
+                                              final svc = ref.read(
+                                                podcastServiceProvider,
+                                              );
+                                              var extras = svc.extrasForEpisode(
+                                                track.id,
+                                              );
+                                              if (extras == null) {
+                                                final show = ref
+                                                    .read(podcastsProvider)
+                                                    .cast<PodcastShow?>()
+                                                    .firstWhere(
+                                                      (s) =>
+                                                          s!.title
+                                                              .toLowerCase() ==
+                                                          track.artist
+                                                              .toLowerCase(),
+                                                      orElse: () => null,
+                                                    );
+                                                if (show != null) {
+                                                  extras =
+                                                      await svc.fetchEpisodeExtras(
+                                                    show,
+                                                    track.id,
+                                                  );
+                                                }
+                                              }
+                                              final cues = await svc
+                                                  .fetchTranscript(extras);
                                               final localPath = ref
                                                   .read(downloadManagerProvider)
                                                   .getLocalPath(track.id);
@@ -2123,14 +2151,25 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                                   .analyzeEpisode(
                                                 track,
                                                 localFilePath: localPath,
+                                                cues: cues,
                                                 forceImmediate: true,
                                               );
                                               if (!mounted) return;
-                                              _showPlayerToast(
-                                                segs.isEmpty
-                                                    ? 'No ad segments detected yet'
-                                                    : 'Found ${segs.length} ad segment${segs.length == 1 ? '' : 's'}',
-                                              );
+                                              if (segs.isEmpty) {
+                                                _showPlayerToast(
+                                                  cues.isEmpty
+                                                      ? 'No ads found (no RSS transcript; audio scanned)'
+                                                      : 'No ad segments detected',
+                                                );
+                                              } else {
+                                                final sources = segs
+                                                    .map((s) => s.source)
+                                                    .toSet()
+                                                    .join(', ');
+                                                _showPlayerToast(
+                                                  'Found ${segs.length} ad segment${segs.length == 1 ? '' : 's'} ($sources)',
+                                                );
+                                              }
                                             },
                                           ),
                                         ),
