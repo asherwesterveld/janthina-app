@@ -471,6 +471,33 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     }
   }
 
+  Set<MediaAction> _buildSystemActions({required bool isSpokenWord}) {
+    if (isSpokenWord) {
+      return const {
+        MediaAction.play,
+        MediaAction.pause,
+        MediaAction.playPause,
+        MediaAction.stop,
+        MediaAction.seek,
+        MediaAction.seekForward,
+        MediaAction.seekBackward,
+        MediaAction.rewind,
+        MediaAction.fastForward,
+      };
+    }
+    return const {
+      MediaAction.play,
+      MediaAction.pause,
+      MediaAction.playPause,
+      MediaAction.skipToNext,
+      MediaAction.skipToPrevious,
+      MediaAction.stop,
+      MediaAction.seek,
+      MediaAction.seekForward,
+      MediaAction.seekBackward,
+    };
+  }
+
   List<MediaControl> _buildMediaControls({
     required bool isSpokenWord,
     required bool isPlaying,
@@ -482,9 +509,17 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           ? '${speed.toStringAsFixed(1)}x'
           : '${speed.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '')}x';
       return [
-        MediaControl.rewind,
+        MediaControl.custom(
+          androidIcon: 'drawable/ic_media_replay_10',
+          label: 'Rewind 10s',
+          name: 'rewind10',
+        ),
         if (isPlaying) MediaControl.pause else MediaControl.play,
-        MediaControl.fastForward,
+        MediaControl.custom(
+          androidIcon: 'drawable/ic_media_forward_30',
+          label: 'Forward 30s',
+          name: 'forward30',
+        ),
         MediaControl.custom(
           androidIcon: 'drawable/ic_media_speed',
           label: label,
@@ -568,17 +603,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           isFavorite: isFav,
           speed: _snapshot.speed,
         ),
-        systemActions: const {
-          MediaAction.play,
-          MediaAction.pause,
-          MediaAction.playPause,
-          MediaAction.skipToNext,
-          MediaAction.skipToPrevious,
-          MediaAction.stop,
-          MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
-        },
+        systemActions: _buildSystemActions(isSpokenWord: isLongForm),
         androidCompactActionIndices: const [0, 1, 2],
         processingState: AudioProcessingState.ready,
         playing: cs.isPlaying,
@@ -779,17 +804,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           isFavorite: isFav,
           speed: _snapshot.speed,
         ),
-        systemActions: const {
-          MediaAction.play,
-          MediaAction.pause,
-          MediaAction.playPause,
-          MediaAction.skipToNext,
-          MediaAction.skipToPrevious,
-          MediaAction.stop,
-          MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
-        },
+        systemActions: _buildSystemActions(isSpokenWord: isLongForm),
         androidCompactActionIndices: const [0, 1, 2],
         processingState: switch (_localEngine.processingState) {
           ProcessingState.idle => _localEngine.isLoadingSource
@@ -1686,7 +1701,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> fastForward() => skipBy(const Duration(seconds: 30));
 
   @override
-  Future<void> rewind() => skipBy(const Duration(seconds: -15));
+  Future<void> rewind() => skipBy(const Duration(seconds: -10));
 
   Future<void> skipBy(Duration delta) async {
     final basePos = _canSample ? _engine.position : currentPosition;
@@ -1716,6 +1731,12 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   @override
   Future<dynamic> customAction(String name, [Map<String, dynamic>? extras]) async {
     switch (name) {
+      case 'rewind10':
+        await rewind();
+        return null;
+      case 'forward30':
+        await fastForward();
+        return null;
       case 'toggleFavorite':
         await toggleCurrentTrackFavorite();
         return null;

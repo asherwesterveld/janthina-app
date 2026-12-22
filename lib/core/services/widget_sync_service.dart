@@ -64,7 +64,7 @@ class WidgetSyncService {
   }
 
   void updateForYouTiles(List<Map<String, dynamic>> tiles) {
-    final trimmed = tiles.take(10).toList();
+    final trimmed = tiles.take(21).toList();
     final key = trimmed
         .map((t) => '${t['id']}:${t['artworkUrl']}')
         .join('|');
