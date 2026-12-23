@@ -93,6 +93,24 @@ class NewReleaseItem {
         'album' => 'Album',
         _ => null,
       };
+
+  Map<String, dynamic> toJson() => {
+        'album': album.toJson(),
+        'releaseDate': releaseDate,
+        'isRelatedArtist': isRelatedArtist,
+        if (relatedToArtist != null) 'relatedToArtist': relatedToArtist,
+        if (recordType != null) 'recordType': recordType,
+      };
+
+  factory NewReleaseItem.fromJson(Map<String, dynamic> json) => NewReleaseItem(
+        album: AlbumItem.fromJson(
+          Map<String, dynamic>.from(json['album'] as Map),
+        ),
+        releaseDate: (json['releaseDate'] as String?) ?? '',
+        isRelatedArtist: (json['isRelatedArtist'] as bool?) ?? false,
+        relatedToArtist: json['relatedToArtist'] as String?,
+        recordType: json['recordType'] as String?,
+      );
 }
 
 class DiscoveryService {

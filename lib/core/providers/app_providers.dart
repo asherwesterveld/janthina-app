@@ -50,6 +50,7 @@ final smartDownloadServiceProvider = Provider<SmartDownloadService>((ref) {
     podcastService: ref.watch(podcastServiceProvider),
     db: ref.watch(libraryDbProvider),
     storage: ref.watch(appStorageProvider),
+    pluginClient: ref.watch(janthinaPluginClientProvider),
   );
 });
 
@@ -364,21 +365,42 @@ final authorPhotoProvider =
       .getAuthorPhotoUrl(key.name, authorId: key.id);
 });
 
-final newReleasesProvider = FutureProvider<List<NewReleaseItem>>((ref) async {
-  if (ref.watch(settingsProvider.select((s) => s.offlineMode))) {
-    return const [];
-  }
+final newReleasesProvider = StreamProvider<List<NewReleaseItem>>((ref) async* {
+  final storage = ref.watch(appStorageProvider);
+  final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
   final followed = ref.watch(followedArtistsProvider);
   final artists = ref.watch(artistsProvider).value ?? const <ArtistItem>[];
   final ownedAlbums = ref.watch(albumsProvider).value ?? const <AlbumItem>[];
   final seedNames = followed.isNotEmpty
       ? followed
       : artists.take(5).map((a) => a.name).toList();
-  if (seedNames.isEmpty) return const [];
-  return ref.read(discoveryServiceProvider).fetchNewReleases(
-        artistNames: seedNames,
-        ownedAlbums: ownedAlbums,
-      );
+  if (seedNames.isEmpty) {
+    yield const [];
+    return;
+  }
+  final seedKey = seedNames.join('|').toLowerCase();
+  final cached = storage.loadCachedNewReleases(seedKey);
+  if (cached != null && cached.isNotEmpty) {
+    try {
+      yield cached.map(NewReleaseItem.fromJson).toList();
+    } catch (_) {}
+  }
+  if (offlineMode) return;
+  try {
+    final fresh = await ref.read(discoveryServiceProvider).fetchNewReleases(
+          artistNames: seedNames,
+          ownedAlbums: ownedAlbums,
+        );
+    yield fresh;
+    unawaited(
+      storage.saveCachedNewReleases(
+        seedKey,
+        fresh.map((e) => e.toJson()).toList(),
+      ),
+    );
+  } catch (_) {
+    if (cached == null) yield const [];
+  }
 });
 
 class DownloadsNotifier extends Notifier<DownloadsState> {
@@ -481,9 +503,20 @@ final smartMixProvider =
   },
 );
 
-final mixCatalogProvider = FutureProvider<List<MixCardItem>>((ref) async {
+final mixCatalogProvider = StreamProvider<List<MixCardItem>>((ref) async* {
+  final storage = ref.watch(appStorageProvider);
+  final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
+  final cached = storage.loadCachedMixCatalog();
+  if (cached != null && cached.isNotEmpty) {
+    try {
+      yield cached.map(MixCardItem.fromJson).toList();
+    } catch (_) {}
+  }
   final caps = ref.watch(pluginCapabilitiesProvider).value;
-  if (caps?.features.smartMixes != true) return const [];
+  if (caps?.features.smartMixes != true || offlineMode) {
+    if (cached == null) yield const [];
+    return;
+  }
   try {
     final list = await ref.read(janthinaPluginClientProvider).getMixCatalog();
     if (list.isNotEmpty) {
@@ -494,14 +527,19 @@ final mixCatalogProvider = FutureProvider<List<MixCardItem>>((ref) async {
       AppLogger.instance.log(
         '[plugin] Loaded ${list.length} mix cards ($previewCounts)',
       );
-      return list;
+      yield list;
+      unawaited(
+        storage.saveCachedMixCatalog(list.map((c) => c.toJson()).toList()),
+      );
+      return;
     }
   } catch (e) {
     AppLogger.instance.log(
       '[plugin] mixCatalogProvider failed: $e',
     );
   }
-  return const [
+  if (cached != null && cached.isNotEmpty) return;
+  yield const [
     MixCardItem(
       id: 'supermix',
       endpoint: 'supermix',

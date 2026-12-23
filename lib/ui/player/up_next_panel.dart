@@ -4,6 +4,7 @@ import '../../core/audio/app_audio_handler.dart';
 import '../../core/audio/radio_service.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import 'now_playing_sheet.dart' show showSleepTimerSheet;
 import '../widgets/artwork_image.dart';
 import '../widgets/edge_safe_dismissible.dart';
 import '../widgets/media_context_menu.dart';
@@ -160,6 +161,35 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                   minimumSize: const Size(0, 32),
                   visualDensity: VisualDensity.compact,
                 ),
+              ),
+            if (playback.hasSleepTimer)
+              TextButton.icon(
+                onPressed: () => showSleepTimerSheet(context, handler, playback),
+                icon: Icon(
+                  Icons.bedtime_rounded,
+                  size: 16,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                label: Text(
+                  playback.sleepAtEndOfTrack
+                      ? 'End'
+                      : '${(playback.sleepTimerEndsAt!.difference(DateTime.now()).inMinutes + 1).clamp(1, 999)}m',
+                  style: TextStyle(color: Theme.of(context).colorScheme.primary),
+                ),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 32),
+                  visualDensity: VisualDensity.compact,
+                ),
+              )
+            else
+              IconButton(
+                onPressed: () => showSleepTimerSheet(context, handler, playback),
+                icon: Icon(Icons.bedtime_outlined, size: 18, color: fg),
+                tooltip: 'Sleep Timer',
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               ),
             if (playback.queue.length > 1)
               TextButton.icon(

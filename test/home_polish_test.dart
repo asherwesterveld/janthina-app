@@ -95,7 +95,7 @@ void main() {
       podcastsProvider.overrideWith(_Podcasts.new),
       audiobooksProvider.overrideWith((_) => Stream.value([])),
       podcastInboxProvider.overrideWith((_) => Stream.value([])),
-      newReleasesProvider.overrideWith((_) async => []),
+      newReleasesProvider.overrideWith((_) => Stream.value([])),
       homeFeedProvider.overrideWith((_) => Stream.value(const HomeFeedData(
         quickPicks: [other], latestAlbums: [], continueListening: [], audiobooks: [], favorites: [],
       ))),

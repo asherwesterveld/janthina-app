@@ -225,6 +225,54 @@ class AppStorage {
     }));
   }
 
+  String get _mixCatalogCacheKey => scope.key('mix_catalog_v1');
+
+  List<Map<String, dynamic>>? loadCachedMixCatalog() {
+    final raw = _prefs.getString(_mixCatalogCacheKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .whereType<Map<dynamic, dynamic>>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveCachedMixCatalog(List<Map<String, dynamic>> items) async {
+    await _prefs.setString(_mixCatalogCacheKey, jsonEncode(items));
+  }
+
+  String get _newReleasesCacheKey => scope.key('new_releases_v1');
+
+  List<Map<String, dynamic>>? loadCachedNewReleases(String seedKey) {
+    final raw = _prefs.getString(_newReleasesCacheKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final entry = jsonDecode(raw) as Map<String, dynamic>;
+      if (entry['seed'] != seedKey) return null;
+      final list = entry['items'] as List<dynamic>;
+      return list
+          .whereType<Map<dynamic, dynamic>>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveCachedNewReleases(
+    String seedKey,
+    List<Map<String, dynamic>> items,
+  ) async {
+    await _prefs.setString(
+      _newReleasesCacheKey,
+      jsonEncode({'seed': seedKey, 'items': items}),
+    );
+  }
+
   Future<void> setLastPodcastSyncMs(int ms) async {
     await _prefs.setInt(_lastPodcastSyncKey, ms);
   }

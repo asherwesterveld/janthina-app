@@ -223,7 +223,7 @@ void main() {
       pinnedItemsProvider.overrideWith(_Pins.new),
       audiobooksProvider.overrideWith((_) => Stream.value(books)),
       podcastInboxProvider.overrideWith((_) => Stream.value([])),
-      newReleasesProvider.overrideWith((_) async => []),
+      newReleasesProvider.overrideWith((_) => Stream.value([])),
       homeFeedProvider.overrideWith((_) => Stream.value(const HomeFeedData(
         quickPicks: [AudioTrack(id: 'legacy', title: 'Legacy pick', artist: '', kind: MediaKind.music)],
         latestAlbums: [], continueListening: [], audiobooks: [], favorites: [],

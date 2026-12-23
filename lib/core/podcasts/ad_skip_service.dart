@@ -133,6 +133,7 @@ class AdSkipService {
   final MethodChannel _channel;
   VoidCallback? onSegmentsUpdated;
   Future<void> Function({bool ignoreCharging})? onChargingSweepRequested;
+  Future<void> Function()? onSmartDownloadRequested;
   final ValueNotifier<bool> sweepRunningNotifier = ValueNotifier<bool>(false);
   bool _sweepRunning = false;
 
@@ -170,11 +171,72 @@ class AdSkipService {
         await consumePendingChargingResults();
       } else if (call.method == 'onChargingSweepDue') {
         await runChargingSweep();
+      } else if (call.method == 'onSmartDownloadDue') {
+        await runSmartDownloadSweep();
       }
     });
     unawaited(consumePendingChargingResults());
     unawaited(schedulePeriodicChargingSync());
+    unawaited(schedulePeriodicSmartDownloads());
     unawaited(_maybeRunPendingChargingSweep());
+  }
+
+  Future<bool> isUnmeteredNetwork() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      return await _channel.invokeMethod<bool>('isUnmeteredNetwork') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> schedulePeriodicSmartDownloads({bool enabled = true}) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>(
+            'schedulePeriodicSmartDownloads',
+            {'enabled': enabled},
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> updateSmartDownloadNotification({
+    required String title,
+    required String body,
+    int current = 0,
+    int total = 0,
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('updateSmartDownloadNotification', {
+        'title': title,
+        'body': body,
+        'current': current,
+        'total': total,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> stopSmartDownloadNotification() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('stopSmartDownloadNotification');
+    } catch (_) {}
+  }
+
+  Future<void> runSmartDownloadSweep() async {
+    try {
+      await onSmartDownloadRequested?.call();
+    } finally {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          await _channel.invokeMethod<bool>('notifySmartDownloadComplete');
+        } catch (_) {}
+      }
+    }
   }
 
   Future<bool> schedulePeriodicChargingSync() async {

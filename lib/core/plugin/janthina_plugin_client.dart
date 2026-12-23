@@ -171,6 +171,31 @@ class MixCardItem {
   final String accentHex;
   final String? artworkUrl;
   final List<String> previewArtworkUrls;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'endpoint': endpoint,
+        'title': title,
+        'subtitle': subtitle,
+        'category': category,
+        'accentHex': accentHex,
+        if (artworkUrl != null) 'artworkUrl': artworkUrl,
+        'previewArtworkUrls': previewArtworkUrls,
+      };
+
+  factory MixCardItem.fromJson(Map<String, dynamic> json) => MixCardItem(
+        id: (json['id'] as String?) ?? '',
+        endpoint: (json['endpoint'] as String?) ?? '',
+        title: (json['title'] as String?) ?? '',
+        subtitle: (json['subtitle'] as String?) ?? '',
+        category: (json['category'] as String?) ?? 'core',
+        accentHex: (json['accentHex'] as String?) ?? '#5B4B8A',
+        artworkUrl: json['artworkUrl'] as String?,
+        previewArtworkUrls: ((json['previewArtworkUrls'] as List<dynamic>?) ??
+                const [])
+            .whereType<String>()
+            .toList(),
+      );
 }
 
 /// Client for the optional `Jellyfin.Plugin.Janthina` companion plugin.

@@ -9,6 +9,7 @@ import '../../core/storage/library_db.dart' show EpisodeStateRecord;
 import '../screens/debug/mix_inspector_sheet.dart';
 import '../screens/detail_screens.dart';
 import '../screens/details/smart_mix_screen.dart';
+import 'download_helpers.dart';
 import 'artwork_image.dart';
 import 'external_links.dart';
 
@@ -659,21 +660,25 @@ class _MediaContextMenuSheetState
               ),
             );
           }
+          final isSmartDl = ref.read(downloadsProvider).items[tr.id]?.isSmart ?? false;
           libraryItems.add(
             ListTile(
               leading: Icon(
-                isDownloaded
-                    ? Icons.download_done_rounded
-                    : Icons.download_outlined,
+                downloadIconFor(isDownloaded: isDownloaded, isSmart: isSmartDl),
+                color: downloadIconColorFor(
+                  context,
+                  isDownloaded: isDownloaded,
+                  isSmart: isSmartDl,
+                ),
               ),
-              title: Text(isDownloaded ? 'Remove download' : 'Download'),
+              title: Text(
+                isDownloaded
+                    ? (isSmartDl ? 'Keep permanently' : 'Remove download')
+                    : 'Download',
+              ),
               onTap: () {
                 Navigator.pop(context);
-                if (isDownloaded) {
-                  ref.read(downloadManagerProvider).deleteDownload(tr.id);
-                } else {
-                  ref.read(downloadManagerProvider).downloadTrack(tr);
-                }
+                handleTrackDownloadTap(context, ref, tr);
               },
             ),
           );
@@ -1018,18 +1023,26 @@ class _MediaContextMenuSheetState
           ),
           ListTile(
             leading: Icon(
-              isDownloaded
-                  ? Icons.download_done_rounded
-                  : Icons.download_outlined,
+              downloadIconFor(
+                isDownloaded: isDownloaded,
+                isSmart: ref.read(downloadsProvider).items[ep.id]?.isSmart ?? false,
+              ),
+              color: downloadIconColorFor(
+                context,
+                isDownloaded: isDownloaded,
+                isSmart: ref.read(downloadsProvider).items[ep.id]?.isSmart ?? false,
+              ),
             ),
-            title: Text(isDownloaded ? 'Remove download' : 'Download'),
+            title: Text(
+              isDownloaded
+                  ? ((ref.read(downloadsProvider).items[ep.id]?.isSmart ?? false)
+                      ? 'Keep permanently'
+                      : 'Remove download')
+                  : 'Download',
+            ),
             onTap: () {
               Navigator.pop(context);
-              if (isDownloaded) {
-                ref.read(downloadManagerProvider).deleteDownload(ep.id);
-              } else {
-                ref.read(downloadManagerProvider).downloadTrack(ep);
-              }
+              handleTrackDownloadTap(context, ref, ep);
             },
           ),
         ]);

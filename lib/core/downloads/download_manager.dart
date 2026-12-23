@@ -649,6 +649,52 @@ class DownloadManager {
     }
   }
 
+  /// Promotes a smart download to a permanent manual download so it is never
+  /// auto-evicted by storage cap pressure.
+  Future<void> promoteToManual(String trackId) async {
+    if (_detached) return;
+    final existing = state.items[trackId];
+    if (existing == null || !existing.isSmart) return;
+    final promoted = DownloadedItem(
+      trackId: existing.trackId,
+      title: existing.title,
+      artist: existing.artist,
+      album: existing.album,
+      albumId: existing.albumId,
+      artistId: existing.artistId,
+      artworkUrl: existing.artworkUrl,
+      relativePath: existing.relativePath,
+      localPath: existing.localPath,
+      sizeBytes: existing.sizeBytes,
+      kind: existing.kind,
+      durationMs: existing.durationMs,
+      downloadedAt: existing.downloadedAt,
+    );
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    await _db.upsertDownload(
+      DownloadsCompanion.insert(
+        trackId: promoted.trackId,
+        title: promoted.title,
+        artist: promoted.artist,
+        album: Value(promoted.album),
+        albumId: Value(promoted.albumId),
+        artistId: Value(promoted.artistId),
+        artworkUrl: Value(promoted.artworkUrl),
+        relativePath: promoted.relativePath,
+        sizeBytes: promoted.sizeBytes,
+        kind: promoted.kind.name,
+        durationMs: Value(promoted.durationMs),
+        isSmart: const Value(false),
+        downloadedAt: promoted.downloadedAt.millisecondsSinceEpoch,
+        updatedAt: nowMs,
+      ),
+    );
+    if (_detached) return;
+    final nextItems = Map<String, DownloadedItem>.from(state.items)
+      ..[trackId] = promoted;
+    stateNotifier.value = DownloadsState(items: nextItems);
+  }
+
   /// Deletes only Jellyfin downloads (music/audiobooks), preserving podcasts.
   Future<void> clearJellyfinDownloads() async {
     final ids = state.items.values
@@ -679,10 +725,15 @@ class DownloadManager {
     final capBytes = maxCapMb * 1024 * 1024;
     if (state.totalBytes <= capBytes) return;
     final activeId = activeTrackIdProvider?.call();
-    // Evict only smart downloads (oldest first), never manual downloads, and
-    // never delete the file currently being played.
+    // Evict only smart downloads: oldest smart music first, then oldest smart
+    // podcasts. Never evict manual downloads or the currently playing track.
     final smartSorted = state.items.values.where((e) => e.isSmart).toList()
-      ..sort((a, b) => a.downloadedAt.compareTo(b.downloadedAt));
+      ..sort((a, b) {
+        final aPod = a.kind == MediaKind.podcast ? 1 : 0;
+        final bPod = b.kind == MediaKind.podcast ? 1 : 0;
+        if (aPod != bPod) return aPod.compareTo(bPod);
+        return a.downloadedAt.compareTo(b.downloadedAt);
+      });
     for (final oldest in smartSorted) {
       if (state.totalBytes <= capBytes) break;
       if (activeId != null && oldest.trackId == activeId) continue;

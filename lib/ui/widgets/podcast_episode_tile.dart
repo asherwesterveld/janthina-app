@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import 'download_helpers.dart';
 import 'artwork_image.dart';
 import 'inline_undo_row.dart';
 import 'media_context_menu.dart';
@@ -28,6 +29,9 @@ class PodcastEpisodeTile extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final bool downloaded = isDownloaded ??
         ref.watch(downloadsProvider.select((s) => s.isDownloaded(episode.id)));
+    final bool isSmartDl = ref.watch(
+      downloadsProvider.select((s) => s.items[episode.id]?.isSmart ?? false),
+    );
     final adCount = ref.watch(
       adAnalyzedEpisodesProvider.select((a) => a.value?[episode.id]),
     );
@@ -147,9 +151,9 @@ class PodcastEpisodeTile extends ConsumerWidget {
               const SizedBox(width: 4),
             ] else if (downloaded) ...[
               Icon(
-                Icons.check_circle_rounded,
+                downloadIconFor(isDownloaded: true, isSmart: isSmartDl),
                 size: 13,
-                color: scheme.primary,
+                color: isSmartDl ? scheme.secondary : scheme.primary,
               ),
               const SizedBox(width: 4),
             ],

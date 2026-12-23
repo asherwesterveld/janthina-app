@@ -6,6 +6,7 @@ import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
+import '../../widgets/download_helpers.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/edge_safe_dismissible.dart';
 import '../../widgets/external_links.dart';
@@ -588,34 +589,35 @@ class _PodcastEpisodeRow extends ConsumerWidget {
                             ],
                           )
                         : Icon(
-                            isDownloaded
-                                ? Icons.download_done_rounded
-                                : Icons.download_outlined,
+                            downloadIconFor(
+                              isDownloaded: isDownloaded,
+                              isSmart: ref.watch(
+                                downloadsProvider.select(
+                                  (s) => s.items[episode.id]?.isSmart ?? false,
+                                ),
+                              ),
+                            ),
                             size: 20,
-                            color: isDownloaded ? scheme.primary : null,
+                            color: downloadIconColorFor(
+                              context,
+                              isDownloaded: isDownloaded,
+                              isSmart: ref.watch(
+                                downloadsProvider.select(
+                                  (s) => s.items[episode.id]?.isSmart ?? false,
+                                ),
+                              ),
+                            ),
                           ),
-                    tooltip: dlProgress != null
-                        ? 'Cancel download'
-                        : (isDownloaded
-                            ? 'Remove download'
-                            : 'Download episode'),
-                    onPressed: () {
-                      final mgr = ref.read(downloadManagerProvider);
-                      if (dlProgress != null) {
-                        unawaited(mgr.cancelDownload(episode.id));
-                        showAppToast(context, ref, 'Download cancelled');
-                      } else if (isDownloaded) {
-                        unawaited(mgr.deleteDownload(episode.id));
-                      } else {
-                        unawaited(
-                          mgr.downloadTrack(
-                            episode,
-                            maxCapMb:
-                                ref.read(settingsProvider).smartDownloadCapMb,
-                          ),
-                        );
-                      }
-                    },
+                    tooltip: downloadTooltipFor(
+                      isDownloaded: isDownloaded,
+                      isSmart: ref.watch(
+                        downloadsProvider.select(
+                          (s) => s.items[episode.id]?.isSmart ?? false,
+                        ),
+                      ),
+                      isDownloading: dlProgress != null,
+                    ),
+                    onPressed: () => handleTrackDownloadTap(context, ref, episode),
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,

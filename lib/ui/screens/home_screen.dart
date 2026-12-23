@@ -5,7 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
-import '../../core/plugin/janthina_plugin_client.dart' show MixCardItem, SpeedDialTile;
+import '../../core/plugin/janthina_plugin_client.dart' show MixCardItem, SpeedDialResponse, SpeedDialTile;
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/library_db.dart' show EpisodeStateRecord;
 import '../widgets/account_sheet.dart';
@@ -22,7 +22,7 @@ enum _HomeFilter { all, music, books, podcasts }
 
 double _shelfItemWidth(BuildContext context) {
   final w = MediaQuery.sizeOf(context).width;
-  return ((w - 32 - 24) / 3.25).clamp(94.0, 132.0);
+  return (w - 32 - 20) / 3.05;
 }
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -1111,7 +1111,7 @@ class _ContinueListeningRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final w = (MediaQuery.sizeOf(context).width - 32 - 20) / 3;
+    final w = _shelfItemWidth(context);
     final progressColor =
         ThemeData.estimateBrightnessForColor(scheme.primary) == Brightness.dark
             ? Colors.white
@@ -1312,7 +1312,22 @@ class _ForYouGridSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final speedDial = ref.watch(speedDialProvider(mood));
-    final response = speedDial.isReloading ? null : speedDial.value;
+    SpeedDialResponse? response = speedDial.isReloading ? null : speedDial.value;
+    if (response == null &&
+        speedDial.isLoading &&
+        !speedDial.isReloading &&
+        !offline &&
+        ref.read(speedDialRefreshEpochProvider) == 0) {
+      final settings = ref.read(settingsProvider);
+      final season = ref.read(recommendationSeasonProvider);
+      final options = '${settings.kidsSpeedDialQuota}:${season.window}:${season.active}';
+      final cached = ref.read(appStorageProvider).loadCachedSpeedDial(mood, options);
+      if (cached != null) {
+        try {
+          response = SpeedDialResponse.fromJson(cached);
+        } catch (_) {}
+      }
+    }
     final pinned = mood == null && !offline
         ? ref.watch(pinnedItemsProvider)
         : const <PinnedItem>[];
@@ -2503,7 +2518,7 @@ class _TrackPagerGrid extends ConsumerWidget {
     return SizedBox(
       height: rowsPerPage * 69.0,
       child: PageView.builder(
-        controller: PageController(viewportFraction: 0.88),
+        controller: PageController(viewportFraction: 0.94),
         padEnds: false,
         itemCount: pageCount,
         itemBuilder: (context, pageIndex) {
@@ -2511,7 +2526,7 @@ class _TrackPagerGrid extends ConsumerWidget {
           final end = (start + rowsPerPage).clamp(0, tracks.length);
           final slice = tracks.sublist(start, end);
           return Padding(
-            padding: const EdgeInsets.only(left: 16, right: 4),
+            padding: const EdgeInsets.only(left: 16, right: 6),
             child: Column(
               children: [
                 for (var i = 0; i < slice.length; i++)

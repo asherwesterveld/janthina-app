@@ -11,6 +11,7 @@ import '../../../core/storage/app_database.dart' show PodcastAdSegment;
 import '../../../core/storage/library_db.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
+import '../../widgets/download_helpers.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/external_links.dart';
 import '../../widgets/linkified_text.dart';
@@ -186,15 +187,27 @@ class _PodcastEpisodeDetailScreenState
                         ],
                       )
                     : Icon(
-                        isDownloaded
-                            ? (adCount != null
-                                ? Icons.shield_rounded
-                                : Icons.download_done_rounded)
-                            : Icons.download_for_offline_outlined,
+                        downloadIconFor(
+                          isDownloaded: isDownloaded,
+                          isSmart: ref.watch(
+                            downloadsProvider.select(
+                              (s) => s.items[ep.id]?.isSmart ?? false,
+                            ),
+                          ),
+                          isAdAnalyzed: adCount != null,
+                        ),
                         color: isDownloaded
                             ? ((adCount ?? 0) > 0
                                 ? const Color(0xFFFFCA28)
-                                : scheme.primary)
+                                : downloadIconColorFor(
+                                    context,
+                                    isDownloaded: isDownloaded,
+                                    isSmart: ref.watch(
+                                      downloadsProvider.select(
+                                        (s) => s.items[ep.id]?.isSmart ?? false,
+                                      ),
+                                    ),
+                                  ))
                             : null,
                       ),
                 style: isDownloaded
@@ -212,24 +225,17 @@ class _PodcastEpisodeDetailScreenState
                             ? (adCount > 0
                                 ? 'Downloaded • $adCount ad${adCount == 1 ? '' : 's'} blocked'
                                 : 'Downloaded • Checked for ads')
-                            : 'Remove download')
+                            : downloadTooltipFor(
+                                isDownloaded: true,
+                                isSmart: ref.watch(
+                                  downloadsProvider.select(
+                                    (s) => s.items[ep.id]?.isSmart ?? false,
+                                  ),
+                                ),
+                                isDownloading: false,
+                              ))
                         : 'Download episode'),
-                onPressed: () {
-                  final mgr = ref.read(downloadManagerProvider);
-                  if (dlProgress != null) {
-                    unawaited(mgr.cancelDownload(ep.id));
-                    showAppToast(context, ref, 'Download cancelled');
-                  } else if (isDownloaded) {
-                    unawaited(mgr.deleteDownload(ep.id));
-                  } else {
-                    unawaited(
-                      mgr.downloadTrack(
-                        ep,
-                        maxCapMb: ref.read(settingsProvider).smartDownloadCapMb,
-                      ),
-                    );
-                  }
-                },
+                onPressed: () => handleTrackDownloadTap(context, ref, ep),
               ),
               IconButton(
                 icon: Icon(

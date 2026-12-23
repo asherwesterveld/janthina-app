@@ -10,6 +10,7 @@ import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/app_database.dart';
 import '../screens/dislikes_screen.dart';
+import '../widgets/download_helpers.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/cast_sheet.dart';
 import '../widgets/external_links.dart';
@@ -1448,10 +1449,23 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                 ],
                               )
                             : Icon(
-                                isDownloaded
-                                    ? Icons.download_done_rounded
-                                    : Icons.download_for_offline_outlined,
-                                color: isDownloaded ? accent : fg,
+                                downloadIconFor(
+                                  isDownloaded: isDownloaded,
+                                  isSmart: ref.watch(
+                                    downloadsProvider.select(
+                                      (s) => s.items[track.id]?.isSmart ?? false,
+                                    ),
+                                  ),
+                                ),
+                                color: isDownloaded
+                                    ? (ref.watch(
+                                        downloadsProvider.select(
+                                          (s) => s.items[track.id]?.isSmart ?? false,
+                                        ),
+                                      )
+                                        ? fg.withValues(alpha: 0.78)
+                                        : accent)
+                                    : fg,
                               ),
                         style: isDownloaded
                             ? IconButton.styleFrom(
@@ -1459,22 +1473,16 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                     accent.withValues(alpha: 0.18),
                               )
                             : null,
-                        tooltip: dlProgress != null
-                            ? 'Cancel download'
-                            : (isDownloaded ? 'Remove download' : 'Download'),
-                        onPressed: () async {
-                          final mgr = ref.read(downloadManagerProvider);
-                          if (dlProgress != null) {
-                            await mgr.cancelDownload(track.id);
-                            if (context.mounted) {
-                              showAppToast(context, ref, 'Download cancelled');
-                            }
-                          } else if (isDownloaded) {
-                            await mgr.deleteDownload(track.id);
-                          } else {
-                            await mgr.downloadTrack(track);
-                          }
-                        },
+                        tooltip: downloadTooltipFor(
+                          isDownloaded: isDownloaded,
+                          isSmart: ref.watch(
+                            downloadsProvider.select(
+                              (s) => s.items[track.id]?.isSmart ?? false,
+                            ),
+                          ),
+                          isDownloading: dlProgress != null,
+                        ),
+                        onPressed: () => handleTrackDownloadTap(context, ref, track),
                       ),
                       const SizedBox(width: 4),
                       IconButton(
@@ -2430,7 +2438,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                 ),
                 tooltip: 'Sleep Timer',
                 onPressed: () =>
-                    _showSleepTimerSheet(context, handler, playback),
+                  showSleepTimerSheet(context, handler, playback),
               ),
             ],
           ),
@@ -2598,59 +2606,60 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     );
   }
 
-  void _showSleepTimerSheet(
-    BuildContext context,
-    AppAudioHandler handler,
-    PlaybackSnapshot playback,
-  ) {
-    const options = [15, 30, 45, 60];
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(
-              title: Text(
-                'Sleep Timer',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
+}
+
+void showSleepTimerSheet(
+  BuildContext context,
+  AppAudioHandler handler,
+  PlaybackSnapshot playback,
+) {
+  const options = [15, 30, 45, 60];
+  showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const ListTile(
+            title: Text(
+              'Sleep Timer',
+              style: TextStyle(fontWeight: FontWeight.w700),
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.skip_next_rounded),
+            title: const Text('End of current track / chapter'),
+            trailing: playback.sleepAtEndOfTrack
+                ? const Icon(Icons.check_rounded)
+                : null,
+            onTap: () {
+              handler.setSleepAtEndOfTrack(true);
+              Navigator.pop(ctx);
+            },
+          ),
+          for (final mins in options)
             ListTile(
-              leading: const Icon(Icons.skip_next_rounded),
-              title: const Text('End of current track / chapter'),
-              trailing: playback.sleepAtEndOfTrack
-                  ? const Icon(Icons.check_rounded)
-                  : null,
+              leading: const Icon(Icons.timer_outlined),
+              title: Text('$mins minutes'),
               onTap: () {
-                handler.setSleepAtEndOfTrack(true);
+                handler.setSleepTimer(Duration(minutes: mins));
                 Navigator.pop(ctx);
               },
             ),
-            for (final mins in options)
-              ListTile(
-                leading: const Icon(Icons.timer_outlined),
-                title: Text('$mins minutes'),
-                onTap: () {
-                  handler.setSleepTimer(Duration(minutes: mins));
-                  Navigator.pop(ctx);
-                },
-              ),
-            if (playback.hasSleepTimer)
-              ListTile(
-                leading: const Icon(Icons.cancel_outlined),
-                title: const Text('Cancel timer'),
-                onTap: () {
-                  handler.setSleepTimer(null);
-                  Navigator.pop(ctx);
-                },
-              ),
-          ],
-        ),
+          if (playback.hasSleepTimer)
+            ListTile(
+              leading: const Icon(Icons.cancel_outlined),
+              title: const Text('Cancel timer'),
+              onTap: () {
+                handler.setSleepTimer(null);
+                Navigator.pop(ctx);
+              },
+            ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _PlayPauseButton extends StatelessWidget {

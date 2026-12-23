@@ -15,6 +15,7 @@ import 'core/audio/app_audio_handler.dart';
 import 'core/audio/radio_service.dart';
 import 'core/cast/cast_manager.dart';
 import 'core/downloads/download_manager.dart';
+import 'core/downloads/smart_download_service.dart';
 import 'core/logging/app_logger.dart';
 import 'core/models/media_models.dart';
 import 'core/plugin/janthina_plugin_client.dart';
@@ -290,7 +291,52 @@ class _RuntimeHost {
       }
       AppLogger.instance.log('AdSkip charging sweep finished');
     };
+    adSkipService.onSmartDownloadRequested = () async {
+      final cfg = storage.loadSettings();
+      if (cfg.offlineMode || !cfg.smartDownloadsEnabled) return;
+      if (!await adSkipService.isUnmeteredNetwork()) {
+        AppLogger.instance.log('Smart Downloads skipped (metered network)');
+        return;
+      }
+      final smartSvc = SmartDownloadService(
+        downloadManager: downloads,
+        jellyfin: jellyfin,
+        podcastService: podcastService,
+        db: libraryDb,
+        storage: storage,
+        pluginClient: pluginClient,
+      );
+      try {
+        final shows = await libraryDb.getPodcasts();
+        final added = await smartSvc.run(
+          settings: cfg,
+          podcasts: shows,
+          onProgress: ({
+            required String title,
+            required String body,
+            int current = 0,
+            int total = 0,
+          }) =>
+              adSkipService.updateSmartDownloadNotification(
+            title: title,
+            body: body,
+            current: current,
+            total: total,
+          ),
+        );
+        AppLogger.instance.log('Smart Downloads sweep finished (added $added)');
+      } catch (e) {
+        AppLogger.instance.log('Smart Downloads sweep error: $e');
+      } finally {
+        await adSkipService.stopSmartDownloadNotification();
+      }
+    };
     adSkipService.startListening();
+    unawaited(
+      adSkipService.schedulePeriodicSmartDownloads(
+        enabled: storage.loadSettings().smartDownloadsEnabled,
+      ),
+    );
     audioHandler.attachAdSkipService(adSkipService);
     downloads.onPodcastDownloadCompleted = (item, localPath) {
       final feedUrl = item.albumId ?? '';

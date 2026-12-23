@@ -8,6 +8,8 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
@@ -77,9 +79,12 @@ object AdSkipBridge {
     private const val PREFS_PENDING = "janthina_ad_skip_pending"
     private const val REQ_RECORD_AUDIO = 4107
     private const val NOTIF_CHANNEL_ANALYSIS = "janthina_ad_analysis"
+    private const val NOTIF_CHANNEL_SMART_DL = "janthina_smart_downloads"
     internal const val NOTIF_ID_ANALYSIS = 4108
     internal const val NOTIF_ID_WORKER = 4109
+    internal const val NOTIF_ID_SMART_DL = 4110
     private const val PERIODIC_SYNC_WORK = "janthina_charging_podcast_sync"
+    private const val PERIODIC_SMART_DL_WORK = "janthina_periodic_smart_downloads"
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val channels = mutableMapOf<Int, MethodChannel>()
@@ -90,6 +95,8 @@ object AdSkipBridge {
     internal var isForegroundServiceRunning = false
     @Volatile
     private var activeSweepDeferred: CompletableDeferred<Boolean>? = null
+    @Volatile
+    private var activeSmartDlDeferred: CompletableDeferred<Boolean>? = null
     private val sttMutex = Mutex()
     private var cachedRecognizer: com.google.mlkit.genai.speechrecognition.SpeechRecognizer? = null
     private var cachedRecognizerMode: String? = null
@@ -162,6 +169,62 @@ object AdSkipBridge {
                 )
             } catch (_: Throwable) {
             }
+        }
+    }
+
+    internal fun buildSmartDownloadNotification(
+        context: Context,
+        title: String,
+        body: String,
+        current: Int = 0,
+        total: Int = 0,
+    ): Notification {
+        val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(
+                NOTIF_CHANNEL_SMART_DL,
+                "Smart Downloads",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Refreshes smart podcast and music downloads on unmetered Wi-Fi"
+                setShowBadge(false)
+            }
+            mgr.createNotificationChannel(ch)
+        }
+        return NotificationCompat.Builder(context, NOTIF_CHANNEL_SMART_DL)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setProgress(total.coerceAtLeast(0), current.coerceAtLeast(0), total <= 0)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
+    internal suspend fun dispatchSmartDownload(context: Context): Boolean {
+        if (channels.isEmpty()) {
+            context.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("pending_smart_download", true)
+                .apply()
+            return false
+        }
+        val deferred = CompletableDeferred<Boolean>()
+        activeSmartDlDeferred = deferred
+        mainHandler.post {
+            channels.values.forEach { ch ->
+                try {
+                    ch.invokeMethod("onSmartDownloadDue", null)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        return try {
+            withTimeoutOrNull(20 * 60_000L) { deferred.await() } ?: false
+        } finally {
+            if (activeSmartDlDeferred === deferred) activeSmartDlDeferred = null
         }
     }
 
@@ -484,6 +547,82 @@ object AdSkipBridge {
 
             "notifyChargingSweepComplete" -> {
                 activeSweepDeferred?.complete(true)
+                result.success(true)
+            }
+
+            "isUnmeteredNetwork" -> {
+                val unmetered = if (ctx == null) {
+                    false
+                } else {
+                    val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    val net = cm.activeNetwork
+                    val caps = if (net != null) cm.getNetworkCapabilities(net) else null
+                    caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                }
+                result.success(unmetered)
+            }
+
+            "schedulePeriodicSmartDownloads" -> {
+                if (ctx == null) {
+                    result.success(false)
+                    return
+                }
+                val enabled = call.argument<Boolean>("enabled") ?: true
+                val wm = WorkManager.getInstance(ctx)
+                if (!enabled) {
+                    wm.cancelUniqueWork(PERIODIC_SMART_DL_WORK)
+                    result.success(true)
+                    return
+                }
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.UNMETERED)
+                    .setRequiresBatteryNotLow(true)
+                    .build()
+                val req = PeriodicWorkRequestBuilder<SmartDownloadWorker>(
+                    6,
+                    TimeUnit.HOURS,
+                )
+                    .setConstraints(constraints)
+                    .build()
+                wm.enqueueUniquePeriodicWork(
+                    PERIODIC_SMART_DL_WORK,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    req,
+                )
+                result.success(true)
+            }
+
+            "updateSmartDownloadNotification" -> {
+                if (ctx != null) {
+                    val title = call.argument<String>("title") ?: "Smart Downloads"
+                    val body = call.argument<String>("body") ?: ""
+                    val current = call.argument<Int>("current") ?: 0
+                    val total = call.argument<Int>("total") ?: 0
+                    try {
+                        val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        mgr.notify(
+                            NOTIF_ID_SMART_DL,
+                            buildSmartDownloadNotification(ctx, title, body, current, total),
+                        )
+                    } catch (_: Throwable) {
+                    }
+                }
+                result.success(true)
+            }
+
+            "stopSmartDownloadNotification" -> {
+                if (ctx != null) {
+                    try {
+                        val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        mgr.cancel(NOTIF_ID_SMART_DL)
+                    } catch (_: Throwable) {
+                    }
+                }
+                result.success(true)
+            }
+
+            "notifySmartDownloadComplete" -> {
+                activeSmartDlDeferred?.complete(true)
                 result.success(true)
             }
 
@@ -1741,6 +1880,34 @@ class ChargingPodcastSyncWorker(
         } catch (_: Throwable) {
         }
         AdSkipBridge.dispatchChargingSweep(applicationContext)
+        Result.success()
+    }
+}
+
+class SmartDownloadWorker(
+    appContext: Context,
+    workerParams: WorkerParameters,
+) : CoroutineWorker(appContext, workerParams) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        try {
+            val notif = AdSkipBridge.buildSmartDownloadNotification(
+                applicationContext,
+                "Smart Downloads",
+                "Refreshing downloads on Wi-Fi...",
+            )
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ForegroundInfo(
+                    AdSkipBridge.NOTIF_ID_SMART_DL,
+                    notif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+                )
+            } else {
+                ForegroundInfo(AdSkipBridge.NOTIF_ID_SMART_DL, notif)
+            }
+            setForeground(info)
+        } catch (_: Throwable) {
+        }
+        AdSkipBridge.dispatchSmartDownload(applicationContext)
         Result.success()
     }
 }
