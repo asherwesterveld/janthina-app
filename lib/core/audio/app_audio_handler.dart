@@ -9,6 +9,7 @@ import '../api/jellyfin_client.dart';
 import '../api/stream_resolver.dart';
 import '../cast/cast_manager.dart';
 import '../downloads/download_manager.dart';
+import '../lyrics/lyrics_service.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../podcasts/ad_skip_service.dart';
@@ -767,8 +768,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   static const castNamespace = 'urn:x-cast:app.janthina.cast';
+  final LyricsService _lyricsService = LyricsService();
   List<Map<String, dynamic>>? _lastCastLyrics;
   String? _lastCastLyricsTrackId;
+  String? _castLyricsFetchingTrackId;
 
   /// Pushes Up Next artwork, favorite/speed metadata, and optional synced lyrics
   /// to the custom Janthina Cast Web Receiver over [castNamespace].
@@ -785,6 +788,34 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       _lastCastLyricsTrackId = null;
     }
     final showLyrics = _settings.showLyricsOnCast;
+    if (showLyrics &&
+        track.kind == MediaKind.music &&
+        !track.isUnowned &&
+        _lastCastLyricsTrackId != track.id &&
+        _castLyricsFetchingTrackId != track.id) {
+      final fetchingId = track.id;
+      _castLyricsFetchingTrackId = fetchingId;
+      unawaited(
+        _lyricsService.getLyrics(track, _jellyfin).then((result) {
+          if (result == null || result.lines.isEmpty) return;
+          if (_snapshot.currentTrack?.id != fetchingId) return;
+          if (_cast?.state.isConnected != true) return;
+          syncCastReceiverOverlay(
+            lyrics: [
+              for (final line in result.lines)
+                {
+                  'timeMs': line.start?.inMilliseconds ?? -1,
+                  'text': line.text,
+                },
+            ],
+          );
+        }).catchError((_) {}).whenComplete(() {
+          if (_castLyricsFetchingTrackId == fetchingId) {
+            _castLyricsFetchingTrackId = null;
+          }
+        }),
+      );
+    }
     final curIdx = _snapshot.currentIndex;
     final upNext = <Map<String, dynamic>>[];
     if (curIdx >= 0 && curIdx + 1 < _snapshot.queue.length) {

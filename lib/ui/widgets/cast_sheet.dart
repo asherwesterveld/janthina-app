@@ -70,6 +70,51 @@ class _CastPickerBody extends ConsumerWidget {
                       style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                     ),
                     const Spacer(),
+                    Builder(
+                      builder: (context) {
+                        final showLyrics = ref.watch(
+                          settingsProvider.select((s) => s.showLyricsOnCast),
+                        );
+                        return FilledButton.tonalIcon(
+                          onPressed: () async {
+                            final cur = ref.read(settingsProvider);
+                            await ref.read(settingsProvider.notifier).update(
+                                  cur.copyWith(showLyricsOnCast: !showLyrics),
+                                );
+                            ref
+                                .read(audioHandlerProvider)
+                                .syncCastReceiverOverlay();
+                          },
+                          icon: Icon(
+                            showLyrics
+                                ? Icons.lyrics_rounded
+                                : Icons.lyrics_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('Lyrics'),
+                          style: FilledButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            minimumSize: const Size(0, 32),
+                            textStyle: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            backgroundColor: showLyrics
+                                ? scheme.primary.withValues(alpha: 0.22)
+                                : scheme.surfaceContainerHighest,
+                            foregroundColor: showLyrics
+                                ? scheme.primary
+                                : scheme.onSurfaceVariant,
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 4),
                     SizedBox(
                       width: 40,
                       height: 40,
