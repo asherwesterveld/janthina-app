@@ -580,11 +580,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
-      constraints: kModalSheetConstraints,
+      constraints: modalSheetConstraints(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SafeArea(
+        top: false,
+        left: false,
+        right: false,
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Column(
@@ -621,11 +624,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
-      constraints: kModalSheetConstraints,
+      constraints: modalSheetConstraints(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => SafeArea(
+        top: false,
+        left: false,
+        right: false,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Column(

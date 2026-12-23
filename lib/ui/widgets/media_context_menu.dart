@@ -166,7 +166,7 @@ Future<void> showMediaContextMenu(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    constraints: kModalSheetConstraints,
+    constraints: modalSheetConstraints(context),
     backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),

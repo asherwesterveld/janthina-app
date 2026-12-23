@@ -87,7 +87,7 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
         context: context,
         useRootNavigator: true,
         isScrollControlled: true,
-        constraints: kModalSheetConstraints,
+        constraints: modalSheetConstraints(context),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),

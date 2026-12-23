@@ -135,7 +135,7 @@ void showAccountSheet(
   showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
-    constraints: kModalSheetConstraints,
+    constraints: modalSheetConstraints(context),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
@@ -144,6 +144,9 @@ void showAccountSheet(
         final settings = cRef.watch(settingsProvider);
         final scheme = Theme.of(ctx).colorScheme;
         return SafeArea(
+          top: false,
+          left: false,
+          right: false,
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Column(

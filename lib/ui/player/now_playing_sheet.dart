@@ -456,8 +456,14 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final screenWidth = size.width;
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final layout = AdaptiveLayout.of(context);
+    final isLandscape = layout.isLandscape;
+    final hasBottomNav = widget.bottomNavHeight > 0;
+    final collapsedInset = hasBottomNav ? 0.0 : bottomInset;
+    final effectiveMinHeight = widget.minHeight + collapsedInset;
     final maxTravel =
-        (screenHeight - widget.minHeight - widget.bottomNavHeight - bottomInset)
+        (screenHeight - effectiveMinHeight - widget.bottomNavHeight -
+                (hasBottomNav ? bottomInset : 0.0))
             .clamp(1.0, double.infinity);
 
     // Extra-large YTM-proportioned album art (10px left/right margin), balanced right above title
@@ -475,17 +481,20 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
       builder: (context, _) {
         final t = widget.controller.value;
         final d = _drawerCtrl.value;
-        final currentHeight = lerpDouble(widget.minHeight, screenHeight, t)!;
-        final bottomOffset =
-            lerpDouble(widget.bottomNavHeight + bottomInset, 0, t)!;
+        final showLandscapeTwoPane = isLandscape && t >= 0.85;
+        final currentHeight = lerpDouble(effectiveMinHeight, screenHeight, t)!;
+        final bottomOffset = hasBottomNav
+            ? lerpDouble(widget.bottomNavHeight + bottomInset, 0, t)!
+            : 0.0;
 
         final topColor = Color.lerp(miniSolid, fullTop, t)!;
         final midColor = Color.lerp(miniSolid, fullMid, t)!;
         final botColor = Color.lerp(miniSolid, solidBase, t)!;
 
-        const miniArtSize = 50.0;
+        final miniArtSize = widget.minHeight <= 56.0 ? 38.0 : 50.0;
         const miniArtLeft = 12.0;
-        final miniArtTop = (widget.minHeight - 2.5 - miniArtSize) / 2;
+        final miniArtTop =
+            ((widget.minHeight - 2.5 - miniArtSize) / 2).clamp(2.0, 20.0);
 
         final collapsedDrawerH = bottomInset + 72.0;
         final fullDrawerH = (screenHeight - topInset - 64.0)
@@ -525,12 +534,16 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final artRadius = lerpDouble(4.0, drawerArtRadius, t)!;
         final miniUsesPager =
             t <= 0.001 && !track.kind.isLongForm && playback.queue.length > 1;
-        final useFullPager = !miniUsesPager &&
+        final useFullPager = !showLandscapeTwoPane &&
+            !miniUsesPager &&
             !track.kind.isLongForm &&
             t >= 0.999 &&
             d < 0.995 &&
             playback.queue.length > 1;
-        final showMorphArt = !miniUsesPager && !useFullPager && (t < 0.99 || d < 0.995);
+        final showMorphArt = !showLandscapeTwoPane &&
+            !miniUsesPager &&
+            !useFullPager &&
+            (t < 0.99 || d < 0.995);
 
         // Faster dim for non-cover full-player UI when minimizing
         final fullUiOpacity = ((t - 0.55) / 0.45).clamp(0.0, 1.0);
@@ -655,6 +668,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               fg,
                               fgMuted,
                               miniUsesPager,
+                              artSize: miniArtSize,
+                              bottomInset: collapsedInset,
                             ),
                           ),
 
@@ -823,20 +838,30 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                         if (fullUiOpacity > 0.01)
                           Opacity(
                             opacity: fullUiOpacity,
-                            child: _buildFullPlayer(
-                              context,
-                              playback,
-                              track,
-                              accent,
-                              fg,
-                              fgMuted,
-                              solidBase,
-                              artScheme?.surfaceContainerHigh ??
-                                  themeScheme.surfaceContainerHigh,
-                              isLight,
-                              fullArtSize,
-                              maxTravel,
-                            ),
+                            child: showLandscapeTwoPane
+                                ? _buildLandscapeExpandedPlayer(
+                                    context,
+                                    playback,
+                                    track,
+                                    accent,
+                                    fg,
+                                    fgMuted,
+                                    layout,
+                                  )
+                                : _buildFullPlayer(
+                                    context,
+                                    playback,
+                                    track,
+                                    accent,
+                                    fg,
+                                    fgMuted,
+                                    solidBase,
+                                    artScheme?.surfaceContainerHigh ??
+                                        themeScheme.surfaceContainerHigh,
+                                    isLight,
+                                    fullArtSize,
+                                    maxTravel,
+                                  ),
                           ),
                       ],
                     ),
@@ -1071,8 +1096,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     Color accent,
     Color fg,
     Color fgMuted,
-    bool usePager,
-  ) {
+    bool usePager, {
+    double artSize = 50,
+    double bottomInset = 0,
+  }) {
     return Column(
       children: [
         Expanded(
@@ -1085,13 +1112,357 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
             fgMuted: fgMuted,
             usePager: usePager,
             showLeadingArtWhenNotPager: false,
-            artSize: 50,
+            artSize: artSize,
             onTap: _expand,
             pagerKeyPrefix: 'mini_pv',
           ),
         ),
         MiniPlayerProgressBar(fg: fg, accent: accent),
+        if (bottomInset > 0) SizedBox(height: bottomInset),
       ],
+    );
+  }
+
+  Widget _buildLandscapeExpandedPlayer(
+    BuildContext context,
+    PlaybackSnapshot playback,
+    AudioTrack track,
+    Color accent,
+    Color fg,
+    Color fgMuted,
+    AdaptiveLayout layout,
+  ) {
+    final handler = ref.read(audioHandlerProvider);
+    final isLongForm = track.kind.isLongForm;
+    final compact = layout.isShortLandscape;
+    final activeTab = switch ((isLongForm, _activeTab)) {
+      (true, _PlayerPanel.details || _PlayerPanel.queue || _PlayerPanel.lyrics) =>
+        _PlayerPanel.chapters,
+      (false, _PlayerPanel.info || _PlayerPanel.chapters || _PlayerPanel.bookmarks) =>
+        _PlayerPanel.queue,
+      _ => _activeTab,
+    };
+    final tabs = isLongForm
+        ? const [
+            (_PlayerPanel.info, 'INFO'),
+            (_PlayerPanel.chapters, 'CHAPTERS'),
+            (_PlayerPanel.bookmarks, 'MARKS'),
+          ]
+        : const [
+            (_PlayerPanel.details, 'DETAILS'),
+            (_PlayerPanel.queue, 'QUEUE'),
+            (_PlayerPanel.lyrics, 'LYRICS'),
+          ];
+
+    Widget activePanel() => switch (activeTab) {
+          _PlayerPanel.details => TrackDetailsPanel(
+              track: track,
+              fg: fg,
+              fgMuted: fgMuted,
+              accent: accent,
+              onOpenArtist: () {
+                _collapse();
+                widget.onOpenArtist(
+                  ArtistItem(
+                    id: track.artistId ?? '',
+                    name: track.artist,
+                  ),
+                );
+              },
+              onOpenAlbum: () {
+                if (track.albumId != null) {
+                  _collapse();
+                  widget.onOpenAlbum(
+                    AlbumItem(
+                      id: track.albumId!,
+                      title: track.album ?? '',
+                      artist: track.artist,
+                      artworkUrl: track.artworkUrl,
+                      kind: track.kind,
+                    ),
+                  );
+                }
+              },
+            ),
+          _PlayerPanel.queue => UpNextPanel(
+              key: const ValueKey('queue_panel'),
+              playback: playback,
+              accent: accent,
+              fg: fg,
+              fgMuted: fgMuted,
+            ),
+          _PlayerPanel.lyrics => LyricsPanel(
+              key: ValueKey('lyrics_${track.id}'),
+              track: track,
+              fg: fg,
+              fgMuted: fgMuted,
+            ),
+          _PlayerPanel.info => LongFormInfoPanel(
+              track: track,
+              fg: fg,
+              fgMuted: fgMuted,
+              accent: accent,
+            ),
+          _PlayerPanel.chapters => ChaptersTranscriptPanel(
+              key: ValueKey('chapters_${track.id}'),
+              track: track,
+              fg: fg,
+              fgMuted: fgMuted,
+              accent: accent,
+            ),
+          _PlayerPanel.bookmarks => BookmarksPanel(
+              key: ValueKey('marks_${track.id}'),
+              track: track,
+              accent: accent,
+              fg: fg,
+              fgMuted: fgMuted,
+            ),
+        };
+
+    final maxArt = compact ? 132.0 : 300.0;
+
+    return SafeArea(
+      child: Row(
+        children: [
+          Expanded(
+            flex: 46,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 16 : 28,
+                vertical: compact ? 6 : 16,
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      IconButton(
+                        tooltip: 'Minimize player',
+                        icon: Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: fg,
+                        ),
+                        onPressed: _collapse,
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Cast',
+                            icon: Icon(Icons.cast_rounded, color: fg),
+                            onPressed: () => showCastPickerSheet(context, ref),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: maxArt,
+                          maxHeight: maxArt,
+                        ),
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: GrayscaleIf(
+                            enabled: track.isUnowned,
+                            child: ArtworkImage(
+                              url: highResArtworkUrl(track.artworkUrl),
+                              size: maxArt,
+                              radius: 14,
+                              kind: track.kind,
+                              cacheWidth: 1024,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: compact ? 4 : 12),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    track.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: fg,
+                                      fontSize: compact ? 15 : 20,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    track.artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: fgMuted,
+                                      fontSize: compact ? 12 : 14,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (!isLongForm)
+                              IconButton(
+                                tooltip: 'Favorite',
+                                icon: Icon(
+                                  track.isFavorite
+                                      ? Icons.favorite_rounded
+                                      : Icons.favorite_border_rounded,
+                                  color: track.isFavorite ? accent : fg,
+                                  size: compact ? 20 : 24,
+                                ),
+                                onPressed: () async {
+                                  final wasFav = track.isFavorite;
+                                  await handler.toggleCurrentTrackFavorite();
+                                  ref
+                                      .read(favoritesProvider.notifier)
+                                      .toggleOptimistic(
+                                        track.copyWith(isFavorite: !wasFav),
+                                      );
+                                },
+                              ),
+                          ],
+                        ),
+                        FullPlayerSeekBar(
+                          fg: fg,
+                          fgMuted: fgMuted,
+                        ),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              IconButton(
+                                tooltip: isLongForm
+                                    ? 'Back 10 seconds'
+                                    : 'Previous track',
+                                icon: Icon(
+                                  isLongForm
+                                      ? Icons.replay_10_rounded
+                                      : Icons.skip_previous_rounded,
+                                  color: fg,
+                                  size: compact ? 26 : 34,
+                                ),
+                                onPressed: isLongForm
+                                    ? () => _backTenSeconds(handler)
+                                    : handler.skipToPrevious,
+                              ),
+                              SizedBox(width: compact ? 12 : 20),
+                              IconButton.filled(
+                                style: IconButton.styleFrom(
+                                  backgroundColor: fg,
+                                  foregroundColor:
+                                      Theme.of(context).colorScheme.surface,
+                                  minimumSize: Size.square(compact ? 44 : 58),
+                                ),
+                                tooltip: playback.isPlaying ? 'Pause' : 'Play',
+                                icon: Icon(
+                                  playback.isPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  size: compact ? 26 : 34,
+                                ),
+                                onPressed: playback.isPlaying
+                                    ? handler.pause
+                                    : handler.play,
+                              ),
+                              SizedBox(width: compact ? 12 : 20),
+                              IconButton(
+                                tooltip: isLongForm
+                                    ? 'Forward 30 seconds'
+                                    : 'Next track',
+                                icon: Icon(
+                                  isLongForm
+                                      ? Icons.forward_30_rounded
+                                      : Icons.skip_next_rounded,
+                                  color: fg,
+                                  size: compact ? 26 : 34,
+                                ),
+                                onPressed: isLongForm
+                                    ? () => _forwardThirtySeconds(handler)
+                                    : handler.skipToNext,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 54,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.22),
+                border: Border(
+                  left: BorderSide(color: fg.withValues(alpha: 0.08)),
+                ),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      for (final (tab, label) in tabs)
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => setState(() => _activeTab = tab),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                vertical: compact ? 10 : 14,
+                              ),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: activeTab == tab
+                                        ? accent
+                                        : Colors.transparent,
+                                    width: 2,
+                                  ),
+                                ),
+                              ),
+                              child: Text(
+                                label,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
+                                  color: activeTab == tab ? accent : fgMuted,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: activePanel(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -2472,7 +2843,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
-      constraints: kModalSheetConstraints,
+      constraints: modalSheetConstraints(context),
       backgroundColor: const Color(0xFF141414),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -2627,8 +2998,11 @@ void showSleepTimerSheet(
   showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
-    constraints: kModalSheetConstraints,
+    constraints: modalSheetConstraints(context),
     builder: (ctx) => SafeArea(
+      top: false,
+      left: false,
+      right: false,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

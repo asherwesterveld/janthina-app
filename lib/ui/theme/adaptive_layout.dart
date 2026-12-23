@@ -4,6 +4,15 @@ import 'package:flutter/material.dart';
 /// Shared maximum width for modal bottom sheets on tablets & landscape screens.
 const BoxConstraints kModalSheetConstraints = BoxConstraints(maxWidth: 440);
 
+/// Returns [kModalSheetConstraints] on landscape or wide portrait layouts,
+/// and `null` on phone portrait so sheets stay full-width.
+BoxConstraints? modalSheetConstraints(BuildContext context) {
+  final layout = AdaptiveLayout.of(context);
+  return (layout.isLandscape || layout.isWidePortrait)
+      ? kModalSheetConstraints
+      : null;
+}
+
 /// Responsive layout classification driven by window dimensions (never device type)
 /// so split-screen, foldables, and phone/tablet rotations adapt smoothly.
 class AdaptiveLayout {

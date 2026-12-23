@@ -2203,7 +2203,7 @@ class _NewReleasesSection extends ConsumerWidget {
               children: [
                 const _SectionTitle('New releases'),
                 SizedBox(
-                  height: w + 46,
+                  height: w + 54,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -2285,7 +2285,7 @@ class _SquareAlbumCarousel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final w = _shelfItemWidth(context);
     return SizedBox(
-      height: w + 46,
+      height: w + 54,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -2499,7 +2499,7 @@ class _PodcastShowsCarousel extends ConsumerWidget {
     }
 
     return SizedBox(
-      height: w + 46,
+      height: w + 54,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),

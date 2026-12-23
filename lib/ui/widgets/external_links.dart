@@ -259,7 +259,7 @@ Future<void> showAddToPlaylistSheet(
   await showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
-    constraints: kModalSheetConstraints,
+    constraints: modalSheetConstraints(context),
     backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -451,7 +451,7 @@ void showOpenInAnotherAppSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    constraints: kModalSheetConstraints,
+    constraints: modalSheetConstraints(context),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
@@ -741,7 +741,7 @@ void showEpisodeDetailsSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    constraints: kModalSheetConstraints,
+    constraints: modalSheetConstraints(context),
     backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
