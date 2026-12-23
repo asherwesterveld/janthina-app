@@ -2364,7 +2364,7 @@ class _BookRectCarousel extends ConsumerWidget {
     final w = _shelfItemWidth(context, isBook: true);
     final h = w * 1.48;
     return SizedBox(
-      height: h + 46,
+      height: h + 54,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -34,7 +34,7 @@ class AdaptiveLayout {
   double get railWidth => isShortLandscape ? 64.0 : 76.0;
 
   /// Mini-player height (slimmer in short phone landscape).
-  double get miniPlayerHeight => isShortLandscape ? 52.0 : 68.0;
+  double get miniPlayerHeight => isShortLandscape ? 56.0 : 68.0;
 
   /// Clamped horizontal carousel item width computed from available container width.
   static double shelfItemWidth(

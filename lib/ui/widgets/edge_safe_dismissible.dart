@@ -48,7 +48,7 @@ class _EdgeSafeDismissibleState extends State<EdgeSafeDismissible> {
         }
       },
       child: Dismissible(
-        key: widget.key!,
+        key: ValueKey(widget.key),
         direction: _edgeGesture ? DismissDirection.none : widget.direction,
         dismissThresholds: const {
           DismissDirection.startToEnd: kDefaultSwipeDismissThreshold,

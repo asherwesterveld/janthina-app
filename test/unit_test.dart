@@ -2071,7 +2071,7 @@ Invalid line without timestamp
       expect(phoneLand.isLandscape, isTrue);
       expect(phoneLand.isShortLandscape, isTrue);
       expect(phoneLand.railWidth, 64.0);
-      expect(phoneLand.miniPlayerHeight, 52.0);
+      expect(phoneLand.miniPlayerHeight, 56.0);
 
       const tabletLand = AdaptiveLayout(Size(1180, 820));
       expect(tabletLand.isLandscape, isTrue);
