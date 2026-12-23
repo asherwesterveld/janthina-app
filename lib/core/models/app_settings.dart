@@ -56,6 +56,7 @@ class AppSettings {
     this.christmasStartDay = 25,
     this.christmasEndMonth = 12,
     this.christmasEndDay = 26,
+    this.liquidGlassUi = false,
   });
 
   final AppThemePreset themePreset;
@@ -75,6 +76,7 @@ class AppSettings {
   final int christmasStartDay;
   final int christmasEndMonth;
   final int christmasEndDay;
+  final bool liquidGlassUi;
 
   /// Encodes the Christmas window as `MMDD-MMDD` for the plugin API.
   String get christmasWindowParam {
@@ -113,6 +115,7 @@ class AppSettings {
     int? christmasStartDay,
     int? christmasEndMonth,
     int? christmasEndDay,
+    bool? liquidGlassUi,
   }) {
     return AppSettings(
       themePreset: themePreset ?? this.themePreset,
@@ -136,6 +139,7 @@ class AppSettings {
       christmasStartDay: christmasStartDay ?? this.christmasStartDay,
       christmasEndMonth: christmasEndMonth ?? this.christmasEndMonth,
       christmasEndDay: christmasEndDay ?? this.christmasEndDay,
+      liquidGlassUi: liquidGlassUi ?? this.liquidGlassUi,
     );
   }
 
@@ -148,6 +152,7 @@ class AppSettings {
         'christmasStartDay': christmasStartDay,
         'christmasEndMonth': christmasEndMonth,
         'christmasEndDay': christmasEndDay,
+        'liquidGlassUi': liquidGlassUi,
       };
 
   AppSettings mergeSyncedJson(Map<String, dynamic> json) {
@@ -201,6 +206,7 @@ class AppSettings {
         'christmasStartDay': christmasStartDay,
         'christmasEndMonth': christmasEndMonth,
         'christmasEndDay': christmasEndDay,
+        'liquidGlassUi': liquidGlassUi,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -228,6 +234,7 @@ class AppSettings {
       showLyricsOnCast: (json['showLyricsOnCast'] as bool?) ?? true,
       kidsSpeedDialQuota:
           ((json['kidsSpeedDialQuota'] as int?) ?? 2).clamp(0, 4),
+      liquidGlassUi: (json['liquidGlassUi'] as bool?) ?? false,
     )._withWindow(json);
   }
 
@@ -251,7 +258,8 @@ class AppSettings {
           christmasStartMonth == other.christmasStartMonth &&
           christmasStartDay == other.christmasStartDay &&
           christmasEndMonth == other.christmasEndMonth &&
-          christmasEndDay == other.christmasEndDay;
+          christmasEndDay == other.christmasEndDay &&
+          liquidGlassUi == other.liquidGlassUi;
 
   @override
   int get hashCode => Object.hash(
@@ -272,5 +280,6 @@ class AppSettings {
         christmasStartDay,
         christmasEndMonth,
         christmasEndDay,
+        liquidGlassUi,
       );
 }

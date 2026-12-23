@@ -439,6 +439,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
 
     final solidBase = themeScheme.surface;
     final miniSolid = themeScheme.surfaceContainerLow;
+    final liquidGlass = ref.watch(
+      settingsProvider.select((s) => s.liquidGlassUi),
+    );
     final tintAlpha = isLight ? 0.25 : 0.62;
     final fullTop = Color.alphaBlend(
       (artScheme?.primaryContainer ?? themeScheme.primaryContainer)
@@ -473,15 +476,15 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                 (hasBottomNav ? bottomInset : 0.0))
             .clamp(1.0, double.infinity);
 
-    // Extra-large YTM-proportioned album art (10px left/right margin), balanced right above title
+    // Extra-large YTM-proportioned album art centered vertically between top bar and title row
     final topBarBottom = topInset + 56.0;
-    final controlsTop = screenHeight - bottomInset - 252.0;
+    final controlsTop = screenHeight - bottomInset - 284.0;
     final availableArtHeight = (controlsTop - topBarBottom).clamp(120.0, 920.0);
     final maxArtSize = (availableArtHeight - 16).clamp(80.0, 820.0);
     final fullArtSize = (screenWidth - 20).clamp(80.0, maxArtSize);
     final fullArtLeft = (screenWidth - fullArtSize) / 2;
-    final fullArtTop = topBarBottom +
-        ((availableArtHeight - fullArtSize) * 0.68).clamp(8.0, 140.0);
+    final fullArtTop =
+        topBarBottom + math.max(8.0, (availableArtHeight - fullArtSize) * 0.5);
 
     return AnimatedBuilder(
       animation: Listenable.merge([widget.controller, _drawerCtrl]),
@@ -506,10 +509,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final collapsedDrawerH = bottomInset + 72.0;
         final fullDrawerH = (screenHeight - topInset - 64.0)
             .clamp(collapsedDrawerH + 140.0, screenHeight);
-        final midArtTarget = layout.isTablet
-            ? math.min(screenWidth, 560.0)
+        final midArtW = screenWidth;
+        final midArtH = layout.isTablet
+            ? (screenHeight * 0.58).clamp(380.0, screenWidth)
             : screenWidth;
-        final midDrawerH = (screenHeight - midArtTarget).clamp(
+        final midDrawerH = (screenHeight - midArtH).clamp(
           collapsedDrawerH + 120.0,
           math.max(collapsedDrawerH + 120.0, fullDrawerH - 80.0),
         );
@@ -518,7 +522,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final fullProgress =
             ((d - kDrawerMidStop) / (1.0 - kDrawerMidStop)).clamp(0.0, 1.0);
 
-        final midArtSize = lerpDouble(fullArtSize, midArtTarget, midProgress)!;
+        final midArtWidth = lerpDouble(fullArtSize, midArtW, midProgress)!;
+        final midArtHeight = lerpDouble(fullArtSize, midArtH, midProgress)!;
         final midArtLeft = lerpDouble(fullArtLeft, 0.0, midProgress)!;
         final midArtTop = lerpDouble(fullArtTop, 0.0, midProgress)!;
         final midArtRadius = lerpDouble(14.0, 0.0, midProgress)!;
@@ -528,8 +533,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final topMiniArtTop = topInset + 9.0;
         const topMiniArtRadius = 4.0;
 
-        final drawerArtSize =
-            lerpDouble(midArtSize, topMiniArtSize, fullProgress)!;
+        final drawerArtW =
+            lerpDouble(midArtWidth, topMiniArtSize, fullProgress)!;
+        final drawerArtH =
+            lerpDouble(midArtHeight, topMiniArtSize, fullProgress)!;
         final drawerArtLeft =
             lerpDouble(midArtLeft, topMiniArtLeft, fullProgress)!;
         final drawerArtTop =
@@ -537,7 +544,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final drawerArtRadius =
             lerpDouble(midArtRadius, topMiniArtRadius, fullProgress)!;
 
-        final artSize = lerpDouble(miniArtSize, drawerArtSize, t)!;
+        final artW = lerpDouble(miniArtSize, drawerArtW, t)!;
+        final artH = lerpDouble(miniArtSize, drawerArtH, t)!;
         final artLeft = lerpDouble(miniArtLeft, drawerArtLeft, t)!;
         final artTop = lerpDouble(miniArtTop, drawerArtTop, t)!;
         final artRadius = lerpDouble(4.0, drawerArtRadius, t)!;
@@ -642,19 +650,29 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   _dragMode = _VerticalDragMode.none;
                 },
                 child: Material(
-                  color: solidBase,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      gradient: t < 0.02
-                          ? null
-                          : LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [topColor, midColor, botColor],
-                            ),
-                      color: t < 0.02 ? miniSolid : null,
-                    ),
-                    child: Stack(
+                  color: (t < 0.02 && liquidGlass)
+                      ? Colors.transparent
+                      : solidBase,
+                  child: ClipRect(
+                    child: BackdropFilter(
+                      enabled: t < 0.02 && liquidGlass,
+                      filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          gradient: t < 0.02
+                              ? null
+                              : LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [topColor, midColor, botColor],
+                                ),
+                          color: t < 0.02
+                              ? (liquidGlass
+                                  ? miniSolid.withValues(alpha: 0.62)
+                                  : miniSolid)
+                              : null,
+                        ),
+                        child: Stack(
                       children: [
                         if (t < 0.05)
                           Positioned(
@@ -689,9 +707,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                           Positioned(
                             left: d <= 0.52 ? 0 : drawerArtLeft,
                             right: d <= 0.52 ? 0 : null,
-                            width: d <= 0.52 ? null : drawerArtSize,
+                            width: d <= 0.52 ? null : drawerArtW,
                             top: drawerArtTop,
-                            height: drawerArtSize,
+                            height: drawerArtH,
                             child: _SyncedQueuePager(
                               key: ValueKey('pv_$qKey'),
                               currentIndex: playback.currentIndex,
@@ -702,68 +720,69 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                   : null,
                               onUserPageSettled: handler.jumpToQueueIndex,
                               itemBuilder: (context, idx) {
-                                    final qTrack = playback.queue[idx];
-                                    final isUnowned = qTrack.isUnowned;
-                                    return KeyedSubtree(
-                                      key: ValueKey('full_${qTrack.id}_$idx'),
-                                      child: Center(
-                                      child: SizedBox(
-                                        width: drawerArtSize,
-                                        height: drawerArtSize,
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                borderRadius:
-                                                    BorderRadius.circular(
-                                                  drawerArtRadius,
-                                                ),
-                                                boxShadow: midProgress < 0.95
-                                                    ? [
-                                                        BoxShadow(
-                                                          color: Colors.black
-                                                              .withValues(
-                                                            alpha: 0.35 *
-                                                                (1.0 -
-                                                                    midProgress),
-                                                          ),
-                                                          blurRadius: 28 *
-                                                              (1.0 -
-                                                                  midProgress),
-                                                          offset: Offset(
-                                                            0,
-                                                            14 *
-                                                                (1.0 -
-                                                                    midProgress),
-                                                          ),
-                                                        ),
-                                                      ]
-                                                    : null,
-                                              ),
-                                              child: GrayscaleIf(
-                                                enabled: isUnowned,
-                                                child: ArtworkImage(
-                                                  key: ValueKey(
-                                                    'pv_art_${qTrack.id}',
+                                final qTrack = playback.queue[idx];
+                                final isUnowned = qTrack.isUnowned;
+                                return KeyedSubtree(
+                                  key: ValueKey('full_${qTrack.id}_$idx'),
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: drawerArtW,
+                                      height: drawerArtH,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            drawerArtRadius,
+                                          ),
+                                          boxShadow: midProgress < 0.95
+                                              ? [
+                                                  BoxShadow(
+                                                    color: Colors.black
+                                                        .withValues(
+                                                      alpha: 0.35 *
+                                                          (1.0 - midProgress),
+                                                    ),
+                                                    blurRadius: 28 *
+                                                        (1.0 - midProgress),
+                                                    offset: Offset(
+                                                      0,
+                                                      14 * (1.0 - midProgress),
+                                                    ),
                                                   ),
-                                                  url: highResArtworkUrl(
-                                                    qTrack.artworkUrl,
-                                                  ),
-                                                  size: drawerArtSize,
-                                                  radius: drawerArtRadius,
-                                                  kind: qTrack.kind,
-                                                  fadeInDuration: Duration.zero,
-                                                  cacheWidth: 1024,
+                                                ]
+                                              : null,
+                                        ),
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            drawerArtRadius,
+                                          ),
+                                          child: FittedBox(
+                                            fit: BoxFit.cover,
+                                            child: GrayscaleIf(
+                                              enabled: isUnowned,
+                                              child: ArtworkImage(
+                                                key: ValueKey(
+                                                  'pv_art_${qTrack.id}',
                                                 ),
+                                                url: highResArtworkUrl(
+                                                  qTrack.artworkUrl,
+                                                ),
+                                                size: math.max(
+                                                  drawerArtW,
+                                                  drawerArtH,
+                                                ),
+                                                radius: 0,
+                                                kind: qTrack.kind,
+                                                fadeInDuration: Duration.zero,
+                                                cacheWidth: 1024,
                                               ),
                                             ),
-                                          ],
+                                          ),
                                         ),
                                       ),
-                                      ),
-                                    );
-                                  },
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                           )
                         else if (showMorphArt)
@@ -792,7 +811,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                     ),
                                     t,
                                   )!
-                                : artSize,
+                                : artW,
                             height: isLandscape
                                 ? lerpDouble(
                                     miniArtSize,
@@ -802,7 +821,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                     ),
                                     t,
                                   )!
-                                : artSize,
+                                : artH,
                             child: IgnorePointer(
                               ignoring: t > 0.5 && d > 0.52,
                               child: Opacity(
@@ -882,21 +901,33 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                                         ]
                                                       : null,
                                                 ),
-                                                child: GrayscaleIf(
-                                                  enabled: track.isUnowned,
-                                                  child: ArtworkImage(
-                                                    key: ValueKey(
-                                                      'morph_${track.id}',
+                                                child: ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                    artRadius,
+                                                  ),
+                                                  child: FittedBox(
+                                                    fit: BoxFit.cover,
+                                                    child: GrayscaleIf(
+                                                      enabled: track.isUnowned,
+                                                      child: ArtworkImage(
+                                                        key: ValueKey(
+                                                          'morph_${track.id}',
+                                                        ),
+                                                        url: highResArtworkUrl(
+                                                          track.artworkUrl,
+                                                        ),
+                                                        size: math.max(
+                                                          artW,
+                                                          artH,
+                                                        ),
+                                                        radius: 0,
+                                                        kind: track.kind,
+                                                        fadeInDuration:
+                                                            Duration.zero,
+                                                        cacheWidth: 1024,
+                                                      ),
                                                     ),
-                                                    url: highResArtworkUrl(
-                                                      track.artworkUrl,
-                                                    ),
-                                                    size: artSize,
-                                                    radius: artRadius,
-                                                    kind: track.kind,
-                                                    fadeInDuration:
-                                                        Duration.zero,
-                                                    cacheWidth: 1024,
                                                   ),
                                                 ),
                                               ),
@@ -955,6 +986,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                           ),
                       ],
                     ),
+                  ),
+                  ),
                   ),
                 ),
               ),

@@ -84,6 +84,7 @@ flutter:
     - assets/logos/janthina_icon.png
     - assets/logos/janthina_full_logo_light.png
     - assets/logos/janthina_full_logo_dark.png
+    - assets/logos/janthina_snail.jpg
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -135,6 +135,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final offlineMode = ref.watch(
       settingsProvider.select((s) => s.offlineMode),
     );
+    final liquidGlass = ref.watch(
+      settingsProvider.select((s) => s.liquidGlassUi),
+    );
 
     final homeAsync = offlineMode
         ? const AsyncData(HomeFeedData.empty)
@@ -213,13 +216,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: _filter == entry.$1
-                                          ? Theme.of(context)
-                                              .colorScheme
-                                              .primary
+                                          ? (liquidGlass
+                                              ? Theme.of(context)
+                                                  .colorScheme
+                                                  .primary
+                                                  .withValues(alpha: 0.28)
+                                              : Theme.of(context)
+                                                  .colorScheme
+                                                  .primary)
                                           : Theme.of(context)
                                               .colorScheme
                                               .surfaceContainerHigh
-                                              .withValues(alpha: 0.9),
+                                              .withValues(
+                                                alpha: liquidGlass ? 0.45 : 0.9,
+                                              ),
+                                      border: liquidGlass
+                                          ? Border.all(
+                                              color: _filter == entry.$1
+                                                  ? Theme.of(context)
+                                                      .colorScheme
+                                                      .primary
+                                                      .withValues(alpha: 0.55)
+                                                  : Colors.white
+                                                      .withValues(alpha: 0.20),
+                                              width: 0.6,
+                                            )
+                                          : null,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
@@ -230,9 +252,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                             ? FontWeight.w700
                                             : FontWeight.w500,
                                         color: _filter == entry.$1
-                                            ? Theme.of(context)
-                                                .colorScheme
-                                                .onPrimary
+                                            ? (liquidGlass
+                                                ? Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurface
+                                                : Theme.of(context)
+                                                    .colorScheme
+                                                    .onPrimary)
                                             : Theme.of(context)
                                                 .colorScheme
                                                 .onSurface,

@@ -168,6 +168,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 settings.copyWith(themePreset: preset),
               ),
             ),
+          SwitchListTile(
+            title: const Text('Liquid Glass chrome (experimental)'),
+            subtitle: const Text(
+              'Frosted translucent mini-player, nav bar, and filter pills',
+            ),
+            secondary: const Icon(Icons.blur_on_rounded),
+            value: settings.liquidGlassUi,
+            onChanged: (v) =>
+                notifier.update(settings.copyWith(liquidGlassUi: v)),
+          ),
 
           const Divider(height: 24),
           const _SettingsSection('Audio & Streaming'),

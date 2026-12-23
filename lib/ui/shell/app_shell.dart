@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
@@ -474,15 +475,18 @@ class _YtmBottomBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final offlineMode =
         ref.watch(settingsProvider.select((s) => s.offlineMode));
+    final liquidGlass =
+        ref.watch(settingsProvider.select((s) => s.liquidGlassUi));
     final scheme = Theme.of(context).colorScheme;
     final baseBg = Theme.of(context).navigationBarTheme.backgroundColor ??
         scheme.surfaceContainerLow;
-    final bg = offlineMode
+    final solidBg = offlineMode
         ? Color.alphaBlend(
             scheme.primaryContainer.withValues(alpha: 0.24),
             baseBg,
           )
         : baseBg;
+    final bg = liquidGlass ? solidBg.withValues(alpha: 0.56) : solidBg;
     final activeColor = offlineMode ? scheme.primary : scheme.onSurface;
     final inactiveColor = scheme.onSurfaceVariant.withValues(alpha: 0.72);
 
@@ -492,7 +496,7 @@ class _YtmBottomBar extends ConsumerWidget {
       (Icons.library_music_outlined, Icons.library_music_rounded, 'Library'),
     ];
 
-    return Container(
+    final bar = Container(
       height: height + bottomInset,
       padding: EdgeInsets.only(bottom: bottomInset),
       decoration: BoxDecoration(
@@ -501,8 +505,8 @@ class _YtmBottomBar extends ConsumerWidget {
           top: BorderSide(
             color: offlineMode
                 ? scheme.primary
-                : scheme.onSurface.withValues(alpha: 0.08),
-            width: offlineMode ? 2.0 : 0.8,
+                : scheme.onSurface.withValues(alpha: liquidGlass ? 0.18 : 0.08),
+            width: offlineMode ? 2.0 : (liquidGlass ? 0.6 : 0.8),
           ),
         ),
       ),
@@ -548,6 +552,13 @@ class _YtmBottomBar extends ConsumerWidget {
         ),
       ),
     );
+    if (!liquidGlass) return bar;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: bar,
+      ),
+    );
   }
 }
 
@@ -571,15 +582,18 @@ class _YtmNavigationRail extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final offlineMode =
         ref.watch(settingsProvider.select((s) => s.offlineMode));
+    final liquidGlass =
+        ref.watch(settingsProvider.select((s) => s.liquidGlassUi));
     final scheme = Theme.of(context).colorScheme;
     final baseBg = Theme.of(context).navigationBarTheme.backgroundColor ??
         scheme.surfaceContainerLow;
-    final bg = offlineMode
+    final solidBg = offlineMode
         ? Color.alphaBlend(
             scheme.primaryContainer.withValues(alpha: 0.24),
             baseBg,
           )
         : baseBg;
+    final bg = liquidGlass ? solidBg.withValues(alpha: 0.56) : solidBg;
     final activeFg = scheme.onSurface;
     final inactiveFg = scheme.onSurfaceVariant.withValues(alpha: 0.78);
 
@@ -589,7 +603,7 @@ class _YtmNavigationRail extends ConsumerWidget {
       (Icons.library_music_outlined, Icons.library_music_rounded, 'Library'),
     ];
 
-    return Container(
+    final rail = Container(
       width: width + rightInset,
       padding: EdgeInsets.only(right: rightInset),
       decoration: BoxDecoration(
@@ -598,8 +612,8 @@ class _YtmNavigationRail extends ConsumerWidget {
           left: BorderSide(
             color: offlineMode
                 ? scheme.primary
-                : scheme.onSurface.withValues(alpha: 0.08),
-            width: offlineMode ? 2.0 : 0.8,
+                : scheme.onSurface.withValues(alpha: liquidGlass ? 0.18 : 0.08),
+            width: offlineMode ? 2.0 : (liquidGlass ? 0.6 : 0.8),
           ),
         ),
       ),
@@ -643,6 +657,13 @@ class _YtmNavigationRail extends ConsumerWidget {
             ),
           ],
         ],
+      ),
+    );
+    if (!liquidGlass) return rail;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: rail,
       ),
     );
   }
