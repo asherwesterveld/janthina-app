@@ -222,161 +222,148 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
         Expanded(
           child: Stack(
             children: [
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxHeight < 48) {
-                    return const SizedBox.shrink();
+              NotificationListener<UserScrollNotification>(
+                onNotification: (n) {
+                  if (n.direction.name != 'idle' && _autoScroll) {
+                    setState(() => _autoScroll = false);
                   }
-                  return NotificationListener<UserScrollNotification>(
-                    onNotification: (n) {
-                      if (n.direction.name != 'idle' && _autoScroll) {
-                        setState(() => _autoScroll = false);
-                      }
-                      return false;
-                    },
-                    child: ReorderableListView.builder(
-                      scrollController: _scrollCtrl,
-                      buildDefaultDragHandles: false,
-                      padding: const EdgeInsets.only(bottom: 56),
-                      itemCount: playback.queue.length,
-                      onReorderItem: (from, to) async {
-                        if (from == to) return;
-                        final moved = await handler.reorderQueue(from, to);
-                        if (!moved && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Could not reorder queue'),
-                            ),
-                          );
-                        }
-                      },
-                      itemBuilder: (context, index) {
-                        final item = playback.queue[index];
-                        final isCurrent = index == playback.currentIndex;
-                        return EdgeSafeDismissible(
-                          key: ValueKey('q_${item.id}_$index'),
-                          direction: playback.queue.length > 1
-                              ? DismissDirection.horizontal
-                              : DismissDirection.none,
-                          background: Container(
-                            alignment: Alignment.centerLeft,
-                            padding: const EdgeInsets.only(left: 16),
-                            color: accent.withValues(alpha: 0.28),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.queue_play_next_rounded,
-                                  color: accent,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Play next',
-                                  style: TextStyle(
-                                    color: accent,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          secondaryBackground: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 16),
-                            color: Colors.redAccent.withValues(alpha: 0.35),
-                            child: const Icon(Icons.delete_outline_rounded),
-                          ),
-                          confirmDismiss: (direction) async {
-                            if (direction == DismissDirection.startToEnd) {
-                              if (index == playback.currentIndex) return false;
-                              var moved = index == playback.currentIndex + 1;
-                              if (!moved) {
-                                final target = index < playback.currentIndex
-                                    ? playback.currentIndex
-                                    : playback.currentIndex + 1;
-                                moved = await handler.reorderQueue(index, target);
-                              }
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context)
-                                  ..hideCurrentSnackBar()
-                                  ..showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        moved
-                                            ? 'Playing "${item.title}" next'
-                                            : 'Could not reorder queue',
-                                      ),
-                                      duration: const Duration(seconds: 2),
-                                    ),
-                                  );
-                              }
-                              return false;
-                            }
-                            return true;
-                          },
-                          onDismissed: (_) => handler.removeFromQueue(index),
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: ArtworkImage(
-                              url: item.artworkUrl,
-                              size: 42,
-                              kind: item.kind,
-                            ),
-                            title: Text(
-                              item.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                  return false;
+                },
+                child: ReorderableListView.builder(
+                  scrollController: _scrollCtrl,
+                  buildDefaultDragHandles: false,
+                  padding: const EdgeInsets.only(bottom: 56),
+                  itemCount: playback.queue.length,
+                  onReorderItem: (from, to) async {
+                    if (from == to) return;
+                    final moved = await handler.reorderQueue(from, to);
+                    if (!moved && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Could not reorder queue')),
+                      );
+                    }
+                  },
+                  itemBuilder: (context, index) {
+                    final item = playback.queue[index];
+                    final isCurrent = index == playback.currentIndex;
+                    return EdgeSafeDismissible(
+                      key: ValueKey('q_${item.id}_$index'),
+                      direction: playback.queue.length > 1
+                          ? DismissDirection.horizontal
+                          : DismissDirection.none,
+                      background: Container(
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.only(left: 16),
+                        color: accent.withValues(alpha: 0.28),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.queue_play_next_rounded, color: accent),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Play next',
                               style: TextStyle(
-                                fontWeight: isCurrent
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: isCurrent ? accent : fg,
+                                color: accent,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                            subtitle: Text(
-                              item.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: fgMuted),
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (isCurrent)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: PlayingBarsIndicator(
-                                      isPlaying: playback.isPlaying,
-                                      color: accent,
-                                      size: 16,
-                                    ),
+                          ],
+                        ),
+                      ),
+                      secondaryBackground: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 16),
+                        color: Colors.redAccent.withValues(alpha: 0.35),
+                        child: const Icon(Icons.delete_outline_rounded),
+                      ),
+                      confirmDismiss: (direction) async {
+                        if (direction == DismissDirection.startToEnd) {
+                          if (index == playback.currentIndex) return false;
+                          var moved = index == playback.currentIndex + 1;
+                          if (!moved) {
+                            final target = index < playback.currentIndex
+                                ? playback.currentIndex
+                                : playback.currentIndex + 1;
+                            moved = await handler.reorderQueue(index, target);
+                          }
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    moved
+                                        ? 'Playing "${item.title}" next'
+                                        : 'Could not reorder queue',
                                   ),
-                                ReorderableDragStartListener(
-                                  index: index,
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(8),
-                                    child: Icon(
-                                      Icons.drag_handle_rounded,
-                                      size: 22,
-                                      color: fgMuted.withValues(alpha: 0.75),
-                                    ),
-                                  ),
+                                  duration: const Duration(seconds: 2),
                                 ),
-                              ],
-                            ),
-                            onTap: () => handler.jumpToQueueIndex(index),
-                            onLongPress: () => showMediaContextMenu(
-                              context,
-                              ref,
-                              MediaMenuTarget.track(item),
-                            ),
-                          ),
-                        );
+                              );
+                          }
+                          return false;
+                        }
+                        return true;
                       },
-                    ),
-                  );
-                },
+                      onDismissed: (_) => handler.removeFromQueue(index),
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: ArtworkImage(
+                          url: item.artworkUrl,
+                          size: 42,
+                          kind: item.kind,
+                        ),
+                        title: Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight:
+                                isCurrent ? FontWeight.w700 : FontWeight.w500,
+                            color: isCurrent ? accent : fg,
+                          ),
+                        ),
+                        subtitle: Text(
+                          item.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: fgMuted),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isCurrent)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: PlayingBarsIndicator(
+                                  isPlaying: playback.isPlaying,
+                                  color: accent,
+                                  size: 16,
+                                ),
+                              ),
+                            ReorderableDragStartListener(
+                              index: index,
+                              child: Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Icon(
+                                  Icons.drag_handle_rounded,
+                                  size: 22,
+                                  color: fgMuted.withValues(alpha: 0.75),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        onTap: () => handler.jumpToQueueIndex(index),
+                        onLongPress: () => showMediaContextMenu(
+                          context,
+                          ref,
+                          MediaMenuTarget.track(item),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
               if (!_autoScroll)
                 Positioned(

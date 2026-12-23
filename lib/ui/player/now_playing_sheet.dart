@@ -2684,7 +2684,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     ]
                   : null,
             ),
-            child: Column(
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
               children: [
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -2778,51 +2780,30 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     ),
                   ),
                 ),
-                if (d > 0.02) ...[
+                if (d > 0.14) ...[
                   Divider(height: 1, color: fg.withValues(alpha: 0.08)),
                   Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        if (constraints.maxHeight < 64) {
-                          return const SizedBox.shrink();
-                        }
-                        return Padding(
-                          padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset),
-                          child: NotificationListener<OverscrollNotification>(
-                            onNotification: (n) {
-                              if (n.overscroll < -24 &&
-                                  _drawerCtrl.value > 0.1 &&
-                                  !_drawerCtrl.isAnimating) {
-                                _animateDrawerTo(
-                                  _drawerCtrl.value > 0.75
-                                      ? kDrawerMidStop
-                                      : 0.0,
-                                );
-                                return true;
-                              }
-                              return false;
-                            },
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 180),
-                              child: _buildActivePanelWidget(
-                                context,
-                                playback,
-                                handler,
-                                track,
-                                activeTab,
-                                accent,
-                                fg,
-                                fgMuted,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: _buildActivePanelWidget(
+                          context,
+                          playback,
+                          handler,
+                          track,
+                          activeTab,
+                          accent,
+                          fg,
+                          fgMuted,
+                        ),
+                      ),
                     ),
                   ),
                 ] else
                   SizedBox(height: bottomInset + 4),
               ],
+            ),
             ),
           ),
         ),

@@ -297,4 +297,73 @@ void main() {
     expect(handler.currentPosition, const Duration(seconds: 65));
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('portrait queue swipe up and down never crashes or overflows', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final queue = List<AudioTrack>.generate(
+      5,
+      (i) => AudioTrack(
+        id: 'track_$i',
+        title: 'Track $i',
+        artist: 'Artist $i',
+        kind: MediaKind.music,
+      ),
+    );
+    handler.snapshotNotifier.value = PlaybackSnapshot(
+      currentTrack: queue.first,
+      queue: queue,
+      currentIndex: 0,
+      duration: const Duration(minutes: 3),
+    );
+    final controller = AnimationController(vsync: tester, value: 1.0);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      fixture(
+        Scaffold(
+          body: NowPlayingSheet(
+            controller: controller,
+            minHeight: 68,
+            bottomNavHeight: 56,
+            onOpenAlbum: (_) {},
+            onOpenArtist: (_) {},
+            onOpenAuthor: (_, _) {},
+            onOpenPodcastShow: (_) {},
+            onOpenFavorites: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Drag up on QUEUE to open to Mid
+    await tester.drag(find.text('QUEUE'), const Offset(0, -260));
+    await tester.pumpAndSettle();
+    expect(find.text('Track 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Drag up again to Full
+    await tester.drag(find.text('QUEUE'), const Offset(0, -320));
+    await tester.pumpAndSettle();
+    expect(find.text('Track 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Drag down to Mid and tap QUEUE tab to close
+    await tester.drag(find.text('QUEUE'), const Offset(0, 320));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('QUEUE'));
+    await tester.pumpAndSettle();
+    expect(find.text('Track 1'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+  });
 }
