@@ -23,6 +23,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer as PlatformSpeechRecognizer
@@ -94,6 +95,8 @@ object AdSkipBridge {
     @Volatile
     internal var isForegroundServiceRunning = false
     @Volatile
+    internal var isChargingWorkerActive = false
+    @Volatile
     private var activeSweepDeferred: CompletableDeferred<Boolean>? = null
     @Volatile
     private var activeSmartDlDeferred: CompletableDeferred<Boolean>? = null
@@ -141,6 +144,17 @@ object AdSkipBridge {
         current: Int = 0,
         total: Int = 0,
     ) {
+        if (isChargingWorkerActive) {
+            try {
+                val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                mgr.notify(
+                    NOTIF_ID_WORKER,
+                    buildAnalysisNotification(context, title, body, current, total),
+                )
+                return
+            } catch (_: Throwable) {
+            }
+        }
         if (isForegroundServiceRunning) {
             try {
                 val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -262,7 +276,7 @@ object AdSkipBridge {
             }
         }
         return try {
-            withTimeoutOrNull(15 * 60_000L) { deferred.await() } ?: false
+            withTimeoutOrNull(90 * 60_000L) { deferred.await() } ?: false
         } finally {
             if (activeSweepDeferred === deferred) activeSweepDeferred = null
         }
@@ -1877,16 +1891,33 @@ class ChargingPodcastSyncWorker(
     workerParams: WorkerParameters,
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        try {
-            setForeground(
-                AdSkipBridge.createAnalysisForegroundInfo(
-                    applicationContext,
-                    "Syncing podcasts & checking for ads...",
-                ),
-            )
-        } catch (_: Throwable) {
+        val pm = applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val wakeLock = pm?.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "Janthina:ChargingAdAnalysis",
+        )?.apply {
+            setReferenceCounted(false)
+            try { acquire(95 * 60_000L) } catch (_: Throwable) {}
         }
-        AdSkipBridge.dispatchChargingSweep(applicationContext)
+        AdSkipBridge.isChargingWorkerActive = true
+        try {
+            try {
+                setForeground(
+                    AdSkipBridge.createAnalysisForegroundInfo(
+                        applicationContext,
+                        "Syncing podcasts & checking for ads...",
+                    ),
+                )
+            } catch (_: Throwable) {
+            }
+            AdSkipBridge.dispatchChargingSweep(applicationContext)
+        } finally {
+            AdSkipBridge.isChargingWorkerActive = false
+            try {
+                if (wakeLock?.isHeld == true) wakeLock.release()
+            } catch (_: Throwable) {
+            }
+        }
         Result.success()
     }
 }
@@ -1920,20 +1951,46 @@ class SmartDownloadWorker(
 }
 
 class AdAnalysisForegroundService : Service() {
+    private var wakeLock: PowerManager.WakeLock? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun ensureWakeLock() {
+        val existing = wakeLock
+        if (existing?.isHeld == true) return
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        wakeLock = pm.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "Janthina:ManualAdAnalysis",
+        ).apply {
+            setReferenceCounted(false)
+            try { acquire(90 * 60_000L) } catch (_: Throwable) {}
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Throwable) {
+        }
+        wakeLock = null
+    }
 
     override fun onDestroy() {
         AdSkipBridge.isForegroundServiceRunning = false
+        releaseWakeLock()
         super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             AdSkipBridge.isForegroundServiceRunning = false
+            releaseWakeLock()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
+        ensureWakeLock()
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Analyzing podcast ads"
         val body = intent?.getStringExtra(EXTRA_BODY) ?: ""
         val current = intent?.getIntExtra(EXTRA_CURRENT, 0) ?: 0

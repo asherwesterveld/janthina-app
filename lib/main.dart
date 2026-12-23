@@ -332,6 +332,9 @@ class _RuntimeHost {
       }
     };
     adSkipService.startListening();
+    if (!adSkipService.sweepRunningNotifier.value) {
+      unawaited(adSkipService.stopAnalysisNotification());
+    }
     unawaited(
       adSkipService.schedulePeriodicSmartDownloads(
         enabled: storage.loadSettings().smartDownloadsEnabled,
