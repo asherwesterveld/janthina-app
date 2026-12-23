@@ -5,13 +5,13 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'macOS runner pool (pick macos-15-intel if arm64 is congested)'
+        description: 'macOS runner pool (default Intel until arm64 capacity expands)'
         type: choice
-        default: macos-latest
+        default: macos-15-intel
         options:
+          - macos-15-intel
           - macos-latest
           - macos-15
-          - macos-15-intel
       upload_testflight:
         description: 'Build signed IPA and upload to TestFlight (requires Apple signing secrets)'
         type: boolean
@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -37,12 +37,6 @@ jobs:
         with:
           channel: 'stable'
           cache: true
-
-      - uses: actions/cache@v4
-        with:
-          path: ios/Pods
-          key: pods-${{ runner.os }}-${{ hashFiles('ios/Podfile.lock', 'pubspec.lock') }}
-          restore-keys: pods-${{ runner.os }}-
 
       - name: Install dependencies
         run: flutter pub get
