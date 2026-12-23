@@ -11,6 +11,7 @@ class CastAudioEngine implements PlaybackEngine {
   }
 
   final CastManager _cast;
+  double _speed = 1.0;
   final StreamController<EngineState> _stateCtrl =
       StreamController<EngineState>.broadcast();
 
@@ -44,7 +45,7 @@ class CastAudioEngine implements PlaybackEngine {
   bool get isPlaying => _cast.state.isPlaying;
 
   @override
-  double get speed => 1.0;
+  double get speed => _speed;
 
   @override
   Future<void> play() async {
@@ -70,7 +71,10 @@ class CastAudioEngine implements PlaybackEngine {
   Future<bool> seekConfirmed(Duration position) => _cast.seekTo(position);
 
   @override
-  Future<void> setSpeed(double speed) async {}
+  Future<void> setSpeed(double speed) async {
+    _speed = speed;
+    await _cast.setPlaybackRate(speed);
+  }
 
   @override
   Future<void> setLoopMode(LoopMode mode) async {
@@ -93,10 +97,12 @@ class CastAudioEngine implements PlaybackEngine {
     double speed = 1.0,
     LoopMode loopMode = LoopMode.off,
   }) async {
+    _speed = speed;
     await _cast.loadQueue(
       tracks,
       startIndex: initialIndex,
       position: initialPosition,
+      speed: speed,
     );
     if (loopMode != LoopMode.off) {
       await setLoopMode(loopMode);
@@ -113,15 +119,23 @@ class CastAudioEngine implements PlaybackEngine {
     double? speed,
     LoopMode? loopMode,
   }) async {
+    if (speed != null) {
+      _speed = speed;
+    }
     final jumped = !forceReload &&
         position == Duration.zero &&
         track != null &&
         await _cast.jumpToTrackId(track.id);
-    if (!jumped && fullQueue != null && fullQueue.isNotEmpty) {
+    if (jumped) {
+      if (speed != null) {
+        await _cast.setPlaybackRate(speed);
+      }
+    } else if (fullQueue != null && fullQueue.isNotEmpty) {
       await _cast.loadQueue(
         fullQueue,
         startIndex: index,
         position: position,
+        speed: _speed,
       );
     }
   }

@@ -42,6 +42,7 @@ object CastBridge {
     private var attachedClient: RemoteMediaClient? = null
     private var initialized = false
     private var pendingResumeMs: Long? = null
+    private var pendingPlaybackRate: Double? = null
     private var pendingQueueLoadRunnable: Runnable? = null
     private var awaitingInitialStatus = false
     private var lastPlayerState: Int = MediaStatus.PLAYER_STATE_UNKNOWN
@@ -90,6 +91,15 @@ object CastBridge {
                 val cur = client.approximateStreamPosition
                 if (cur < 3000L && pending > 10000L) {
                     client.seek(MediaSeekOptions.Builder().setPosition(pending).build())
+                }
+            }
+
+            val pendingRate = pendingPlaybackRate
+            if (pendingRate != null && playerState == MediaStatus.PLAYER_STATE_PLAYING) {
+                pendingPlaybackRate = null
+                try {
+                    client.setPlaybackRate(pendingRate.coerceIn(0.5, 2.0), null)
+                } catch (_: Throwable) {
                 }
             }
 
@@ -299,6 +309,7 @@ object CastBridge {
         }
         activeSession = null
         pendingResumeMs = null
+        pendingPlaybackRate = null
         pendingQueueLoadRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingQueueLoadRunnable = null
         awaitingInitialStatus = false
@@ -553,6 +564,7 @@ object CastBridge {
                 val startIndex = (call.argument<Number>("startIndex")?.toInt() ?: 0)
                     .coerceIn(0, (rawTracks.size - 1).coerceAtLeast(0))
                 val posMs = (call.argument<Number>("positionMs")?.toLong() ?: 0L).coerceAtLeast(0L)
+                val playbackRate = call.argument<Number>("playbackRate")?.toDouble() ?: 1.0
 
                 mainHandler.post {
                     pendingQueueLoadRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -564,6 +576,11 @@ object CastBridge {
                     val task = Runnable {
                         val client = attachedClient ?: activeSession?.remoteMediaClient ?: return@Runnable
                         pendingResumeMs = if (posMs > 10000L) posMs else null
+                        pendingPlaybackRate = if (kotlin.math.abs(playbackRate - 1.0) > 0.01) {
+                            playbackRate.coerceIn(0.5, 2.0)
+                        } else {
+                            null
+                        }
                         val windowStart = (startIndex - 5).coerceAtLeast(0)
                         val windowEnd = (windowStart + 25).coerceAtMost(rawTracks.size)
                         val slice = rawTracks.subList(windowStart, windowEnd)
@@ -584,6 +601,13 @@ object CastBridge {
                         ).setResultCallback { r ->
                             if (!r.status.isSuccess) {
                                 Log.w("CastBridge", "Cast queueLoad failed: ${r.status.statusCode} ${r.status.statusMessage}")
+                            } else {
+                                pendingPlaybackRate?.let { rate ->
+                                    try {
+                                        client.setPlaybackRate(rate, null)
+                                    } catch (_: Throwable) {
+                                    }
+                                }
                             }
                         }
                     }
@@ -659,6 +683,18 @@ object CastBridge {
                     }
                     emitSessionState()
                     result.success(null)
+                }
+            }
+
+            "setPlaybackRate" -> {
+                val rate = call.argument<Number>("rate")?.toDouble() ?: 1.0
+                val castRate = rate.coerceIn(0.5, 2.0)
+                mainHandler.post {
+                    try {
+                        (attachedClient ?: activeSession?.remoteMediaClient)?.setPlaybackRate(castRate, null)
+                    } catch (_: Throwable) {
+                    }
+                    result.success(true)
                 }
             }
 

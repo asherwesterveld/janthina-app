@@ -418,6 +418,7 @@ class CastManager {
     List<AudioTrack> tracks, {
     int startIndex = 0,
     Duration position = Duration.zero,
+    double speed = 1.0,
   }) async {
     if (!_isAndroid || tracks.isEmpty) return;
     _activeQueue = List<AudioTrack>.from(tracks);
@@ -442,6 +443,7 @@ class CastManager {
         'tracks': tracks.map(_serializeTrack).toList(),
         'startIndex': safeIdx,
         'positionMs': position.inMilliseconds,
+        'playbackRate': speed,
       });
     } catch (e) {
       debugPrint('Cast loadQueue error: $e');
@@ -464,6 +466,15 @@ class CastManager {
       return ok ?? false;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<void> setPlaybackRate(double speed) async {
+    if (!_isAndroid || !state.isConnected) return;
+    try {
+      await _channel.invokeMethod<void>('setPlaybackRate', {'rate': speed});
+    } catch (e) {
+      debugPrint('Cast setPlaybackRate error: $e');
     }
   }
 
