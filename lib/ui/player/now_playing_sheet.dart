@@ -477,8 +477,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
             .clamp(1.0, double.infinity);
 
     // Extra-large YTM-proportioned album art centered vertically between top bar and title row
-    final topBarBottom = topInset + 44.0;
-    final controlsTop = screenHeight - bottomInset - 272.0;
+    final topBarBottom = topInset + 42.0;
+    final controlsTop = screenHeight - bottomInset - 286.0;
     final availableArtHeight = (controlsTop - topBarBottom).clamp(120.0, 920.0);
     final maxArtSize = (availableArtHeight - 16).clamp(80.0, 820.0);
     final fullArtSize = (screenWidth - 20).clamp(80.0, maxArtSize);

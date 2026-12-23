@@ -1,4 +1,5 @@
 import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,10 +11,6 @@ const MethodChannel _airPlayChannel =
     MethodChannel('app.janthina.player/airplay');
 
 void showCastPickerSheet(BuildContext context, WidgetRef ref) {
-  if (Platform.isIOS) {
-    _airPlayChannel.invokeMethod<void>('showAirPlayPicker').catchError((_) {});
-    return;
-  }
   ref.read(castManagerProvider).scanDevices();
   showModalBottomSheet<void>(
     context: context,
@@ -255,6 +252,30 @@ class _CastPickerBody extends ConsumerWidget {
                         },
                       ),
               ),
+              if (!kIsWeb && Platform.isIOS) ...[
+                const Divider(height: 8),
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.airplay_rounded),
+                  title: const Text(
+                    'AirPlay / Audio Output',
+                    style: TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                  subtitle: Text(
+                    'Stream to AirPlay or Bluetooth devices',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _airPlayChannel
+                        .invokeMethod<void>('showAirPlayPicker')
+                        .catchError((_) {});
+                  },
+                ),
+              ],
             ],
           ),
         ),

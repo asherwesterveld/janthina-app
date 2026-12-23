@@ -17,6 +17,7 @@ import UIKit
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     configureAudioSession()
+    CastBridge.shared.initializeIfNeeded()
     registerBackgroundTasks()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
@@ -57,6 +58,7 @@ import UIKit
         }
       }
       backgroundChannel = bgChannel
+      CastBridge.shared.attach(messenger: registrar.messenger())
     }
   }
 

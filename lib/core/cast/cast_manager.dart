@@ -81,7 +81,7 @@ class CastState {
 
 class CastManager {
   CastManager({this.streamResolver}) {
-    if (_isAndroid) {
+    if (_isCastSupported) {
       _channel.setMethodCallHandler(_handleNativeCall);
       unawaited(_syncInitialState());
     }
@@ -95,8 +95,11 @@ class CastManager {
 
   static const _channel = MethodChannel('app.janthina.player/cast');
   bool _detached = false;
-  bool get _isAndroid =>
-      !_detached && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get _isCastSupported =>
+      !_detached &&
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   Future<void> detach() async {
     if (_detached) return;
@@ -104,7 +107,7 @@ class CastManager {
     onCustomMessage = null;
     onSpeakerIdle = null;
     onAdoptedRemoteMedia = null;
-    if (_isAndroid) _channel.setMethodCallHandler(null);
+    if (_isCastSupported) _channel.setMethodCallHandler(null);
     final done = disconnect();
     _detached = true;
     await done;
@@ -340,14 +343,14 @@ class CastManager {
   }
 
   Future<void> syncMediaRouterSession() async {
-    if (!_isAndroid) return;
+    if (!_isCastSupported) return;
     try {
       await _channel.invokeMethod<void>('syncMediaRouter');
     } catch (_) {}
   }
 
   Future<void> scanDevices({bool silent = false}) async {
-    if (!_isAndroid) return;
+    if (!_isCastSupported) return;
     if (!silent) {
       stateNotifier.value = state.copyWith(isScanning: true);
     }
@@ -370,7 +373,7 @@ class CastManager {
     int startIndex = 0,
     Duration position = Duration.zero,
   }) async {
-    if (!_isAndroid) return;
+    if (!_isCastSupported) return;
     _pendingQueue = queue;
     _pendingIndex = startIndex;
     _pendingPosition = position;
@@ -420,7 +423,7 @@ class CastManager {
     Duration position = Duration.zero,
     double speed = 1.0,
   }) async {
-    if (!_isAndroid || tracks.isEmpty) return;
+    if (!_isCastSupported || tracks.isEmpty) return;
     _activeQueue = List<AudioTrack>.from(tracks);
     final safeIdx = startIndex.clamp(0, tracks.length - 1);
     final current = tracks[safeIdx];
@@ -457,7 +460,7 @@ class CastManager {
       loadQueue([track], position: position);
 
   Future<bool> jumpToTrackId(String trackId) async {
-    if (!_isAndroid) return false;
+    if (!_isCastSupported) return false;
     try {
       final ok = await _channel.invokeMethod<bool>(
         'jumpToTrackId',
@@ -470,7 +473,7 @@ class CastManager {
   }
 
   Future<void> setPlaybackRate(double speed) async {
-    if (!_isAndroid || !state.isConnected) return;
+    if (!_isCastSupported || !state.isConnected) return;
     try {
       await _channel.invokeMethod<void>('setPlaybackRate', {'rate': speed});
     } catch (e) {
@@ -479,7 +482,7 @@ class CastManager {
   }
 
   void setVolume(double level) {
-    if (!_isAndroid) return;
+    if (!_isCastSupported) return;
     final clamped = level.clamp(0.0, 1.0);
     stateNotifier.value = state.copyWith(volume: clamped);
     unawaited(
@@ -490,7 +493,7 @@ class CastManager {
   }
 
   void togglePlayPause(bool play) {
-    if (!_isAndroid) return;
+    if (!_isCastSupported) return;
     _optimisticPlaying = play;
     _optimisticPlayingUntil =
         DateTime.now().add(const Duration(milliseconds: 1400));
@@ -502,14 +505,14 @@ class CastManager {
 
   int _seekRequest = 0;
   Future<bool> seekTo(Duration position) async {
-    if (!_isAndroid || !state.isConnected || position.isNegative) return false;
+    if (!_isCastSupported || !state.isConnected || position.isNegative) return false;
     final request = ++_seekRequest;
     final before = state;
     try {
       final ok = await _channel.invokeMethod<bool>('seekTo', {
         'positionMs': position.inMilliseconds,
       }).timeout(const Duration(seconds: 10));
-      if (ok != true || !_isAndroid || request != _seekRequest ||
+      if (ok != true || !_isCastSupported || request != _seekRequest ||
           !state.isConnected || state.currentTrackId != before.currentTrackId ||
           state.connectedDevice?.id != before.connectedDevice?.id) {
         return false;
@@ -530,7 +533,7 @@ class CastManager {
     AudioTrack current,
     List<AudioTrack> upcoming,
   ) async {
-    if (!_isAndroid || !state.isConnected) return false;
+    if (!_isCastSupported || !state.isConnected) return false;
     _activeQueue = [current, ...upcoming];
     try {
       final ok = await _channel.invokeMethod<bool>('replaceUpcoming', {
@@ -556,7 +559,7 @@ class CastManager {
   }
 
   Future<void> insertTrack(int index, AudioTrack track) async {
-    if (!_isAndroid || !state.isConnected) return;
+    if (!_isCastSupported || !state.isConnected) return;
     final beforeTrackId = (index >= 0 && index < _activeQueue.length)
         ? _activeQueue[index].id
         : null;
@@ -574,7 +577,7 @@ class CastManager {
   }
 
   Future<void> appendTrack(AudioTrack track) async {
-    if (!_isAndroid || !state.isConnected) return;
+    if (!_isCastSupported || !state.isConnected) return;
     _activeQueue = [..._activeQueue, track];
     try {
       final ok = await _channel.invokeMethod<bool>('insertTrack', {
@@ -588,7 +591,7 @@ class CastManager {
   }
 
   Future<void> removeTrackAt(int index) async {
-    if (!_isAndroid || !state.isConnected) return;
+    if (!_isCastSupported || !state.isConnected) return;
     if (index < 0 || index >= _activeQueue.length) return;
     final track = _activeQueue[index];
     _activeQueue = List<AudioTrack>.from(_activeQueue)..removeAt(index);
@@ -611,7 +614,7 @@ class CastManager {
     final original = _activeQueue;
     final tracks = fullQueue ?? original;
     final deviceId = state.connectedDevice?.id;
-    if (!_isAndroid ||
+    if (!_isCastSupported ||
         deviceId == null ||
         _moving ||
         oldIndex < 0 ||
@@ -644,7 +647,7 @@ class CastManager {
     list.insert(newIndex, item);
 
     Future<bool> fallbackReplace() async {
-      if (!_isAndroid ||
+      if (!_isCastSupported ||
           state.connectedDevice?.id != deviceId ||
           !identical(_activeQueue, original)) {
         return false;
@@ -665,7 +668,7 @@ class CastManager {
         'trackId': item.id,
         'beforeTrackId': beforeTrackId,
       });
-      if (!_isAndroid ||
+      if (!_isCastSupported ||
           state.connectedDevice?.id != deviceId ||
           !identical(_activeQueue, original)) {
         return false;
@@ -683,7 +686,7 @@ class CastManager {
   }
 
   Future<void> setRepeatMode(String mode) async {
-    if (!_isAndroid || !state.isConnected) return;
+    if (!_isCastSupported || !state.isConnected) return;
     try {
       await _channel.invokeMethod<void>('setRepeatMode', {'mode': mode});
     } catch (_) {}
@@ -693,7 +696,7 @@ class CastManager {
     String namespace,
     Map<String, dynamic> payload,
   ) async {
-    if (!_isAndroid || !state.isConnected) return;
+    if (!_isCastSupported || !state.isConnected) return;
     try {
       await _channel.invokeMethod<bool>('sendCustomMessage', {
         'namespace': namespace,
@@ -703,7 +706,7 @@ class CastManager {
   }
 
   Future<void> disconnect() async {
-    if (!_isAndroid) return;
+    if (!_isCastSupported) return;
     _activeQueue = const [];
     _pendingQueue = const [];
     try {
