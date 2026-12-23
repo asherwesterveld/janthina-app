@@ -187,7 +187,7 @@ final class CastBridge: NSObject,
 
   // MARK: - GCKGenericChannelDelegate
 
-  func castChannel(_ channel: GCKGenericChannel, didReceiveTextMessage message: String, withNamespace protocolNamespace: String) {
+  func cast(_ channel: GCKGenericChannel, didReceiveTextMessage message: String, withNamespace protocolNamespace: String) {
     invokeDart(
       "onCustomMessage",
       args: [
