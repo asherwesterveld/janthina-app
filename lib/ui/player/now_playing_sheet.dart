@@ -545,7 +545,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
             !miniUsesPager &&
             !track.kind.isLongForm &&
             t >= 0.99 &&
-            d <= 0.01 &&
+            d < 0.995 &&
             playback.queue.length > 1;
         final showMorphArt = !miniUsesPager &&
             !useFullPager &&
@@ -2525,17 +2525,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
 
     return Stack(
       children: [
-        if (d > 0.1 && d < 0.9)
-          Positioned(
-            top: topInset + 56,
-            left: 0,
-            right: 0,
-            bottom: controlsBottom,
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => _animateDrawerTo(0.0),
-            ),
-          ),
         // 1. Full-player Top Bar (Minimize | Download/Request, Open | Cast)
         Positioned(
           top: 0,
