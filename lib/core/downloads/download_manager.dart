@@ -175,6 +175,7 @@ class DownloadManager {
   static const String smartDownloadGroup = 'smart_downloads';
 
   final Map<String, Completer<void>> _inFlight = {};
+  final Map<String, CancelToken> _cancelTokens = {};
   final Map<String, DateTime> _lastProgressEmit = {};
   final Dio _smartDio = Dio(
     BaseOptions(
@@ -575,85 +576,56 @@ class DownloadManager {
       'maxCapMb': maxCapMb,
     };
 
-    // Smart downloads stream directly via Dio so they never spawn per-track
-    // Android WorkManager jobs or spam 50+ notifications.
-    if (isSmart) {
-      final partFile = File('$filePath.part');
-      final finalFile = File(filePath);
-      try {
-        await _smartDio.download(
-          resolved.url,
-          partFile.path,
-          options: Options(headers: resolved.headers),
-          onReceiveProgress: (received, total) {
-            if (_detached || total <= 0) return;
-            _setProgress(track.id, (received / total).clamp(0.01, 0.99));
-          },
-        );
-        if (_detached) {
-          if (partFile.existsSync()) await partFile.delete();
-          return;
-        }
-        if (finalFile.existsSync()) await finalFile.delete();
-        await partFile.rename(finalFile.path);
-        await _finalizeFromMeta(metaMap);
-      } catch (e) {
-        if (_detached) return;
-        AppLogger.instance.log('Smart download failed for ${track.title}: $e');
-        _clearProgress(track.id);
-        if (partFile.existsSync()) {
-          try {
-            await partFile.delete();
-          } catch (_) {}
-        }
-      }
-      return;
-    }
-
+    // Stream all downloads directly via Dio with a per-track CancelToken so
+    // manual downloads never get silently dropped by Android WorkManager.
+    final partFile = File('$filePath.part');
+    final finalFile = File(filePath);
+    final cancelToken = CancelToken();
+    _cancelTokens[track.id] = cancelToken;
     try {
-      final permStatus = await FileDownloader().permissions.status(
-        PermissionType.notifications,
+      await _smartDio.download(
+        resolved.url,
+        partFile.path,
+        cancelToken: cancelToken,
+        options: Options(headers: resolved.headers),
+        onReceiveProgress: (received, total) {
+          if (_detached || total <= 0) return;
+          _setProgress(track.id, (received / total).clamp(0.01, 0.99));
+        },
       );
-      if (permStatus != PermissionStatus.granted) {
-        await FileDownloader().permissions.request(
-          PermissionType.notifications,
-        );
-      }
-    } catch (_) {}
-    if (_detached) return;
-    final completer = Completer<void>();
-    _inFlight[track.id] = completer;
-    try {
-      final meta = jsonEncode(metaMap);
-      final task = DownloadTask(
-        taskId: scope.taskId(track.id),
-        url: resolved.url,
-        headers: resolved.headers,
-        filename: filename,
-        directory: scope.directory,
-        updates: Updates.statusAndProgress,
-        allowPause: true,
-        displayName: track.title,
-        metaData: meta,
-      );
-      final enqueued = await FileDownloader().enqueue(task);
       if (_detached) {
-        if (enqueued) await FileDownloader().cancel(task);
+        if (partFile.existsSync()) await partFile.delete();
         return;
       }
-      if (!enqueued) {
-        throw StateError('Failed to enqueue download for ${track.title}');
+      if (finalFile.existsSync()) await finalFile.delete();
+      await partFile.rename(finalFile.path);
+      await _finalizeFromMeta(metaMap);
+    } on DioException catch (e) {
+      if (_detached) return;
+      if (e.type != DioExceptionType.cancel) {
+        AppLogger.instance.log(
+          'Download failed for ${track.title}: $e',
+        );
       }
-      await completer.future;
+      _clearProgress(track.id);
+      if (partFile.existsSync()) {
+        try {
+          await partFile.delete();
+        } catch (_) {}
+      }
     } catch (e) {
       if (_detached) return;
-      debugPrint('Download failed for ${track.title}: $e');
-      _inFlight.remove(track.id);
+      AppLogger.instance.log(
+        'Download failed for ${track.title}: $e',
+      );
       _clearProgress(track.id);
-      final f = File(filePath);
-      if (f.existsSync()) {
-        await f.delete();
+      if (partFile.existsSync()) {
+        try {
+          await partFile.delete();
+        } catch (_) {}
       }
+    } finally {
+      _cancelTokens.remove(track.id);
     }
   }
 
@@ -684,6 +656,7 @@ class DownloadManager {
 
   Future<void> cancelDownload(String trackId) async {
     if (_detached) return;
+    _cancelTokens.remove(trackId)?.cancel('Cancelled by user');
     try {
       await FileDownloader().cancelTaskWithId(scope.taskId(trackId));
     } catch (_) {}

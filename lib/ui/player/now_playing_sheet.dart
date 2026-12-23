@@ -545,7 +545,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
             !miniUsesPager &&
             !track.kind.isLongForm &&
             t >= 0.99 &&
-            d < 0.995 &&
+            d <= 0.01 &&
             playback.queue.length > 1;
         final showMorphArt = !miniUsesPager &&
             !useFullPager &&
@@ -781,9 +781,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                             child: IgnorePointer(
                               ignoring: t > 0.5 && d > 0.52,
                               child: Opacity(
-                                opacity: isLandscape
-                                    ? (1.0 - fullUiOpacity).clamp(0.0, 1.0)
-                                    : 1.0,
+                                opacity: 1.0,
                                 child: isLandscape
                                     ? ClipRRect(
                                         borderRadius: BorderRadius.circular(
@@ -920,6 +918,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                     botColor: botColor,
                                     solidBase: solidBase,
                                     isLight: isLight,
+                                    showArt: t >= 0.98,
                                   )
                                 : _buildFullPlayer(
                                     context,
@@ -2011,6 +2010,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     required Color botColor,
     required Color solidBase,
     required bool isLight,
+    bool showArt = true,
   }) {
     final handler = ref.read(audioHandlerProvider);
     final isLongForm = track.kind.isLongForm;
@@ -2042,6 +2042,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
           child: Stack(
             fit: StackFit.expand,
             children: [
+              if (showArt)
               ShaderMask(
                 blendMode: BlendMode.dstIn,
                 shaderCallback: (bounds) => const LinearGradient(
@@ -2524,6 +2525,17 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
 
     return Stack(
       children: [
+        if (d > 0.1 && d < 0.9)
+          Positioned(
+            top: topInset + 56,
+            left: 0,
+            right: 0,
+            bottom: controlsBottom,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => _animateDrawerTo(0.0),
+            ),
+          ),
         // 1. Full-player Top Bar (Minimize | Download/Request, Open | Cast)
         Positioned(
           top: 0,
@@ -2769,34 +2781,43 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                 if (d > 0.02) ...[
                   Divider(height: 1, color: fg.withValues(alpha: 0.08)),
                   Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset),
-                      child: NotificationListener<OverscrollNotification>(
-                        onNotification: (n) {
-                          if (n.overscroll < -24 &&
-                              _drawerCtrl.value > 0.1 &&
-                              !_drawerCtrl.isAnimating) {
-                            _animateDrawerTo(
-                              _drawerCtrl.value > 0.75 ? kDrawerMidStop : 0.0,
-                            );
-                            return true;
-                          }
-                          return false;
-                        },
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 180),
-                          child: _buildActivePanelWidget(
-                            context,
-                            playback,
-                            handler,
-                            track,
-                            activeTab,
-                            accent,
-                            fg,
-                            fgMuted,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        if (constraints.maxHeight < 64) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset),
+                          child: NotificationListener<OverscrollNotification>(
+                            onNotification: (n) {
+                              if (n.overscroll < -24 &&
+                                  _drawerCtrl.value > 0.1 &&
+                                  !_drawerCtrl.isAnimating) {
+                                _animateDrawerTo(
+                                  _drawerCtrl.value > 0.75
+                                      ? kDrawerMidStop
+                                      : 0.0,
+                                );
+                                return true;
+                              }
+                              return false;
+                            },
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 180),
+                              child: _buildActivePanelWidget(
+                                context,
+                                playback,
+                                handler,
+                                track,
+                                activeTab,
+                                accent,
+                                fg,
+                                fgMuted,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                   ),
                 ] else
