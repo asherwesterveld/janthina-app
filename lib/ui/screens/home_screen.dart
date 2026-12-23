@@ -1407,7 +1407,7 @@ class _ForYouGridSection extends ConsumerWidget {
               'kind': isMix ? 'mix' : 'song',
               'itemId': isMix ? t.mixId! : t.trackIds.first,
             });
-            if (widgetTiles.length >= 27) break;
+            if (widgetTiles.length >= 45) break;
           }
           WidgetsBinding.instance.addPostFrameCallback((_) {
             widgetSync.updateForYouTiles(widgetTiles);
@@ -1647,7 +1647,7 @@ class _ForYouGridSection extends ConsumerWidget {
           );
     if (tiles.isEmpty) return status ?? const SizedBox.shrink();
 
-    final cappedTiles = tiles.length > 27 ? tiles.sublist(0, 27) : tiles;
+    final cappedTiles = tiles.length > 45 ? tiles.sublist(0, 45) : tiles;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1865,7 +1865,7 @@ class _PaginatedForYouGridState extends State<_PaginatedForYouGrid> {
   @override
   void didUpdateWidget(covariant _PaginatedForYouGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final pageCount = (widget.tiles.length / 9).ceil().clamp(1, 3);
+    final pageCount = (widget.tiles.length / 9).ceil().clamp(1, 5);
     if (_page >= pageCount) {
       _page = pageCount - 1;
       if (_controller.hasClients) {
@@ -1885,7 +1885,7 @@ class _PaginatedForYouGridState extends State<_PaginatedForYouGrid> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final pageCount = (widget.tiles.length / 9).ceil().clamp(1, 3);
+    final pageCount = (widget.tiles.length / 9).ceil().clamp(1, 5);
     const gap = 8.0;
     const hPad = 16.0;
     final tileSize =

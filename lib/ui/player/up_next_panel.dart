@@ -137,84 +137,78 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
         !current.isUnowned &&
         ref.read(jellyfinClientProvider).isAuthenticated;
 
+    final scheme = Theme.of(context).colorScheme;
+    final pillStyle = FilledButton.styleFrom(
+      shape: const StadiumBorder(),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      minimumSize: const Size(0, 32),
+      visualDensity: VisualDensity.compact,
+      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      backgroundColor: Colors.white.withValues(alpha: 0.12),
+      foregroundColor: fg,
+    );
+    final activePillStyle = pillStyle.copyWith(
+      backgroundColor: WidgetStatePropertyAll(
+        scheme.primary.withValues(alpha: 0.22),
+      ),
+      foregroundColor: WidgetStatePropertyAll(scheme.primary),
+    );
+
     return Column(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Up Next (${playback.queue.length})',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                  color: fg,
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (canRadio) ...[
+                FilledButton.tonalIcon(
+                  onPressed: () => _recreateRadioFromCurrent(context),
+                  icon: const Icon(Icons.radio_rounded, size: 16),
+                  label: const Text('Recreate'),
+                  style: pillStyle,
                 ),
-              ),
-            ),
-            if (canRadio)
-              TextButton.icon(
-                onPressed: () => _recreateRadioFromCurrent(context),
-                icon: const Icon(Icons.radio_rounded, size: 17),
-                label: const Text('Recreate'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 32),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-            if (playback.hasSleepTimer)
-              TextButton.icon(
+                const SizedBox(width: 8),
+              ],
+              FilledButton.tonalIcon(
                 onPressed: () => showSleepTimerSheet(context, handler, playback),
                 icon: Icon(
-                  Icons.bedtime_rounded,
+                  playback.hasSleepTimer
+                      ? Icons.bedtime_rounded
+                      : Icons.bedtime_outlined,
                   size: 16,
-                  color: Theme.of(context).colorScheme.primary,
                 ),
                 label: Text(
-                  playback.sleepAtEndOfTrack
-                      ? 'End'
-                      : '${(playback.sleepTimerEndsAt!.difference(DateTime.now()).inMinutes + 1).clamp(1, 999)}m',
-                  style: TextStyle(color: Theme.of(context).colorScheme.primary),
+                  playback.hasSleepTimer
+                      ? (playback.sleepAtEndOfTrack
+                          ? 'End'
+                          : '${(playback.sleepTimerEndsAt!.difference(DateTime.now()).inMinutes + 1).clamp(1, 999)}m')
+                      : 'Sleep',
                 ),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 32),
-                  visualDensity: VisualDensity.compact,
-                ),
-              )
-            else
-              IconButton(
-                onPressed: () => showSleepTimerSheet(context, handler, playback),
-                icon: Icon(Icons.bedtime_outlined, size: 18, color: fg),
-                tooltip: 'Sleep Timer',
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                style: playback.hasSleepTimer ? activePillStyle : pillStyle,
               ),
-            if (playback.queue.length > 1)
-              TextButton.icon(
-                onPressed: handler.clearQueueKeepCurrent,
-                icon: const Icon(Icons.clear_all_rounded, size: 17),
-                label: const Text('Clear'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 32),
-                  visualDensity: VisualDensity.compact,
+              if (playback.queue.length > 1) ...[
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  onPressed: handler.clearQueueKeepCurrent,
+                  icon: const Icon(Icons.clear_all_rounded, size: 16),
+                  label: const Text('Clear'),
+                  style: pillStyle,
                 ),
-              ),
-            if (ref.read(jellyfinClientProvider).isAuthenticated)
-              TextButton.icon(
-                onPressed: () => _saveQueueAsPlaylist(context),
-                icon: const Icon(Icons.playlist_add_rounded, size: 17),
-                label: const Text('Save'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 32),
-                  visualDensity: VisualDensity.compact,
+              ],
+              if (ref.read(jellyfinClientProvider).isAuthenticated) ...[
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  onPressed: () => _saveQueueAsPlaylist(context),
+                  icon: const Icon(Icons.playlist_add_rounded, size: 16),
+                  label: const Text('Save'),
+                  style: pillStyle,
                 ),
-              ),
-          ],
+              ],
+            ],
+          ),
         ),
+        const SizedBox(height: 6),
         Expanded(
           child: Stack(
             children: [

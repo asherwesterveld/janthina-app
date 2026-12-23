@@ -99,7 +99,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return '$numStr $word';
     }
 
-    final dlIds = ref.watch(downloadsProvider).items.keys.toSet();
+    final dlItems = ref.watch(downloadsProvider).items.values.toList();
+    final dlIds = dlItems.map((d) => d.trackId).toSet();
     final downloadsOnly = _scope == _LibraryScope.downloads;
 
     if (_scope == _LibraryScope.favorites) {
@@ -121,36 +122,77 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     switch (_category) {
       case _LibraryCategory.songs:
-        final items = (ref.watch(songsProvider).value ?? const <AudioTrack>[])
-            .where((t) => !downloadsOnly || dlIds.contains(t.id));
-        return fmt(items.length, 'song');
+        final count = downloadsOnly
+            ? dlItems.where((d) => d.kind == MediaKind.music).length
+            : (ref.watch(songsProvider).value ?? const <AudioTrack>[]).length;
+        return fmt(count, 'song');
       case _LibraryCategory.albums:
-        final items = (ref.watch(albumsProvider).value ?? const <AlbumItem>[])
-            .where((a) => !downloadsOnly || a.kind == MediaKind.music);
-        return fmt(items.length, 'album');
+        final rawAlbums =
+            ref.watch(albumsProvider).value ?? const <AlbumItem>[];
+        final count = downloadsOnly
+            ? rawAlbums
+                .where(
+                  (a) =>
+                      dlItems.any((d) => d.albumId == a.id || d.trackId == a.id),
+                )
+                .length
+            : rawAlbums.length;
+        return fmt(count, 'album');
       case _LibraryCategory.artists:
-        final items = ref.watch(artistsProvider).value ?? const <ArtistItem>[];
-        return fmt(items.length, 'artist');
+        final rawArtists =
+            ref.watch(artistsProvider).value ?? const <ArtistItem>[];
+        final count = downloadsOnly
+            ? rawArtists
+                .where(
+                  (a) => dlItems.any(
+                    (d) =>
+                        d.artistId == a.id ||
+                        d.artist.toLowerCase() == a.name.toLowerCase(),
+                  ),
+                )
+                .length
+            : rawArtists.length;
+        return fmt(count, 'artist');
       case _LibraryCategory.playlists:
-        final items = ref.watch(playlistsProvider).value ?? const <PlaylistItem>[];
-        return fmt(items.length + 1, 'playlist');
+        final items =
+            ref.watch(playlistsProvider).value ?? const <PlaylistItem>[];
+        final filteredCount = downloadsOnly
+            ? items.where((p) => dlIds.contains(p.id)).length
+            : items.length;
+        final favTracks = ref.watch(favoritesProvider);
+        final includeFavs =
+            !downloadsOnly || favTracks.any((t) => dlIds.contains(t.id));
+        return fmt(filteredCount + (includeFavs ? 1 : 0), 'playlist');
       case _LibraryCategory.books:
-        final items = (ref.watch(audiobooksProvider).value ?? const <AlbumItem>[])
-            .where((b) => !downloadsOnly || dlIds.contains(b.id));
+        final items =
+            (ref.watch(audiobooksProvider).value ?? const <AlbumItem>[])
+                .where((b) => !downloadsOnly || dlIds.contains(b.id));
         return fmt(items.length, 'book');
       case _LibraryCategory.authors:
-        final books = ref.watch(audiobooksProvider).value ?? const <AlbumItem>[];
-        final authors = books
-            .map((b) => b.artist.trim().toLowerCase())
-            .where((a) => a.isNotEmpty)
-            .toSet();
-        return fmt(authors.length, 'author');
+        final books =
+            (ref.watch(audiobooksProvider).value ?? const <AlbumItem>[])
+                .where((b) => !downloadsOnly || dlIds.contains(b.id))
+                .toList();
+        return fmt(_buildAuthorList(books).length, 'author');
       case _LibraryCategory.podcasts:
         final shows = ref.watch(podcastsProvider);
-        return fmt(shows.length, 'show');
+        if (!downloadsOnly) return fmt(shows.length, 'show');
+        final allPodcastEps =
+            ref.watch(allPodcastEpisodesProvider).value ?? const <AudioTrack>[];
+        final count = shows
+            .where(
+              (p) => allPodcastEps.any(
+                (e) =>
+                    (e.album ?? '').toLowerCase() == p.title.toLowerCase() &&
+                    dlIds.contains(e.id),
+              ),
+            )
+            .length;
+        return fmt(count, 'show');
       case _LibraryCategory.episodes:
-        final eps = (ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[])
-            .where((e) => !downloadsOnly || dlIds.contains(e.id));
+        final eps =
+            (ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[])
+                .where((e) => !downloadsOnly || dlIds.contains(e.id));
         return fmt(eps.length, 'episode');
       case null:
         return null;
@@ -862,96 +904,104 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             // Row 3 — Sort & View Bar
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-              child: Row(
-                children: [
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: _showSortSheet,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+              child: Builder(
+                builder: (context) {
+                  final countLabel = _currentItemCountLabel();
+                  return Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Row(
                         children: [
-                          Text(
-                            _sortLabel(_sort),
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: scheme.onSurfaceVariant,
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: _showSortSheet,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 4,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _sortLabel(_sort),
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 18,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 18,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (_scope == _LibraryScope.dislikes) ...[
-                    const Spacer(),
-                    Text(
-                      _currentItemCountLabel() ?? 'Songs only',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ] else ...[
-                    Expanded(
-                      child: Center(
-                        child: _currentItemCountLabel() == null
-                            ? const SizedBox.shrink()
-                            : Text(
-                                _currentItemCountLabel()!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: scheme.onSurfaceVariant,
+                          const Spacer(),
+                          if (_scope == _LibraryScope.dislikes)
+                            Text(
+                              countLabel ?? 'Songs only',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.primary,
+                              ),
+                            )
+                          else ...[
+                            if (_scope == _LibraryScope.requests)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: FilledButton.tonalIcon(
+                                  style: FilledButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                  ),
+                                  onPressed: _showNewRequestDialog,
+                                  icon: const Icon(Icons.add_rounded, size: 16),
+                                  label: const Text(
+                                    'Request',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
                                 ),
                               ),
+                            if (!forceList && _scope != _LibraryScope.bookmarks)
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: _isGridView ? 'List view' : 'Grid view',
+                                icon: Icon(
+                                  _isGridView
+                                      ? Icons.view_list_rounded
+                                      : Icons.grid_view_rounded,
+                                  size: 20,
+                                ),
+                                onPressed: _toggleGridForCurrentView,
+                              ),
+                          ],
+                        ],
                       ),
-                    ),
-                    if (_scope == _LibraryScope.requests)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: FilledButton.tonalIcon(
-                          style: FilledButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
+                      if (countLabel != null && _scope != _LibraryScope.dislikes)
+                        IgnorePointer(
+                          child: Text(
+                            countLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.primary,
                             ),
                           ),
-                          onPressed: _showNewRequestDialog,
-                          icon: const Icon(Icons.add_rounded, size: 16),
-                          label: const Text(
-                            'Request',
-                            style: TextStyle(fontSize: 12),
-                          ),
                         ),
-                      ),
-                    if (!forceList && _scope != _LibraryScope.bookmarks)
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: _isGridView ? 'List view' : 'Grid view',
-                        icon: Icon(
-                          _isGridView
-                              ? Icons.view_list_rounded
-                              : Icons.grid_view_rounded,
-                          size: 20,
-                        ),
-                        onPressed: _toggleGridForCurrentView,
-                      ),
-                  ],
-                ],
+                    ],
+                  );
+                },
               ),
             ),
 
