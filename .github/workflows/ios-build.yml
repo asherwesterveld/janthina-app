@@ -1,0 +1,95 @@
+name: Build iOS
+
+# Trigger manually or on version tags ONLY to conserve free-tier macOS minutes (10x multiplier on private repos).
+on:
+  workflow_dispatch:
+    inputs:
+      upload_testflight:
+        description: 'Build signed IPA and upload to TestFlight (requires Apple signing secrets)'
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - uses: actions/cache@v4
+        with:
+          path: ios/Pods
+          key: pods-${{ runner.os }}-${{ hashFiles('ios/Podfile.lock', 'pubspec.lock') }}
+          restore-keys: pods-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build unsigned iOS app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA (for AltStore / SideStore / Sideloadly)
+        run: |
+          mkdir -p build/ios/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          (cd build/ios/ipa && zip -r ../../../Janthina-unsigned.ipa Payload)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janthina-ios-unsigned
+          path: Janthina-unsigned.ipa
+
+      - name: Build signed IPA (when Apple secrets are configured)
+        if: |
+          (inputs.upload_testflight == true || startsWith(github.ref, 'refs/tags/v')) &&
+          env.HAS_CERT == 'true' && env.HAS_PROFILE == 'true'
+        env:
+          HAS_CERT: ${{ secrets.IOS_P12_BASE64 != '' }}
+          HAS_PROFILE: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 != '' }}
+          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
+          IOS_EXPORT_OPTIONS_PLIST: ${{ secrets.IOS_EXPORT_OPTIONS_PLIST }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          echo "$IOS_P12_BASE64" | base64 --decode -o "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$IOS_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$IOS_PROVISION_PROFILE_BASE64" | base64 --decode -o "$HOME/Library/MobileDevice/Provisioning Profiles/janthina.mobileprovision"
+
+          if [ -n "$IOS_EXPORT_OPTIONS_PLIST" ]; then
+            echo "$IOS_EXPORT_OPTIONS_PLIST" | base64 --decode -o "$RUNNER_TEMP/ExportOptions.plist"
+            flutter build ipa --release --export-options-plist="$RUNNER_TEMP/ExportOptions.plist"
+          else
+            flutter build ipa --release
+          fi
+
+      - name: Upload signed IPA artifact
+        if: |
+          (inputs.upload_testflight == true || startsWith(github.ref, 'refs/tags/v')) &&
+          hashFiles('build/ios/ipa/*.ipa') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: janthina-ios-signed
+          path: build/ios/ipa/*.ipa

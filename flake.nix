@@ -60,6 +60,7 @@
             pkgs.jdk17
             androidComposition.platform-tools
             pkgs.cmake
+            pkgs.just
           ];
         };
       }

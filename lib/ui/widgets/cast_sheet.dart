@@ -1,9 +1,18 @@
+import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/cast/cast_manager.dart';
 import '../../core/providers/app_providers.dart';
 
+const MethodChannel _airPlayChannel =
+    MethodChannel('app.janthina.player/airplay');
+
 void showCastPickerSheet(BuildContext context, WidgetRef ref) {
+  if (Platform.isIOS) {
+    _airPlayChannel.invokeMethod<void>('showAirPlayPicker').catchError((_) {});
+    return;
+  }
   ref.read(castManagerProvider).scanDevices();
   showModalBottomSheet<void>(
     context: context,

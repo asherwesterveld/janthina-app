@@ -155,9 +155,9 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 ## P4 — Git Hosting & CI/CD
 *Remote repos, automated checks, and release pipelines (prerequisite for iOS builds).*
 
-- [ ] Git repository hosting for both `janthina` and `janthina-plugin` (GitHub / Forgejo)
-- [ ] Nix `checks` + local `just check` + pre-deploy test gate in `deploy-to-jellyfin.sh`
-- [ ] Automated CI/CD release builds (Android APK / AAB, Jellyfin plugin ZIP + manifest, **iOS IPA prerequisite**)
+- [ ] Git repository hosting for both `janthina-app` and `janthina-plugin` (GitHub remotes configured; create repos & push)
+- [x] `justfile` + pre-deploy test gate in `deploy-to-jellyfin.sh`
+- [x] Automated CI/CD workflows (Android CI/release, Jellyfin plugin CI/release ZIP + manifest, **manual/tag-only iOS unsigned + signed IPA**)
 - [ ] App ↔ plugin `apiVersion` contract + shared Dart/C# JSON test fixtures; fake-engine/fake-HTTP/controller auth/golden tests
 
 ---
@@ -166,8 +166,8 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 *Bring Janthina to iOS using the CI/CD pipeline from P4.*
 
 - [x] **Bundle ID & full rename** to `app.janthina.player` (Android + iOS)
-- [ ] **iOS Audio & Background**: AVAudioSession config, Lock Screen / Control Center, gapless playback
-- [ ] **AirPlay** picker + iOS Chromecast support
+- [x] **iOS Audio & Background foundations**: `AVAudioSession` playback config, `Info.plist` background modes (`audio`/`fetch`/`processing`), ATS local networking, `Podfile`, display name `Janthina` *(pending live iOS verification)*
+- [x] **AirPlay picker foundation** (`AVRoutePickerView` via method channel from `showCastPickerSheet`); iOS Chromecast support still pending
 - [ ] **iOS Home Screen Widgets** (WidgetKit in SwiftUI)
 - [ ] **iOS Background Refresh** (`BGTaskScheduler`) for podcast feeds & smart downloads
 - [ ] TestFlight / App Store build signing & distribution
