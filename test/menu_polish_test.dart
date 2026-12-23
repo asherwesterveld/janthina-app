@@ -95,6 +95,14 @@ class _FixtureHandler implements AppAudioHandler {
   }
 
   @override
+  final ValueNotifier<List<PodcastAdSegment>> activeAdSegmentsNotifier =
+      ValueNotifier<List<PodcastAdSegment>>(const []);
+
+  @override
+  final ValueNotifier<PodcastAdSegment?> activeManualSkipAdNotifier =
+      ValueNotifier<PodcastAdSegment?>(null);
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

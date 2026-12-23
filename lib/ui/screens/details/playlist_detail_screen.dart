@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/jellyfin_client.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../core/services/offline_mutation_service.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/edge_safe_dismissible.dart';
 import '../../widgets/external_links.dart';
@@ -52,6 +53,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
   bool _loading = true;
   _PlaylistSort _sort = _PlaylistSort.playlistOrder;
   late final JellyfinClient _client;
+  OfflineMutationService? _mutations;
   late final JellyfinSession? _session;
   late final String _playlistId;
   late final ProviderContainer _providers;
@@ -74,6 +76,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
       unawaited(ref.read(favoritesProvider.notifier).refresh());
     } else {
       _client = ref.read(jellyfinClientProvider);
+      try {
+        _mutations = ref.read(offlineMutationServiceProvider);
+      } catch (_) {
+        _mutations = null;
+      }
       _session = _client.session;
       _playlistId = widget.playlist.id;
       _providers = ProviderScope.containerOf(context, listen: false);
@@ -226,9 +233,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
     // always restore the right row, even if the display order changed.
     var synced = true;
     try {
-      synced = await ref
-          .read(offlineMutationServiceProvider)
-          .removeItemsFromPlaylist(_playlistId, [id]);
+      if (_mutations != null) {
+        synced = await _mutations!.removeItemsFromPlaylist(_playlistId, [id]);
+      } else {
+        await _client.removeItemsFromPlaylist(_playlistId, [id]);
+      }
     } catch (_) {
       const message = 'Could not remove track from playlist.';
       if (mounted && _sameSession) {
