@@ -94,7 +94,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 
 ---
 
-## P2 — Jellyfin Companion Plugin (`Jellyfin.Plugin.Janthina`)
+## P2 — Jellyfin Companion Plugin (`Jellyfin.Plugin.Janthina`) (Done)
 *Optional C# Jellyfin plugin detected automatically via `/Janthina/capabilities` — app works 100% without it, lights up extra features when installed.*
 
 - [x] Plugin scaffold (ASP.NET Core controller + SQLite store + `IScheduledTask`)
@@ -105,8 +105,8 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
   - [x] Auto-refreshing "Supermix", "Forgotten Favorites", "On Repeat", "Explore Mix", and Artist/Genre/Decade mixes
 - [x] **Server-Side Management**:
   - [x] Synced app preferences, followed artists, dislikes, & media requests (with Google Sheets sync) across devices
-  - [ ] Curated Home screen sections / server-wide featured playlists
-- [ ] **App page design polish & layout lock-in** (final visual/spacing pass across Home, Library, Search, Album, Artist, Audiobook, Podcast, and Now Playing screens)
+  - [x] Server-side Speed Dial refresh pre-warming & instant disk-cached Mixes / For You / New Releases
+- [x] **App page design polish & layout lock-in** (unified peeking carousels, top bars, podcast episode tiles, and queue sleep timer)
 - [x] **Android Home Screen Widget Polish** (live artwork sync, working background Play/Pause/Favorite, dynamic quick-access tiles)
 - [x] **Custom Janthina Cast Web Receiver (`janthina.app/cast/`) & Media Controls**:
   - [x] Register Cast Receiver App ID (`750848E1`, custom receiver)
@@ -125,8 +125,8 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [x] Isolate `DownloadManager` progress into its own provider and use `.select((s) => s.items.containsKey(id))` per row
 - [x] Incremental `warmSync` (`DateCreated` recent fetch every 2h, full sweep every 24h); split `HomeScreen` into per-section `ConsumerWidget`s
 - [x] Manage `NowPlayingSheet` `PageController`s outside `build()`
-- [x] Plugin `GetMixCatalog` per-user caching (10 min), batched artist lookups, library-query Christmas mix, and async controller actions with `HttpContext.RequestAborted`
-- [x] Android R8 minification & resource shrinking + ProGuard keep rules; skip smart-download background sync in offline mode (remaining: metered/low-battery gating)
+- [x] Plugin `GetMixCatalog` per-user caching (30 min), batched artist lookups, library-query Christmas mix, and async controller actions with `HttpContext.RequestAborted`
+- [x] Android R8 minification & resource shrinking + ProGuard keep rules; unmetered/battery-gated 6h Smart Downloads with single foreground notification
 
 ---
 
@@ -174,11 +174,23 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 
 ---
 
-## P6 — Public Release
+## P6 — Android Auto & CarPlay
+*Dedicated car browsing, voice playback, and safe driver controls.*
+
+- [ ] **Android Auto** `MediaBrowserService` browse tree (For You, Mixes, Playlists, Podcasts Inbox, Audiobooks, Downloads)
+- [ ] **Apple CarPlay** `CPTemplateApplicationSceneDelegate` templates (Now Playing, Tab Bar, List templates)
+- [ ] Voice search & resume playback integration for Android Auto / Siri
+
+---
+
+## P7 — Public Release
 *Serious code review, settings lock-in, first-run experience, and documentation.*
 
 - [ ] **Settings lock-in & first-run experience** (onboarding wizard, server discovery, permission prompts, sensible defaults)
 - [ ] **Documentation & release prep**: `janthina.app` landing page, Jellyfin plugin repo manifest, F-Droid / IzzyOnDroid, Play Store / App Store listings, `LICENSE`, semantic versioning / `CHANGELOG`, and README alignment
+- [ ] **Competitive polish vs. Jellybox / Finamp / Manet / Mornye**:
+  - [ ] **Audio polish**: Lossless / bitrate badge pill, crossfade, optional EQ, and podcast silence-trimming
+  - [ ] **Offline-first mutations**: Queue favorite / playlist edits while offline and sync automatically on reconnect
 - [ ] **Serious Code Review, Robustness & Hygiene**:
   - [ ] Drift schema snapshots (`drift_dev schema dump`) + `SchemaVerifier` migration tests; decide `(serverId, id)` multi-server keying; one-time cleanup of legacy `downloads/*.audio` & `janthina_library_v1.db`
   - [ ] Android release hardening: `key.properties` signing config, R8 + Cast/`audio_service` keep rules, network security config replacing global `usesCleartextTraffic`, and widget background command routing via foreground/media-button intent
@@ -190,8 +202,8 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 
 ---
 
-## P7 — Desktop, Car & Next-Level Discovery
-*Expand Janthina to desktop, cars, large libraries, and next-level recommendations.*
+## P8 — Desktop & Next-Level Discovery
+*Expand Janthina to desktop, large libraries, and next-level recommendations.*
 
 ### Desktop (Linux / macOS / Windows)
 - [ ] Responsive desktop layout (collapsible left rail instead of bottom nav + docked bottom player bar)
@@ -200,11 +212,10 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [ ] Mini-window / system tray mode
 - [ ] Discord Rich Presence (optional)
 
-### Car Integration
-- [ ] **Android Auto** & **CarPlay** integration
-
 ### Next-Level Mixes, `For You` & Multi-Server
 - [ ] **Next-level Mixes & `For You`**: deeper personalization, listening-session adaptation, richer mood/context signals, and curated server-wide featured playlists
+- [ ] **Listening Stats / Year-in-Review ("Wrapped")** powered by the Janthina plugin play-history DB
+- [ ] **Scrobbling**: Last.fm & ListenBrainz integration (plugin or client)
 - [ ] Multi-server / quick account switching
 
 ### Large Library Scaling (10k+ tracks)

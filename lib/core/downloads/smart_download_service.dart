@@ -71,9 +71,32 @@ class SmartDownloadService {
           budgetBytes == null ||
           downloadManager.state.totalBytes < budgetBytes;
 
-      await onProgress?.call(
+      DateTime? lastProgressAt;
+      Future<void> emitProgress({
+        required String title,
+        required String body,
+        int current = 0,
+        int total = 0,
+        bool force = false,
+      }) async {
+        if (onProgress == null) return;
+        final now = DateTime.now();
+        if (!force &&
+            total > 0 &&
+            current > 0 &&
+            current < total &&
+            lastProgressAt != null &&
+            now.difference(lastProgressAt!) < const Duration(milliseconds: 600)) {
+          return;
+        }
+        lastProgressAt = now;
+        await onProgress(title: title, body: body, current: current, total: total);
+      }
+
+      await emitProgress(
         title: 'Smart Downloads',
         body: 'Checking podcast inbox & music...',
+        force: true,
       );
 
       // Phase 1: Podcast inbox episodes (prioritized ahead of smart music)
@@ -100,14 +123,16 @@ class SmartDownloadService {
             return !downloadManager.state.isDownloaded(ep.id) &&
                 !downloadManager.state.isDownloading(ep.id);
           }).toList();
+          var consecutiveFailures = 0;
           for (var i = 0; i < missingPods.length; i++) {
-            if (!hasRoom()) break;
+            if (!hasRoom() || consecutiveFailures >= 3) break;
             final ep = missingPods[i];
-            await onProgress?.call(
+            await emitProgress(
               title: 'Smart Downloads · Podcasts (${i + 1}/${missingPods.length})',
               body: ep.title,
               current: i,
               total: missingPods.length,
+              force: i == 0,
             );
             await downloadManager.downloadTrack(
               ep,
@@ -116,6 +141,9 @@ class SmartDownloadService {
             );
             if (downloadManager.state.isDownloaded(ep.id)) {
               added++;
+              consecutiveFailures = 0;
+            } else {
+              consecutiveFailures++;
             }
           }
         }
@@ -164,14 +192,16 @@ class SmartDownloadService {
         }).toList();
 
         var musicAdded = 0;
+        var consecutiveFailures = 0;
         for (var i = 0; i < missingMusic.length; i++) {
-          if (musicAdded >= musicCap || !hasRoom()) break;
+          if (musicAdded >= musicCap || !hasRoom() || consecutiveFailures >= 3) break;
           final track = missingMusic[i];
-          await onProgress?.call(
+          await emitProgress(
             title: 'Smart Downloads · Music (${i + 1}/${missingMusic.length})',
             body: '${track.title} · ${track.artist}',
             current: i,
             total: missingMusic.length,
+            force: i == 0 || i == missingMusic.length - 1,
           );
           await downloadManager.downloadTrack(
             track,
@@ -181,6 +211,9 @@ class SmartDownloadService {
           if (downloadManager.state.isDownloaded(track.id)) {
             added++;
             musicAdded++;
+            consecutiveFailures = 0;
+          } else {
+            consecutiveFailures++;
           }
         }
       }

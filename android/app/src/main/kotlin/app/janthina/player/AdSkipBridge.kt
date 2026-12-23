@@ -97,6 +97,8 @@ object AdSkipBridge {
     private var activeSweepDeferred: CompletableDeferred<Boolean>? = null
     @Volatile
     private var activeSmartDlDeferred: CompletableDeferred<Boolean>? = null
+    @Volatile
+    private var lastSmartDlNotifyMs = 0L
     private val sttMutex = Mutex()
     private var cachedRecognizer: com.google.mlkit.genai.speechrecognition.SpeechRecognizer? = null
     private var cachedRecognizerMode: String? = null
@@ -598,13 +600,18 @@ object AdSkipBridge {
                     val body = call.argument<String>("body") ?: ""
                     val current = call.argument<Int>("current") ?: 0
                     val total = call.argument<Int>("total") ?: 0
-                    try {
-                        val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                        mgr.notify(
-                            NOTIF_ID_SMART_DL,
-                            buildSmartDownloadNotification(ctx, title, body, current, total),
-                        )
-                    } catch (_: Throwable) {
+                    val now = System.currentTimeMillis()
+                    val force = total == 0 || current == 0 || current >= total
+                    if (force || now - lastSmartDlNotifyMs >= 400L) {
+                        lastSmartDlNotifyMs = now
+                        try {
+                            val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                            mgr.notify(
+                                NOTIF_ID_SMART_DL,
+                                buildSmartDownloadNotification(ctx, title, body, current, total),
+                            )
+                        } catch (_: Throwable) {
+                        }
                     }
                 }
                 result.success(true)

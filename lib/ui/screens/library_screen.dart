@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/app_database.dart' show Bookmark;
@@ -89,6 +90,71 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _setSortForCurrentView(_LibrarySort next) {
     setState(() => _sortsByKey[_viewKey] = next);
     unawaited(ref.read(appStorageProvider).saveLibrarySort(_viewKey, next.name));
+  }
+
+  String? _currentItemCountLabel() {
+    String fmt(int n, String singular, [String? plural]) {
+      final numStr = NumberFormat.decimalPattern().format(n);
+      final word = n == 1 ? singular : (plural ?? '${singular}s');
+      return '$numStr $word';
+    }
+
+    final dlIds = ref.watch(downloadsProvider).items.keys.toSet();
+    final downloadsOnly = _scope == _LibraryScope.downloads;
+
+    if (_scope == _LibraryScope.favorites) {
+      final favs = ref.watch(favoritesProvider);
+      return fmt(favs.length, 'favorite');
+    }
+    if (_scope == _LibraryScope.bookmarks) {
+      final marks = ref.watch(allBookmarksProvider).value;
+      return marks == null ? null : fmt(marks.length, 'bookmark');
+    }
+    if (_scope == _LibraryScope.requests) {
+      final reqs = ref.watch(mediaRequestsProvider);
+      return fmt(reqs.length, 'request');
+    }
+    if (_scope == _LibraryScope.dislikes) {
+      final ex = ref.watch(excludedRecommendationsProvider);
+      return fmt(ex.length, 'dislike');
+    }
+
+    switch (_category) {
+      case _LibraryCategory.songs:
+        final items = (ref.watch(songsProvider).value ?? const <AudioTrack>[])
+            .where((t) => !downloadsOnly || dlIds.contains(t.id));
+        return fmt(items.length, 'song');
+      case _LibraryCategory.albums:
+        final items = (ref.watch(albumsProvider).value ?? const <AlbumItem>[])
+            .where((a) => !downloadsOnly || a.kind == MediaKind.music);
+        return fmt(items.length, 'album');
+      case _LibraryCategory.artists:
+        final items = ref.watch(artistsProvider).value ?? const <ArtistItem>[];
+        return fmt(items.length, 'artist');
+      case _LibraryCategory.playlists:
+        final items = ref.watch(playlistsProvider).value ?? const <PlaylistItem>[];
+        return fmt(items.length + 1, 'playlist');
+      case _LibraryCategory.books:
+        final items = (ref.watch(audiobooksProvider).value ?? const <AlbumItem>[])
+            .where((b) => !downloadsOnly || dlIds.contains(b.id));
+        return fmt(items.length, 'book');
+      case _LibraryCategory.authors:
+        final books = ref.watch(audiobooksProvider).value ?? const <AlbumItem>[];
+        final authors = books
+            .map((b) => b.artist.trim().toLowerCase())
+            .where((a) => a.isNotEmpty)
+            .toSet();
+        return fmt(authors.length, 'author');
+      case _LibraryCategory.podcasts:
+        final shows = ref.watch(podcastsProvider);
+        return fmt(shows.length, 'show');
+      case _LibraryCategory.episodes:
+        final eps = (ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[])
+            .where((e) => !downloadsOnly || dlIds.contains(e.id));
+        return fmt(eps.length, 'episode');
+      case null:
+        return null;
+    }
   }
 
   void _toggleGridForCurrentView() {
@@ -827,16 +893,32 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       ),
                     ),
                   ),
-                  const Spacer(),
-                  if (_scope == _LibraryScope.dislikes)
+                  if (_scope == _LibraryScope.dislikes) ...[
+                    const Spacer(),
                     Text(
-                      'Songs only',
+                      _currentItemCountLabel() ?? 'Songs only',
                       style: TextStyle(
                         fontSize: 12,
                         color: scheme.onSurfaceVariant,
                       ),
-                    )
-                  else ...[
+                    ),
+                  ] else ...[
+                    Expanded(
+                      child: Center(
+                        child: _currentItemCountLabel() == null
+                            ? const SizedBox.shrink()
+                            : Text(
+                                _currentItemCountLabel()!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                      ),
+                    ),
                     if (_scope == _LibraryScope.requests)
                       Padding(
                         padding: const EdgeInsets.only(right: 6),

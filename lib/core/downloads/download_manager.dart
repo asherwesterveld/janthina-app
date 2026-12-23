@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
+import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../api/stream_resolver.dart';
+import '../logging/app_logger.dart';
 import '../models/media_models.dart';
 import '../storage/app_database.dart' show DownloadsCompanion;
 import '../storage/library_db.dart';
@@ -170,8 +172,16 @@ class DownloadManager {
       ValueNotifier<DownloadsState>(const DownloadsState());
   final ValueNotifier<Map<String, double>> progressNotifier =
       ValueNotifier<Map<String, double>>(const {});
+  static const String smartDownloadGroup = 'smart_downloads';
+
   final Map<String, Completer<void>> _inFlight = {};
   final Map<String, DateTime> _lastProgressEmit = {};
+  final Dio _smartDio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 120),
+    ),
+  );
 
   DownloadsState get state => stateNotifier.value;
   Map<String, double> get progress => progressNotifier.value;
@@ -327,6 +337,9 @@ class DownloadManager {
           '{displayName}',
         ),
         progressBar: true,
+      );
+      FileDownloader().configureNotificationForGroup(
+        smartDownloadGroup,
       );
       await FileDownloader().trackTasks();
       FileDownloader().registerCallbacks(
@@ -546,6 +559,57 @@ class DownloadManager {
 
     if (_detached) return;
     _setProgress(track.id, 0.01);
+
+    final metaMap = <String, dynamic>{
+      'trackId': track.id,
+      'title': track.title,
+      'artist': track.artist,
+      'album': track.album,
+      'albumId': track.albumId,
+      'artistId': track.artistId,
+      'artworkUrl': track.artworkUrl,
+      'relativePath': relativePath,
+      'kind': track.kind.name,
+      'durationMs': track.duration.inMilliseconds,
+      'isSmart': isSmart,
+      'maxCapMb': maxCapMb,
+    };
+
+    // Smart downloads stream directly via Dio so they never spawn per-track
+    // Android WorkManager jobs or spam 50+ notifications.
+    if (isSmart) {
+      final partFile = File('$filePath.part');
+      final finalFile = File(filePath);
+      try {
+        await _smartDio.download(
+          resolved.url,
+          partFile.path,
+          options: Options(headers: resolved.headers),
+          onReceiveProgress: (received, total) {
+            if (_detached || total <= 0) return;
+            _setProgress(track.id, (received / total).clamp(0.01, 0.99));
+          },
+        );
+        if (_detached) {
+          if (partFile.existsSync()) await partFile.delete();
+          return;
+        }
+        if (finalFile.existsSync()) await finalFile.delete();
+        await partFile.rename(finalFile.path);
+        await _finalizeFromMeta(metaMap);
+      } catch (e) {
+        if (_detached) return;
+        AppLogger.instance.log('Smart download failed for ${track.title}: $e');
+        _clearProgress(track.id);
+        if (partFile.existsSync()) {
+          try {
+            await partFile.delete();
+          } catch (_) {}
+        }
+      }
+      return;
+    }
+
     try {
       final permStatus = await FileDownloader().permissions.status(
         PermissionType.notifications,
@@ -560,20 +624,7 @@ class DownloadManager {
     final completer = Completer<void>();
     _inFlight[track.id] = completer;
     try {
-      final meta = jsonEncode({
-        'trackId': track.id,
-        'title': track.title,
-        'artist': track.artist,
-        'album': track.album,
-        'albumId': track.albumId,
-        'artistId': track.artistId,
-        'artworkUrl': track.artworkUrl,
-        'relativePath': relativePath,
-        'kind': track.kind.name,
-        'durationMs': track.duration.inMilliseconds,
-        'isSmart': isSmart,
-        'maxCapMb': maxCapMb,
-      });
+      final meta = jsonEncode(metaMap);
       final task = DownloadTask(
         taskId: scope.taskId(track.id),
         url: resolved.url,
