@@ -1185,24 +1185,31 @@ class _MediaContextMenuSheetState
 
     final pinCandidate = _buildPinnedItem();
 
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.78,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(2),
+    return MediaQuery.removePadding(
+      context: context,
+      removeLeft: true,
+      removeRight: true,
+      child: SafeArea(
+        top: false,
+        left: false,
+        right: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            Padding(
+              Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
               child: Row(
                 children: [
@@ -1271,6 +1278,7 @@ class _MediaContextMenuSheetState
             ),
           ],
         ),
+      ),
       ),
     );
   }

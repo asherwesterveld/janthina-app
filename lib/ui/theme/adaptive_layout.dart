@@ -96,7 +96,7 @@ class AdaptiveLayout {
     double maxWidth, {
     double spacing = 12,
     bool bookAspect = false,
-    double textAllowance = 58,
+    double textAllowance = 68,
   }) {
     final safeWidth = math.max(180.0, maxWidth);
     final cols = ((safeWidth + spacing) / (180 + spacing)).ceil().clamp(3, 6);

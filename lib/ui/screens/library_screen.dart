@@ -584,11 +584,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => SafeArea(
-        top: false,
-        left: false,
-        right: false,
-        child: SingleChildScrollView(
+      builder: (ctx) => MediaQuery.removePadding(
+        context: ctx,
+        removeLeft: true,
+        removeRight: true,
+        child: SafeArea(
+          top: false,
+          left: false,
+          right: false,
+          child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -617,6 +621,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -628,11 +633,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => SafeArea(
-        top: false,
-        left: false,
-        right: false,
-        child: Padding(
+      builder: (ctx) => MediaQuery.removePadding(
+        context: ctx,
+        removeLeft: true,
+        removeRight: true,
+        child: SafeArea(
+          top: false,
+          left: false,
+          right: false,
+          child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -658,6 +667,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

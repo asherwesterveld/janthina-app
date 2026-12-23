@@ -264,8 +264,15 @@ Future<void> showAddToPlaylistSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (ctx) => SafeArea(
-      child: Consumer(
+    builder: (ctx) => MediaQuery.removePadding(
+      context: ctx,
+      removeLeft: true,
+      removeRight: true,
+      child: SafeArea(
+        top: false,
+        left: false,
+        right: false,
+        child: Consumer(
         builder: (ctx, sheetRef, _) {
           final playlistsAsync = sheetRef.watch(playlistsProvider);
           return Column(
@@ -432,6 +439,7 @@ Future<void> showAddToPlaylistSheet(
           );
         },
       ),
+      ),
     ),
   );
 }
@@ -455,8 +463,15 @@ void showOpenInAnotherAppSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (ctx) => SafeArea(
-      child: ConstrainedBox(
+    builder: (ctx) => MediaQuery.removePadding(
+      context: ctx,
+      removeLeft: true,
+      removeRight: true,
+      child: SafeArea(
+        top: false,
+        left: false,
+        right: false,
+        child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
         ),
@@ -511,6 +526,7 @@ void showOpenInAnotherAppSheet(
             ),
           ],
         ),
+      ),
       ),
     ),
   );
@@ -751,8 +767,15 @@ void showEpisodeDetailsSheet(
       initialChildSize: 0.6,
       maxChildSize: 0.9,
       minChildSize: 0.35,
-      builder: (_, scrollCtrl) => SafeArea(
-        child: ListView(
+      builder: (innerCtx, scrollCtrl) => MediaQuery.removePadding(
+        context: innerCtx,
+        removeLeft: true,
+        removeRight: true,
+        child: SafeArea(
+          top: false,
+          left: false,
+          right: false,
+          child: ListView(
           controller: scrollCtrl,
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
           children: [
@@ -829,6 +852,7 @@ void showEpisodeDetailsSheet(
             ),
           ],
         ),
+      ),
       ),
     ),
   );

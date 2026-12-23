@@ -2118,11 +2118,11 @@ Invalid line without timestamp
 
       final libPhone = AdaptiveLayout.libraryGridMetrics(358);
       expect(libPhone.crossAxisCount, 3);
-      expect(libPhone.mainAxisExtent, libPhone.tileWidth + 58);
+      expect(libPhone.mainAxisExtent, libPhone.tileWidth + 68);
 
       final libTablet = AdaptiveLayout.libraryGridMetrics(1070);
       expect(libTablet.crossAxisCount, 6);
-      expect(libTablet.mainAxisExtent, libTablet.tileWidth + 58);
+      expect(libTablet.mainAxisExtent, libTablet.tileWidth + 68);
     });
   });
 }

@@ -143,11 +143,15 @@ void showAccountSheet(
       builder: (_, cRef, _) {
         final settings = cRef.watch(settingsProvider);
         final scheme = Theme.of(ctx).colorScheme;
-        return SafeArea(
-          top: false,
-          left: false,
-          right: false,
-          child: SingleChildScrollView(
+        return MediaQuery.removePadding(
+          context: ctx,
+          removeLeft: true,
+          removeRight: true,
+          child: SafeArea(
+            top: false,
+            left: false,
+            right: false,
+            child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -246,6 +250,7 @@ void showAccountSheet(
                   ),
               ],
             ),
+          ),
           ),
         );
       },

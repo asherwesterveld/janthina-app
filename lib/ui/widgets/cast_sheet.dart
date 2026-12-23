@@ -63,8 +63,15 @@ class _CastPickerBody extends ConsumerWidget {
 
     final connected = castState.connectedDevice;
 
-    return SafeArea(
-      child: SizedBox(
+    return MediaQuery.removePadding(
+      context: context,
+      removeLeft: true,
+      removeRight: true,
+      child: SafeArea(
+        top: false,
+        left: false,
+        right: false,
+        child: SizedBox(
         height: sheetHeight,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -251,6 +258,7 @@ class _CastPickerBody extends ConsumerWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

@@ -708,8 +708,15 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
+    return MediaQuery.removePadding(
+      context: context,
+      removeLeft: true,
+      removeRight: true,
+      child: SafeArea(
+        top: false,
+        left: false,
+        right: false,
+        child: Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom + 12,
           top: 12,
@@ -839,6 +846,7 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

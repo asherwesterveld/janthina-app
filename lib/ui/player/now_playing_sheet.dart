@@ -458,6 +458,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final layout = AdaptiveLayout.of(context);
     final isLandscape = layout.isLandscape;
+    if (isLandscape && _drawerCtrl.value > 0.0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _drawerCtrl.value > 0.0) {
+          _drawerCtrl.value = 0.0;
+        }
+      });
+    }
     final hasBottomNav = widget.bottomNavHeight > 0;
     final collapsedInset = hasBottomNav ? 0.0 : bottomInset;
     final effectiveMinHeight = widget.minHeight + collapsedInset;
@@ -481,7 +488,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
       builder: (context, _) {
         final t = widget.controller.value;
         final d = _drawerCtrl.value;
-        final showLandscapeTwoPane = isLandscape && t >= 0.85;
+        final showLandscapeTwoPane = isLandscape;
         final currentHeight = lerpDouble(effectiveMinHeight, screenHeight, t)!;
         final bottomOffset = hasBottomNav
             ? lerpDouble(widget.bottomNavHeight + bottomInset, 0, t)!
@@ -534,16 +541,15 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final artRadius = lerpDouble(4.0, drawerArtRadius, t)!;
         final miniUsesPager =
             t <= 0.001 && !track.kind.isLongForm && playback.queue.length > 1;
-        final useFullPager = !showLandscapeTwoPane &&
+        final useFullPager = !isLandscape &&
             !miniUsesPager &&
             !track.kind.isLongForm &&
-            t >= 0.999 &&
+            t >= 0.99 &&
             d < 0.995 &&
             playback.queue.length > 1;
-        final showMorphArt = !showLandscapeTwoPane &&
-            !miniUsesPager &&
+        final showMorphArt = !miniUsesPager &&
             !useFullPager &&
-            (t < 0.99 || d < 0.995);
+            (isLandscape ? (t > 0.001 && t < 0.98) : (t < 0.99 || d < 0.995));
 
         // Faster dim for non-cover full-player UI when minimizing
         final fullUiOpacity = ((t - 0.55) / 0.45).clamp(0.0, 1.0);
@@ -570,7 +576,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     return;
                   }
                   _ignoreDrawerDrag = false;
-                  if (widget.controller.value < 0.99) {
+                  if (isLandscape) {
+                    _dragMode = _VerticalDragMode.sheet;
+                  } else if (widget.controller.value < 0.99) {
                     _dragMode = _VerticalDragMode.sheet;
                   } else if (_drawerCtrl.value > 0.01) {
                     _dragMode = _VerticalDragMode.drawer;
@@ -758,78 +766,138 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                           )
                         else if (showMorphArt)
                           Positioned(
-                            left: artLeft,
-                            top: artTop,
-                            width: artSize,
-                            height: artSize,
+                            left: isLandscape
+                                ? lerpDouble(miniArtLeft, 0.0, t)!
+                                : artLeft,
+                            top: isLandscape
+                                ? lerpDouble(miniArtTop, 0.0, t)!
+                                : artTop,
+                            width: isLandscape
+                                ? lerpDouble(miniArtSize, screenWidth * 0.48, t)!
+                                : artSize,
+                            height: isLandscape
+                                ? lerpDouble(miniArtSize, screenHeight, t)!
+                                : artSize,
                             child: IgnorePointer(
                               ignoring: t > 0.5 && d > 0.52,
-                              child: _SpokenWordSwipeWrapper(
-                                enabled: t > 0.9 && track.kind.isLongForm,
-                                accent: accent,
-                                fg: fg,
-                                onBack10: () => _backTenSeconds(handler),
-                                onForward30: () => _forwardThirtySeconds(handler),
-                                child: GestureDetector(
-                                  onTap: t < 0.5 ? _expand : null,
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(
-                                            artRadius,
-                                          ),
-                                          boxShadow: t > 0.25 &&
-                                                  midProgress < 0.95
-                                              ? [
-                                                  BoxShadow(
-                                                    color: Colors.black
-                                                        .withValues(
-                                                      alpha: 0.35 *
-                                                          t *
-                                                          (1.0 - midProgress),
-                                                    ),
-                                                    blurRadius: 28 *
-                                                        t *
-                                                        (1.0 - midProgress),
-                                                    offset: Offset(
-                                                      0,
-                                                      14 *
-                                                          t *
-                                                          (1.0 - midProgress),
-                                                    ),
-                                                  ),
-                                                ]
-                                              : null,
+                              child: Opacity(
+                                opacity: isLandscape
+                                    ? (1.0 - fullUiOpacity).clamp(0.0, 1.0)
+                                    : 1.0,
+                                child: isLandscape
+                                    ? ClipRRect(
+                                        borderRadius: BorderRadius.circular(
+                                          lerpDouble(4.0, 0.0, t)!,
                                         ),
-                                        child: GrayscaleIf(
-                                          enabled: track.isUnowned,
-                                          child: ArtworkImage(
-                                            key: ValueKey('morph_${track.id}'),
-                                            url: highResArtworkUrl(
-                                              track.artworkUrl,
+                                        child: FittedBox(
+                                          fit: BoxFit.cover,
+                                          child: GrayscaleIf(
+                                            enabled: track.isUnowned,
+                                            child: ArtworkImage(
+                                              key: ValueKey(
+                                                'land_morph_${track.id}',
+                                              ),
+                                              url: highResArtworkUrl(
+                                                track.artworkUrl,
+                                              ),
+                                              size: math.max(
+                                                lerpDouble(
+                                                  miniArtSize,
+                                                  screenWidth * 0.48,
+                                                  t,
+                                                )!,
+                                                lerpDouble(
+                                                  miniArtSize,
+                                                  screenHeight,
+                                                  t,
+                                                )!,
+                                              ),
+                                              radius: 0,
+                                              kind: track.kind,
+                                              fadeInDuration: Duration.zero,
+                                              cacheWidth: 1024,
                                             ),
-                                            size: artSize,
-                                            radius: artRadius,
-                                            kind: track.kind,
-                                            fadeInDuration: Duration.zero,
-                                            cacheWidth: 1024,
+                                          ),
+                                        ),
+                                      )
+                                    : _SpokenWordSwipeWrapper(
+                                        enabled:
+                                            t > 0.9 && track.kind.isLongForm,
+                                        accent: accent,
+                                        fg: fg,
+                                        onBack10: () =>
+                                            _backTenSeconds(handler),
+                                        onForward30: () =>
+                                            _forwardThirtySeconds(handler),
+                                        child: GestureDetector(
+                                          onTap: t < 0.5 ? _expand : null,
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                    artRadius,
+                                                  ),
+                                                  boxShadow: t > 0.25 &&
+                                                          midProgress < 0.95
+                                                      ? [
+                                                          BoxShadow(
+                                                            color: Colors.black
+                                                                .withValues(
+                                                              alpha: 0.35 *
+                                                                  t *
+                                                                  (1.0 -
+                                                                      midProgress),
+                                                            ),
+                                                            blurRadius: 28 *
+                                                                t *
+                                                                (1.0 -
+                                                                    midProgress),
+                                                            offset: Offset(
+                                                              0,
+                                                              14 *
+                                                                  t *
+                                                                  (1.0 -
+                                                                      midProgress),
+                                                            ),
+                                                          ),
+                                                        ]
+                                                      : null,
+                                                ),
+                                                child: GrayscaleIf(
+                                                  enabled: track.isUnowned,
+                                                  child: ArtworkImage(
+                                                    key: ValueKey(
+                                                      'morph_${track.id}',
+                                                    ),
+                                                    url: highResArtworkUrl(
+                                                      track.artworkUrl,
+                                                    ),
+                                                    size: artSize,
+                                                    radius: artRadius,
+                                                    kind: track.kind,
+                                                    fadeInDuration:
+                                                        Duration.zero,
+                                                    cacheWidth: 1024,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (t > 0.85 &&
+                                                  track.kind.isLongForm &&
+                                                  playback.completedLongFormTrack
+                                                          ?.id ==
+                                                      track.id)
+                                                _buildSuggestedNextOverlay(
+                                                  context,
+                                                  track,
+                                                  artRadius,
+                                                ),
+                                            ],
                                           ),
                                         ),
                                       ),
-                                      if (t > 0.85 &&
-                                          track.kind.isLongForm &&
-                                          playback.completedLongFormTrack?.id ==
-                                              track.id)
-                                        _buildSuggestedNextOverlay(
-                                          context,
-                                          track,
-                                          artRadius,
-                                        ),
-                                    ],
-                                  ),
-                                ),
                               ),
                             ),
                           ),
@@ -1982,28 +2050,67 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                 ).createShader(bounds),
                 child: ClipRect(
                   child: LayoutBuilder(
-                    builder: (context, c) => _SpokenWordSwipeWrapper(
-                      enabled: isLongForm,
-                      accent: accent,
-                      fg: fg,
-                      onBack10: () => _backTenSeconds(handler),
-                      onForward30: () => _forwardThirtySeconds(handler),
-                      child: FittedBox(
-                        fit: BoxFit.cover,
-                        child: GrayscaleIf(
-                          enabled: track.isUnowned,
-                          child: ArtworkImage(
-                            key: ValueKey('land_art_${track.id}'),
-                            url: highResArtworkUrl(track.artworkUrl),
-                            size: math.max(c.maxWidth, c.maxHeight),
-                            radius: 0,
-                            kind: track.kind,
-                            fadeInDuration: Duration.zero,
-                            cacheWidth: 1024,
-                          ),
-                        ),
-                      ),
-                    ),
+                    builder: (context, c) =>
+                        (!isLongForm && playback.queue.length > 1)
+                            ? _SyncedQueuePager(
+                                key: ValueKey(
+                                  'land_pv_${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}',
+                                ),
+                                currentIndex: playback.currentIndex,
+                                currentTrackId: playback.currentTrack?.id,
+                                itemCount: playback.queue.length,
+                                onUserPageSettled: handler.jumpToQueueIndex,
+                                itemBuilder: (context, idx) {
+                                  final qTrack = playback.queue[idx];
+                                  return KeyedSubtree(
+                                    key: ValueKey(
+                                      'land_art_${qTrack.id}_$idx',
+                                    ),
+                                    child: FittedBox(
+                                      fit: BoxFit.cover,
+                                      child: GrayscaleIf(
+                                        enabled: qTrack.isUnowned,
+                                        child: ArtworkImage(
+                                          url: highResArtworkUrl(
+                                            qTrack.artworkUrl,
+                                          ),
+                                          size: math.max(
+                                            c.maxWidth,
+                                            c.maxHeight,
+                                          ),
+                                          radius: 0,
+                                          kind: qTrack.kind,
+                                          fadeInDuration: Duration.zero,
+                                          cacheWidth: 1024,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              )
+                            : _SpokenWordSwipeWrapper(
+                                enabled: isLongForm,
+                                accent: accent,
+                                fg: fg,
+                                onBack10: () => _backTenSeconds(handler),
+                                onForward30: () =>
+                                    _forwardThirtySeconds(handler),
+                                child: FittedBox(
+                                  fit: BoxFit.cover,
+                                  child: GrayscaleIf(
+                                    enabled: track.isUnowned,
+                                    child: ArtworkImage(
+                                      key: ValueKey('land_art_${track.id}'),
+                                      url: highResArtworkUrl(track.artworkUrl),
+                                      size: math.max(c.maxWidth, c.maxHeight),
+                                      radius: 0,
+                                      kind: track.kind,
+                                      fadeInDuration: Duration.zero,
+                                      cacheWidth: 1024,
+                                    ),
+                                  ),
+                                ),
+                              ),
                   ),
                 ),
               ),
@@ -2616,10 +2723,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                           onTap: () {
                             if (d < 0.1) {
                               _animateDrawerTo(kDrawerMidStop);
-                            } else if (d < 0.75) {
-                              _animateDrawerTo(1.0);
                             } else {
-                              _animateDrawerTo(kDrawerMidStop);
+                              _animateDrawerTo(0.0);
                             }
                           },
                           child: Padding(
@@ -2666,17 +2771,30 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   Expanded(
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 180),
-                        child: _buildActivePanelWidget(
-                          context,
-                          playback,
-                          handler,
-                          track,
-                          activeTab,
-                          accent,
-                          fg,
-                          fgMuted,
+                      child: NotificationListener<OverscrollNotification>(
+                        onNotification: (n) {
+                          if (n.overscroll < -24 &&
+                              _drawerCtrl.value > 0.1 &&
+                              !_drawerCtrl.isAnimating) {
+                            _animateDrawerTo(
+                              _drawerCtrl.value > 0.75 ? kDrawerMidStop : 0.0,
+                            );
+                            return true;
+                          }
+                          return false;
+                        },
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 180),
+                          child: _buildActivePanelWidget(
+                            context,
+                            playback,
+                            handler,
+                            track,
+                            activeTab,
+                            accent,
+                            fg,
+                            fgMuted,
+                          ),
                         ),
                       ),
                     ),
@@ -2830,8 +2948,15 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         builder: (ctx, setModalState) {
           final accent = Theme.of(ctx).colorScheme.primary;
           final fraction = ((speed - 0.5) / 2.5).clamp(0.0, 1.0);
-          return SafeArea(
-            child: Padding(
+          return MediaQuery.removePadding(
+            context: ctx,
+            removeLeft: true,
+            removeRight: true,
+            child: SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -2959,6 +3084,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                 ],
               ),
             ),
+            ),
           );
         },
       ),
@@ -2977,11 +3103,15 @@ void showSleepTimerSheet(
     context: context,
     useRootNavigator: true,
     constraints: modalSheetConstraints(context),
-    builder: (ctx) => SafeArea(
-      top: false,
-      left: false,
-      right: false,
-      child: Column(
+    builder: (ctx) => MediaQuery.removePadding(
+      context: ctx,
+      removeLeft: true,
+      removeRight: true,
+      child: SafeArea(
+        top: false,
+        left: false,
+        right: false,
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const ListTile(
@@ -3021,6 +3151,7 @@ void showSleepTimerSheet(
             ),
         ],
       ),
+    ),
     ),
   );
 }
