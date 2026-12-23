@@ -19,10 +19,13 @@ import 'package:janthina/core/models/app_settings.dart';
 import 'package:janthina/core/models/media_models.dart';
 import 'package:janthina/core/plugin/janthina_plugin_client.dart';
 import 'package:janthina/core/podcasts/podcast_service.dart';
+import 'package:janthina/core/services/offline_mutation_service.dart';
 import 'package:janthina/core/storage/app_database.dart';
 import 'package:janthina/core/storage/app_storage.dart';
 import 'package:janthina/core/storage/library_db.dart';
 import 'package:janthina/ui/player/now_playing_sheet.dart';
+import 'package:janthina/ui/player/track_details_panel.dart'
+    show classifyAudioQuality;
 import 'package:janthina/ui/screens/search_screen.dart';
 import 'package:just_audio/just_audio.dart' show LoopMode;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1893,6 +1896,178 @@ Invalid line without timestamp
       expect(capExplicit.apiVersion, 2);
     });
   });
+  group('Offline mutations & audio quality classification', () {
+    test('classifyAudioQuality distinguishes Hi-Res, Lossless, Lossy, and null', () {
+      expect(classifyAudioQuality(null), isNull);
+      expect(
+        classifyAudioQuality(const TrackFileDetails(codec: 'flac', bitDepth: 24, sampleRateHz: 96000)),
+        'Hi-Res Lossless',
+      );
+      expect(
+        classifyAudioQuality(const TrackFileDetails(codec: 'flac', bitDepth: 16, sampleRateHz: 44100)),
+        'Lossless',
+      );
+      expect(
+        classifyAudioQuality(const TrackFileDetails(codec: 'pcm_s16le', bitDepth: 16, sampleRateHz: 44100)),
+        'Lossless',
+      );
+      expect(
+        classifyAudioQuality(const TrackFileDetails(codec: 'opus', bitrateKbps: 192)),
+        'Lossy',
+      );
+    });
+
+    test('LibraryDb PendingMutations deduplicates toggle_favorite and orders FIFO', () async {
+      final rawDb = AppDatabase(NativeDatabase.memory());
+      final db = LibraryDb.forTesting(rawDb);
+      addTearDown(db.close);
+
+      await db.upsertTracks(const [
+        AudioTrack(
+          id: 't1',
+          title: 'Track 1',
+          artist: 'Artist',
+          kind: MediaKind.music,
+        ),
+      ]);
+      await db.setTrackFavorite('t1', true);
+      final tracks = await db.getTracks();
+      expect(tracks.first.isFavorite, isTrue);
+
+      await db.enqueuePendingMutation('toggle_favorite', {
+        'itemId': 't1',
+        'makeFavorite': true,
+      });
+      await db.enqueuePendingMutation('add_to_playlist', {
+        'playlistId': 'pl1',
+        'itemIds': ['t1'],
+      });
+      await db.enqueuePendingMutation('toggle_favorite', {
+        'itemId': 't1',
+        'makeFavorite': false,
+      });
+
+      final rows = await db.getPendingMutations();
+      expect(rows.length, 2);
+      expect(rows[0].type, 'add_to_playlist');
+      expect(rows[1].type, 'toggle_favorite');
+      expect(jsonDecode(rows[1].payloadJson)['makeFavorite'], isFalse);
+
+      await db.deletePendingMutation(rows[0].id);
+      expect(await db.getPendingMutationCount(), 1);
+    });
+
+    test('OfflineMutationService queues while offline and flushes on reconnect', () async {
+      final rawDb = AppDatabase(NativeDatabase.memory());
+      final db = LibraryDb.forTesting(rawDb);
+      addTearDown(db.close);
+
+      final calls = <String>[];
+      final dio = Dio()
+        ..httpClientAdapter = _CallbackAdapter((opts) {
+          calls.add('${opts.method} ${opts.path}');
+          return ResponseBody.fromString('', 200);
+        });
+      final jf = JellyfinClient(dio: dio, deviceName: 'Test');
+      jf.setSession(
+        const JellyfinSession(
+          serverUrl: 'https://jf.example.com',
+          userId: 'u1',
+          username: 'asher',
+          accessToken: 'tok_abc',
+          deviceId: 'dev_1',
+        ),
+      );
+
+      var offline = true;
+      final service = OfflineMutationService(
+        jellyfin: jf,
+        db: db,
+        isOfflineMode: () => offline,
+      );
+
+      expect(await service.toggleFavorite('t1', true), isFalse);
+      expect(await service.addItemsToPlaylist('pl1', ['t1']), isFalse);
+      expect(await db.getPendingMutationCount(), 2);
+      expect(calls, isEmpty);
+
+      offline = false;
+      final flushed = await service.flushPendingMutations();
+      expect(flushed, 2);
+      expect(await db.getPendingMutationCount(), 0);
+      expect(calls, [
+        'POST https://jf.example.com/Users/u1/FavoriteItems/t1',
+        'POST https://jf.example.com/Playlists/pl1/Items',
+      ]);
+    });
+
+    test('OfflineMutationService stops flush on transient error and keeps remaining rows', () async {
+      final rawDb = AppDatabase(NativeDatabase.memory());
+      final db = LibraryDb.forTesting(rawDb);
+      addTearDown(db.close);
+
+      var attempt = 0;
+      final dio = Dio()
+        ..httpClientAdapter = _CallbackAdapter((opts) {
+          attempt++;
+          if (attempt == 1) {
+            return ResponseBody.fromString('', 200);
+          }
+          throw DioException(
+            requestOptions: opts,
+            type: DioExceptionType.connectionError,
+          );
+        });
+      final jf = JellyfinClient(dio: dio, deviceName: 'Test');
+      jf.setSession(
+        const JellyfinSession(
+          serverUrl: 'https://jf.example.com',
+          userId: 'u1',
+          username: 'asher',
+          accessToken: 'tok_abc',
+          deviceId: 'dev_1',
+        ),
+      );
+
+      final service = OfflineMutationService(
+        jellyfin: jf,
+        db: db,
+        isOfflineMode: () => false,
+      );
+
+      await db.enqueuePendingMutation('toggle_favorite', {
+        'itemId': 't1',
+        'makeFavorite': true,
+      });
+      await db.enqueuePendingMutation('add_to_playlist', {
+        'playlistId': 'pl1',
+        'itemIds': ['t1'],
+      });
+
+      final flushed = await service.flushPendingMutations();
+      expect(flushed, 1);
+      final remaining = await db.getPendingMutations();
+      expect(remaining.length, 1);
+      expect(remaining.first.type, 'add_to_playlist');
+    });
+  });
+}
+
+class _CallbackAdapter implements HttpClientAdapter {
+  _CallbackAdapter(this.handler);
+  final ResponseBody Function(RequestOptions options) handler;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return handler(options);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class _JsonAdapter implements HttpClientAdapter {

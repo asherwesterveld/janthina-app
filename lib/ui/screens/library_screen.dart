@@ -664,12 +664,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
     if (name == null || name.isEmpty || !mounted) return;
     try {
-      await ref
-          .read(jellyfinClientProvider)
+      final synced = await ref
+          .read(offlineMutationServiceProvider)
           .createPlaylist(name: name, itemIds: const []);
       ref.invalidate(playlistsProvider);
       if (mounted) {
-        showAppToast(context, ref, 'Created playlist "$name"');
+        showAppToast(
+          context,
+          ref,
+          synced
+              ? 'Created playlist "$name"'
+              : 'Saved offline — will create "$name" when connected',
+        );
       }
     } catch (e) {
       if (mounted) {

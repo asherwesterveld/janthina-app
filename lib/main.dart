@@ -22,6 +22,7 @@ import 'core/plugin/janthina_plugin_client.dart';
 import 'core/podcasts/ad_skip_service.dart';
 import 'core/podcasts/podcast_service.dart';
 import 'core/providers/app_providers.dart';
+import 'core/services/offline_mutation_service.dart';
 import 'core/services/widget_sync_service.dart';
 import 'core/storage/app_storage.dart';
 import 'core/storage/library_db.dart';
@@ -151,6 +152,12 @@ class _RuntimeHost {
       cast: castManager,
       libraryDb: libraryDb,
     );
+    final offlineMutations = OfflineMutationService(
+      jellyfin: jellyfin,
+      db: libraryDb,
+      isOfflineMode: () => storage.loadSettings().offlineMode,
+    );
+    audioHandler.attachOfflineMutationService(offlineMutations);
     service.inner = audioHandler;
     downloads.setActiveTrackIdProvider(
       () => audioHandler.snapshot.currentTrack?.id,
@@ -403,6 +410,7 @@ class _RuntimeHost {
         jellyfinClientProvider.overrideWithValue(jellyfin),
         janthinaPluginClientProvider.overrideWithValue(pluginClient),
         streamResolverProvider.overrideWithValue(streamResolver),
+        offlineMutationServiceProvider.overrideWithValue(offlineMutations),
         audioHandlerProvider.overrideWithValue(audioHandler),
         radioServiceProvider.overrideWithValue(radioService),
         widgetSyncServiceProvider.overrideWithValue(widgets),

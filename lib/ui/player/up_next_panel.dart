@@ -71,13 +71,19 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
         .toList();
     if (ids.isEmpty) return;
     try {
-      await ref
-          .read(jellyfinClientProvider)
+      final synced = await ref
+          .read(offlineMutationServiceProvider)
           .createPlaylist(name: name, itemIds: ids);
       ref.invalidate(playlistsProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Saved playlist "$name"')),
+          SnackBar(
+            content: Text(
+              synced
+                  ? 'Saved playlist "$name"'
+                  : 'Saved offline — will create "$name" when connected',
+            ),
+          ),
         );
       }
     } catch (e) {

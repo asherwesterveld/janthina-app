@@ -188,9 +188,9 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 
 - [ ] **Settings lock-in & first-run experience** (onboarding wizard, server discovery, permission prompts, sensible defaults)
 - [ ] **Documentation & release prep**: `janthina.app` landing page, Jellyfin plugin repo manifest, F-Droid / IzzyOnDroid, Play Store / App Store listings, `LICENSE`, semantic versioning / `CHANGELOG`, and README alignment
-- [ ] **Competitive polish vs. Jellybox / Finamp / Manet / Mornye**:
-  - [ ] **Audio polish**: Lossless / bitrate badge pill, crossfade, optional EQ, and podcast silence-trimming
-  - [ ] **Offline-first mutations**: Queue favorite / playlist edits while offline and sync automatically on reconnect
+- [x] **Competitive polish vs. Jellybox / Finamp / Manet / Mornye**:
+  - [x] **Audio stream info**: Lossless / Hi-Res / bitrate / Direct Play vs. Transcode / ReplayGain details in Player Info page
+  - [x] **Offline-first mutations**: Queue favorite / playlist edits while offline and sync automatically on reconnect
 - [ ] **Serious Code Review, Robustness & Hygiene**:
   - [ ] Drift schema snapshots (`drift_dev schema dump`) + `SchemaVerifier` migration tests; decide `(serverId, id)` multi-server keying; one-time cleanup of legacy `downloads/*.audio` & `janthina_library_v1.db`
   - [ ] Android release hardening: `key.properties` signing config, R8 + Cast/`audio_service` keep rules, network security config replacing global `usesCleartextTraffic`, and widget background command routing via foreground/media-button intent
@@ -217,6 +217,11 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [ ] **Listening Stats / Year-in-Review ("Wrapped")** powered by the Janthina plugin play-history DB
 - [ ] **Scrobbling**: Last.fm & ListenBrainz integration (plugin or client)
 - [ ] Multi-server / quick account switching
+
+### Audio Polish
+- [ ] **Crossfade**: smooth fade-out/fade-in overlap between consecutive music tracks (disabled for gapless album playback and spoken word)
+- [ ] **Optional EQ**: multi-band equalizer with presets
+- [ ] **Podcast silence-trimming (`Trim Silence`)**: automatically skip/compress dead air during spoken-word playback
 
 ### Large Library Scaling (10k+ tracks)
 - [ ] Keyset-page large Drift library queries and batch background upserts *(optional if libraries grow large)*

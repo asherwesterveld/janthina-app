@@ -1635,4 +1635,66 @@ class LibraryDb {
       await _db.delete(_db.podcastLocalTranscripts).go();
     });
   }
+
+  // --- Track favorite local update & offline-first mutations ---
+
+  Future<void> setTrackFavorite(String trackId, bool isFavorite) async {
+    await (_db.update(_db.tracks)..where((t) => t.id.equals(trackId)))
+        .write(TracksCompanion(isFavorite: Value(isFavorite)));
+  }
+
+  Future<int> enqueuePendingMutation(
+    String type,
+    Map<String, dynamic> payload,
+  ) async {
+    if (type == 'toggle_favorite') {
+      final itemId = payload['itemId'] as String?;
+      if (itemId != null && itemId.isNotEmpty) {
+        final existing = await (_db.select(_db.pendingMutations)
+              ..where((t) => t.type.equals('toggle_favorite')))
+            .get();
+        for (final row in existing) {
+          try {
+            final decoded = jsonDecode(row.payloadJson);
+            if (decoded is Map && decoded['itemId'] == itemId) {
+              await (_db.delete(_db.pendingMutations)
+                    ..where((t) => t.id.equals(row.id)))
+                  .go();
+            }
+          } catch (_) {}
+        }
+      }
+    }
+    return _db.into(_db.pendingMutations).insert(
+          PendingMutationsCompanion.insert(
+            type: type,
+            payloadJson: jsonEncode(payload),
+            createdAt: _nowMs(),
+          ),
+        );
+  }
+
+  Future<List<PendingMutation>> getPendingMutations() {
+    return (_db.select(_db.pendingMutations)
+          ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+        .get();
+  }
+
+  Future<void> deletePendingMutation(int id) async {
+    await (_db.delete(_db.pendingMutations)..where((t) => t.id.equals(id)))
+        .go();
+  }
+
+  Stream<int> watchPendingMutationCount() {
+    final countExp = _db.pendingMutations.id.count();
+    final query = _db.selectOnly(_db.pendingMutations)..addColumns([countExp]);
+    return query.watchSingle().map((row) => row.read(countExp) ?? 0);
+  }
+
+  Future<int> getPendingMutationCount() async {
+    final countExp = _db.pendingMutations.id.count();
+    final query = _db.selectOnly(_db.pendingMutations)..addColumns([countExp]);
+    final row = await query.getSingle();
+    return row.read(countExp) ?? 0;
+  }
 }

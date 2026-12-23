@@ -277,6 +277,13 @@ class PodcastLocalTranscripts extends Table {
   Set<Column> get primaryKey => {episodeId};
 }
 
+class PendingMutations extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get type => text()();
+  TextColumn get payloadJson => text()();
+  IntColumn get createdAt => integer()();
+}
+
 @DriftDatabase(
   tables: [
     Albums,
@@ -297,6 +304,7 @@ class PodcastLocalTranscripts extends Table {
     PodcastAdFingerprints,
     PodcastShowPriors,
     PodcastLocalTranscripts,
+    PendingMutations,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -306,7 +314,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.named(String name) : super(driftDatabase(name: name));
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -343,6 +351,9 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 7) {
             await m.createTable(podcastLocalTranscripts);
+          }
+          if (from < 8) {
+            await m.createTable(pendingMutations);
           }
           // Commit the version alongside the data, even if the process exits
           // before Drift records the successful upgrade after this callback.

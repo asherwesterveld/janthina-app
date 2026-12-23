@@ -308,13 +308,21 @@ Future<void> showAddToPlaylistSheet(
                   );
                   if (name == null || name.isEmpty) return;
                   try {
-                    await jf.createPlaylist(name: name, itemIds: [track.id]);
+                    final synced = await ref
+                        .read(offlineMutationServiceProvider)
+                        .createPlaylist(name: name, itemIds: [track.id]);
                     ref.invalidate(playlistsProvider);
                     if (context.mounted) {
                       ScaffoldMessenger.of(context)
                         ..hideCurrentSnackBar()
                         ..showSnackBar(
-                          SnackBar(content: Text('Added to "$name"')),
+                          SnackBar(
+                            content: Text(
+                              synced
+                                  ? 'Added to "$name"'
+                                  : 'Saved offline — will sync "$name" when connected',
+                            ),
+                          ),
                         );
                     }
                   } catch (e) {
@@ -376,10 +384,12 @@ Future<void> showAddToPlaylistSheet(
                                 onTap: () async {
                                   Navigator.pop(ctx);
                                   try {
-                                    await jf.addItemsToPlaylist(
-                                      pl.id,
-                                      [track.id],
-                                    );
+                                    final synced = await ref
+                                        .read(offlineMutationServiceProvider)
+                                        .addItemsToPlaylist(
+                                          pl.id,
+                                          [track.id],
+                                        );
                                     ref.invalidate(playlistsProvider);
                                     if (context.mounted) {
                                       ScaffoldMessenger.of(context)
@@ -387,7 +397,9 @@ Future<void> showAddToPlaylistSheet(
                                         ..showSnackBar(
                                           SnackBar(
                                             content: Text(
-                                              'Added to "${pl.name}"',
+                                              synced
+                                                  ? 'Added to "${pl.name}"'
+                                                  : 'Saved offline — will add to "${pl.name}" when connected',
                                             ),
                                           ),
                                         );

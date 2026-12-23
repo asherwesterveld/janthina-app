@@ -690,10 +690,19 @@ class _MediaContextMenuSheetState
                 color: isFav ? scheme.primary : null,
               ),
               title: Text(isFav ? 'Remove from Favorites' : 'Favorite'),
-              onTap: () {
+              onTap: () async {
                 Navigator.pop(context);
                 ref.read(favoritesProvider.notifier).toggleOptimistic(tr);
-                ref.read(jellyfinClientProvider).toggleFavorite(tr.id, !isFav);
+                final synced = await ref
+                    .read(offlineMutationServiceProvider)
+                    .toggleFavorite(tr.id, !isFav);
+                if (!synced && widget.parentContext.mounted) {
+                  showAppToast(
+                    widget.parentContext,
+                    ref,
+                    'Saved offline — will sync when connected',
+                  );
+                }
               },
             ),
           );
@@ -777,10 +786,17 @@ class _MediaContextMenuSheetState
             title: Text(isFav ? 'Remove from Favorites' : 'Favorite'),
             onTap: () async {
               Navigator.pop(context);
-              await ref
-                  .read(jellyfinClientProvider)
+              final synced = await ref
+                  .read(offlineMutationServiceProvider)
                   .toggleFavorite(al.id, !isFav);
               ref.invalidate(albumsProvider);
+              if (!synced && widget.parentContext.mounted) {
+                showAppToast(
+                  widget.parentContext,
+                  ref,
+                  'Saved offline — will sync when connected',
+                );
+              }
             },
           ),
         );

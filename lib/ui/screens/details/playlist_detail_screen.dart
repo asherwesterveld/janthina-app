@@ -224,8 +224,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
     if (!leaving) setState(() => _writing.add(id));
     // Keep the source list intact until success, so out-of-order failures
     // always restore the right row, even if the display order changed.
+    var synced = true;
     try {
-      await _client.removeItemsFromPlaylist(_playlistId, [id]);
+      synced = await ref
+          .read(offlineMutationServiceProvider)
+          .removeItemsFromPlaylist(_playlistId, [id]);
     } catch (_) {
       const message = 'Could not remove track from playlist.';
       if (mounted && _sameSession) {
@@ -237,6 +240,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
         );
       }
       return;
+    }
+    if (!synced && mounted && _sameSession) {
+      showAppToast(context, ref, 'Saved offline — will sync when connected');
     }
     if (!identical(_client.session, _session)) return;
     if (mounted && _sameSession) {

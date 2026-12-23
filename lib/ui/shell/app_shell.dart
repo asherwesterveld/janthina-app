@@ -19,7 +19,7 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   int _tabIndex = 0;
   final Set<int> _builtTabs = {0};
   bool _skippedLogin = false;
@@ -48,10 +48,22 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _playerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 300),
     )..addListener(_onPlayerControllerTick);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        !ref.read(settingsProvider).offlineMode) {
+      unawaited(
+        ref.read(offlineMutationServiceProvider).flushPendingMutations(),
+      );
+    }
   }
 
   void _onPlayerControllerTick() {
@@ -73,6 +85,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _playerController.removeListener(_onPlayerControllerTick);
     _playerController.dispose();
     _tabIndexNotifier.dispose();
@@ -91,6 +104,9 @@ class _AppShellState extends ConsumerState<AppShell>
         await ref.read(libraryRepositoryProvider).warmSync();
         if (mounted) ref.invalidate(audiobooksProvider);
         if (mounted && !ref.read(settingsProvider).offlineMode) {
+          unawaited(
+            ref.read(offlineMutationServiceProvider).flushPendingMutations(),
+          );
           unawaited(_syncCompanionPlugin());
         }
         await Future<void>.delayed(const Duration(seconds: 5));
@@ -203,6 +219,17 @@ class _AppShellState extends ConsumerState<AppShell>
         ref.read(sessionExpiredProvider.notifier).clear();
       }
     });
+
+    ref.listen<bool>(
+      settingsProvider.select((s) => s.offlineMode),
+      (prev, next) {
+        if (prev == true && next == false && mounted) {
+          unawaited(
+            ref.read(offlineMutationServiceProvider).flushPendingMutations(),
+          );
+        }
+      },
+    );
 
     if (session == null && !_skippedLogin) {
       _warmedUp = false;

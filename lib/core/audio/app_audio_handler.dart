@@ -13,6 +13,7 @@ import '../lyrics/lyrics_service.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../podcasts/ad_skip_service.dart';
+import '../services/offline_mutation_service.dart';
 import '../storage/app_database.dart' show PodcastAdSegment;
 import '../storage/app_storage.dart';
 import '../storage/library_db.dart';
@@ -161,6 +162,11 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<List<AudioTrack>> Function(AudioTrack seed)? onFetchAutoplayRadio;
   void Function(AudioTrack track)? onRadioCompletion;
   AdSkipService? _adSkipService;
+  OfflineMutationService? _offlineMutations;
+
+  void attachOfflineMutationService(OfflineMutationService service) {
+    _offlineMutations = service;
+  }
   final ValueNotifier<SkippedAdNotice?> skippedAdNotifier =
       ValueNotifier<SkippedAdNotice?>(null);
   final ValueNotifier<List<PodcastAdSegment>> activeAdSegmentsNotifier =
@@ -2076,7 +2082,17 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       _broadcastPlaybackState(_localEngine.playbackEvent);
     }
     try {
-      await _jellyfin.toggleFavorite(track.id, nextFav);
+      final mutations = _offlineMutations;
+      if (mutations != null) {
+        final synced = await mutations.toggleFavorite(track.id, nextFav);
+        if (!synced) {
+          _emit(_snapshot.copyWith(
+            lastError: 'Saved offline — will sync when connected',
+          ));
+        }
+      } else {
+        await _jellyfin.toggleFavorite(track.id, nextFav);
+      }
     } catch (e) {
       debugPrint('Failed to toggle favorite: $e');
       if (_snapshot.currentTrack?.id == originalTrack.id) {

@@ -17,6 +17,7 @@ import '../models/recommendation_exclusion.dart';
 import '../plugin/janthina_plugin_client.dart';
 import '../podcasts/ad_skip_service.dart';
 import '../podcasts/podcast_service.dart';
+import '../services/offline_mutation_service.dart';
 import '../services/widget_sync_service.dart';
 import '../storage/app_database.dart' show Bookmark;
 import '../storage/app_storage.dart';
@@ -59,6 +60,15 @@ final castManagerProvider = Provider<CastManager>((ref) {
 });
 
 final widgetSyncServiceProvider = Provider<WidgetSyncService?>((ref) => null);
+
+final offlineMutationServiceProvider = Provider<OfflineMutationService>((ref) {
+  final service = OfflineMutationService(
+    jellyfin: ref.watch(jellyfinClientProvider),
+    db: ref.watch(libraryDbProvider),
+    isOfflineMode: () => ref.read(settingsProvider).offlineMode,
+  );
+  return service;
+});
 
 final adSkipServiceProvider = Provider<AdSkipService?>((ref) => null);
 
@@ -107,13 +117,12 @@ class FollowedArtistsNotifier extends Notifier<List<String>> {
         artistId.isNotEmpty &&
         !artistId.startsWith('mb_') &&
         !artistId.startsWith('ext_') &&
-        !ref.read(settingsProvider).offlineMode &&
         ref.read(authProvider) != null) {
       unawaited(
         ref
-            .read(jellyfinClientProvider)
+            .read(offlineMutationServiceProvider)
             .toggleFavorite(artistId, willFollow)
-            .catchError((_) {}),
+            .catchError((_) => false),
       );
     }
     if (!ref.read(settingsProvider).offlineMode &&
