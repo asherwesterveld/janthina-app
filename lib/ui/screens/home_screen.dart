@@ -12,6 +12,7 @@ import '../widgets/account_sheet.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/external_links.dart';
+import '../theme/adaptive_layout.dart';
 import '../widgets/media_context_menu.dart';
 import '../widgets/podcast_episode_tile.dart';
 import 'debug/mix_inspector_sheet.dart';
@@ -20,9 +21,19 @@ import 'details/smart_mix_screen.dart';
 
 enum _HomeFilter { all, music, books, podcasts }
 
-double _shelfItemWidth(BuildContext context) {
-  final w = MediaQuery.sizeOf(context).width;
-  return (w - 32 - 20) / 3.05;
+double _shelfItemWidth(
+  BuildContext context, {
+  bool isBook = false,
+  double? availableWidth,
+}) {
+  final layout = AdaptiveLayout.of(context);
+  final rawWidth = availableWidth ??
+      (MediaQuery.sizeOf(context).width -
+          (layout.isLandscape ? layout.railWidth : 0));
+  return AdaptiveLayout.shelfItemWidth(
+    rawWidth.clamp(240.0, 1200.0),
+    isBook: isBook,
+  );
 }
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -144,7 +155,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           await ref.read(dial.future);
         }
       },
-      child: CustomScrollView(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: CustomScrollView(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
@@ -251,6 +265,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               data: (data) => _buildOnlineContent(context, data, session),
             ),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -327,7 +343,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           showCheckmark: false,
                           selectedColor: scheme.primary,
                           labelStyle: TextStyle(
-                            color: selected ? Colors.black : scheme.onSurface,
+                            color: selected ? scheme.onPrimary : scheme.onSurface,
                             fontWeight:
                                 selected ? FontWeight.w700 : FontWeight.w500,
                           ),
@@ -915,7 +931,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         .toList();
 
     final musicTab = _filter == _HomeFilter.music;
-    final showMusic = _filter == _HomeFilter.all || musicTab;
+    final activeOfflineMood = musicTab
+        ? _effectiveMood(ref.watch(recommendationSeasonProvider).active)
+        : null;
+    final showMusic =
+        _filter == _HomeFilter.all || (musicTab && activeOfflineMood == null);
     final showBooks =
         _filter == _HomeFilter.all || _filter == _HomeFilter.books;
     final showPodcasts =
@@ -1024,9 +1044,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Connect your Jellyfin server for Music & Books, or head to Search to discover and subscribe to Podcasts.',
-                style: TextStyle(color: Colors.white70),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 14),
               FilledButton.icon(
@@ -1111,14 +1133,16 @@ class _ContinueListeningRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final w = _shelfItemWidth(context);
     final progressColor =
         ThemeData.estimateBrightnessForColor(scheme.primary) == Brightness.dark
             ? Colors.white
             : scheme.primary;
-    return SizedBox(
-      height: w,
-      child: ListView.separated(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = AdaptiveLayout.shelfItemWidth(constraints.maxWidth);
+        return SizedBox(
+          height: w,
+          child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: items.length,
@@ -1146,11 +1170,13 @@ class _ContinueListeningRow extends StatelessWidget {
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          begin: Alignment(0, 0.05),
+                          begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
+                          stops: [0.15, 0.52, 1.0],
                           colors: [
                             Colors.transparent,
-                            Color(0xD9000000),
+                            Color(0x7A000000),
+                            Color(0xEB000000),
                           ],
                         ),
                       ),
@@ -1208,7 +1234,9 @@ class _ContinueListeningRow extends StatelessWidget {
             ),
           );
         },
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1596,36 +1624,63 @@ class _ForYouGridSection extends ConsumerWidget {
     if (speedDial.isLoading && response == null && tiles.isEmpty) {
       const gap = 8.0;
       const hPad = 16.0;
-      final tileSize =
-          (MediaQuery.sizeOf(context).width - (hPad * 2) - (gap * 2)) / 3;
+      final layout = AdaptiveLayout.of(context);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (showHeading) const _SectionTitle('For You'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: hPad),
-            child: Column(
-              children: [
-                for (var r = 0; r < 3; r++) ...[
-                  if (r > 0) const SizedBox(height: gap),
-                  Row(
-                    children: [
-                      for (var c = 0; c < 3; c++) ...[
-                        if (c > 0) const SizedBox(width: gap),
-                        Container(
-                          width: tileSize,
-                          height: tileSize,
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ],
-                    ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final spec = AdaptiveLayout.speedDialLayout(
+                constraints.maxWidth,
+                layout,
+                gap: gap,
+              );
+              if (spec.singleRowScroll) {
+                return SizedBox(
+                  height: spec.tileSize,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: hPad),
+                    itemCount: 8,
+                    separatorBuilder: (_, _) => const SizedBox(width: gap),
+                    itemBuilder: (_, _) => Container(
+                      width: spec.tileSize,
+                      height: spec.tileSize,
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
                   ),
-                ],
-              ],
-            ),
+                );
+              }
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: hPad),
+                child: Column(
+                  children: [
+                    for (var r = 0; r < spec.rows; r++) ...[
+                      if (r > 0) const SizedBox(height: gap),
+                      Row(
+                        children: [
+                          for (var c = 0; c < spec.columns; c++) ...[
+                            if (c > 0) const SizedBox(width: gap),
+                            Container(
+                              width: spec.tileSize,
+                              height: spec.tileSize,
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
           ),
         ],
       );
@@ -1885,77 +1940,108 @@ class _PaginatedForYouGridState extends State<_PaginatedForYouGrid> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final pageCount = (widget.tiles.length / 9).ceil().clamp(1, 5);
+    final layout = AdaptiveLayout.of(context);
     const gap = 8.0;
     const hPad = 16.0;
-    final tileSize =
-        (MediaQuery.sizeOf(context).width - (hPad * 2) - (gap * 2)) / 3;
-    final gridHeight = tileSize * 3 + gap * 2;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: gridHeight,
-          child: PageView.builder(
-            controller: _controller,
-            itemCount: pageCount,
-            onPageChanged: (idx) => setState(() => _page = idx),
-            itemBuilder: (context, pageIdx) {
-              final start = pageIdx * 9;
-              final end = (start + 9).clamp(0, widget.tiles.length);
-              final pageTiles = widget.tiles.sublist(start, end);
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: hPad),
-                child: Column(
-                  children: [
-                    for (var row = 0; row < 3; row++) ...[
-                      if (row > 0) const SizedBox(height: gap),
-                      Row(
-                        children: [
-                          for (var col = 0; col < 3; col++) ...[
-                            if (col > 0) const SizedBox(width: gap),
-                            if (row * 3 + col < pageTiles.length)
-                              _ForYouCell(
-                                key: pageTiles[row * 3 + col].key,
-                                tile: pageTiles[row * 3 + col],
-                                size: tileSize,
-                              )
-                            else
-                              SizedBox(width: tileSize, height: tileSize),
-                          ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final spec = AdaptiveLayout.speedDialLayout(
+          constraints.maxWidth,
+          layout,
+          gap: gap,
+        );
+        if (spec.singleRowScroll) {
+          return SizedBox(
+            height: spec.tileSize,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: hPad),
+              itemCount: widget.tiles.length,
+              separatorBuilder: (_, _) => const SizedBox(width: gap),
+              itemBuilder: (context, i) => _ForYouCell(
+                key: widget.tiles[i].key,
+                tile: widget.tiles[i],
+                size: spec.tileSize,
+              ),
+            ),
+          );
+        }
+
+        final perPage = spec.columns * spec.rows;
+        final pageCount = (widget.tiles.length / perPage).ceil().clamp(1, 5);
+        final gridHeight = spec.tileSize * spec.rows + gap * (spec.rows - 1);
+        final currentPage = _page.clamp(0, pageCount - 1);
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: gridHeight,
+              child: PageView.builder(
+                controller: _controller,
+                itemCount: pageCount,
+                onPageChanged: (idx) => setState(() => _page = idx),
+                itemBuilder: (context, pageIdx) {
+                  final start = pageIdx * perPage;
+                  final end = (start + perPage).clamp(0, widget.tiles.length);
+                  final pageTiles = widget.tiles.sublist(start, end);
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: hPad),
+                    child: Column(
+                      children: [
+                        for (var row = 0; row < spec.rows; row++) ...[
+                          if (row > 0) const SizedBox(height: gap),
+                          Row(
+                            children: [
+                              for (var col = 0; col < spec.columns; col++) ...[
+                                if (col > 0) const SizedBox(width: gap),
+                                if (row * spec.columns + col < pageTiles.length)
+                                  _ForYouCell(
+                                    key: pageTiles[row * spec.columns + col].key,
+                                    tile: pageTiles[row * spec.columns + col],
+                                    size: spec.tileSize,
+                                  )
+                                else
+                                  SizedBox(
+                                    width: spec.tileSize,
+                                    height: spec.tileSize,
+                                  ),
+                              ],
+                            ],
+                          ),
                         ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (pageCount > 1)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < pageCount; i++)
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: i == currentPage ? 16 : 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: i == currentPage
+                              ? scheme.primary
+                              : scheme.outlineVariant,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                       ),
-                    ],
                   ],
                 ),
-              );
-            },
-          ),
-        ),
-        if (pageCount > 1)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i < pageCount; i++)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    width: i == _page ? 16 : 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: i == _page
-                          ? scheme.primary
-                          : scheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-      ],
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -2275,7 +2361,7 @@ class _BookRectCarousel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final w = _shelfItemWidth(context);
+    final w = _shelfItemWidth(context, isBook: true);
     final h = w * 1.48;
     return SizedBox(
       height: h + 46,
@@ -2502,7 +2588,7 @@ class _PodcastShowsCarousel extends ConsumerWidget {
   }
 }
 
-class _TrackPagerGrid extends ConsumerWidget {
+class _TrackPagerGrid extends ConsumerStatefulWidget {
   const _TrackPagerGrid({
     required this.tracks,
     this.isPodcastInbox = false,
@@ -2512,13 +2598,53 @@ class _TrackPagerGrid extends ConsumerWidget {
   final bool isPodcastInbox;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_TrackPagerGrid> createState() => _TrackPagerGridState();
+}
+
+class _TrackPagerGridState extends ConsumerState<_TrackPagerGrid> {
+  PageController? _controller;
+  double _lastFraction = 0.94;
+
+  double _targetFraction(AdaptiveLayout layout) {
+    if (layout.isLandscape) return 0.45;
+    if (layout.isWidePortrait) return 0.62;
+    return 0.94;
+  }
+
+  PageController _ensureController(double fraction) {
+    if (_controller == null || (_lastFraction - fraction).abs() > 0.01) {
+      final oldPage = _controller?.hasClients == true
+          ? (_controller!.page?.round() ?? 0)
+          : 0;
+      _controller?.dispose();
+      _lastFraction = fraction;
+      _controller = PageController(
+        initialPage: oldPage,
+        viewportFraction: fraction,
+      );
+    }
+    return _controller!;
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     const rowsPerPage = 3;
+    final tracks = widget.tracks;
+    final isPodcastInbox = widget.isPodcastInbox;
     final pageCount = (tracks.length / rowsPerPage).ceil();
+    final controller = _ensureController(
+      _targetFraction(AdaptiveLayout.of(context)),
+    );
     return SizedBox(
       height: rowsPerPage * 69.0,
       child: PageView.builder(
-        controller: PageController(viewportFraction: 0.94),
+        controller: controller,
         padEnds: false,
         itemCount: pageCount,
         itemBuilder: (context, pageIndex) {

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/audio/radio_service.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import 'artwork_image.dart';
 import 'media_context_menu.dart';
@@ -258,6 +259,7 @@ Future<void> showAddToPlaylistSheet(
   await showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
+    constraints: kModalSheetConstraints,
     backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -449,6 +451,7 @@ void showOpenInAnotherAppSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    constraints: kModalSheetConstraints,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
@@ -738,6 +741,7 @@ void showEpisodeDetailsSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    constraints: kModalSheetConstraints,
     backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),

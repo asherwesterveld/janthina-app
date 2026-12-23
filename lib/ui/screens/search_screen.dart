@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/discovery/discovery_service.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../theme/adaptive_layout.dart';
 import '../widgets/account_sheet.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
@@ -547,7 +548,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           ),
                           hintText: _libraryOnly
                               ? 'Search your library...'
-                              : 'Songs, albums, podcasts, or RSS URL...',
+                              : 'Search library, podcasts, or RSS...',
                           prefixIcon: const Icon(Icons.search_rounded, size: 20),
                           prefixIconConstraints: const BoxConstraints(
                             minWidth: 36,
@@ -675,7 +676,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           showCheckmark: false,
                           selectedColor: scheme.primary,
                           labelStyle: TextStyle(
-                            color: selected ? Colors.black : scheme.onSurface,
+                            color: selected ? scheme.onPrimary : scheme.onSurface,
                             fontWeight:
                                 selected ? FontWeight.w700 : FontWeight.w500,
                           ),
@@ -1043,19 +1044,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     required Future<void> Function() onAddToQueue,
   }) {
     if (_filter == null) return child;
-    const rightTint = Color(0xFFF59E0B);
-    const leftTint = Color(0xFF3B82F6);
+    final scheme = Theme.of(context).colorScheme;
+    final rightTint = scheme.primary;
+    final leftTint = scheme.secondary;
     return EdgeSafeDismissible(
       key: key,
       background: Container(
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 16),
         color: rightTint.withValues(alpha: 0.2),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.playlist_play_rounded, color: rightTint),
-            SizedBox(width: 8),
+            const SizedBox(width: 8),
             Text(
               'Play next',
               style: TextStyle(color: rightTint, fontWeight: FontWeight.w600),
@@ -1067,14 +1069,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 16),
         color: leftTint.withValues(alpha: 0.2),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               'Add to queue',
               style: TextStyle(color: leftTint, fontWeight: FontWeight.w600),
             ),
-            SizedBox(width: 8),
+            const SizedBox(width: 8),
             Icon(Icons.queue_music_rounded, color: leftTint),
           ],
         ),
@@ -1459,70 +1461,49 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
     final bookTiles = <Widget>[
       for (final book in displayedResults.audiobooks)
-        _wrapFilteredQueueSwipe(
-          key: ValueKey('search_swipe_book_${book.id}'),
-          onPlayNext: () async {
-            final tracks =
-                await ref.read(libraryRepositoryProvider).getAlbumTracks(book.id);
-            for (final t in tracks.reversed) {
-              await ref.read(audioHandlerProvider).enqueueNext(t);
-            }
-            if (context.mounted) {
-              showAppToast(context, ref, 'Playing "${book.title}" next');
-            }
-          },
-          onAddToQueue: () async {
-            final tracks =
-                await ref.read(libraryRepositoryProvider).getAlbumTracks(book.id);
-            await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
-            if (context.mounted) {
-              showAppToast(context, ref, 'Added "${book.title}" to queue');
-            }
-          },
-          child: ListTile(
-            contentPadding: tilePadding,
-            leading: ArtworkImage(
-              url: book.artworkUrl,
-              size: 48,
-              kind: MediaKind.audiobook,
-            ),
-            title: Text(
-              book.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(
-              book.artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            onLongPress: () => showMediaContextMenu(
-              context,
-              ref,
-              MediaMenuTarget.album(book),
-            ),
-            onTap: () {
-              _focusNode.unfocus();
-              unawaited(
-                _recordSelection(
-                  RecentSearchSelection(
-                    id: book.id,
-                    kind: RecentSelectionKind.book,
-                    title: book.title,
-                    subtitle: book.artist,
-                    artworkUrl: book.artworkUrl,
-                    payload: _albumToPayload(book),
-                  ),
-                ),
-              );
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => AlbumDetailScreen(album: book),
-                ),
-              );
-            },
+        ListTile(
+          contentPadding: tilePadding,
+          leading: ArtworkImage(
+            url: book.artworkUrl,
+            size: 48,
+            kind: MediaKind.audiobook,
           ),
+          title: Text(
+            book.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(
+            book.artist,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          onLongPress: () => showMediaContextMenu(
+            context,
+            ref,
+            MediaMenuTarget.album(book),
+          ),
+          onTap: () {
+            _focusNode.unfocus();
+            unawaited(
+              _recordSelection(
+                RecentSearchSelection(
+                  id: book.id,
+                  kind: RecentSelectionKind.book,
+                  title: book.title,
+                  subtitle: book.artist,
+                  artworkUrl: book.artworkUrl,
+                  payload: _albumToPayload(book),
+                ),
+              ),
+            );
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AlbumDetailScreen(album: book),
+              ),
+            );
+          },
         ),
       for (final book in unownedBooks)
         GrayscaleIf(
@@ -1801,32 +1782,34 @@ class _SearchCategoryPager extends StatefulWidget {
 
 class _SearchCategoryPagerState extends State<_SearchCategoryPager> {
   static const int _rowsPerPage = 3;
-  late PageController _controller;
+  PageController? _controller;
+  double _lastFraction = 1.0;
 
   int get _pageCount => (widget.items.length / _rowsPerPage).ceil();
 
-  @override
-  void initState() {
-    super.initState();
-    _controller = PageController(
-      viewportFraction: _pageCount > 1 ? 0.88 : 1.0,
-    );
+  double _targetFraction(AdaptiveLayout layout) {
+    if (_pageCount <= 1) return 1.0;
+    return (layout.isLandscape || layout.isWidePortrait) ? 0.48 : 0.88;
   }
 
-  @override
-  void didUpdateWidget(covariant _SearchCategoryPager oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final oldMulti = (oldWidget.items.length / _rowsPerPage).ceil() > 1;
-    final newMulti = _pageCount > 1;
-    if (oldMulti != newMulti) {
-      _controller.dispose();
-      _controller = PageController(viewportFraction: newMulti ? 0.88 : 1.0);
+  PageController _ensureController(double fraction) {
+    if (_controller == null || (_lastFraction - fraction).abs() > 0.01) {
+      final oldPage = _controller?.hasClients == true
+          ? (_controller!.page?.round() ?? 0)
+          : 0;
+      _controller?.dispose();
+      _lastFraction = fraction;
+      _controller = PageController(
+        initialPage: oldPage,
+        viewportFraction: fraction,
+      );
     }
+    return _controller!;
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -1835,10 +1818,13 @@ class _SearchCategoryPagerState extends State<_SearchCategoryPager> {
     final visibleRows =
         widget.items.length < _rowsPerPage ? widget.items.length : _rowsPerPage;
     if (visibleRows == 0) return const SizedBox.shrink();
+    final controller = _ensureController(
+      _targetFraction(AdaptiveLayout.of(context)),
+    );
     return SizedBox(
       height: visibleRows * _kSearchRowHeight,
       child: PageView.builder(
-        controller: _controller,
+        controller: controller,
         padEnds: false,
         itemCount: _pageCount,
         itemBuilder: (context, pageIndex) {

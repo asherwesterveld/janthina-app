@@ -465,7 +465,11 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                             )
                           : Text(
                               '${track.trackNumber ?? index + 1}',
-                              style: const TextStyle(color: Colors.white54),
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
                             ),
                     ),
                   ),

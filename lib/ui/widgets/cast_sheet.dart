@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/cast/cast_manager.dart';
 import '../../core/providers/app_providers.dart';
+import '../theme/adaptive_layout.dart';
 
 const MethodChannel _airPlayChannel =
     MethodChannel('app.janthina.player/airplay');
@@ -18,6 +19,7 @@ void showCastPickerSheet(BuildContext context, WidgetRef ref) {
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    constraints: kModalSheetConstraints,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),

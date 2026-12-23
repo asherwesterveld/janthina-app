@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/jellyfin_client.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../theme/adaptive_layout.dart';
 import '../screens/history_screen.dart';
 import '../screens/logs_screen.dart';
 import '../screens/settings_screen.dart';
@@ -134,6 +135,7 @@ void showAccountSheet(
   showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
+    constraints: kModalSheetConstraints,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),

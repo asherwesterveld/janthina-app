@@ -9,6 +9,7 @@ import '../screens/home_screen.dart';
 import '../screens/library_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/search_screen.dart';
+import '../theme/adaptive_layout.dart';
 import '../widgets/artwork_image.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -43,7 +44,6 @@ class _AppShellState extends ConsumerState<AppShell>
   );
 
   static const double _navHeight = 54;
-  static const double _miniPlayerHeight = 68;
 
   @override
   void initState() {
@@ -242,7 +242,62 @@ class _AppShellState extends ConsumerState<AppShell>
       _warmLibraryCache();
     }
 
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final padding = MediaQuery.paddingOf(context);
+    final bottomInset = padding.bottom;
+    final layout = AdaptiveLayout.of(context);
+    final isLandscape = layout.isLandscape;
+    final miniPlayerHeight = layout.miniPlayerHeight;
+
+    final tabStack = IndexedStack(
+      index: _tabIndex,
+      children: [
+        _buildTabNavigator(
+          0,
+          HomeScreen(
+            onOpenLogin: () => setState(() => _skippedLogin = false),
+            resetTickListenable: _homeResetTickNotifier,
+          ),
+        ),
+        if (_builtTabs.contains(1))
+          _buildTabNavigator(
+            1,
+            SearchScreen(
+              tabIndexListenable: _tabIndexNotifier,
+              focusTickListenable: _searchFocusTickNotifier,
+              onOpenLogin: () => setState(() => _skippedLogin = false),
+            ),
+          )
+        else
+          const SizedBox.shrink(),
+        if (_builtTabs.contains(2))
+          _buildTabNavigator(
+            2,
+            LibraryScreen(
+              onOpenLogin: () => setState(() => _skippedLogin = false),
+              resetTickListenable: _libraryResetTickNotifier,
+            ),
+          )
+        else
+          const SizedBox.shrink(),
+      ],
+    );
+
+    final playerSheet = NowPlayingSheet(
+      controller: _playerController,
+      minHeight: miniPlayerHeight,
+      bottomNavHeight: isLandscape ? 0 : _navHeight,
+      onOpenAlbum: (album) =>
+          _pushInActiveTab(AlbumDetailScreen(album: album)),
+      onOpenArtist: (artist) =>
+          _pushInActiveTab(ArtistDetailScreen(artist: artist)),
+      onOpenAuthor: (name, id) => _pushInActiveTab(
+        AuthorDetailScreen(authorName: name, authorId: id),
+      ),
+      onOpenPodcastShow: (show) =>
+          _pushInActiveTab(PodcastDetailScreen(show: show)),
+      onOpenFavorites: () =>
+          _pushInActiveTab(const FavoritesDetailScreen()),
+    );
 
     return ValueListenableBuilder<({String url, String? title, MediaKind kind})?>(
       valueListenable: fullScreenArtworkNotifier,
@@ -284,84 +339,86 @@ class _AppShellState extends ConsumerState<AppShell>
       },
       child: Scaffold(
         resizeToAvoidBottomInset: false,
-        body: Stack(
-          children: [
-            IndexedStack(
-              index: _tabIndex,
-              children: [
-                _buildTabNavigator(
-                  0,
-                  HomeScreen(
-                    onOpenLogin: () => setState(() => _skippedLogin = false),
-                    resetTickListenable: _homeResetTickNotifier,
+        body: isLandscape
+            ? Stack(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SafeArea(
+                          top: false,
+                          bottom: false,
+                          right: false,
+                          child: Stack(
+                            children: [
+                              tabStack,
+                              playerSheet,
+                            ],
+                          ),
+                        ),
+                      ),
+                      AnimatedBuilder(
+                        animation: _playerController,
+                        builder: (context, child) {
+                          final totalW = layout.railWidth + padding.right;
+                          final w = totalW * (1.0 - _playerController.value);
+                          if (w <= 0.5) return const SizedBox.shrink();
+                          return ClipRect(
+                            child: SizedBox(
+                              width: w,
+                              child: OverflowBox(
+                                alignment: Alignment.centerLeft,
+                                minWidth: totalW,
+                                maxWidth: totalW,
+                                child: child!,
+                              ),
+                            ),
+                          );
+                        },
+                        child: _YtmNavigationRail(
+                          selectedIndex: _tabIndex,
+                          width: layout.railWidth,
+                          compact: layout.isShortLandscape,
+                          rightInset: padding.right,
+                          onSelected: _onTabSelected,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                if (_builtTabs.contains(1))
-                  _buildTabNavigator(
-                    1,
-                    SearchScreen(
-                      tabIndexListenable: _tabIndexNotifier,
-                      focusTickListenable: _searchFocusTickNotifier,
-                      onOpenLogin: () => setState(() => _skippedLogin = false),
-                    ),
-                  )
-                else
-                  const SizedBox.shrink(),
-                if (_builtTabs.contains(2))
-                  _buildTabNavigator(
-                    2,
-                    LibraryScreen(
-                      onOpenLogin: () => setState(() => _skippedLogin = false),
-                      resetTickListenable: _libraryResetTickNotifier,
-                    ),
-                  )
-                else
-                  const SizedBox.shrink(),
-              ],
-            ),
+                  const FullScreenArtworkOverlay(),
+                ],
+              )
+            : Stack(
+                children: [
+                  tabStack,
 
-            // YouTube Music–style compact bottom bar
-            AnimatedBuilder(
-              animation: _playerController,
-              builder: (context, child) {
-                final slide =
-                    _playerController.value * (_navHeight + bottomInset);
-                return Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Transform.translate(
-                    offset: Offset(0, slide),
-                    child: child!,
+                  // YouTube Music–style compact bottom bar
+                  AnimatedBuilder(
+                    animation: _playerController,
+                    builder: (context, child) {
+                      final slide =
+                          _playerController.value * (_navHeight + bottomInset);
+                      return Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Transform.translate(
+                          offset: Offset(0, slide),
+                          child: child!,
+                        ),
+                      );
+                    },
+                    child: _YtmBottomBar(
+                      selectedIndex: _tabIndex,
+                      height: _navHeight,
+                      bottomInset: bottomInset,
+                      onSelected: _onTabSelected,
+                    ),
                   ),
-                );
-              },
-              child: _YtmBottomBar(
-                selectedIndex: _tabIndex,
-                height: _navHeight,
-                bottomInset: bottomInset,
-                onSelected: _onTabSelected,
-              ),
-            ),
 
-            // Persistent Expandable YTM-style Mini-Player / Full Now Playing Sheet
-            NowPlayingSheet(
-              controller: _playerController,
-              minHeight: _miniPlayerHeight,
-              bottomNavHeight: _navHeight,
-              onOpenAlbum: (album) =>
-                  _pushInActiveTab(AlbumDetailScreen(album: album)),
-              onOpenArtist: (artist) =>
-                  _pushInActiveTab(ArtistDetailScreen(artist: artist)),
-              onOpenAuthor: (name, id) => _pushInActiveTab(
-                AuthorDetailScreen(authorName: name, authorId: id),
+                  // Persistent Expandable YTM-style Mini-Player / Full Now Playing Sheet
+                  playerSheet,
+                  const FullScreenArtworkOverlay(),
+                ],
               ),
-              onOpenPodcastShow: (show) =>
-                  _pushInActiveTab(PodcastDetailScreen(show: show)),
-              onOpenFavorites: () =>
-                  _pushInActiveTab(const FavoritesDetailScreen()),
-            ),
-            const FullScreenArtworkOverlay(),
-          ],
-        ),
       ),
     );
   }
@@ -416,38 +473,143 @@ class _YtmBottomBar extends ConsumerWidget {
           ),
         ),
       ),
-      child: Row(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Row(
+            children: [
+              for (var i = 0; i < items.length; i++)
+                Expanded(
+                  child: InkWell(
+                    onTap: () => onSelected(i),
+                    splashColor: Colors.transparent,
+                    highlightColor: Colors.transparent,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          selectedIndex == i ? items[i].$2 : items[i].$1,
+                          size: 24,
+                          color:
+                              selectedIndex == i ? activeColor : inactiveColor,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          items[i].$3,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: selectedIndex == i
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: selectedIndex == i
+                                ? activeColor
+                                : inactiveColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Non-expandable right-side NavigationRail used in tablet & phone landscape.
+class _YtmNavigationRail extends ConsumerWidget {
+  const _YtmNavigationRail({
+    required this.selectedIndex,
+    required this.width,
+    required this.compact,
+    required this.rightInset,
+    required this.onSelected,
+  });
+
+  final int selectedIndex;
+  final double width;
+  final bool compact;
+  final double rightInset;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final offlineMode =
+        ref.watch(settingsProvider.select((s) => s.offlineMode));
+    final scheme = Theme.of(context).colorScheme;
+    final baseBg = Theme.of(context).navigationBarTheme.backgroundColor ??
+        scheme.surfaceContainerLow;
+    final bg = offlineMode
+        ? Color.alphaBlend(
+            scheme.primaryContainer.withValues(alpha: 0.24),
+            baseBg,
+          )
+        : baseBg;
+    final activeBg = scheme.primaryContainer;
+    final activeFg = scheme.onPrimaryContainer;
+    final inactiveFg = scheme.onSurfaceVariant.withValues(alpha: 0.78);
+
+    const items = [
+      (Icons.home_outlined, Icons.home_rounded, 'Home'),
+      (Icons.search_outlined, Icons.search_rounded, 'Search'),
+      (Icons.library_music_outlined, Icons.library_music_rounded, 'Library'),
+    ];
+
+    return Container(
+      width: width + rightInset,
+      padding: EdgeInsets.only(right: rightInset),
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(
+          left: BorderSide(
+            color: offlineMode
+                ? scheme.primary
+                : scheme.onSurface.withValues(alpha: 0.08),
+            width: offlineMode ? 2.0 : 0.8,
+          ),
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          for (var i = 0; i < items.length; i++)
-            Expanded(
-              child: InkWell(
-                onTap: () => onSelected(i),
-                splashColor: Colors.transparent,
-                highlightColor: Colors.transparent,
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) SizedBox(height: compact ? 6 : 10),
+            InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => onSelected(i),
+              child: Container(
+                width: compact ? 50 : 56,
+                padding: EdgeInsets.symmetric(vertical: compact ? 7 : 10),
+                decoration: BoxDecoration(
+                  color: selectedIndex == i ? activeBg : Colors.transparent,
+                  borderRadius: BorderRadius.circular(16),
+                ),
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       selectedIndex == i ? items[i].$2 : items[i].$1,
-                      size: 24,
-                      color: selectedIndex == i ? activeColor : inactiveColor,
+                      size: compact ? 20 : 22,
+                      color: selectedIndex == i ? activeFg : inactiveFg,
                     ),
                     const SizedBox(height: 3),
                     Text(
                       items[i].$3,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 10,
                         fontWeight: selectedIndex == i
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        color:
-                            selectedIndex == i ? activeColor : inactiveColor,
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: selectedIndex == i ? activeFg : inactiveFg,
                       ),
                     ),
                   ],
                 ),
               ),
             ),
+          ],
         ],
       ),
     );

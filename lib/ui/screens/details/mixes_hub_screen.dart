@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/plugin/janthina_plugin_client.dart' show MixHubSection;
 import '../../../core/providers/app_providers.dart';
+import '../../theme/adaptive_layout.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/media_context_menu.dart';
 import 'smart_mix_screen.dart';
@@ -76,9 +77,14 @@ class MixesHubScreen extends ConsumerWidget {
                             ),
                       ),
                     ),
-                    SizedBox(
-                      height: 168,
-                      child: ListView.separated(
+                    Builder(
+                      builder: (context) {
+                        final isTablet = AdaptiveLayout.of(context).isTablet;
+                        final cardWidth = isTablet ? 144.0 : 112.0;
+                        final rowHeight = isTablet ? 204.0 : 168.0;
+                        return SizedBox(
+                          height: rowHeight,
+                          child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         itemCount: section.mixes.length,
@@ -97,7 +103,7 @@ class MixesHubScreen extends ConsumerWidget {
                                 ),
                               );
                           return SizedBox(
-                            width: 112,
+                            width: cardWidth,
                             child: InkWell(
                               borderRadius: BorderRadius.circular(10),
                               onTap: () => Navigator.push(
@@ -122,7 +128,7 @@ class MixesHubScreen extends ConsumerWidget {
                                       borderRadius: BorderRadius.circular(8),
                                       child: ArtworkImage(
                                         url: artUrl,
-                                        size: 112,
+                                        size: cardWidth,
                                       ),
                                     ),
                                   ),
@@ -152,6 +158,8 @@ class MixesHubScreen extends ConsumerWidget {
                           );
                         },
                       ),
+                        );
+                      },
                     ),
                   ],
                 ),

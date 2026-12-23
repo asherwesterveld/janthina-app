@@ -8,6 +8,7 @@ import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/app_database.dart' show Bookmark;
 import '../../core/storage/library_db.dart' show EpisodeStateRecord, LibraryDb;
+import '../theme/adaptive_layout.dart';
 import '../widgets/account_sheet.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/edge_safe_dismissible.dart';
@@ -579,6 +580,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
+      constraints: kModalSheetConstraints,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -619,6 +621,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
+      constraints: kModalSheetConstraints,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -883,7 +886,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             showCheckmark: false,
                             selectedColor: scheme.primary,
                             labelStyle: TextStyle(
-                              color: selected ? Colors.black : scheme.onSurface,
+                              color: selected ? scheme.onPrimary : scheme.onSurface,
                               fontWeight:
                                   selected ? FontWeight.w700 : FontWeight.w500,
                             ),
@@ -1894,17 +1897,25 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
 
     if (isGrid) {
-      return GridView.builder(
-        controller: _scrollController,
-        padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPadding),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 12,
-          childAspectRatio: 0.72,
-        ),
-        itemCount: filtered.length,
-        itemBuilder: (context, i) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          const hPad = 16.0;
+          const spacing = 10.0;
+          final metrics = AdaptiveLayout.libraryGridMetrics(
+            constraints.maxWidth - hPad * 2,
+            spacing: spacing,
+          );
+          return GridView.builder(
+            controller: _scrollController,
+            padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomPadding),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: metrics.crossAxisCount,
+              crossAxisSpacing: spacing,
+              mainAxisSpacing: 12,
+              mainAxisExtent: metrics.mainAxisExtent,
+            ),
+            itemCount: filtered.length,
+            itemBuilder: (context, i) {
           final r = filtered[i];
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1940,6 +1951,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               const SizedBox(height: 2),
               _buildStatusPill(r.status),
             ],
+          );
+        },
           );
         },
       );
@@ -2085,44 +2098,54 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required bool bookAspect,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    return GridView.builder(
-      controller: _scrollController,
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPadding),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 12,
-        childAspectRatio: bookAspect ? 0.56 : 0.72,
-      ),
-      itemCount: entries.length,
-      itemBuilder: (context, i) {
-        final e = entries[i];
-        return InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: e.onTap,
-          onLongPress: () =>
-              showMediaContextMenu(context, ref, e.menuTarget),
-          child: Column(
-            crossAxisAlignment: e.isCircle
-                ? CrossAxisAlignment.center
-                : CrossAxisAlignment.start,
-            children: [
-              AspectRatio(
-                aspectRatio: (e.isBook && bookAspect) ? (2 / 3) : 1.0,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(
-                    e.isCircle ? 999 : ((e.isBook && bookAspect) ? 6 : 8),
-                  ),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ArtworkImage(
-                        url: e.artworkUrl,
-                        size: 120,
-                        radius: e.isCircle ? 60 : 8,
-                        kind: e.kind,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const hPad = 16.0;
+        const spacing = 10.0;
+        final metrics = AdaptiveLayout.libraryGridMetrics(
+          constraints.maxWidth - hPad * 2,
+          spacing: spacing,
+          bookAspect: bookAspect,
+        );
+        final artSize = metrics.tileWidth.clamp(120.0, 220.0);
+        return GridView.builder(
+          controller: _scrollController,
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomPadding),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: metrics.crossAxisCount,
+            crossAxisSpacing: spacing,
+            mainAxisSpacing: 12,
+            mainAxisExtent: metrics.mainAxisExtent,
+          ),
+          itemCount: entries.length,
+          itemBuilder: (context, i) {
+            final e = entries[i];
+            return InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: e.onTap,
+              onLongPress: () =>
+                  showMediaContextMenu(context, ref, e.menuTarget),
+              child: Column(
+                crossAxisAlignment: e.isCircle
+                    ? CrossAxisAlignment.center
+                    : CrossAxisAlignment.start,
+                children: [
+                  AspectRatio(
+                    aspectRatio: (e.isBook && bookAspect) ? (2 / 3) : 1.0,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(
+                        e.isCircle ? 999 : ((e.isBook && bookAspect) ? 6 : 8),
                       ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ArtworkImage(
+                            url: e.artworkUrl,
+                            size: artSize,
+                            radius: e.isCircle ? artSize / 2 : 8,
+                            kind: e.kind,
+                          ),
                       if (e.isBook && e.progress > 0)
                         Positioned(
                           left: 0,
@@ -2183,6 +2206,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ],
           ),
+        );
+      },
         );
       },
     );
@@ -2300,7 +2325,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ? _swipeBg(
                   Icons.playlist_play_rounded,
                   'Play next',
-                  const Color(0xFFAA5CC3),
+                  scheme.primary,
                   Alignment.centerLeft,
                 )
               : _swipeBg(
@@ -2313,7 +2338,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ? _swipeBg(
                   Icons.queue_music_rounded,
                   'Add to queue',
-                  const Color(0xFF00A4DC),
+                  scheme.secondary,
                   Alignment.centerRight,
                 )
               : const SizedBox.shrink(),

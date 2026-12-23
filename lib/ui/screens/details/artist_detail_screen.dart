@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/discovery/discovery_service.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../theme/adaptive_layout.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/external_links.dart';
@@ -26,12 +27,31 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
   List<AlbumItem> _discoveredAlbums = const [];
   List<ArtistItem> _discSimilar = const [];
   List<ConcertEvent> _concerts = const [];
-  final PageController _songsPageCtrl = PageController(viewportFraction: 0.90);
+  PageController? _songsPageCtrl;
+  double _songsFraction = 0.90;
   bool _loadingPrimary = true;
+
+  PageController _ensureSongsController(AdaptiveLayout layout) {
+    final target = layout.isTabletLandscape
+        ? 0.33
+        : (layout.isWidePortrait || layout.isShortLandscape ? 0.48 : 0.90);
+    if (_songsPageCtrl == null || (_songsFraction - target).abs() > 0.01) {
+      final oldPage = _songsPageCtrl?.hasClients == true
+          ? (_songsPageCtrl!.page?.round() ?? 0)
+          : 0;
+      _songsPageCtrl?.dispose();
+      _songsFraction = target;
+      _songsPageCtrl = PageController(
+        initialPage: oldPage,
+        viewportFraction: target,
+      );
+    }
+    return _songsPageCtrl!;
+  }
 
   @override
   void dispose() {
-    _songsPageCtrl.dispose();
+    _songsPageCtrl?.dispose();
     super.dispose();
   }
 
@@ -314,7 +334,8 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                     SizedBox(
                       height: 224,
                       child: PageView.builder(
-                        controller: _songsPageCtrl,
+                        controller:
+                            _ensureSongsController(AdaptiveLayout.of(context)),
                         padEnds: false,
                         itemCount: (_tracks.length / 3).ceil(),
                         itemBuilder: (context, pageIdx) {

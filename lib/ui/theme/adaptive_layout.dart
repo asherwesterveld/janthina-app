@@ -1,0 +1,102 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+
+/// Shared maximum width for modal bottom sheets on tablets & landscape screens.
+const BoxConstraints kModalSheetConstraints = BoxConstraints(maxWidth: 440);
+
+/// Responsive layout classification driven by window dimensions (never device type)
+/// so split-screen, foldables, and phone/tablet rotations adapt smoothly.
+class AdaptiveLayout {
+  const AdaptiveLayout(this.size);
+
+  factory AdaptiveLayout.of(BuildContext context) {
+    return AdaptiveLayout(MediaQuery.sizeOf(context));
+  }
+
+  final Size size;
+
+  bool get isLandscape => size.width > size.height;
+  bool get isShortLandscape => isLandscape && size.height < 500;
+  bool get isWidePortrait => !isLandscape && size.width >= 600;
+  bool get isTabletLandscape => isLandscape && size.height >= 500;
+  bool get isTablet => isWidePortrait || isTabletLandscape;
+
+  /// Width of the right-side compact NavigationRail in landscape.
+  double get railWidth => isShortLandscape ? 64.0 : 76.0;
+
+  /// Mini-player height (slimmer in short phone landscape).
+  double get miniPlayerHeight => isShortLandscape ? 52.0 : 68.0;
+
+  /// Clamped horizontal carousel item width computed from available container width.
+  static double shelfItemWidth(
+    double maxWidth, {
+    bool isBook = false,
+    double horizontalPadding = 32,
+    double spacing = 20,
+  }) {
+    final raw = (maxWidth - horizontalPadding - spacing) / 3.05;
+    if (isBook) {
+      return raw.clamp(108.0, 152.0);
+    }
+    return raw.clamp(110.0, 148.0);
+  }
+
+  /// Responsive Speed Dial / For You grid layout.
+  static ({int columns, int rows, double tileSize, bool singleRowScroll})
+      speedDialLayout(
+    double maxWidth,
+    AdaptiveLayout layout, {
+    double gap = 10,
+    double horizontalPadding = 32,
+  }) {
+    if (layout.isShortLandscape) {
+      return (columns: 0, rows: 1, tileSize: 112.0, singleRowScroll: true);
+    }
+    final inner = math.max(120.0, maxWidth - horizontalPadding);
+    if (layout.isTabletLandscape) {
+      final raw = (inner - gap * 4) / 5;
+      return (
+        columns: 5,
+        rows: 2,
+        tileSize: raw.clamp(96.0, 184.0),
+        singleRowScroll: false,
+      );
+    }
+    if (layout.isWidePortrait) {
+      final raw = (inner - gap * 3) / 4;
+      return (
+        columns: 4,
+        rows: 2,
+        tileSize: raw.clamp(96.0, 176.0),
+        singleRowScroll: false,
+      );
+    }
+    final raw = (inner - gap * 2) / 3;
+    return (
+      columns: 3,
+      rows: 3,
+      tileSize: raw.clamp(72.0, 180.0),
+      singleRowScroll: false,
+    );
+  }
+
+  /// Responsive Library / Requests grid metrics with explicit `mainAxisExtent`
+  /// so 2-line titles + subtitles never overflow on any screen size.
+  static ({int crossAxisCount, double tileWidth, double mainAxisExtent})
+      libraryGridMetrics(
+    double maxWidth, {
+    double spacing = 12,
+    bool bookAspect = false,
+    double textAllowance = 58,
+  }) {
+    final safeWidth = math.max(180.0, maxWidth);
+    final cols = ((safeWidth + spacing) / (180 + spacing)).ceil().clamp(3, 6);
+    final tileWidth = (safeWidth - spacing * (cols - 1)) / cols;
+    final tileHeight = bookAspect ? tileWidth * 1.5 : tileWidth;
+    return (
+      crossAxisCount: cols,
+      tileWidth: tileWidth,
+      mainAxisExtent: tileHeight + textAllowance,
+    );
+  }
+}

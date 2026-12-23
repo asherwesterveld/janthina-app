@@ -7,6 +7,7 @@ import '../../../core/providers/app_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/download_helpers.dart';
+import '../../theme/adaptive_layout.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/edge_safe_dismissible.dart';
 import '../../widgets/external_links.dart';
@@ -86,6 +87,7 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
         context: context,
         useRootNavigator: true,
         isScrollControlled: true,
+        constraints: kModalSheetConstraints,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),

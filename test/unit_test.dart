@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Size;
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -26,6 +27,7 @@ import 'package:janthina/core/storage/library_db.dart';
 import 'package:janthina/ui/player/now_playing_sheet.dart';
 import 'package:janthina/ui/player/track_details_panel.dart'
     show classifyAudioQuality;
+import 'package:janthina/ui/theme/adaptive_layout.dart';
 import 'package:janthina/ui/screens/search_screen.dart';
 import 'package:just_audio/just_audio.dart' show LoopMode;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -2049,6 +2051,78 @@ Invalid line without timestamp
       final remaining = await db.getPendingMutations();
       expect(remaining.length, 1);
       expect(remaining.first.type, 'add_to_playlist');
+    });
+  });
+
+  group('AdaptiveLayout Sprint 7 helpers', () {
+    test('classifies phone portrait, tablet portrait, phone landscape, tablet landscape', () {
+      const phonePort = AdaptiveLayout(Size(390, 844));
+      expect(phonePort.isLandscape, isFalse);
+      expect(phonePort.isWidePortrait, isFalse);
+      expect(phonePort.isTablet, isFalse);
+      expect(phonePort.miniPlayerHeight, 68.0);
+
+      const tabletPort = AdaptiveLayout(Size(768, 1024));
+      expect(tabletPort.isLandscape, isFalse);
+      expect(tabletPort.isWidePortrait, isTrue);
+      expect(tabletPort.isTablet, isTrue);
+
+      const phoneLand = AdaptiveLayout(Size(844, 390));
+      expect(phoneLand.isLandscape, isTrue);
+      expect(phoneLand.isShortLandscape, isTrue);
+      expect(phoneLand.railWidth, 64.0);
+      expect(phoneLand.miniPlayerHeight, 52.0);
+
+      const tabletLand = AdaptiveLayout(Size(1180, 820));
+      expect(tabletLand.isLandscape, isTrue);
+      expect(tabletLand.isTabletLandscape, isTrue);
+      expect(tabletLand.railWidth, 76.0);
+      expect(tabletLand.miniPlayerHeight, 68.0);
+    });
+
+    test('clamps shelf, speed dial, and library grid metrics cleanly', () {
+      expect(AdaptiveLayout.shelfItemWidth(1180), 148.0);
+      expect(AdaptiveLayout.shelfItemWidth(1180, isBook: true), 152.0);
+      expect(AdaptiveLayout.shelfItemWidth(320), 110.0);
+
+      final sdPhonePort = AdaptiveLayout.speedDialLayout(
+        390,
+        const AdaptiveLayout(Size(390, 844)),
+      );
+      expect(sdPhonePort.columns, 3);
+      expect(sdPhonePort.rows, 3);
+      expect(sdPhonePort.singleRowScroll, isFalse);
+
+      final sdPhoneLand = AdaptiveLayout.speedDialLayout(
+        740,
+        const AdaptiveLayout(Size(844, 390)),
+      );
+      expect(sdPhoneLand.singleRowScroll, isTrue);
+      expect(sdPhoneLand.tileSize, 112.0);
+
+      final sdTabPort = AdaptiveLayout.speedDialLayout(
+        768,
+        const AdaptiveLayout(Size(768, 1024)),
+      );
+      expect(sdTabPort.columns, 4);
+      expect(sdTabPort.rows, 2);
+      expect(sdTabPort.tileSize, lessThanOrEqualTo(176.0));
+
+      final sdTabLand = AdaptiveLayout.speedDialLayout(
+        1104,
+        const AdaptiveLayout(Size(1180, 820)),
+      );
+      expect(sdTabLand.columns, 5);
+      expect(sdTabLand.rows, 2);
+      expect(sdTabLand.tileSize, lessThanOrEqualTo(184.0));
+
+      final libPhone = AdaptiveLayout.libraryGridMetrics(358);
+      expect(libPhone.crossAxisCount, 3);
+      expect(libPhone.mainAxisExtent, libPhone.tileWidth + 58);
+
+      final libTablet = AdaptiveLayout.libraryGridMetrics(1070);
+      expect(libTablet.crossAxisCount, 6);
+      expect(libTablet.mainAxisExtent, libTablet.tileWidth + 58);
     });
   });
 }

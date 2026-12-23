@@ -10,6 +10,7 @@ import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/app_database.dart';
 import '../screens/dislikes_screen.dart';
+import '../theme/adaptive_layout.dart';
 import '../widgets/download_helpers.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/cast_sheet.dart';
@@ -489,14 +490,17 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final collapsedDrawerH = bottomInset + 72.0;
         final fullDrawerH = (screenHeight - topInset - 64.0)
             .clamp(collapsedDrawerH + 140.0, screenHeight);
-        final midDrawerH = (screenHeight - screenWidth)
-            .clamp(collapsedDrawerH + 120.0, fullDrawerH - 80.0);
+        final midArtTarget = math.min(screenWidth, 420.0);
+        final midDrawerH = (screenHeight - midArtTarget).clamp(
+          collapsedDrawerH + 120.0,
+          math.max(collapsedDrawerH + 120.0, fullDrawerH - 80.0),
+        );
 
         final midProgress = (d / kDrawerMidStop).clamp(0.0, 1.0);
         final fullProgress =
             ((d - kDrawerMidStop) / (1.0 - kDrawerMidStop)).clamp(0.0, 1.0);
 
-        final midArtSize = lerpDouble(fullArtSize, screenWidth, midProgress)!;
+        final midArtSize = lerpDouble(fullArtSize, midArtTarget, midProgress)!;
         final midArtLeft = lerpDouble(fullArtLeft, 0.0, midProgress)!;
         final midArtTop = lerpDouble(fullArtTop, 0.0, midProgress)!;
         final midArtRadius = lerpDouble(14.0, 0.0, midProgress)!;
@@ -1255,8 +1259,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final collapsedDrawerH = bottomInset + 72.0;
     final fullDrawerH = (screenHeight - topInset - 64.0)
         .clamp(collapsedDrawerH + 140.0, screenHeight);
-    final midDrawerH = (screenHeight - screenWidth)
-        .clamp(collapsedDrawerH + 120.0, fullDrawerH - 80.0);
+    final midArtTarget = math.min(screenWidth, 420.0);
+    final midDrawerH = (screenHeight - midArtTarget).clamp(
+      collapsedDrawerH + 120.0,
+      math.max(collapsedDrawerH + 120.0, fullDrawerH - 80.0),
+    );
     final drawerTravel = d <= kDrawerMidStop
         ? ((midDrawerH - collapsedDrawerH) / kDrawerMidStop)
             .clamp(1.0, double.infinity)
@@ -1538,7 +1545,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   accent: accent,
                   fg: fg,
                   fgMuted: fgMuted,
-                  usePager: d >= 0.995 && playback.queue.length > 1,
+                  usePager: d >= 0.995 &&
+                      !track.kind.isLongForm &&
+                      playback.queue.length > 1,
                   showLeadingArtWhenNotPager: d >= 0.995,
                   artSize: 46,
                   onTap: () => _animateDrawerTo(0.0),
@@ -2463,6 +2472,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
+      constraints: kModalSheetConstraints,
       backgroundColor: const Color(0xFF141414),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -2617,6 +2627,7 @@ void showSleepTimerSheet(
   showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
+    constraints: kModalSheetConstraints,
     builder: (ctx) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,

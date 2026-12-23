@@ -5,6 +5,7 @@ import '../../core/audio/app_audio_handler.dart';
 import '../../core/models/media_models.dart';
 import '../../core/plugin/janthina_plugin_client.dart' show MixRoute;
 import '../../core/providers/app_providers.dart';
+import '../theme/adaptive_layout.dart';
 import '../../core/storage/library_db.dart' show EpisodeStateRecord;
 import '../screens/debug/mix_inspector_sheet.dart';
 import '../screens/detail_screens.dart';
@@ -165,6 +166,7 @@ Future<void> showMediaContextMenu(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    constraints: kModalSheetConstraints,
     backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
