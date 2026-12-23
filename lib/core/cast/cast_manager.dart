@@ -101,6 +101,7 @@ class CastManager {
   Future<void> detach() async {
     if (_detached) return;
     onTrackFinished = null;
+    onCustomMessage = null;
     onSpeakerIdle = null;
     onAdoptedRemoteMedia = null;
     if (_isAndroid) _channel.setMethodCallHandler(null);
@@ -113,6 +114,7 @@ class CastManager {
       ValueNotifier<CastState>(const CastState());
 
   VoidCallback? onTrackFinished;
+  void Function(String namespace, Map<String, dynamic> payload)? onCustomMessage;
   VoidCallback? onSpeakerIdle;
   void Function(
     AudioTrack track,
@@ -158,6 +160,18 @@ class CastManager {
         _handleSpeakerIdle();
       case 'onTrackFinished':
         onTrackFinished?.call();
+      case 'onCustomMessage':
+        final map = call.arguments as Map<dynamic, dynamic>?;
+        final ns = (map?['namespace'] as String?) ?? '';
+        final rawPayload = (map?['payload'] as String?) ?? '';
+        if (ns.isNotEmpty && rawPayload.isNotEmpty) {
+          try {
+            final decoded = jsonDecode(rawPayload);
+            if (decoded is Map) {
+              onCustomMessage?.call(ns, Map<String, dynamic>.from(decoded));
+            }
+          } catch (_) {}
+        }
     }
   }
 

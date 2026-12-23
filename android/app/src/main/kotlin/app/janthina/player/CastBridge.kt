@@ -243,6 +243,18 @@ object CastBridge {
             session.addCastListener(castVolumeListener)
         } catch (_: Throwable) {
         }
+        try {
+            session.setMessageReceivedCallbacks("urn:x-cast:app.janthina.cast") { _, namespace, message ->
+                invokeDart(
+                    "onCustomMessage",
+                    hashMapOf(
+                        "namespace" to namespace,
+                        "payload" to message,
+                    ),
+                )
+            }
+        } catch (_: Throwable) {
+        }
         syncMediaRouterSession()
         val client = session.remoteMediaClient
         attachedClient = client
@@ -276,6 +288,10 @@ object CastBridge {
         }
         attachedClient = null
         activeSession?.let { s ->
+            try {
+                s.removeMessageReceivedCallbacks("urn:x-cast:app.janthina.cast")
+            } catch (_: Throwable) {
+            }
             try {
                 s.removeCastListener(castVolumeListener)
             } catch (_: Throwable) {

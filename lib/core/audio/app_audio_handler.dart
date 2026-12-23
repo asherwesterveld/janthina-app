@@ -504,6 +504,36 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         ),
       );
     };
+    _cast?.onCustomMessage = (namespace, payload) {
+      if (namespace != castNamespace) return;
+      final type = (payload['type'] as String?) ?? '';
+      switch (type) {
+        case 'TOGGLE_FAVORITE':
+          unawaited(toggleCurrentTrackFavorite());
+        case 'SET_SPEED':
+          final spd = (payload['speed'] as num?)?.toDouble();
+          if (spd != null) {
+            unawaited(setSpeed(spd));
+          }
+        case 'JUMP_TO_QUEUE_ITEM':
+          final itemId = payload['itemId'] as String?;
+          final qIdx = (payload['queueItemId'] as num?)?.toInt();
+          var target = -1;
+          if (qIdx != null && qIdx >= 0 && qIdx < _snapshot.queue.length) {
+            target = qIdx;
+          } else if (itemId != null && itemId.isNotEmpty) {
+            target = _snapshot.queue.indexWhere((t) => t.id == itemId);
+          }
+          if (target >= 0) {
+            unawaited(jumpToQueueIndex(target));
+          }
+        case 'LYRICS_VISIBILITY_CHANGED':
+          final show = payload['showLyrics'] as bool?;
+          if (show != null && show != _settings.showLyricsOnCast) {
+            unawaited(_storage.saveSettings(_settings.copyWith(showLyricsOnCast: show)));
+          }
+      }
+    };
 
     _persistTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       _saveCurrentProgress();
@@ -758,17 +788,23 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final curIdx = _snapshot.currentIndex;
     final upNext = <Map<String, dynamic>>[];
     if (curIdx >= 0 && curIdx + 1 < _snapshot.queue.length) {
-      for (final t in _snapshot.queue.sublist(curIdx + 1).take(8)) {
+      final slice = _snapshot.queue.sublist(curIdx + 1).take(30).toList();
+      for (var i = 0; i < slice.length; i++) {
+        final t = slice[i];
         upNext.add({
           'id': t.id,
+          'queueItemId': curIdx + 1 + i,
           'title': t.title,
           'artist': t.artist,
+          'durationSec': t.duration.inSeconds,
           'artworkUrl': t.artworkUrl ?? '',
         });
       }
     }
     unawaited(
       cast.sendCustomMessage(castNamespace, {
+        'type': 'STATE_SYNC',
+        'itemId': track.id,
         'trackId': track.id,
         'title': track.title,
         'artist': track.artist,
