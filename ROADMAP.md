@@ -155,21 +155,35 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 ## P4 — Git Hosting & CI/CD
 *Remote repos, automated checks, and release pipelines (prerequisite for iOS builds).*
 
-- [ ] Git repository hosting for both `janthina-app` and `janthina-plugin` (GitHub remotes configured; create repos & push)
+- [x] Git repository hosting for `janthina-app`, `janthina-plugin`, and `janthina-website` (GitHub remotes live & synced)
 - [x] `justfile` + pre-deploy test gate in `deploy-to-jellyfin.sh`
-- [x] Automated CI/CD workflows (Android CI/release, Jellyfin plugin CI/release ZIP + manifest, **manual/tag-only iOS unsigned + signed IPA**)
-- [ ] App ↔ plugin `apiVersion` contract + shared Dart/C# JSON test fixtures; fake-engine/fake-HTTP/controller auth/golden tests
+- [x] Automated CI/CD workflows:
+  - [x] Linux Flutter CI (`flutter analyze` + `flutter test` on push/PR)
+  - [x] Jellyfin plugin CI & release ZIP + manifest (`dotnet test -c Release`)
+  - [x] Android release workflow (APK/AAB build on tags)
+  - [x] Manual/tag-only iOS unsigned + signed IPA workflow (`macos-15-intel`, auto-selects Xcode 26 for iOS 26 SDK)
+- [ ] CI hardening & full test coverage:
+  - [ ] Add `dart format --output=none --set-exit-if-changed` check to CI
+  - [ ] Adaptive layout widget / golden tests (phone portrait/landscape, iPad portrait/landscape)
+  - [ ] App ↔ plugin `apiVersion` contract + shared Dart/C# JSON test fixtures
+  - [ ] Fake-engine playback / queue / cast handoff / controller auth tests
 
 ---
 
-## P5 — iOS Builds
-*Bring Janthina to iOS using the CI/CD pipeline from P4.*
+## P5 — iOS Builds & Platform Parity
+*Bring Janthina to iOS/iPadOS with full daily-driver parity alongside Android.*
 
 - [x] **Bundle ID & full rename** to `app.janthina.player` (Android + iOS)
-- [x] **iOS Audio & Background foundations**: `AVAudioSession` playback config, `Info.plist` background modes (`audio`/`fetch`/`processing`), ATS local networking, `Podfile`, display name `Janthina` *(pending live iOS verification)*
-- [x] **AirPlay picker foundation** (`AVRoutePickerView` via method channel from `showCastPickerSheet`); iOS Chromecast support still pending
+- [x] **iOS Audio & Background foundations**: `AVAudioSession` playback config, `Info.plist` background modes (`audio`/`fetch`/`processing`), ATS local networking, Swift Package Manager native build, display name `Janthina`
+- [x] **iOS App Icon** (`AppIcon.appiconset` generated from `janthina_icon.png` with opaque `#121212` background)
+- [x] **AirPlay picker foundation** (`AVRoutePickerView` via method channel from `showCastPickerSheet`)
+- [x] **iPadOS / iOS adaptive polish (Wave 1)**: two-pane landscape album detail, square uncropped landscape player art, edge-to-edge portrait art, consistent nav rail (no active pill), debounced podcast sync on pause/refresh
+- [ ] **Optional iOS Liquid Glass aesthetic** (review side-by-side HTML mockup before deciding)
+- [ ] **Native Google Cast iOS SDK bridge** (`GoogleCast` Swift Package + `CastBridge.swift`) alongside AirPlay for Chromecast / Nest Hub discovery
+- [ ] **Live iOS verification**: audio playback, lock screen / Control Center controls, Bluetooth route changes, background resume, and LaunchScreen branding
 - [ ] **iOS Home Screen Widgets** (WidgetKit in SwiftUI)
 - [ ] **iOS Background Refresh** (`BGTaskScheduler`) for podcast feeds & smart downloads
+- [ ] **iOS Podcast Ad Skipping parity** (evaluate Apple `Speech` framework + Foundation Models vs. heuristic/transcript-only fallback)
 - [ ] TestFlight / App Store build signing & distribution
 
 ---

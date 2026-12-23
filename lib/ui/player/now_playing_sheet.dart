@@ -476,8 +476,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     // Extra-large YTM-proportioned album art (10px left/right margin), balanced right above title
     final topBarBottom = topInset + 56.0;
     final controlsTop = screenHeight - bottomInset - 252.0;
-    final availableArtHeight = (controlsTop - topBarBottom).clamp(120.0, 560.0);
-    final maxArtSize = (availableArtHeight - 8).clamp(80.0, 480.0);
+    final availableArtHeight = (controlsTop - topBarBottom).clamp(120.0, 920.0);
+    final maxArtSize = (availableArtHeight - 16).clamp(80.0, 820.0);
     final fullArtSize = (screenWidth - 20).clamp(80.0, maxArtSize);
     final fullArtLeft = (screenWidth - fullArtSize) / 2;
     final fullArtTop = topBarBottom +
@@ -506,7 +506,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final collapsedDrawerH = bottomInset + 72.0;
         final fullDrawerH = (screenHeight - topInset - 64.0)
             .clamp(collapsedDrawerH + 140.0, screenHeight);
-        final midArtTarget = math.min(screenWidth, 420.0);
+        final midArtTarget = layout.isTablet
+            ? math.min(screenWidth, 560.0)
+            : screenWidth;
         final midDrawerH = (screenHeight - midArtTarget).clamp(
           collapsedDrawerH + 120.0,
           math.max(collapsedDrawerH + 120.0, fullDrawerH - 80.0),
@@ -767,16 +769,39 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                         else if (showMorphArt)
                           Positioned(
                             left: isLandscape
-                                ? lerpDouble(miniArtLeft, 0.0, t)!
+                                ? lerpDouble(
+                                    miniArtLeft,
+                                    (screenWidth * 0.48 -
+                                            math.min(
+                                              screenWidth * 0.48,
+                                              screenHeight,
+                                            )) /
+                                        2,
+                                    t,
+                                  )!
                                 : artLeft,
                             top: isLandscape
                                 ? lerpDouble(miniArtTop, 0.0, t)!
                                 : artTop,
                             width: isLandscape
-                                ? lerpDouble(miniArtSize, screenWidth * 0.48, t)!
+                                ? lerpDouble(
+                                    miniArtSize,
+                                    math.min(
+                                      screenWidth * 0.48,
+                                      screenHeight,
+                                    ),
+                                    t,
+                                  )!
                                 : artSize,
                             height: isLandscape
-                                ? lerpDouble(miniArtSize, screenHeight, t)!
+                                ? lerpDouble(
+                                    miniArtSize,
+                                    math.min(
+                                      screenWidth * 0.48,
+                                      screenHeight,
+                                    ),
+                                    t,
+                                  )!
                                 : artSize,
                             child: IgnorePointer(
                               ignoring: t > 0.5 && d > 0.52,
@@ -787,34 +812,27 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                         borderRadius: BorderRadius.circular(
                                           lerpDouble(4.0, 0.0, t)!,
                                         ),
-                                        child: FittedBox(
-                                          fit: BoxFit.cover,
-                                          child: GrayscaleIf(
-                                            enabled: track.isUnowned,
-                                            child: ArtworkImage(
-                                              key: ValueKey(
-                                                'land_morph_${track.id}',
-                                              ),
-                                              url: highResArtworkUrl(
-                                                track.artworkUrl,
-                                              ),
-                                              size: math.max(
-                                                lerpDouble(
-                                                  miniArtSize,
-                                                  screenWidth * 0.48,
-                                                  t,
-                                                )!,
-                                                lerpDouble(
-                                                  miniArtSize,
-                                                  screenHeight,
-                                                  t,
-                                                )!,
-                                              ),
-                                              radius: 0,
-                                              kind: track.kind,
-                                              fadeInDuration: Duration.zero,
-                                              cacheWidth: 1024,
+                                        child: GrayscaleIf(
+                                          enabled: track.isUnowned,
+                                          child: ArtworkImage(
+                                            key: ValueKey(
+                                              'land_morph_${track.id}',
                                             ),
+                                            url: highResArtworkUrl(
+                                              track.artworkUrl,
+                                            ),
+                                            size: lerpDouble(
+                                              miniArtSize,
+                                              math.min(
+                                                screenWidth * 0.48,
+                                                screenHeight,
+                                              ),
+                                              t,
+                                            )!,
+                                            radius: 0,
+                                            kind: track.kind,
+                                            fadeInDuration: Duration.zero,
+                                            cacheWidth: 1024,
                                           ),
                                         ),
                                       )
@@ -2051,34 +2069,33 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                 ).createShader(bounds),
                 child: ClipRect(
                   child: LayoutBuilder(
-                    builder: (context, c) =>
-                        (!isLongForm && playback.queue.length > 1)
-                            ? _SyncedQueuePager(
-                                key: ValueKey(
-                                  'land_pv_${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}',
-                                ),
-                                currentIndex: playback.currentIndex,
-                                currentTrackId: playback.currentTrack?.id,
-                                itemCount: playback.queue.length,
-                                onUserPageSettled: handler.jumpToQueueIndex,
-                                itemBuilder: (context, idx) {
-                                  final qTrack = playback.queue[idx];
-                                  return KeyedSubtree(
-                                    key: ValueKey(
-                                      'land_art_${qTrack.id}_$idx',
-                                    ),
-                                    child: FittedBox(
-                                      fit: BoxFit.cover,
+                    builder: (context, c) {
+                      final artSide = math.min(c.maxWidth, c.maxHeight);
+                      return (!isLongForm && playback.queue.length > 1)
+                          ? _SyncedQueuePager(
+                              key: ValueKey(
+                                'land_pv_${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}',
+                              ),
+                              currentIndex: playback.currentIndex,
+                              currentTrackId: playback.currentTrack?.id,
+                              itemCount: playback.queue.length,
+                              onUserPageSettled: handler.jumpToQueueIndex,
+                              itemBuilder: (context, idx) {
+                                final qTrack = playback.queue[idx];
+                                return KeyedSubtree(
+                                  key: ValueKey('land_art_${qTrack.id}_$idx'),
+                                  child: Align(
+                                    alignment: Alignment.topCenter,
+                                    child: SizedBox(
+                                      width: artSide,
+                                      height: artSide,
                                       child: GrayscaleIf(
                                         enabled: qTrack.isUnowned,
                                         child: ArtworkImage(
                                           url: highResArtworkUrl(
                                             qTrack.artworkUrl,
                                           ),
-                                          size: math.max(
-                                            c.maxWidth,
-                                            c.maxHeight,
-                                          ),
+                                          size: artSide,
                                           radius: 0,
                                           kind: qTrack.kind,
                                           fadeInDuration: Duration.zero,
@@ -2086,24 +2103,27 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                         ),
                                       ),
                                     ),
-                                  );
-                                },
-                              )
-                            : _SpokenWordSwipeWrapper(
-                                enabled: isLongForm,
-                                accent: accent,
-                                fg: fg,
-                                onBack10: () => _backTenSeconds(handler),
-                                onForward30: () =>
-                                    _forwardThirtySeconds(handler),
-                                child: FittedBox(
-                                  fit: BoxFit.cover,
+                                  ),
+                                );
+                              },
+                            )
+                          : _SpokenWordSwipeWrapper(
+                              enabled: isLongForm,
+                              accent: accent,
+                              fg: fg,
+                              onBack10: () => _backTenSeconds(handler),
+                              onForward30: () => _forwardThirtySeconds(handler),
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: SizedBox(
+                                  width: artSide,
+                                  height: artSide,
                                   child: GrayscaleIf(
                                     enabled: track.isUnowned,
                                     child: ArtworkImage(
                                       key: ValueKey('land_art_${track.id}'),
                                       url: highResArtworkUrl(track.artworkUrl),
-                                      size: math.max(c.maxWidth, c.maxHeight),
+                                      size: artSide,
                                       radius: 0,
                                       kind: track.kind,
                                       fadeInDuration: Duration.zero,
@@ -2112,6 +2132,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                   ),
                                 ),
                               ),
+                            );
+                    },
                   ),
                 ),
               ),

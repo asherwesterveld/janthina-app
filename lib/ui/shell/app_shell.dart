@@ -26,6 +26,7 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _skippedLogin = false;
   bool _warmedUp = false;
   bool _playerExpanded = false;
+  Timer? _podcastSyncDebounce;
   late final AnimationController _playerController;
   final ValueNotifier<int> _tabIndexNotifier = ValueNotifier<int>(0);
   final ValueNotifier<int> _searchFocusTickNotifier = ValueNotifier<int>(0);
@@ -85,6 +86,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void dispose() {
+    _podcastSyncDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _playerController.removeListener(_onPlayerControllerTick);
     _playerController.dispose();
@@ -227,6 +229,37 @@ class _AppShellState extends ConsumerState<AppShell>
           unawaited(
             ref.read(offlineMutationServiceProvider).flushPendingMutations(),
           );
+        }
+      },
+    );
+
+    ref.listen<(String?, MediaKind?, bool)>(
+      playbackProvider.select(
+        (s) => (s.currentTrack?.id, s.currentTrack?.kind, s.isPlaying),
+      ),
+      (prev, next) {
+        if (prev == null || ref.read(settingsProvider).offlineMode) return;
+        final (prevId, prevKind, prevPlaying) = prev;
+        final (nextId, _, nextPlaying) = next;
+        final pausedPodcast =
+            prevKind == MediaKind.podcast && prevPlaying && !nextPlaying;
+        final leftPodcast = prevKind == MediaKind.podcast && prevId != nextId;
+        if (pausedPodcast || leftPodcast) {
+          _podcastSyncDebounce?.cancel();
+          _podcastSyncDebounce = Timer(const Duration(milliseconds: 1500), () {
+            if (!mounted || ref.read(settingsProvider).offlineMode) return;
+            if (ref.read(authProvider) == null) return;
+            unawaited(
+              ref
+                  .read(janthinaPluginClientProvider)
+                  .syncPodcasts()
+                  .then((ok) {
+                if (ok && mounted) {
+                  ref.invalidate(podcastInboxProvider);
+                }
+              }),
+            );
+          });
         }
       },
     );
@@ -547,8 +580,7 @@ class _YtmNavigationRail extends ConsumerWidget {
             baseBg,
           )
         : baseBg;
-    final activeBg = scheme.primaryContainer;
-    final activeFg = scheme.onPrimaryContainer;
+    final activeFg = scheme.onSurface;
     final inactiveFg = scheme.onSurfaceVariant.withValues(alpha: 0.78);
 
     const items = [
@@ -583,7 +615,7 @@ class _YtmNavigationRail extends ConsumerWidget {
                 width: compact ? 50 : 56,
                 padding: EdgeInsets.symmetric(vertical: compact ? 7 : 10),
                 decoration: BoxDecoration(
-                  color: selectedIndex == i ? activeBg : Colors.transparent,
+                  color: Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Column(

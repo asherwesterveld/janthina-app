@@ -146,6 +146,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ref.invalidate(pluginCapabilitiesProvider);
         ref.invalidate(mixCatalogProvider);
         ref.invalidate(newReleasesProvider);
+        if (!offlineMode && session != null) {
+          unawaited(
+            ref
+                .read(janthinaPluginClientProvider)
+                .syncPodcasts()
+                .then((ok) {
+              if (ok && mounted) {
+                ref.invalidate(podcastInboxProvider);
+              }
+            }),
+          );
+        }
         if (_filter == _HomeFilter.all || _filter == _HomeFilter.music) {
           final mood = _filter == _HomeFilter.all ? null :
               _effectiveMood(ref.read(settingsProvider).isChristmasWindowActive());
