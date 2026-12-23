@@ -253,7 +253,6 @@ Future<void> showAddToPlaylistSheet(
   AudioTrack track,
 ) async {
   if (track.isUnowned) return;
-  final jf = ref.read(jellyfinClientProvider);
   if (!context.mounted) return;
 
   await showModalBottomSheet<void>(
