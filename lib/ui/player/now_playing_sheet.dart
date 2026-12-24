@@ -2539,12 +2539,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     double screenHeight,
     AdaptiveLayout layout,
   ) {
-    final maxH = screenHeight * 0.64;
     if (layout.isTablet) {
+      final maxH = screenHeight * 0.64;
       return (screenHeight * 0.60).clamp(math.min(460.0, maxH), maxH);
     }
-    final phoneMax = screenHeight * 0.62;
-    return (screenHeight * 0.56).clamp(math.min(screenWidth, phoneMax), phoneMax);
+    return screenWidth;
   }
 
   Widget _buildFullPlayer(
