@@ -178,11 +178,11 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [x] **iOS App Icon** (`AppIcon.appiconset` generated from `janthina_icon.png` with opaque `#121212` background)
 - [x] **AirPlay picker foundation** (`AVRoutePickerView` via method channel from `showCastPickerSheet`)
 - [x] **iPadOS / iOS adaptive polish (Wave 1)**: two-pane landscape album detail, square uncropped landscape player art, edge-to-edge portrait art, consistent nav rail (no active pill), debounced podcast sync on pause/refresh
-- [ ] **Optional iOS Liquid Glass aesthetic** (review side-by-side HTML mockup before deciding)
+- [x] **Optional iOS Liquid Glass aesthetic** (toggle in Settings — floating rounded nav capsule, nav rail, mini-player, and frosted pills)
 - [~] **Native Google Cast iOS SDK bridge** (`GoogleCastDynamic` Swift Package + `CastBridge.swift`) alongside AirPlay for Chromecast / Nest Hub discovery — implemented, pending iPad verification
-- [ ] **Live iOS verification**: audio playback, lock screen / Control Center controls, Bluetooth route changes, background resume, and LaunchScreen branding
+- [~] **Live iOS verification**: audio playback, Google Cast, lock screen / Control Center controls, Bluetooth route changes, and background resume (*LaunchScreen branding & icon completed*)
 - [ ] **iOS Home Screen Widgets** (WidgetKit in SwiftUI) — *deferred until paid Apple Developer account (Sideloadly free signing doesn't support App Groups + extension App IDs)*
-- [ ] **iOS Background Refresh** (`BGTaskScheduler`) for podcast feeds & smart downloads
+- [x] **iOS Background Refresh** (`BGTaskScheduler` wired on both Swift & Dart sides) for podcast feeds & smart downloads
 - [ ] **iOS Podcast Ad Skipping parity** (evaluate Apple `Speech` framework + Foundation Models vs. heuristic/transcript-only fallback)
 - [ ] TestFlight / App Store build signing & distribution
 

@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
@@ -46,6 +50,10 @@ class _AppShellState extends ConsumerState<AppShell>
   );
 
   static const double _navHeight = 54;
+  static const MethodChannel _bgRefreshChannel =
+      MethodChannel('app.janthina.player/background_refresh');
+  bool get _isIos =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   void initState() {
@@ -55,6 +63,25 @@ class _AppShellState extends ConsumerState<AppShell>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     )..addListener(_onPlayerControllerTick);
+    if (_isIos) {
+      _bgRefreshChannel.setMethodCallHandler(_handleBackgroundRefresh);
+      _bgRefreshChannel.invokeMethod<void>('scheduleRefresh').catchError((_) {});
+    }
+  }
+
+  Future<dynamic> _handleBackgroundRefresh(MethodCall call) async {
+    if (!mounted || ref.read(settingsProvider).offlineMode) return null;
+    if (call.method == 'onPodcastRefresh') {
+      await _syncCompanionPlugin();
+    } else if (call.method == 'onSmartDownload') {
+      final settings = ref.read(settingsProvider);
+      final podcasts = ref.read(podcastsProvider);
+      await ref.read(smartDownloadServiceProvider).run(
+            settings: settings,
+            podcasts: podcasts,
+          );
+    }
+    return null;
   }
 
   @override
@@ -87,6 +114,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void dispose() {
+    if (_isIos) _bgRefreshChannel.setMethodCallHandler(null);
     _podcastSyncDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _playerController.removeListener(_onPlayerControllerTick);
@@ -281,6 +309,8 @@ class _AppShellState extends ConsumerState<AppShell>
     final layout = AdaptiveLayout.of(context);
     final isLandscape = layout.isLandscape;
     final miniPlayerHeight = layout.miniPlayerHeight;
+    final liquidGlass =
+        ref.watch(settingsProvider.select((s) => s.liquidGlassUi));
 
     final tabStack = IndexedStack(
       index: _tabIndex,
@@ -319,7 +349,9 @@ class _AppShellState extends ConsumerState<AppShell>
     final playerSheet = NowPlayingSheet(
       controller: _playerController,
       minHeight: miniPlayerHeight,
-      bottomNavHeight: isLandscape ? 0 : _navHeight,
+      bottomNavHeight: isLandscape
+          ? 0
+          : (liquidGlass ? _navHeight + 10 : _navHeight),
       onOpenAlbum: (album) =>
           _pushInActiveTab(AlbumDetailScreen(album: album)),
       onOpenArtist: (artist) =>
@@ -497,18 +529,27 @@ class _YtmBottomBar extends ConsumerWidget {
     ];
 
     final bar = Container(
-      height: height + bottomInset,
-      padding: EdgeInsets.only(bottom: bottomInset),
+      height: liquidGlass ? height : height + bottomInset,
+      padding:
+          liquidGlass ? EdgeInsets.zero : EdgeInsets.only(bottom: bottomInset),
       decoration: BoxDecoration(
-        color: bg,
-        border: Border(
-          top: BorderSide(
-            color: offlineMode
-                ? scheme.primary
-                : scheme.onSurface.withValues(alpha: liquidGlass ? 0.18 : 0.08),
-            width: offlineMode ? 2.0 : (liquidGlass ? 0.6 : 0.8),
-          ),
-        ),
+        color: liquidGlass ? solidBg.withValues(alpha: 0.60) : bg,
+        borderRadius: liquidGlass ? BorderRadius.circular(28) : null,
+        border: liquidGlass
+            ? Border.all(
+                color: offlineMode
+                    ? scheme.primary
+                    : Colors.white.withValues(alpha: 0.16),
+                width: offlineMode ? 1.8 : 0.9,
+              )
+            : Border(
+                top: BorderSide(
+                  color: offlineMode
+                      ? scheme.primary
+                      : scheme.onSurface.withValues(alpha: 0.08),
+                  width: offlineMode ? 2.0 : 0.8,
+                ),
+              ),
       ),
       child: Center(
         child: ConstrainedBox(
@@ -521,29 +562,47 @@ class _YtmBottomBar extends ConsumerWidget {
                     onTap: () => onSelected(i),
                     splashColor: Colors.transparent,
                     highlightColor: Colors.transparent,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          selectedIndex == i ? items[i].$2 : items[i].$1,
-                          size: 24,
-                          color:
-                              selectedIndex == i ? activeColor : inactiveColor,
+                    child: Center(
+                      child: Container(
+                        padding: liquidGlass
+                            ? const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 5,
+                              )
+                            : EdgeInsets.zero,
+                        decoration: (liquidGlass && selectedIndex == i)
+                            ? BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.10),
+                                borderRadius: BorderRadius.circular(20),
+                              )
+                            : null,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              selectedIndex == i ? items[i].$2 : items[i].$1,
+                              size: 24,
+                              color: selectedIndex == i
+                                  ? activeColor
+                                  : inactiveColor,
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              items[i].$3,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: selectedIndex == i
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: selectedIndex == i
+                                    ? activeColor
+                                    : inactiveColor,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          items[i].$3,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: selectedIndex == i
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                            color: selectedIndex == i
-                                ? activeColor
-                                : inactiveColor,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -553,10 +612,26 @@ class _YtmBottomBar extends ConsumerWidget {
       ),
     );
     if (!liquidGlass) return bar;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: bar,
+    return Padding(
+      padding: EdgeInsets.fromLTRB(14, 0, 14, math.max(bottomInset, 10.0)),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.28),
+              blurRadius: 20,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: bar,
+          ),
+        ),
       ),
     );
   }
@@ -604,18 +679,27 @@ class _YtmNavigationRail extends ConsumerWidget {
     ];
 
     final rail = Container(
-      width: width + rightInset,
-      padding: EdgeInsets.only(right: rightInset),
+      width: liquidGlass ? width : width + rightInset,
+      padding:
+          liquidGlass ? EdgeInsets.zero : EdgeInsets.only(right: rightInset),
       decoration: BoxDecoration(
-        color: bg,
-        border: Border(
-          left: BorderSide(
-            color: offlineMode
-                ? scheme.primary
-                : scheme.onSurface.withValues(alpha: liquidGlass ? 0.18 : 0.08),
-            width: offlineMode ? 2.0 : (liquidGlass ? 0.6 : 0.8),
-          ),
-        ),
+        color: liquidGlass ? solidBg.withValues(alpha: 0.60) : bg,
+        borderRadius: liquidGlass ? BorderRadius.circular(26) : null,
+        border: liquidGlass
+            ? Border.all(
+                color: offlineMode
+                    ? scheme.primary
+                    : Colors.white.withValues(alpha: 0.16),
+                width: offlineMode ? 1.8 : 0.9,
+              )
+            : Border(
+                left: BorderSide(
+                  color: offlineMode
+                      ? scheme.primary
+                      : scheme.onSurface.withValues(alpha: 0.08),
+                  width: offlineMode ? 2.0 : 0.8,
+                ),
+              ),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -629,7 +713,9 @@ class _YtmNavigationRail extends ConsumerWidget {
                 width: compact ? 50 : 56,
                 padding: EdgeInsets.symmetric(vertical: compact ? 7 : 10),
                 decoration: BoxDecoration(
-                  color: Colors.transparent,
+                  color: (liquidGlass && selectedIndex == i)
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Column(
@@ -660,10 +746,26 @@ class _YtmNavigationRail extends ConsumerWidget {
       ),
     );
     if (!liquidGlass) return rail;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: rail,
+    return Padding(
+      padding: EdgeInsets.fromLTRB(0, 12, math.max(rightInset, 10.0), 12),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(26),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.24),
+              blurRadius: 18,
+              offset: const Offset(-2, 4),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(26),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: rail,
+          ),
+        ),
       ),
     );
   }

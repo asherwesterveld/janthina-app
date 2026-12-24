@@ -2081,8 +2081,9 @@ Invalid line without timestamp
     });
 
     test('clamps shelf, speed dial, and library grid metrics cleanly', () {
-      expect(AdaptiveLayout.shelfItemWidth(1180), 148.0);
-      expect(AdaptiveLayout.shelfItemWidth(1180, isBook: true), 152.0);
+      expect(AdaptiveLayout.shelfItemWidth(1180), 160.0);
+      expect(AdaptiveLayout.shelfItemWidth(1180, isBook: true), 160.0);
+      expect(AdaptiveLayout.shelfItemWidth(768), closeTo(140.8, 0.01));
       expect(AdaptiveLayout.shelfItemWidth(320), 110.0);
 
       final sdPhonePort = AdaptiveLayout.speedDialLayout(
@@ -2104,17 +2105,17 @@ Invalid line without timestamp
         768,
         const AdaptiveLayout(Size(768, 1024)),
       );
-      expect(sdTabPort.columns, 4);
+      expect(sdTabPort.columns, 5);
       expect(sdTabPort.rows, 2);
-      expect(sdTabPort.tileSize, lessThanOrEqualTo(176.0));
+      expect(sdTabPort.tileSize, closeTo(AdaptiveLayout.shelfItemWidth(768), 0.01));
 
       final sdTabLand = AdaptiveLayout.speedDialLayout(
         1104,
         const AdaptiveLayout(Size(1180, 820)),
       );
-      expect(sdTabLand.columns, 5);
+      expect(sdTabLand.columns, 6);
       expect(sdTabLand.rows, 2);
-      expect(sdTabLand.tileSize, lessThanOrEqualTo(184.0));
+      expect(sdTabLand.tileSize, lessThanOrEqualTo(160.0));
 
       final libPhone = AdaptiveLayout.libraryGridMetrics(358);
       expect(libPhone.crossAxisCount, 3);

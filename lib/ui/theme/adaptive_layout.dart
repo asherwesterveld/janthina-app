@@ -37,16 +37,20 @@ class AdaptiveLayout {
   double get miniPlayerHeight => isShortLandscape ? 56.0 : 68.0;
 
   /// Clamped horizontal carousel item width computed from available container width.
+  /// Matches [speedDialLayout] tile sizes on tablet widths so every Home shelf aligns.
   static double shelfItemWidth(
     double maxWidth, {
     bool isBook = false,
     double horizontalPadding = 32,
     double spacing = 20,
   }) {
-    final raw = (maxWidth - horizontalPadding - spacing) / 3.05;
-    if (isBook) {
-      return raw.clamp(108.0, 152.0);
+    if (maxWidth >= 900) {
+      return ((maxWidth - 32 - 40) / 6).clamp(110.0, 160.0);
     }
+    if (maxWidth >= 600) {
+      return ((maxWidth - 32 - 32) / 5).clamp(110.0, 160.0);
+    }
+    final raw = (maxWidth - horizontalPadding - spacing) / 3.05;
     return raw.clamp(110.0, 148.0);
   }
 
@@ -55,28 +59,28 @@ class AdaptiveLayout {
       speedDialLayout(
     double maxWidth,
     AdaptiveLayout layout, {
-    double gap = 10,
+    double gap = 8,
     double horizontalPadding = 32,
   }) {
     if (layout.isShortLandscape) {
       return (columns: 0, rows: 1, tileSize: 112.0, singleRowScroll: true);
     }
     final inner = math.max(120.0, maxWidth - horizontalPadding);
-    if (layout.isTabletLandscape) {
+    if (layout.isTabletLandscape || maxWidth >= 900) {
+      final raw = (inner - gap * 5) / 6;
+      return (
+        columns: 6,
+        rows: 2,
+        tileSize: raw.clamp(110.0, 160.0),
+        singleRowScroll: false,
+      );
+    }
+    if (layout.isWidePortrait || maxWidth >= 600) {
       final raw = (inner - gap * 4) / 5;
       return (
         columns: 5,
         rows: 2,
-        tileSize: raw.clamp(96.0, 184.0),
-        singleRowScroll: false,
-      );
-    }
-    if (layout.isWidePortrait) {
-      final raw = (inner - gap * 3) / 4;
-      return (
-        columns: 4,
-        rows: 2,
-        tileSize: raw.clamp(96.0, 176.0),
+        tileSize: raw.clamp(110.0, 160.0),
         singleRowScroll: false,
       );
     }

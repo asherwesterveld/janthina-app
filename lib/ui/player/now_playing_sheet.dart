@@ -510,9 +510,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final fullDrawerH = (screenHeight - topInset - 64.0)
             .clamp(collapsedDrawerH + 140.0, screenHeight);
         final midArtW = screenWidth;
-        final midArtH = layout.isTablet
-            ? (screenHeight * 0.58).clamp(380.0, screenWidth)
-            : screenWidth;
+        final midArtH =
+            _portraitMidArtHeight(screenWidth, screenHeight, layout);
         final midDrawerH = (screenHeight - midArtH).clamp(
           collapsedDrawerH + 120.0,
           math.max(collapsedDrawerH + 120.0, fullDrawerH - 80.0),
@@ -566,10 +565,20 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final miniUiOpacity = (1.0 - (t / 0.25)).clamp(0.0, 1.0);
 
         // Always keep outer vertical drag handlers attached so a drag never drops mid-gesture
+        final glassCollapse =
+            liquidGlass ? (1.0 - (t / 0.15).clamp(0.0, 1.0)) : 0.0;
+        final glassRadius = 20.0 * glassCollapse;
+        final glassHPad = 12.0 * glassCollapse;
+        final glassBottomGap = 8.0 * glassCollapse;
         return Align(
           alignment: Alignment.bottomCenter,
           child: Padding(
-            padding: EdgeInsets.only(bottom: bottomOffset),
+            padding: EdgeInsets.fromLTRB(
+              glassHPad,
+              0,
+              glassHPad,
+              bottomOffset + glassBottomGap,
+            ),
             child: SizedBox(
               height: currentHeight,
               width: double.infinity,
@@ -649,32 +658,58 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   }
                   _dragMode = _VerticalDragMode.none;
                 },
-                child: Material(
-                  color: (t < 0.02 && liquidGlass)
-                      ? Colors.transparent
-                      : solidBase,
-                  child: ClipRect(
-                    child: BackdropFilter(
-                      enabled: t < 0.02 && liquidGlass,
-                      filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          gradient: t < 0.02
-                              ? null
-                              : LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [topColor, midColor, botColor],
-                                ),
-                          color: t < 0.02
-                              ? (liquidGlass
-                                  ? miniSolid.withValues(alpha: 0.62)
-                                  : miniSolid)
-                              : null,
-                        ),
-                        child: Stack(
-                      children: [
-                        if (t < 0.05)
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(glassRadius),
+                    boxShadow: (liquidGlass && glassCollapse > 0.02)
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: 0.26 * glassCollapse,
+                              ),
+                              blurRadius: 18 * glassCollapse,
+                              offset: Offset(0, 5 * glassCollapse),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Material(
+                    color: (t < 0.15 && liquidGlass)
+                        ? Colors.transparent
+                        : solidBase,
+                    borderRadius: BorderRadius.circular(glassRadius),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(glassRadius),
+                      child: BackdropFilter(
+                        enabled: t < 0.15 && liquidGlass,
+                        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(glassRadius),
+                            border: (liquidGlass && glassCollapse > 0.02)
+                                ? Border.all(
+                                    color: Colors.white.withValues(
+                                      alpha: 0.15 * glassCollapse,
+                                    ),
+                                    width: 0.9,
+                                  )
+                                : null,
+                            gradient: t < 0.02
+                                ? null
+                                : LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [topColor, midColor, botColor],
+                                  ),
+                            color: t < 0.02
+                                ? (liquidGlass
+                                    ? miniSolid.withValues(alpha: 0.60)
+                                    : miniSolid)
+                                : null,
+                          ),
+                          child: Stack(
+                        children: [
+                          if (t < 0.05 && !liquidGlass)
                           Positioned(
                             top: 0,
                             left: 0,
@@ -986,6 +1021,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                           ),
                       ],
                     ),
+                  ),
                   ),
                   ),
                   ),
@@ -2498,6 +2534,19 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     );
   }
 
+  double _portraitMidArtHeight(
+    double screenWidth,
+    double screenHeight,
+    AdaptiveLayout layout,
+  ) {
+    final maxH = screenHeight * 0.64;
+    if (layout.isTablet) {
+      return (screenHeight * 0.60).clamp(math.min(460.0, maxH), maxH);
+    }
+    final phoneMax = screenHeight * 0.62;
+    return (screenHeight * 0.56).clamp(math.min(screenWidth, phoneMax), phoneMax);
+  }
+
   Widget _buildFullPlayer(
     BuildContext context,
     PlaybackSnapshot playback,
@@ -2531,7 +2580,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final collapsedDrawerH = bottomInset + 72.0;
     final fullDrawerH = (screenHeight - topInset - 64.0)
         .clamp(collapsedDrawerH + 140.0, screenHeight);
-    final midArtTarget = math.min(screenWidth, 420.0);
+    final midArtTarget = _portraitMidArtHeight(
+      screenWidth,
+      screenHeight,
+      AdaptiveLayout(mediaSize),
+    );
     final midDrawerH = (screenHeight - midArtTarget).clamp(
       collapsedDrawerH + 120.0,
       math.max(collapsedDrawerH + 120.0, fullDrawerH - 80.0),
