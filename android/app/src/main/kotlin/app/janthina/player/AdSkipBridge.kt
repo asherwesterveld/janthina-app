@@ -51,7 +51,9 @@ import com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
 import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
+import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CompletableDeferred
@@ -219,28 +221,57 @@ object AdSkipBridge {
             .build()
     }
 
-    internal suspend fun dispatchSmartDownload(context: Context): Boolean {
-        if (channels.isEmpty()) {
-            context.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean("pending_smart_download", true)
-                .apply()
-            return false
+    private suspend fun createHeadlessEngine(context: Context): FlutterEngine =
+        withContext(Dispatchers.Main) {
+            val appCtx = context.applicationContext
+            val loader = FlutterInjector.instance().flutterLoader()
+            loader.startInitialization(appCtx)
+            loader.ensureInitializationComplete(appCtx, null)
+            val engine = FlutterEngine(appCtx)
+            attach(appCtx, engine)
+            engine.dartExecutor.executeDartEntrypoint(
+                DartExecutor.DartEntrypoint.createDefault()
+            )
+            engine
         }
-        val deferred = CompletableDeferred<Boolean>()
-        activeSmartDlDeferred = deferred
-        mainHandler.post {
-            channels.values.forEach { ch ->
-                try {
-                    ch.invokeMethod("onSmartDownloadDue", null)
-                } catch (_: Throwable) {
-                }
+
+    private suspend fun destroyHeadlessEngine(engine: FlutterEngine) =
+        withContext(Dispatchers.Main) {
+            channels.remove(System.identityHashCode(engine))
+            try {
+                engine.destroy()
+            } catch (_: Throwable) {
             }
         }
+
+    internal suspend fun dispatchSmartDownload(context: Context): Boolean {
+        val deferred = CompletableDeferred<Boolean>()
+        activeSmartDlDeferred = deferred
+        var headlessEngine: FlutterEngine? = null
         return try {
+            if (channels.isEmpty()) {
+                context.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("pending_smart_download", true)
+                    .apply()
+                headlessEngine = createHeadlessEngine(context)
+            } else {
+                mainHandler.post {
+                    channels.values.forEach { ch ->
+                        try {
+                            ch.invokeMethod("onSmartDownloadDue", null)
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+            }
             withTimeoutOrNull(20 * 60_000L) { deferred.await() } ?: false
+        } catch (t: Throwable) {
+            Log.w("AdSkipBridge", "dispatchSmartDownload failed: ${t.message}")
+            false
         } finally {
             if (activeSmartDlDeferred === deferred) activeSmartDlDeferred = null
+            headlessEngine?.let { destroyHeadlessEngine(it) }
         }
     }
 
@@ -258,27 +289,33 @@ object AdSkipBridge {
     }
 
     internal suspend fun dispatchChargingSweep(context: Context): Boolean {
-        if (channels.isEmpty()) {
-            context.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean("pending_charging_sweep", true)
-                .apply()
-            return false
-        }
         val deferred = CompletableDeferred<Boolean>()
         activeSweepDeferred = deferred
-        mainHandler.post {
-            channels.values.forEach { ch ->
-                try {
-                    ch.invokeMethod("onChargingSweepDue", null)
-                } catch (_: Throwable) {
+        var headlessEngine: FlutterEngine? = null
+        return try {
+            if (channels.isEmpty()) {
+                context.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("pending_charging_sweep", true)
+                    .apply()
+                headlessEngine = createHeadlessEngine(context)
+            } else {
+                mainHandler.post {
+                    channels.values.forEach { ch ->
+                        try {
+                            ch.invokeMethod("onChargingSweepDue", null)
+                        } catch (_: Throwable) {
+                        }
+                    }
                 }
             }
-        }
-        return try {
             withTimeoutOrNull(90 * 60_000L) { deferred.await() } ?: false
+        } catch (t: Throwable) {
+            Log.w("AdSkipBridge", "dispatchChargingSweep failed: ${t.message}")
+            false
         } finally {
             if (activeSweepDeferred === deferred) activeSweepDeferred = null
+            headlessEngine?.let { destroyHeadlessEngine(it) }
         }
     }
 
@@ -558,6 +595,17 @@ object AdSkipBridge {
                 val prefs = ctx.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
                 val pending = prefs.getBoolean("pending_charging_sweep", false)
                 if (pending) prefs.edit().remove("pending_charging_sweep").apply()
+                result.success(pending)
+            }
+
+            "consumePendingSmartDownload" -> {
+                if (ctx == null) {
+                    result.success(false)
+                    return
+                }
+                val prefs = ctx.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
+                val pending = prefs.getBoolean("pending_smart_download", false)
+                if (pending) prefs.edit().remove("pending_smart_download").apply()
                 result.success(pending)
             }
 

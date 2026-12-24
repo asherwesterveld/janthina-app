@@ -676,9 +676,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
     if (next.replayGainEnabled != prev.replayGainEnabled) {
       ref.read(audioHandlerProvider).refreshReplayGain();
     }
-    if (!next.offlineMode &&
-        ref.read(pluginCapabilitiesProvider).value?.features.preferencesSync ==
-            true) {
+    if (!next.offlineMode && ref.read(authProvider) != null) {
       unawaited(
         ref
             .read(janthinaPluginClientProvider)

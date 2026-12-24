@@ -529,7 +529,7 @@ class _YtmBottomBar extends ConsumerWidget {
     ];
 
     final bar = Container(
-      height: liquidGlass ? height : height + bottomInset,
+      height: liquidGlass ? height + 4 : height + bottomInset,
       padding:
           liquidGlass ? EdgeInsets.zero : EdgeInsets.only(bottom: bottomInset),
       decoration: BoxDecoration(
@@ -567,7 +567,7 @@ class _YtmBottomBar extends ConsumerWidget {
                         padding: liquidGlass
                             ? const EdgeInsets.symmetric(
                                 horizontal: 18,
-                                vertical: 5,
+                                vertical: 3,
                               )
                             : EdgeInsets.zero,
                         decoration: (liquidGlass && selectedIndex == i)
@@ -582,12 +582,12 @@ class _YtmBottomBar extends ConsumerWidget {
                           children: [
                             Icon(
                               selectedIndex == i ? items[i].$2 : items[i].$1,
-                              size: 24,
+                              size: 22,
                               color: selectedIndex == i
                                   ? activeColor
                                   : inactiveColor,
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 1),
                             Text(
                               items[i].$3,
                               style: TextStyle(

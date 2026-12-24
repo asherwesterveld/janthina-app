@@ -179,6 +179,7 @@ class AdSkipService {
     unawaited(schedulePeriodicChargingSync());
     unawaited(schedulePeriodicSmartDownloads());
     unawaited(_maybeRunPendingChargingSweep());
+    unawaited(_maybeRunPendingSmartDownload());
   }
 
   Future<bool> isUnmeteredNetwork() async {
@@ -292,6 +293,18 @@ class AdSkipService {
           false;
       if (pending && await isCharging()) {
         await runChargingSweep();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _maybeRunPendingSmartDownload() async {
+    try {
+      final pending = (await _channel.invokeMethod<bool>(
+            'consumePendingSmartDownload',
+          )) ??
+          false;
+      if (pending) {
+        await runSmartDownloadSweep();
       }
     } catch (_) {}
   }
