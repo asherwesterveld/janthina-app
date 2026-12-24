@@ -472,11 +472,25 @@ final janthinaPluginClientProvider = Provider<JanthinaPluginClient>((ref) {
   );
 });
 
+final pluginCapabilitiesCacheProvider =
+    Provider<ValueNotifier<PluginCapabilities?>>((ref) {
+  final notifier = ValueNotifier<PluginCapabilities?>(null);
+  ref.onDispose(notifier.dispose);
+  return notifier;
+});
+
 final pluginCapabilitiesProvider = FutureProvider<PluginCapabilities?>((ref) async {
   final session = ref.watch(authProvider);
   final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
-  if (session == null || offlineMode) return null;
-  return ref.read(janthinaPluginClientProvider).detectCapabilities();
+  if (session == null || offlineMode) {
+    ref.read(pluginCapabilitiesCacheProvider).value = null;
+    return null;
+  }
+  final caps = await ref.read(janthinaPluginClientProvider).detectCapabilities();
+  if (ref.mounted) {
+    ref.read(pluginCapabilitiesCacheProvider).value = caps;
+  }
+  return caps;
 });
 
 bool isChristmasMix(String id) => id == 'christmas' || id == 'kids-christmas';
@@ -676,7 +690,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
     if (next.replayGainEnabled != prev.replayGainEnabled) {
       ref.read(audioHandlerProvider).refreshReplayGain();
     }
-    if (!next.offlineMode && ref.read(authProvider) != null) {
+    if (!next.offlineMode &&
+        ref.read(pluginCapabilitiesCacheProvider).value?.features.preferencesSync ==
+            true) {
       unawaited(
         ref
             .read(janthinaPluginClientProvider)
