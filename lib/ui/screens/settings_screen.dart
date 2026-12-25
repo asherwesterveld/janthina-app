@@ -17,107 +17,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _syncing = false;
-  bool _syncingPlugin = false;
-
-  Future<void> _editChristmasWindow(AppSettings settings) async {
-    final form = GlobalKey<FormState>();
-    var start = '${settings.christmasStartMonth}/${settings.christmasStartDay}';
-    var end = '${settings.christmasEndMonth}/${settings.christmasEndDay}';
-    Widget field(String label, String initial, ValueChanged<String> change) =>
-        TextFormField(
-          initialValue: initial,
-          decoration: InputDecoration(labelText: '$label (MM/DD)'),
-          onChanged: change,
-          validator: (value) {
-            final match = RegExp(r'^(\d{1,2})/(\d{1,2})$').firstMatch(value ?? '');
-            if (match == null || !AppSettings.validMonthDay(
-              int.parse(match[1]!), int.parse(match[2]!),
-            )) {
-              return 'Enter a valid month/day';
-            }
-            return null;
-          },
-        );
-    final save = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Christmas Mix Window'),
-        content: Form(
-          key: form,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('Both dates are included. The window can cross New Year.'),
-            field('Start', start, (v) => start = v),
-            field('End', end, (v) => end = v),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) Navigator.pop(context, true);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || save != true) return;
-    final first = start.split('/').map(int.parse).toList();
-    final last = end.split('/').map(int.parse).toList();
-    await ref.read(settingsProvider.notifier).update(ref.read(settingsProvider).copyWith(
-      christmasStartMonth: first.first, christmasStartDay: first.last,
-      christmasEndMonth: last.first, christmasEndDay: last.last,
-    ));
-  }
-
-  Future<void> _syncPluginNow() async {
-    setState(() => _syncingPlugin = true);
-    try {
-      final plugin = ref.read(janthinaPluginClientProvider);
-      final caps = await ref.refresh(pluginCapabilitiesProvider.future);
-      if (caps == null) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Janthina plugin not detected')),
-          );
-        }
-        return;
-      }
-      if (caps.features.podcastSync) {
-        await plugin.syncPodcasts();
-        await ref.read(podcastsProvider.notifier).reloadFromDb();
-        ref.invalidate(podcastInboxProvider);
-      }
-      if (caps.features.preferencesSync) {
-        final merged =
-            await plugin.syncPreferences(ref.read(settingsProvider));
-        if (merged != null) {
-          ref.read(settingsProvider.notifier).applySynced(merged);
-        }
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Companion plugin synced!')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Plugin sync failed: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _syncingPlugin = false);
-    }
-  }
-
-  void _openMediaRequests(BuildContext context) {
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(builder: (_) => const MediaRequestsScreen()),
-    );
-  }
 
   Future<void> _syncNow() async {
     setState(() => _syncing = true);
@@ -143,20 +42,156 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  void _open(Widget page) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => page),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
-    final notifier = ref.read(settingsProvider.notifier);
-    final christmasActive = ref.watch(recommendationSeasonProvider).active;
+    final caps = ref.watch(pluginCapabilitiesProvider).value;
+    final downloads = ref.watch(downloadsProvider);
+    final podcastCount = ref.watch(podcastsProvider).length;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 160),
         children: [
-          const _SettingsSection('Appearance'),
+          _SettingsHubTile(
+            icon: Icons.palette_outlined,
+            title: 'Appearance',
+            subtitle:
+                '${settings.themeMode.label}${settings.useMaterialYou ? ' • Material You' : ' • Janthina Brand'}',
+            badge: 'This device',
+            onTap: () => _open(const _AppearanceSettingsPage()),
+          ),
+          _SettingsHubTile(
+            icon: Icons.graphic_eq_rounded,
+            title: 'Audio & Streaming',
+            subtitle:
+                '${settings.streamingQuality.label} • ReplayGain ${settings.replayGainEnabled ? 'on' : 'off'}',
+            badge: 'Mixed',
+            onTap: () => _open(const _AudioSettingsPage()),
+          ),
+          _SettingsHubTile(
+            icon: Icons.download_for_offline_outlined,
+            title: 'Downloads & Offline',
+            subtitle:
+                '${settings.offlineMode ? 'Offline Mode • ' : ''}${downloads.items.length} files (${downloads.formattedTotalSize})',
+            badge: 'This device',
+            onTap: () => _open(const _DownloadsSettingsPage()),
+          ),
+          _SettingsHubTile(
+            icon: Icons.podcasts_rounded,
+            title: 'Podcasts & Ad Skipping',
+            subtitle:
+                '$podcastCount shows • Ad Skip ${settings.smartAdSkipEnabled ? 'on' : 'off'}',
+            badge: 'This device',
+            onTap: () => _open(const _PodcastsSettingsPage()),
+          ),
+          _SettingsHubTile(
+            icon: Icons.extension_outlined,
+            title: 'Companion Plugin & Recommendations',
+            subtitle: caps != null
+                ? 'v${caps.version} connected'
+                : 'Not detected (optional)',
+            badge: 'Synced',
+            onTap: () => _open(const _CompanionPluginSettingsPage()),
+          ),
+          const Divider(height: 24),
+          const _SettingsSection('Library Cache'),
+          ListTile(
+            leading: _syncing
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync_rounded),
+            title: const Text('Refresh local SQLite cache'),
+            subtitle: const Text('Rebuild local library mirror from Jellyfin'),
+            onTap: _syncing ? null : _syncNow,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsHubTile extends StatelessWidget {
+  const _SettingsHubTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.badge,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String badge;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isSynced = badge == 'Synced';
+    return ListTile(
+      leading: Icon(icon, color: scheme.primary),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: isSynced
+                  ? scheme.primaryContainer.withValues(alpha: 0.7)
+                  : scheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              badge,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: isSynced
+                    ? scheme.onPrimaryContainer
+                    : scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          const Icon(Icons.chevron_right_rounded, size: 20),
+        ],
+      ),
+      onTap: onTap,
+    );
+  }
+}
+
+class _AppearanceSettingsPage extends ConsumerWidget {
+  const _AppearanceSettingsPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    final notifier = ref.read(settingsProvider.notifier);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Appearance')),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 120),
+        children: [
+          const _SettingsSection('Theme Mode • This device'),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
             child: SegmentedButton<AppThemeMode>(
               segments: const [
                 ButtonSegment(
@@ -195,25 +230,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SwitchListTile(
             title: const Text('Liquid Glass chrome (experimental)'),
             subtitle: const Text(
-              'This device only • Frosted translucent mini-player, nav bar, and pills',
+              'Frosted translucent mini-player, nav bar, and filter pills',
             ),
             secondary: const Icon(Icons.blur_on_rounded),
             value: settings.liquidGlassUi,
             onChanged: (v) =>
                 notifier.update(settings.copyWith(liquidGlassUi: v)),
           ),
+        ],
+      ),
+    );
+  }
+}
 
-          const Divider(height: 24),
-          const _SettingsSection('Audio & Streaming'),
+class _AudioSettingsPage extends ConsumerWidget {
+  const _AudioSettingsPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    final notifier = ref.read(settingsProvider.notifier);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Audio & Streaming')),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 120),
+        children: [
+          const _SettingsSection('Playback'),
           ListTile(
             title: const Text('Streaming Quality'),
-            subtitle: Text(settings.streamingQuality.label),
+            subtitle: Text('${settings.streamingQuality.label} • This device'),
             leading: const Icon(Icons.high_quality_rounded),
             onTap: () => _pickQuality(context, settings, notifier),
           ),
           SwitchListTile(
             title: const Text('ReplayGain Normalization'),
-            subtitle: const Text('Balance volume across tracks using Jellyfin gain tags'),
+            subtitle: const Text(
+              'Balance volume across tracks using Jellyfin gain tags • This device',
+            ),
             secondary: const Icon(Icons.graphic_eq_rounded),
             value: settings.replayGainEnabled,
             onChanged: (v) =>
@@ -223,15 +277,102 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             title: const Text('Auto-rewind on resume'),
             subtitle: Text(
               settings.autoRewindSeconds == 0
-                  ? 'Off'
-                  : 'Rewind ${settings.autoRewindSeconds}s for Audiobooks & Podcasts',
+                  ? 'Off • Synced'
+                  : 'Rewind ${settings.autoRewindSeconds}s for Audiobooks & Podcasts • Synced',
             ),
             leading: const Icon(Icons.replay_5_rounded),
             onTap: () => _pickAutoRewind(context, settings, notifier),
           ),
+        ],
+      ),
+    );
+  }
 
-          const Divider(height: 24),
-          const _SettingsSection('Smart Downloads & Offline'),
+  void _pickQuality(
+    BuildContext context,
+    AppSettings settings,
+    SettingsNotifier notifier,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text(
+                'Streaming Quality',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            for (final q in StreamingQuality.values)
+              ListTile(
+                title: Text(q.label),
+                trailing: settings.streamingQuality == q
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () {
+                  notifier.update(settings.copyWith(streamingQuality: q));
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _pickAutoRewind(
+    BuildContext context,
+    AppSettings settings,
+    SettingsNotifier notifier,
+  ) {
+    const options = [0, 5, 10, 15];
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text(
+                'Auto-rewind on resume',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            for (final secs in options)
+              ListTile(
+                title: Text(secs == 0 ? 'Off' : '$secs seconds'),
+                trailing: settings.autoRewindSeconds == secs
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () {
+                  notifier.update(settings.copyWith(autoRewindSeconds: secs));
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DownloadsSettingsPage extends ConsumerWidget {
+  const _DownloadsSettingsPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    final notifier = ref.read(settingsProvider.notifier);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Downloads & Offline')),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 120),
+        children: [
           SwitchListTile(
             title: const Text('Offline Mode'),
             subtitle: const Text('Prioritize downloaded media and reduce network calls'),
@@ -248,12 +389,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onChanged: (v) async {
               await notifier.update(settings.copyWith(smartDownloadsEnabled: v));
               if (v && context.mounted) {
-                final nextSettings = ref.read(settingsProvider);
-                final podcasts = ref.read(podcastsProvider);
                 unawaited(
                   ref.read(smartDownloadServiceProvider).run(
-                        settings: nextSettings,
-                        podcasts: podcasts,
+                        settings: ref.read(settingsProvider),
+                        podcasts: ref.read(podcastsProvider),
                       ),
                 );
               }
@@ -271,18 +410,145 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 settings.copyWith(autoDownloadPodcastInbox: v),
               );
               if (v && context.mounted) {
-                final nextSettings = ref.read(settingsProvider);
-                final podcasts = ref.read(podcastsProvider);
                 unawaited(
                   ref.read(smartDownloadServiceProvider).run(
-                        settings: nextSettings,
-                        podcasts: podcasts,
+                        settings: ref.read(settingsProvider),
+                        podcasts: ref.read(podcastsProvider),
                       ),
                 );
               }
             },
           ),
-          const Divider(height: 24),
+          ValueListenableBuilder<bool>(
+            valueListenable:
+                ref.watch(smartDownloadServiceProvider).runningNotifier,
+            builder: (context, running, _) => ListTile(
+              leading: running
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.download_for_offline_outlined),
+              title: const Text('Run smart downloads now'),
+              subtitle: Text(
+                running
+                    ? 'Downloading recommended tracks & podcasts...'
+                    : 'Cache favorites, quick picks & subscribed podcasts',
+              ),
+              onTap: running
+                  ? null
+                  : () async {
+                      final count = await ref
+                          .read(smartDownloadServiceProvider)
+                          .run(
+                            settings: ref.read(settingsProvider),
+                            podcasts: ref.read(podcastsProvider),
+                          );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              count > 0
+                                  ? 'Smart downloads cached $count item${count == 1 ? '' : 's'}'
+                                  : 'Smart downloads up to date',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.storage_rounded),
+            title: const Text('Smart Download Storage Cap'),
+            subtitle: Text(
+              settings.smartDownloadCapMb == 0
+                  ? 'Unlimited'
+                  : '${(settings.smartDownloadCapMb / 1024).toStringAsFixed(1)} GB (${ref.watch(downloadsProvider.select((s) => s.formattedTotalSize))} used)',
+            ),
+            onTap: () => _pickStorageCap(context, settings, notifier),
+          ),
+          SwitchListTile(
+            title: const Text('Auto-delete played podcasts'),
+            subtitle: const Text(
+              'Free space after finishing a downloaded episode • Synced',
+            ),
+            secondary: const Icon(Icons.auto_delete_outlined),
+            value: settings.autoDeletePlayedPodcasts,
+            onChanged: (v) =>
+                notifier.update(settings.copyWith(autoDeletePlayedPodcasts: v)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete_sweep_outlined),
+            title: const Text('Clear all downloads'),
+            subtitle: Text(
+              '${ref.watch(downloadsProvider.select((s) => s.items.length))} files • ${ref.watch(downloadsProvider.select((s) => s.formattedTotalSize))}',
+            ),
+            onTap: () async {
+              await ref.read(downloadManagerProvider).clearAll();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Cleared downloaded files')),
+                );
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _pickStorageCap(
+    BuildContext context,
+    AppSettings settings,
+    SettingsNotifier notifier,
+  ) {
+    const options = [1024, 2048, 5120, 10240, 0];
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text(
+                'Smart Download Storage Cap',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            for (final mb in options)
+              ListTile(
+                title: Text(mb == 0 ? 'Unlimited' : '${mb ~/ 1024} GB'),
+                trailing: settings.smartDownloadCapMb == mb
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () {
+                  notifier.update(settings.copyWith(smartDownloadCapMb: mb));
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PodcastsSettingsPage extends ConsumerWidget {
+  const _PodcastsSettingsPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    final notifier = ref.read(settingsProvider.notifier);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Podcasts & Ad Skipping')),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 120),
+        children: [
           const _SettingsSection('Smart Podcast Ad Skipping (Pixel AI)'),
           SwitchListTile(
             title: const Text('Smart Podcast Ad Skipping'),
@@ -399,121 +665,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               }
             },
           ),
-          ValueListenableBuilder<bool>(
-            valueListenable: ref.watch(smartDownloadServiceProvider).runningNotifier,
-            builder: (context, running, _) => ListTile(
-              leading: running
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.download_for_offline_outlined),
-              title: const Text('Run smart downloads now'),
-              subtitle: Text(
-                running
-                    ? 'Downloading recommended tracks & podcasts...'
-                    : 'Cache favorites, quick picks & subscribed podcasts',
-              ),
-              onTap: running
-                  ? null
-                  : () async {
-                      final count = await ref
-                          .read(smartDownloadServiceProvider)
-                          .run(
-                            settings: ref.read(settingsProvider),
-                            podcasts: ref.read(podcastsProvider),
-                          );
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              count > 0
-                                  ? 'Smart downloads cached $count item${count == 1 ? '' : 's'}'
-                                  : 'Smart downloads up to date',
-                            ),
-                          ),
-                        );
-                      }
-                    },
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.storage_rounded),
-            title: const Text('Smart Download Storage Cap'),
-            subtitle: Text(
-              settings.smartDownloadCapMb == 0
-                  ? 'Unlimited'
-                  : '${(settings.smartDownloadCapMb / 1024).toStringAsFixed(1)} GB (${ref.watch(downloadsProvider.select((s) => s.formattedTotalSize))} used)',
-            ),
-            onTap: () => _pickStorageCap(context, settings, notifier),
-          ),
-          SwitchListTile(
-            title: const Text('Auto-delete played podcasts'),
-            subtitle: const Text('Free space after finishing a downloaded episode'),
-            secondary: const Icon(Icons.auto_delete_outlined),
-            value: settings.autoDeletePlayedPodcasts,
-            onChanged: (v) =>
-                notifier.update(settings.copyWith(autoDeletePlayedPodcasts: v)),
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_sweep_outlined),
-            title: const Text('Clear all downloads'),
-            subtitle: Text(
-              '${ref.watch(downloadsProvider.select((s) => s.items.length))} files • ${ref.watch(downloadsProvider.select((s) => s.formattedTotalSize))}',
-            ),
-            onTap: () async {
-              await ref.read(downloadManagerProvider).clearAll();
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Cleared downloaded files')),
-                );
-              }
-            },
-          ),
-
           const Divider(height: 24),
-          const _SettingsSection('Recommendations & Seasonality'),
-          ListTile(
-            leading: const Icon(Icons.child_care_rounded),
-            title: const Text('Kids Speed Dial Quota'),
-            subtitle: Text(
-              '${settings.kidsSpeedDialQuota} tile${settings.kidsSpeedDialQuota == 1 ? '' : 's'} max on Speed Dial',
-            ),
-            trailing: DropdownButton<int>(
-              value: settings.kidsSpeedDialQuota,
-              underline: const SizedBox.shrink(),
-              items: [
-                for (var i = 0; i <= 4; i++)
-                  DropdownMenuItem(value: i, child: Text('$i')),
-              ],
-              onChanged: (v) {
-                if (v != null) {
-                  notifier.update(settings.copyWith(kidsSpeedDialQuota: v));
-                }
-              },
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.ac_unit_rounded),
-            title: const Text('Christmas Mix Window'),
-            onTap: () => _editChristmasWindow(settings),
-            subtitle: Text(
-              '${settings.christmasStartMonth}/${settings.christmasStartDay} – ${settings.christmasEndMonth}/${settings.christmasEndDay}',
-            ),
-            trailing: Text(
-              christmasActive ? 'Active' : 'Inactive',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: christmasActive
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-
-          const Divider(height: 24),
-          const _SettingsSection('Podcasts (OPML)'),
+          const _SettingsSection('OPML Import / Export'),
           ListTile(
             leading: const Icon(Icons.copy_rounded),
             title: const Text('Export OPML to clipboard'),
@@ -555,196 +708,242 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               }
             },
           ),
-
-          const Divider(height: 24),
-          const _SettingsSection('Companion Plugin'),
-          ...() {
-            final capsAsync = ref.watch(pluginCapabilitiesProvider);
-            final caps = capsAsync.value;
-            return [
-              ListTile(
-                leading: Icon(
-                  caps != null
-                      ? Icons.extension_rounded
-                      : Icons.extension_outlined,
-                  color: caps != null
-                      ? Theme.of(context).colorScheme.primary
-                      : null,
-                ),
-                title: Text(
-                  caps != null
-                      ? 'Janthina Plugin v${caps.version} connected'
-                      : 'Not detected (optional)',
-                ),
-                subtitle: Text(
-                  caps != null
-                      ? (caps.features.activeLabels.isEmpty
-                          ? 'Connected'
-                          : caps.features.activeLabels.join(' • '))
-                      : 'Install Jellyfin.Plugin.Janthina on your server for sync & mixes',
-                ),
-                trailing: IconButton(
-                  icon: const Icon(Icons.refresh_rounded),
-                  tooltip: 'Re-check plugin',
-                  onPressed: () => ref.invalidate(pluginCapabilitiesProvider),
-                ),
-              ),
-              if (caps != null) ...[
-                ListTile(
-                  leading: _syncingPlugin
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.cloud_sync_rounded),
-                  title: const Text('Sync podcasts & preferences now'),
-                  onTap: _syncingPlugin ? null : _syncPluginNow,
-                ),
-                if (caps.features.mediaRequests)
-                  ListTile(
-                    leading: const Icon(Icons.queue_music_rounded),
-                    title: const Text('Media requests'),
-                    subtitle: const Text('View, edit, or sync requested items'),
-                    onTap: () => _openMediaRequests(context),
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.admin_panel_settings_outlined),
-                  title: const Text('Server plugin settings'),
-                  subtitle: const Text('Admin only • Feature flags, genres & AudioMuse URL'),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const _PluginAdminConfigScreen(),
-                    ),
-                  ),
-                ),
-              ],
-            ];
-          }(),
-
-          const Divider(height: 24),
-          const _SettingsSection('Library Cache'),
-          ListTile(
-            leading: _syncing
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.sync_rounded),
-            title: const Text('Refresh local SQLite cache'),
-            subtitle: const Text('Rebuild local library mirror from Jellyfin'),
-            onTap: _syncing ? null : _syncNow,
-          ),
         ],
       ),
     );
   }
+}
 
-  void _pickQuality(
-    BuildContext context,
-    AppSettings settings,
-    SettingsNotifier notifier,
-  ) {
-    showModalBottomSheet<void>(
+class _CompanionPluginSettingsPage extends ConsumerStatefulWidget {
+  const _CompanionPluginSettingsPage();
+
+  @override
+  ConsumerState<_CompanionPluginSettingsPage> createState() =>
+      _CompanionPluginSettingsPageState();
+}
+
+class _CompanionPluginSettingsPageState
+    extends ConsumerState<_CompanionPluginSettingsPage> {
+  bool _syncingPlugin = false;
+
+  Future<void> _editChristmasWindow(AppSettings settings) async {
+    final form = GlobalKey<FormState>();
+    var start = '${settings.christmasStartMonth}/${settings.christmasStartDay}';
+    var end = '${settings.christmasEndMonth}/${settings.christmasEndDay}';
+    Widget field(String label, String initial, ValueChanged<String> change) =>
+        TextFormField(
+          initialValue: initial,
+          decoration: InputDecoration(labelText: '$label (MM/DD)'),
+          onChanged: change,
+          validator: (value) {
+            final match = RegExp(r'^(\d{1,2})/(\d{1,2})$').firstMatch(value ?? '');
+            if (match == null ||
+                !AppSettings.validMonthDay(
+                  int.parse(match[1]!),
+                  int.parse(match[2]!),
+                )) {
+              return 'Enter a valid month/day';
+            }
+            return null;
+          },
+        );
+    final save = await showDialog<bool>(
       context: context,
-      useRootNavigator: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(
-              title: Text(
-                'Streaming Quality',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-            for (final q in StreamingQuality.values)
-              ListTile(
-                title: Text(q.label),
-                trailing: settings.streamingQuality == q
-                    ? const Icon(Icons.check_rounded)
-                    : null,
-                onTap: () {
-                  notifier.update(settings.copyWith(streamingQuality: q));
-                  Navigator.pop(ctx);
-                },
-              ),
-          ],
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Christmas Mix Window'),
+        content: Form(
+          key: form,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Both dates are included. The window can cross New Year.'),
+            field('Start', start, (v) => start = v),
+            field('End', end, (v) => end = v),
+          ]),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(context, true);
+            },
+            child: const Text('Save'),
+          ),
+        ],
       ),
     );
+    if (!mounted || save != true) return;
+    final first = start.split('/').map(int.parse).toList();
+    final last = end.split('/').map(int.parse).toList();
+    await ref.read(settingsProvider.notifier).update(
+          ref.read(settingsProvider).copyWith(
+                christmasStartMonth: first.first,
+                christmasStartDay: first.last,
+                christmasEndMonth: last.first,
+                christmasEndDay: last.last,
+              ),
+        );
   }
 
-  void _pickStorageCap(
-    BuildContext context,
-    AppSettings settings,
-    SettingsNotifier notifier,
-  ) {
-    const options = [1024, 2048, 5120, 10240, 0];
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(
-              title: Text(
-                'Smart Download Storage Cap',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-            for (final mb in options)
-              ListTile(
-                title: Text(mb == 0 ? 'Unlimited' : '${mb ~/ 1024} GB'),
-                trailing: settings.smartDownloadCapMb == mb
-                    ? const Icon(Icons.check_rounded)
-                    : null,
-                onTap: () {
-                  notifier.update(settings.copyWith(smartDownloadCapMb: mb));
-                  Navigator.pop(ctx);
-                },
-              ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _syncPluginNow() async {
+    setState(() => _syncingPlugin = true);
+    try {
+      final plugin = ref.read(janthinaPluginClientProvider);
+      final caps = await ref.refresh(pluginCapabilitiesProvider.future);
+      if (caps == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Janthina plugin not detected')),
+          );
+        }
+        return;
+      }
+      if (caps.features.podcastSync) {
+        await plugin.syncPodcasts();
+        await ref.read(podcastsProvider.notifier).reloadFromDb();
+        ref.invalidate(podcastInboxProvider);
+      }
+      if (caps.features.preferencesSync) {
+        final merged =
+            await plugin.syncPreferences(ref.read(settingsProvider));
+        if (merged != null) {
+          ref.read(settingsProvider.notifier).applySynced(merged);
+        }
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Companion plugin synced!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Plugin sync failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _syncingPlugin = false);
+    }
   }
 
-  void _pickAutoRewind(
-    BuildContext context,
-    AppSettings settings,
-    SettingsNotifier notifier,
-  ) {
-    const options = [0, 5, 10, 15];
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(
-              title: Text(
-                'Auto-rewind on resume',
-                style: TextStyle(fontWeight: FontWeight.w700),
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(settingsProvider);
+    final notifier = ref.read(settingsProvider.notifier);
+    final christmasActive = ref.watch(recommendationSeasonProvider).active;
+    final caps = ref.watch(pluginCapabilitiesProvider).value;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Companion Plugin & Mixes')),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 120),
+        children: [
+          const _SettingsSection('Recommendations & Seasonality • Synced'),
+          ListTile(
+            leading: const Icon(Icons.child_care_rounded),
+            title: const Text('Kids Speed Dial Quota'),
+            subtitle: Text(
+              '${settings.kidsSpeedDialQuota} tile${settings.kidsSpeedDialQuota == 1 ? '' : 's'} max on Speed Dial',
+            ),
+            trailing: DropdownButton<int>(
+              value: settings.kidsSpeedDialQuota,
+              underline: const SizedBox.shrink(),
+              items: [
+                for (var i = 0; i <= 4; i++)
+                  DropdownMenuItem(value: i, child: Text('$i')),
+              ],
+              onChanged: (v) {
+                if (v != null) {
+                  notifier.update(settings.copyWith(kidsSpeedDialQuota: v));
+                }
+              },
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.ac_unit_rounded),
+            title: const Text('Christmas Mix Window'),
+            onTap: () => _editChristmasWindow(settings),
+            subtitle: Text(
+              '${settings.christmasStartMonth}/${settings.christmasStartDay} – ${settings.christmasEndMonth}/${settings.christmasEndDay}',
+            ),
+            trailing: Text(
+              christmasActive ? 'Active' : 'Inactive',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: christmasActive
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-            for (final secs in options)
+          ),
+          const Divider(height: 24),
+          const _SettingsSection('Companion Plugin'),
+          ListTile(
+            leading: Icon(
+              caps != null ? Icons.extension_rounded : Icons.extension_outlined,
+              color: caps != null
+                  ? Theme.of(context).colorScheme.primary
+                  : null,
+            ),
+            title: Text(
+              caps != null
+                  ? 'Janthina Plugin v${caps.version} connected'
+                  : 'Not detected (optional)',
+            ),
+            subtitle: Text(
+              caps != null
+                  ? (caps.features.activeLabels.isEmpty
+                      ? 'Connected'
+                      : caps.features.activeLabels.join(' • '))
+                  : 'Install Jellyfin.Plugin.Janthina on your server for sync & mixes',
+            ),
+            trailing: IconButton(
+              icon: const Icon(Icons.refresh_rounded),
+              tooltip: 'Re-check plugin',
+              onPressed: () => ref.invalidate(pluginCapabilitiesProvider),
+            ),
+          ),
+          if (caps != null) ...[
+            ListTile(
+              leading: _syncingPlugin
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.cloud_sync_rounded),
+              title: const Text('Sync podcasts & preferences now'),
+              onTap: _syncingPlugin ? null : _syncPluginNow,
+            ),
+            if (caps.features.mediaRequests)
               ListTile(
-                title: Text(secs == 0 ? 'Off' : '$secs seconds'),
-                trailing: settings.autoRewindSeconds == secs
-                    ? const Icon(Icons.check_rounded)
-                    : null,
-                onTap: () {
-                  notifier.update(settings.copyWith(autoRewindSeconds: secs));
-                  Navigator.pop(ctx);
-                },
+                leading: const Icon(Icons.queue_music_rounded),
+                title: const Text('Media requests'),
+                subtitle: const Text('View, edit, or sync requested items'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const MediaRequestsScreen(),
+                  ),
+                ),
               ),
+            ListTile(
+              leading: const Icon(Icons.admin_panel_settings_outlined),
+              title: const Text('Server plugin settings'),
+              subtitle: const Text(
+                'Admin only • Feature flags, genres & AudioMuse URL',
+              ),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const _PluginAdminConfigScreen(),
+                ),
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

@@ -470,6 +470,8 @@ void main() {
     await tester.pumpWidget(UncontrolledProviderScope(
       container: scope, child: const MaterialApp(home: SettingsScreen()),
     ));
+    await tester.tap(find.text('Companion Plugin & Recommendations'));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Christmas Mix Window'), 300);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Christmas Mix Window'));
