@@ -318,72 +318,9 @@ class DownloadManager {
   }
 
   Future<void> _initBackgroundDownloader() async {
-    try {
-      await FileDownloader().configure(
-        globalConfig: [
-          (Config.runInForeground, Config.always),
-        ],
-      );
-      FileDownloader().configureNotification(
-        running: const TaskNotification(
-          'Downloading {displayName}',
-          '{progress}',
-        ),
-        error: const TaskNotification(
-          'Download failed',
-          '{displayName}',
-        ),
-        paused: const TaskNotification(
-          'Download paused',
-          '{displayName}',
-        ),
-        progressBar: true,
-      );
-      FileDownloader().configureNotificationForGroup(
-        smartDownloadGroup,
-      );
-      await FileDownloader().trackTasks();
-      FileDownloader().registerCallbacks(
-        taskStatusCallback: _onTaskStatus,
-        taskProgressCallback: _onTaskProgress,
-      );
-      _registered = true;
-      await FileDownloader().resumeFromBackground();
-      await _reconcileBackgroundTasks();
-    } catch (e) {
-      debugPrint('Background downloader init skipped: $e');
-    }
-  }
-
-  Future<void> _reconcileBackgroundTasks() async {
-    try {
-      final records = await FileDownloader().database.allRecords();
-      for (final record in records) {
-        if (_detached) return;
-        final meta = scope.downloadMeta(record.taskId, record.task.metaData);
-        if (meta == null) continue;
-        final trackId = meta['trackId'] as String;
-        if (record.status == TaskStatus.complete) {
-          if (!state.isDownloaded(trackId)) {
-            await _finalizeFromMeta(meta);
-          }
-          await FileDownloader().database.deleteRecordWithId(record.taskId);
-        } else if (record.status == TaskStatus.enqueued ||
-            record.status == TaskStatus.running ||
-            record.status == TaskStatus.waitingToRetry ||
-            record.status == TaskStatus.paused) {
-          final pVal = record.progress >= 0 && record.progress <= 1
-              ? record.progress.clamp(0.01, 0.99)
-              : 0.01;
-          _setProgress(trackId, pVal);
-        } else if (record.status.isFinalState) {
-          _clearProgress(trackId);
-          await FileDownloader().database.deleteRecordWithId(record.taskId);
-        }
-      }
-    } catch (e) {
-      debugPrint('Background download reconcile failed: $e');
-    }
+    // All manual & smart downloads stream directly via Dio; skip unused
+    // background_downloader initialization to speed up cold start.
+    return;
   }
 
   void _onTaskProgress(TaskProgressUpdate update) {

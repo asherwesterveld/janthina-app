@@ -221,6 +221,10 @@ object AdSkipBridge {
             .build()
     }
 
+    private val headlessMutex = Mutex()
+    @Volatile
+    private var activeHeadlessEngine: FlutterEngine? = null
+
     private suspend fun createHeadlessEngine(context: Context): FlutterEngine =
         withContext(Dispatchers.Main) {
             val appCtx = context.applicationContext
@@ -228,6 +232,7 @@ object AdSkipBridge {
             loader.startInitialization(appCtx)
             loader.ensureInitializationComplete(appCtx, null)
             val engine = FlutterEngine(appCtx)
+            activeHeadlessEngine = engine
             attach(appCtx, engine)
             engine.dartExecutor.executeDartEntrypoint(
                 DartExecutor.DartEntrypoint.createDefault()
@@ -237,6 +242,7 @@ object AdSkipBridge {
 
     private suspend fun destroyHeadlessEngine(engine: FlutterEngine) =
         withContext(Dispatchers.Main) {
+            if (activeHeadlessEngine === engine) activeHeadlessEngine = null
             channels.remove(System.identityHashCode(engine))
             try {
                 engine.destroy()
@@ -247,20 +253,22 @@ object AdSkipBridge {
     internal suspend fun dispatchSmartDownload(context: Context): Boolean {
         val deferred = CompletableDeferred<Boolean>()
         activeSmartDlDeferred = deferred
-        var headlessEngine: FlutterEngine? = null
+        var createdEngine: FlutterEngine? = null
         return try {
-            if (channels.isEmpty()) {
-                context.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean("pending_smart_download", true)
-                    .apply()
-                headlessEngine = createHeadlessEngine(context)
-            } else {
-                mainHandler.post {
-                    channels.values.forEach { ch ->
-                        try {
-                            ch.invokeMethod("onSmartDownloadDue", null)
-                        } catch (_: Throwable) {
+            headlessMutex.withLock {
+                if (channels.isEmpty() && currentActivity == null && activeHeadlessEngine == null) {
+                    context.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("pending_smart_download", true)
+                        .apply()
+                    createdEngine = createHeadlessEngine(context)
+                } else {
+                    mainHandler.post {
+                        channels.values.forEach { ch ->
+                            try {
+                                ch.invokeMethod("onSmartDownloadDue", null)
+                            } catch (_: Throwable) {
+                            }
                         }
                     }
                 }
@@ -271,7 +279,7 @@ object AdSkipBridge {
             false
         } finally {
             if (activeSmartDlDeferred === deferred) activeSmartDlDeferred = null
-            headlessEngine?.let { destroyHeadlessEngine(it) }
+            createdEngine?.let { destroyHeadlessEngine(it) }
         }
     }
 
@@ -291,20 +299,22 @@ object AdSkipBridge {
     internal suspend fun dispatchChargingSweep(context: Context): Boolean {
         val deferred = CompletableDeferred<Boolean>()
         activeSweepDeferred = deferred
-        var headlessEngine: FlutterEngine? = null
+        var createdEngine: FlutterEngine? = null
         return try {
-            if (channels.isEmpty()) {
-                context.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean("pending_charging_sweep", true)
-                    .apply()
-                headlessEngine = createHeadlessEngine(context)
-            } else {
-                mainHandler.post {
-                    channels.values.forEach { ch ->
-                        try {
-                            ch.invokeMethod("onChargingSweepDue", null)
-                        } catch (_: Throwable) {
+            headlessMutex.withLock {
+                if (channels.isEmpty() && currentActivity == null && activeHeadlessEngine == null) {
+                    context.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("pending_charging_sweep", true)
+                        .apply()
+                    createdEngine = createHeadlessEngine(context)
+                } else {
+                    mainHandler.post {
+                        channels.values.forEach { ch ->
+                            try {
+                                ch.invokeMethod("onChargingSweepDue", null)
+                            } catch (_: Throwable) {
+                            }
                         }
                     }
                 }
@@ -315,7 +325,7 @@ object AdSkipBridge {
             false
         } finally {
             if (activeSweepDeferred === deferred) activeSweepDeferred = null
-            headlessEngine?.let { destroyHeadlessEngine(it) }
+            createdEngine?.let { destroyHeadlessEngine(it) }
         }
     }
 
@@ -341,6 +351,17 @@ object AdSkipBridge {
 
     fun attach(context: Context, engine: FlutterEngine) {
         appContext = context.applicationContext
+        val staleHeadless = activeHeadlessEngine
+        if (staleHeadless != null && staleHeadless !== engine) {
+            activeHeadlessEngine = null
+            mainHandler.post {
+                channels.remove(System.identityHashCode(staleHeadless))
+                try {
+                    staleHeadless.destroy()
+                } catch (_: Throwable) {
+                }
+            }
+        }
         val key = System.identityHashCode(engine)
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL_NAME)
         channel.setMethodCallHandler { call, result -> handleCall(call, result) }

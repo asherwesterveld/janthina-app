@@ -46,6 +46,15 @@ Future<void> main() async {
   );
 
   final prefsFuture = SharedPreferences.getInstance();
+  final audioServiceFuture = AudioService.init(
+    builder: () => SwitchAudioHandler(BaseAudioHandler()),
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'app.janthina.player.audio',
+      androidNotificationChannelName: 'Janthina Playback',
+      androidNotificationIcon: 'mipmap/ic_launcher_monochrome',
+      androidStopForegroundOnPause: false,
+    ),
+  );
   final pkgFuture = PackageInfo.fromPlatform().then<PackageInfo?>((v) => v).catchError((_) => null);
   final deviceNameFuture = () async {
     try {
@@ -77,15 +86,7 @@ Future<void> main() async {
   final appVersion = (pkg != null && pkg.version.isNotEmpty) ? pkg.version : '1.0.0';
   final deviceName = await deviceNameFuture;
   final dynamicSeed = await dynamicSeedFuture;
-  final service = await AudioService.init(
-    builder: () => SwitchAudioHandler(BaseAudioHandler()),
-    config: const AudioServiceConfig(
-      androidNotificationChannelId: 'app.janthina.player.audio',
-      androidNotificationChannelName: 'Janthina Playback',
-      androidNotificationIcon: 'mipmap/ic_launcher_monochrome',
-      androidStopForegroundOnPause: false,
-    ),
-  );
+  final service = await audioServiceFuture;
 
   final host = _RuntimeHost(service, deviceName, appVersion, dynamicSeed);
   await host.open(initial);
