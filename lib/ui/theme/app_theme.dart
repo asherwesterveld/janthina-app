@@ -1,34 +1,22 @@
 import 'package:flutter/material.dart';
-import '../../core/models/app_settings.dart';
 
 class AppTheme {
-  static const Color bgBase = Color(0xFF09090C);
-  static const Color surfaceDark = Color(0xFF131318);
-  static const Color surfaceElevated = Color(0xFF1D1D25);
+  static const Color bgBase = Color(0xFF0B0A10);
+  static const Color surfaceDark = Color(0xFF13121B);
+  static const Color surfaceElevated = Color(0xFF1C1A28);
 
-  // Gruvbox Dark Hard palette
-  static const Color gruvBg0H = Color(0xFF1D2021);
-  static const Color gruvBg0 = Color(0xFF282828);
-  static const Color gruvBg1 = Color(0xFF3C3836);
-  static const Color gruvBg2 = Color(0xFF504945);
-  static const Color gruvFg = Color(0xFFEBDBB2);
-  static const Color gruvPurple = Color(0xFFD3869B);
-  static const Color gruvBlue = Color(0xFF83A598);
-
-  // Gruvbox Light Hard palette
-  static const Color gruvLightBg0H = Color(0xFFF9F5D7);
-  static const Color gruvLightBg0 = Color(0xFFFBF1C7);
-  static const Color gruvLightBg1 = Color(0xFFEBDBB2);
-  static const Color gruvLightBg2 = Color(0xFFD5C4A1);
-  static const Color gruvLightFg = Color(0xFF282828);
-  static const Color gruvLightPurple = Color(0xFF8F3F71);
-  static const Color gruvLightBlue = Color(0xFF076678);
+  // Signature Janthina (violet) + Jellyfin (cyan-blue) brand colors
+  static const Color brandVioletDark = Color(0xFFB084FF);
+  static const Color brandBlueDark = Color(0xFF38BDF8);
+  static const Color brandVioletLight = Color(0xFF6D3DF2);
+  static const Color brandBlueLight = Color(0xFF0086C9);
 
   static ThemeData buildTheme(
     Color? dynamicSeed, {
-    AppThemePreset preset = AppThemePreset.materialYou,
+    Brightness brightness = Brightness.dark,
+    bool useMaterialYou = false,
   }) {
-    final isLight = preset.isLight;
+    final isLight = brightness == Brightness.light;
     late final Color bg;
     late final Color low;
     late final Color mid;
@@ -36,86 +24,24 @@ class AppTheme {
     late final Color navBg;
     late final ColorScheme scheme;
 
-    switch (preset) {
-      case AppThemePreset.amoled:
-        bg = const Color(0xFF000000);
-        low = const Color(0xFF0C0C0E);
-        mid = const Color(0xFF16161A);
-        high = const Color(0xFF202026);
-        navBg = const Color(0xFF08080A);
-        final base = ColorScheme.fromSeed(
-          seedColor: dynamicSeed ?? const Color(0xFFD3869B),
-          brightness: Brightness.dark,
-        );
-        scheme = base.copyWith(
-          surface: bg,
-          surfaceContainerLowest: bg,
-          surfaceContainerLow: low,
-          surfaceContainer: mid,
-          surfaceContainerHigh: high,
-          surfaceContainerHighest: const Color(0xFF2A2A32),
-        );
-      case AppThemePreset.gruvbox:
-        bg = gruvBg0H;
-        low = gruvBg0;
-        mid = gruvBg1;
-        high = gruvBg2;
-        navBg = const Color(0xFF1A1C1D);
-        final base = ColorScheme.fromSeed(
-          seedColor: gruvPurple,
-          brightness: Brightness.dark,
-        );
-        scheme = base.copyWith(
-          primary: gruvPurple,
-          secondary: gruvBlue,
-          surface: bg,
-          onSurface: gruvFg,
-          surfaceContainerLowest: gruvBg0H,
-          surfaceContainerLow: low,
-          surfaceContainer: mid,
-          surfaceContainerHigh: high,
-          surfaceContainerHighest: const Color(0xFF665C54),
-        );
-      case AppThemePreset.gruvboxLight:
-        bg = gruvLightBg0H;
-        low = gruvLightBg0;
-        mid = gruvLightBg1;
-        high = gruvLightBg2;
-        navBg = gruvLightBg0;
-        final base = ColorScheme.fromSeed(
-          seedColor: gruvLightPurple,
-        );
-        scheme = base.copyWith(
-          primary: gruvLightPurple,
-          secondary: gruvLightBlue,
-          surface: bg,
-          onSurface: gruvLightFg,
-          surfaceContainerLowest: gruvLightBg0H,
-          surfaceContainerLow: low,
-          surfaceContainer: mid,
-          surfaceContainerHigh: high,
-          surfaceContainerHighest: const Color(0xFFBDAE93),
-        );
-      case AppThemePreset.materialYouLight:
-        final base = ColorScheme.fromSeed(
-          seedColor: dynamicSeed ?? const Color(0xFF8F3F71),
-        );
+    if (useMaterialYou && dynamicSeed != null) {
+      final base = ColorScheme.fromSeed(
+        seedColor: dynamicSeed,
+        brightness: brightness,
+      );
+      if (isLight) {
         bg = base.surface;
         low = base.surfaceContainerLow;
         mid = base.surfaceContainer;
         high = base.surfaceContainerHigh;
         navBg = base.surfaceContainerLow;
         scheme = base;
-      case AppThemePreset.materialYou:
-        bg = bgBase;
-        low = surfaceDark;
-        mid = surfaceElevated;
+      } else {
+        bg = const Color(0xFF09090C);
+        low = const Color(0xFF131318);
+        mid = const Color(0xFF1D1D25);
         high = const Color(0xFF252530);
         navBg = const Color(0xFF101015);
-        final base = ColorScheme.fromSeed(
-          seedColor: dynamicSeed ?? const Color(0xFFD3869B),
-          brightness: Brightness.dark,
-        );
         scheme = base.copyWith(
           surface: bg,
           surfaceContainerLowest: const Color(0xFF060608),
@@ -124,6 +50,46 @@ class AppTheme {
           surfaceContainerHigh: high,
           surfaceContainerHighest: const Color(0xFF2F2F3D),
         );
+      }
+    } else if (isLight) {
+      bg = const Color(0xFFFAF9FD);
+      low = const Color(0xFFF2EFF8);
+      mid = const Color(0xFFE8E3F3);
+      high = const Color(0xFFDCD5EB);
+      navBg = const Color(0xFFF4F1FA);
+      final base = ColorScheme.fromSeed(
+        seedColor: brandVioletLight,
+      );
+      scheme = base.copyWith(
+        primary: brandVioletLight,
+        secondary: brandBlueLight,
+        surface: bg,
+        surfaceContainerLowest: Colors.white,
+        surfaceContainerLow: low,
+        surfaceContainer: mid,
+        surfaceContainerHigh: high,
+        surfaceContainerHighest: const Color(0xFFCFC6E3),
+      );
+    } else {
+      bg = bgBase;
+      low = surfaceDark;
+      mid = surfaceElevated;
+      high = const Color(0xFF262336);
+      navBg = const Color(0xFF100F17);
+      final base = ColorScheme.fromSeed(
+        seedColor: const Color(0xFF7C4DFF),
+        brightness: Brightness.dark,
+      );
+      scheme = base.copyWith(
+        primary: brandVioletDark,
+        secondary: brandBlueDark,
+        surface: bg,
+        surfaceContainerLowest: const Color(0xFF07060B),
+        surfaceContainerLow: low,
+        surfaceContainer: mid,
+        surfaceContainerHigh: high,
+        surfaceContainerHighest: const Color(0xFF322E46),
+      );
     }
 
     return ThemeData(

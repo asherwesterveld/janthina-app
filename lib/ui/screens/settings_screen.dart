@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -179,62 +181,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ),
-          for (final family in [
-            (
-              label: 'Material You',
-              preset: AppThemePreset.materialYou,
-              swatch: const Color(0xFFD3869B),
-              subtitle: 'Dynamic system accent colors',
-            ),
-            (
-              label: 'AMOLED Black',
-              preset: AppThemePreset.amoled,
-              swatch: const Color(0xFF000000),
-              subtitle: 'True pitch-black dark mode',
-            ),
-            (
-              label: 'Gruvbox',
-              preset: AppThemePreset.gruvbox,
-              swatch: const Color(0xFF83A598),
-              subtitle: 'Warm retro contrast palette',
-            ),
-          ])
-            ListTile(
-              title: Text(family.label),
-              subtitle: Text(family.subtitle),
-              leading: Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: family.swatch,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                    width: 1.5,
-                  ),
-                ),
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+            SwitchListTile(
+              title: const Text('Material You dynamic colors'),
+              subtitle: const Text(
+                'Use Android wallpaper colors instead of Janthina violet & blue',
               ),
-              trailing: settings.themePreset.darkVariant == family.preset
-                  ? Icon(
-                      Icons.check_circle_rounded,
-                      color: Theme.of(context).colorScheme.primary,
-                    )
-                  : null,
-              onTap: () {
-                final isLight = switch (settings.themeMode) {
-                  AppThemeMode.light => true,
-                  AppThemeMode.dark => false,
-                  AppThemeMode.system =>
-                    MediaQuery.platformBrightnessOf(context) == Brightness.light,
-                };
-                notifier.update(
-                  settings.copyWith(
-                    themePreset: isLight
-                        ? family.preset.lightVariant
-                        : family.preset.darkVariant,
-                  ),
-                );
-              },
+              secondary: const Icon(Icons.palette_outlined),
+              value: settings.useMaterialYou,
+              onChanged: (v) =>
+                  notifier.update(settings.copyWith(useMaterialYou: v)),
             ),
           SwitchListTile(
             title: const Text('Liquid Glass chrome (experimental)'),
@@ -652,6 +608,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle: const Text('View, edit, or sync requested items'),
                     onTap: () => _openMediaRequests(context),
                   ),
+                ListTile(
+                  leading: const Icon(Icons.admin_panel_settings_outlined),
+                  title: const Text('Server plugin settings'),
+                  subtitle: const Text('Admin only • Feature flags, genres & AudioMuse URL'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const _PluginAdminConfigScreen(),
+                    ),
+                  ),
+                ),
               ],
             ];
           }(),
@@ -800,6 +767,188 @@ class _SettingsSection extends StatelessWidget {
           color: Theme.of(context).colorScheme.primary,
         ),
       ),
+    );
+  }
+}
+
+class _PluginAdminConfigScreen extends ConsumerStatefulWidget {
+  const _PluginAdminConfigScreen();
+
+  @override
+  ConsumerState<_PluginAdminConfigScreen> createState() =>
+      _PluginAdminConfigScreenState();
+}
+
+class _PluginAdminConfigScreenState
+    extends ConsumerState<_PluginAdminConfigScreen> {
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+
+  bool _enablePodcastSync = true;
+  bool _enableSmartMixes = true;
+  bool _enablePreferencesSync = true;
+  bool _enableMediaRequests = true;
+  final _audioMuseUrlCtrl = TextEditingController();
+  final _christmasGenresCtrl = TextEditingController();
+  final _kidsGenresCtrl = TextEditingController();
+  final _soundtrackGenresCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _audioMuseUrlCtrl.dispose();
+    _christmasGenresCtrl.dispose();
+    _kidsGenresCtrl.dispose();
+    _soundtrackGenresCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final cfg = await ref.read(janthinaPluginClientProvider).getAdminConfig();
+    if (!mounted) return;
+    if (cfg == null) {
+      setState(() {
+        _loading = false;
+        _error =
+            'Admin access required (or plugin needs updating to latest build).';
+      });
+      return;
+    }
+    String joinList(dynamic raw) =>
+        raw is List ? raw.whereType<String>().join(', ') : '';
+    setState(() {
+      _enablePodcastSync = (cfg['enablePodcastSync'] as bool?) ?? true;
+      _enableSmartMixes = (cfg['enableSmartMixes'] as bool?) ?? true;
+      _enablePreferencesSync = (cfg['enablePreferencesSync'] as bool?) ?? true;
+      _enableMediaRequests = (cfg['enableMediaRequests'] as bool?) ?? true;
+      _audioMuseUrlCtrl.text = (cfg['audioMuseBaseUrl'] as String?) ?? '';
+      _christmasGenresCtrl.text = joinList(cfg['christmasGenres']);
+      _kidsGenresCtrl.text = joinList(cfg['kidsGenres']);
+      _soundtrackGenresCtrl.text = joinList(cfg['soundtrackGenres']);
+      _loading = false;
+    });
+  }
+
+  List<String> _splitCsv(String raw) => raw
+      .split(',')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final res = await ref.read(janthinaPluginClientProvider).updateAdminConfig({
+      'enablePodcastSync': _enablePodcastSync,
+      'enableSmartMixes': _enableSmartMixes,
+      'enablePreferencesSync': _enablePreferencesSync,
+      'enableMediaRequests': _enableMediaRequests,
+      'audioMuseBaseUrl': _audioMuseUrlCtrl.text.trim(),
+      'christmasGenres': _splitCsv(_christmasGenresCtrl.text),
+      'kidsGenres': _splitCsv(_kidsGenresCtrl.text),
+      'soundtrackGenres': _splitCsv(_soundtrackGenresCtrl.text),
+    });
+    if (!mounted) return;
+    setState(() => _saving = false);
+    ref.invalidate(pluginCapabilitiesProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res != null
+              ? 'Server plugin settings saved!'
+              : 'Failed to save plugin settings',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Server Plugin Settings'),
+        actions: [
+          if (!_loading && _error == null)
+            TextButton(
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? 'Saving...' : 'Save'),
+            ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(_error!, textAlign: TextAlign.center),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Podcast sync'),
+                      value: _enablePodcastSync,
+                      onChanged: (v) => setState(() => _enablePodcastSync = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Smart mixes & recommendations'),
+                      value: _enableSmartMixes,
+                      onChanged: (v) => setState(() => _enableSmartMixes = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Preferences sync'),
+                      value: _enablePreferencesSync,
+                      onChanged: (v) =>
+                          setState(() => _enablePreferencesSync = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Media requests'),
+                      value: _enableMediaRequests,
+                      onChanged: (v) =>
+                          setState(() => _enableMediaRequests = v),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _audioMuseUrlCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'AudioMuse-AI URL (optional)',
+                        hintText: 'http://audiomuse:8000',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _christmasGenresCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Christmas genres (comma-separated)',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _kidsGenresCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Kids genres (comma-separated)',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _soundtrackGenresCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Soundtrack genres (comma-separated)',
+                      ),
+                    ),
+                  ],
+                ),
     );
   }
 }

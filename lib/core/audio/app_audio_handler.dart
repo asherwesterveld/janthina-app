@@ -160,6 +160,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   /// Optional callback invoked when a music queue reaches its final track
   /// (with repeat off & no sleep timer) to append radio autoplay tracks.
   Future<List<AudioTrack>> Function(AudioTrack seed)? onFetchAutoplayRadio;
+  Future<List<AudioTrack>> Function(String mixId)? onFetchMixTracks;
   void Function(AudioTrack track)? onRadioCompletion;
   AdSkipService? _adSkipService;
   OfflineMutationService? _offlineMutations;
@@ -2175,6 +2176,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   // --- Android Auto MediaBrowserService browse tree & voice search ---
 
   static const String _aaForYou = 'aa_for_you';
+  static const String _aaMixes = 'aa_mixes';
   static const String _aaPlaylists = 'aa_playlists';
   static const String _aaPodcasts = 'aa_podcasts';
   static const String _aaAudiobooks = 'aa_audiobooks';
@@ -2207,11 +2209,33 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (parentMediaId == AudioService.browsableRootId) {
       return [
         _aaFolder(_aaForYou, 'For You', 'Favorites & recent music'),
+        _aaFolder(_aaMixes, 'Mixes', 'Personalised & seasonal mixes'),
         _aaFolder(_aaPlaylists, 'Playlists', 'Your Jellyfin playlists'),
         _aaFolder(_aaPodcasts, 'Podcasts Inbox', 'Unplayed episodes'),
         _aaFolder(_aaAudiobooks, 'Audiobooks', 'Pick up where you left off'),
         _aaFolder(_aaDownloads, 'Downloads', 'Available offline'),
       ];
+    }
+
+    if (parentMediaId == _aaMixes) {
+      final mixes = <(String, String)>[
+        ('supermix', 'Supermix'),
+        ('on-repeat', 'On Repeat'),
+        ('forgotten-favorites', 'Forgotten Favorites'),
+        ('deep-cuts', 'Deep Cuts'),
+        ('discover', 'Discover'),
+        ('recently-added', 'Recently Added'),
+        if (_settings.isChristmasWindowActive()) ('christmas', 'Christmas Mix'),
+      ];
+      return mixes
+          .map(
+            (m) => MediaItem(
+              id: 'aa_mix:${m.$1}',
+              title: m.$2,
+              displaySubtitle: 'Janthina Mix',
+            ),
+          )
+          .toList();
     }
 
     final db = _libraryDb;
@@ -2294,6 +2318,20 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     String mediaId, [
     Map<String, dynamic>? extras,
   ]) async {
+    if (mediaId.startsWith('aa_mix:')) {
+      final mixId = mediaId.substring('aa_mix:'.length);
+      final fetcher = onFetchMixTracks;
+      if (fetcher != null) {
+        try {
+          final tracks = await fetcher(mixId);
+          if (tracks.isNotEmpty) {
+            await playQueue(tracks);
+          }
+        } catch (_) {}
+      }
+      return;
+    }
+
     final db = _libraryDb;
     if (db == null) return;
 
@@ -2394,6 +2432,7 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _disposed = true;
     _localEngine.detach();
     onFetchAutoplayRadio = null;
+    onFetchMixTracks = null;
     onRadioCompletion = null;
     _cast?.onTrackFinished = null;
     _cast?.onCustomMessage = null;

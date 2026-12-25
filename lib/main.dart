@@ -182,6 +182,10 @@ class _RuntimeHost {
       },
     );
     audioHandler.onFetchAutoplayRadio = radioService.fetchAutoplayTracks;
+    audioHandler.onFetchMixTracks = (mixId) async {
+      final mix = await pluginClient.getRecommendationMix(mixId);
+      return mix?.tracks ?? const [];
+    };
     audioHandler.onRadioCompletion = radioService.recordCompletion;
 
     final podcastService = PodcastService();
@@ -452,11 +456,12 @@ class JanthinaApp extends ConsumerWidget {
     };
     final lightTheme = AppTheme.buildTheme(
       dynamicSeed,
-      preset: settings.themePreset.lightVariant,
+      brightness: Brightness.light,
+      useMaterialYou: settings.useMaterialYou,
     );
     final darkTheme = AppTheme.buildTheme(
       dynamicSeed,
-      preset: settings.themePreset.darkVariant,
+      useMaterialYou: settings.useMaterialYou,
     );
 
     SystemChrome.setSystemUIOverlayStyle(

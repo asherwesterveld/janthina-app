@@ -10,46 +10,6 @@ enum AppThemeMode {
       };
 }
 
-enum AppThemePreset {
-  materialYou,
-  materialYouLight,
-  amoled,
-  gruvbox,
-  gruvboxLight;
-
-  bool get isLight => this == materialYouLight || this == gruvboxLight;
-
-  AppThemePreset get darkVariant => switch (this) {
-        AppThemePreset.materialYouLight => AppThemePreset.materialYou,
-        AppThemePreset.gruvboxLight => AppThemePreset.gruvbox,
-        _ => this,
-      };
-
-  AppThemePreset get lightVariant => switch (this) {
-        AppThemePreset.gruvbox => AppThemePreset.gruvboxLight,
-        AppThemePreset.amoled ||
-        AppThemePreset.materialYou =>
-          AppThemePreset.materialYouLight,
-        _ => this,
-      };
-
-  String get familyLabel => switch (this) {
-        AppThemePreset.materialYou ||
-        AppThemePreset.materialYouLight =>
-          'Material You',
-        AppThemePreset.amoled => 'AMOLED Black',
-        AppThemePreset.gruvbox || AppThemePreset.gruvboxLight => 'Gruvbox',
-      };
-
-  String get label => switch (this) {
-        AppThemePreset.materialYou => 'Material You Dark',
-        AppThemePreset.materialYouLight => 'Material You Light',
-        AppThemePreset.amoled => 'AMOLED Pitch Black',
-        AppThemePreset.gruvbox => 'Gruvbox Dark Hard',
-        AppThemePreset.gruvboxLight => 'Gruvbox Light Hard',
-      };
-}
-
 enum StreamingQuality {
   original,
   high320,
@@ -73,8 +33,8 @@ enum StreamingQuality {
 
 class AppSettings {
   const AppSettings({
-    this.themePreset = AppThemePreset.materialYou,
     this.themeMode = AppThemeMode.system,
+    this.useMaterialYou = false,
     this.streamingQuality = StreamingQuality.original,
     this.replayGainEnabled = true,
     this.autoRewindSeconds = 5,
@@ -94,8 +54,8 @@ class AppSettings {
     this.liquidGlassUi = false,
   });
 
-  final AppThemePreset themePreset;
   final AppThemeMode themeMode;
+  final bool useMaterialYou;
   final StreamingQuality streamingQuality;
   final bool replayGainEnabled;
   final int autoRewindSeconds;
@@ -134,8 +94,8 @@ class AppSettings {
   }
 
   AppSettings copyWith({
-    AppThemePreset? themePreset,
     AppThemeMode? themeMode,
+    bool? useMaterialYou,
     StreamingQuality? streamingQuality,
     bool? replayGainEnabled,
     int? autoRewindSeconds,
@@ -155,8 +115,8 @@ class AppSettings {
     bool? liquidGlassUi,
   }) {
     return AppSettings(
-      themePreset: themePreset ?? this.themePreset,
       themeMode: themeMode ?? this.themeMode,
+      useMaterialYou: useMaterialYou ?? this.useMaterialYou,
       streamingQuality: streamingQuality ?? this.streamingQuality,
       replayGainEnabled: replayGainEnabled ?? this.replayGainEnabled,
       autoRewindSeconds: autoRewindSeconds ?? this.autoRewindSeconds,
@@ -182,8 +142,8 @@ class AppSettings {
   }
 
   Map<String, dynamic> toSyncedJson() => {
-        'themePreset': themePreset.name,
         'themeMode': themeMode.name,
+        'useMaterialYou': useMaterialYou,
         'autoRewindSeconds': autoRewindSeconds,
         'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
         'kidsSpeedDialQuota': kidsSpeedDialQuota,
@@ -196,18 +156,13 @@ class AppSettings {
 
   AppSettings mergeSyncedJson(Map<String, dynamic> json) {
     return copyWith(
-      themePreset: json['themePreset'] != null
-          ? AppThemePreset.values.firstWhere(
-              (e) => e.name == json['themePreset'],
-              orElse: () => themePreset,
-            )
-          : null,
       themeMode: json['themeMode'] != null
           ? AppThemeMode.values.firstWhere(
               (e) => e.name == json['themeMode'],
               orElse: () => themeMode,
             )
           : null,
+      useMaterialYou: (json['useMaterialYou'] as bool?),
       autoRewindSeconds: (json['autoRewindSeconds'] as int?),
       autoDeletePlayedPodcasts: (json['autoDeletePlayedPodcasts'] as bool?),
       kidsSpeedDialQuota: (json['kidsSpeedDialQuota'] as int?),
@@ -234,8 +189,8 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => {
-        'themePreset': themePreset.name,
         'themeMode': themeMode.name,
+        'useMaterialYou': useMaterialYou,
         'streamingQuality': streamingQuality.name,
         'replayGainEnabled': replayGainEnabled,
         'autoRewindSeconds': autoRewindSeconds,
@@ -256,22 +211,23 @@ class AppSettings {
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
-    final preset = AppThemePreset.values.firstWhere(
-      (e) => e.name == json['themePreset'],
-      orElse: () => AppThemePreset.materialYou,
-    );
+    final legacyPreset = json['themePreset'] as String?;
     final rawMode = json['themeMode'];
     final mode = rawMode != null
         ? AppThemeMode.values.firstWhere(
             (e) => e.name == rawMode,
             orElse: () => AppThemeMode.system,
           )
-        : (json.containsKey('themePreset')
-            ? (preset.isLight ? AppThemeMode.light : AppThemeMode.dark)
+        : (legacyPreset != null
+            ? (legacyPreset.toLowerCase().endsWith('light')
+                ? AppThemeMode.light
+                : AppThemeMode.dark)
             : AppThemeMode.system);
+    final materialYou = (json['useMaterialYou'] as bool?) ??
+        (legacyPreset == 'materialYou' || legacyPreset == 'materialYouLight');
     return AppSettings(
-      themePreset: preset,
       themeMode: mode,
+      useMaterialYou: materialYou,
       streamingQuality: StreamingQuality.values.firstWhere(
         (e) => e.name == json['streamingQuality'],
         orElse: () => StreamingQuality.original,
@@ -299,8 +255,8 @@ class AppSettings {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is AppSettings &&
-          themePreset == other.themePreset &&
           themeMode == other.themeMode &&
+          useMaterialYou == other.useMaterialYou &&
           streamingQuality == other.streamingQuality &&
           replayGainEnabled == other.replayGainEnabled &&
           autoRewindSeconds == other.autoRewindSeconds &&
@@ -321,8 +277,8 @@ class AppSettings {
 
   @override
   int get hashCode => Object.hash(
-        themePreset,
         themeMode,
+        useMaterialYou,
         streamingQuality,
         replayGainEnabled,
         autoRewindSeconds,

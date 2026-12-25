@@ -986,6 +986,37 @@ class JanthinaPluginClient {
       return false;
     }
   }
+
+  Future<Map<String, dynamic>?> getAdminConfig() async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return null;
+    try {
+      final res = await jellyfin.dio.get<Map<String, dynamic>>(
+        '$url/Janthina/admin/config',
+        options: _options(),
+      );
+      return res.data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> updateAdminConfig(
+    Map<String, dynamic> payload,
+  ) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return null;
+    try {
+      final res = await jellyfin.dio.post<Map<String, dynamic>>(
+        '$url/Janthina/admin/config',
+        data: payload,
+        options: _options(),
+      );
+      return res.data;
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 class SpeedDialTile {

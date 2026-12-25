@@ -1781,7 +1781,8 @@ Invalid line without timestamp
       );
 
       final merged = local.mergeSyncedJson({
-        'themePreset': 'amoled',
+        'useMaterialYou': true,
+        'themeMode': 'dark',
         'autoRewindSeconds': 15,
         'autoDeletePlayedPodcasts': false,
         // Even if server JSON has device-local keys, they must be ignored:
@@ -1791,7 +1792,8 @@ Invalid line without timestamp
         'replayGainEnabled': true,
       });
 
-      expect(merged.themePreset, AppThemePreset.amoled);
+      expect(merged.useMaterialYou, isTrue);
+      expect(merged.themeMode, AppThemeMode.dark);
       expect(merged.autoRewindSeconds, 15);
       expect(merged.autoDeletePlayedPodcasts, isFalse);
       expect(merged.offlineMode, isTrue);
@@ -1803,23 +1805,22 @@ Invalid line without timestamp
     test('AppThemeMode round-trips and migrates legacy themePreset JSON', () {
       const sys = AppSettings();
       expect(sys.themeMode, AppThemeMode.system);
+      expect(sys.useMaterialYou, isFalse);
       expect(AppSettings.fromJson(sys.toJson()).themeMode, AppThemeMode.system);
 
-      final dark = sys.copyWith(themeMode: AppThemeMode.dark);
-      expect(AppSettings.fromJson(dark.toJson()).themeMode, AppThemeMode.dark);
+      final dark = sys.copyWith(themeMode: AppThemeMode.dark, useMaterialYou: true);
+      final roundTrip = AppSettings.fromJson(dark.toJson());
+      expect(roundTrip.themeMode, AppThemeMode.dark);
+      expect(roundTrip.useMaterialYou, isTrue);
 
-      final legacyLight = AppSettings.fromJson({'themePreset': 'gruvboxLight'});
+      final legacyLight =
+          AppSettings.fromJson({'themePreset': 'materialYouLight'});
       expect(legacyLight.themeMode, AppThemeMode.light);
-      expect(legacyLight.themePreset, AppThemePreset.gruvboxLight);
-      expect(legacyLight.themePreset.darkVariant, AppThemePreset.gruvbox);
-      expect(AppThemePreset.gruvbox.lightVariant, AppThemePreset.gruvboxLight);
+      expect(legacyLight.useMaterialYou, isTrue);
 
-      final legacyDark = AppSettings.fromJson({'themePreset': 'amoled'});
+      final legacyDark = AppSettings.fromJson({'themePreset': 'gruvbox'});
       expect(legacyDark.themeMode, AppThemeMode.dark);
-      expect(
-        legacyDark.themePreset.lightVariant,
-        AppThemePreset.materialYouLight,
-      );
+      expect(legacyDark.useMaterialYou, isFalse);
     });
 
     test('JellyfinClient.rewriteServerOrigin rewrites Jellyfin URLs and preserves external URLs', () {
