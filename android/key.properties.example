@@ -1,0 +1,5 @@
+# Copy to android/key.properties (never commit the real file!)
+storeFile=/path/to/janthina-release.jks
+storePassword=CHANGE_ME
+keyAlias=janthina
+keyPassword=CHANGE_ME

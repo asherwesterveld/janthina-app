@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
@@ -415,6 +418,28 @@ class AppStorage {
         if (!cleared) rethrow;
       }
     });
+  }
+
+  static const _legacyV1CleanedKey = 'legacy_v1_cleaned';
+
+  /// One-time cleanup of obsolete v1 sqflite database files after Drift migration.
+  Future<void> cleanupLegacyArtifacts() async {
+    if (kIsWeb || _prefs.getBool(_legacyV1CleanedKey) == true) return;
+    try {
+      final support = await getApplicationSupportDirectory();
+      final dbDir = Directory(p.join(support.parent.path, 'databases'));
+      if (dbDir.existsSync()) {
+        for (final suffix in ['', '-journal', '-wal', '-shm']) {
+          final file = File(p.join(dbDir.path, 'janthina_library_v1.db$suffix'));
+          if (file.existsSync()) {
+            await file.delete();
+          }
+        }
+      }
+      await _prefs.setBool(_legacyV1CleanedKey, true);
+    } catch (_) {
+      // Non-fatal: retry next launch if needed.
+    }
   }
 
   double getSpeed(MediaKind kind) {

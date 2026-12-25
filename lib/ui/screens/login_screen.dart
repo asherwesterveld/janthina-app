@@ -269,14 +269,45 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Center(
-          child: Image.asset(
-            'assets/logos/janthina_icon.png',
-            width: 72,
-            height: 72,
-            fit: BoxFit.contain,
+          child: Container(
+            width: 112,
+            height: 112,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [scheme.primary, scheme.secondary],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: scheme.primary.withValues(alpha: 0.28),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: ClipOval(
+              child: ColoredBox(
+                color: Colors.black,
+                child: Image.asset(
+                  'assets/logos/janthina_snail.gif',
+                  width: 106,
+                  height: 106,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => Image.asset(
+                    'assets/logos/janthina_icon.png',
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         Text(
           'Janthina',
           textAlign: TextAlign.center,
@@ -287,7 +318,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Music, audiobooks, and podcasts from your Jellyfin server.',
+          'Music, audiobooks & podcasts • Offline-first • Cast & car ready',
           textAlign: TextAlign.center,
           style: Theme.of(context)
               .textTheme

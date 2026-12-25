@@ -131,6 +131,7 @@ class _RuntimeHost {
   final root = ValueNotifier<Widget>(const SizedBox.shrink());
 
   Future<void> open(AppStorage storage, {bool expired = false}) async {
+    unawaited(storage.cleanupLegacyArtifacts());
     final libraryDb = await LibraryDb.open(databaseName: storage.scope.databaseName);
     final downloads = await DownloadManager.open(libraryDb, scope: storage.scope);
     final castManager = CastManager();

@@ -192,7 +192,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 *Dedicated car browsing, voice playback, and safe driver controls.*
 
 - [x] **Android Auto** `MediaBrowserService` browse tree (For You, Mixes, Playlists, Podcasts Inbox, Audiobooks, Downloads) + `automotive_app_desc.xml`
-- [ ] **Apple CarPlay** `CPTemplateApplicationSceneDelegate` templates (Now Playing, Tab Bar, List templates)
+- [~] **Apple CarPlay** `CPTemplateApplicationSceneDelegate` scaffold added (`CarPlaySceneDelegate.swift`, pending paid Apple Developer CarPlay entitlement to wire `Info.plist`)
 - [~] Voice search & resume playback integration (*Android Auto `playFromMediaId`/`playFromSearch` implemented; Siri/CarPlay pending*)
 
 ---
@@ -210,17 +210,18 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 ## P7 — Public Release
 *Serious code review, settings lock-in, first-run experience, and documentation.*
 
-- [ ] **Settings lock-in & first-run experience** (onboarding wizard, server discovery, permission prompts, sensible defaults)
-- [ ] **Documentation & release prep**: `janthina.app` landing page, Jellyfin plugin repo manifest, F-Droid / IzzyOnDroid, Play Store / App Store listings, `LICENSE`, semantic versioning / `CHANGELOG`, and README alignment
+- [x] **First-run welcome hero** (`janthina_snail.gif` branded login screen with server discovery & Quick Connect)
+- [~] **Documentation & release prep**: `CHANGELOG.md` added; `janthina.app` landing page, Jellyfin plugin repo manifest, store listings, and README alignment remaining
 - [x] **Competitive polish vs. Jellybox / Finamp / Manet / Mornye**:
   - [x] **Audio stream info**: Lossless / Hi-Res / bitrate / Direct Play vs. Transcode / ReplayGain details in Player Info page
   - [x] **Offline-first mutations**: Queue favorite / playlist edits while offline and sync automatically on reconnect
 - [ ] **Serious Code Review, Robustness & Hygiene**:
-  - [ ] Drift schema snapshots (`drift_dev schema dump`) + `SchemaVerifier` migration tests; decide `(serverId, id)` multi-server keying; one-time cleanup of legacy `downloads/*.audio` & `janthina_library_v1.db`
-  - [ ] Android release hardening: `key.properties` signing config, R8 + Cast/`audio_service` keep rules, network security config replacing global `usesCleartextTraffic`, and widget background command routing via foreground/media-button intent
+  - [x] One-time cleanup of legacy `janthina_library_v1.db` sidecars on launch
+  - [ ] Drift schema snapshots (`drift_dev schema dump`) + `SchemaVerifier` migration tests; decide `(serverId, id)` multi-server keying
+  - [x] Android release hardening: `key.properties` signing config (+ `key.properties.example`), R8 + Cast/`audio_service` keep rules, and `network_security_config.xml` replacing global `usesCleartextTraffic`
   - [ ] Lint & code structure: enable `strict-casts`/`strict-raw-types`/`discarded_futures`, replace silent `catch (_)` blocks, split large files (`now_playing_sheet.dart`, `search_screen.dart`, `home_screen.dart`, `jellyfin_client.dart`, `app_audio_handler.dart`, `library_db.dart`, `CastBridge.kt`)
   - [ ] Accessibility & theme hygiene: `IconButton` tooltips, `Semantics` for custom gestures, 48dp targets, 200% text scale check, centralize hard-coded colors in `AppTheme`, single `safeLaunch()` URL helper
-  - [ ] Small app hygiene: sort podcast episodes by date before 200-item cap, page playlists/audiobooks in `warmSync`, log `_init` errors (*ReplayGain clamp & cast callback cleanup in `disposeHandler` done*)
+  - [ ] Small app hygiene: page playlists/audiobooks in `warmSync`, log `_init` errors (*podcast sort-before-200-cap, ReplayGain clamp & cast callback cleanup done*)
   - [x] Plugin hardening (Wave 2): `SemaphoreSlim` on `requests/sync-sheet`, enforce `Enable*` feature flags, input length validation, reject `Guid.Empty`, `PRAGMA user_version = 2` + `RunMaintenanceAsync` (`PRAGMA optimize`/WAL checkpoint/tombstone pruning)
   - [ ] Plugin hygiene (remaining): `updatedAt` check in `ApplySheetStatusUpdatesAsync`, rely on Jellyfin SQLite (`ExcludeAssets="runtime"`), `IHttpClientFactory`, clean `Plugin.cs` startup
   - [ ] Localization (`ARB`/`gen_l10n`), `foss` flavor without proprietary Cast SDK, third-party lookup privacy toggles, WorkManager battery/unmetered constraints

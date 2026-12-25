@@ -490,8 +490,13 @@ class LibraryDb {
     int maxEpisodes = 200,
   }) async {
     final now = _nowMs();
+    final sorted = List<AudioTrack>.from(episodes)
+      ..sort(
+        (a, b) => (b.publishedAt ?? DateTime.fromMillisecondsSinceEpoch(0))
+            .compareTo(a.publishedAt ?? DateTime.fromMillisecondsSinceEpoch(0)),
+      );
     final trimmed =
-        episodes.length > maxEpisodes ? episodes.sublist(0, maxEpisodes) : episodes;
+        sorted.length > maxEpisodes ? sorted.sublist(0, maxEpisodes) : sorted;
     await _db.transaction(() async {
       await (_db.delete(_db.podcastEpisodes)
             ..where((t) => t.feedUrl.equals(feedUrl)))
