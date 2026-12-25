@@ -1800,6 +1800,28 @@ Invalid line without timestamp
       expect(merged.replayGainEnabled, isFalse);
     });
 
+    test('AppThemeMode round-trips and migrates legacy themePreset JSON', () {
+      const sys = AppSettings();
+      expect(sys.themeMode, AppThemeMode.system);
+      expect(AppSettings.fromJson(sys.toJson()).themeMode, AppThemeMode.system);
+
+      final dark = sys.copyWith(themeMode: AppThemeMode.dark);
+      expect(AppSettings.fromJson(dark.toJson()).themeMode, AppThemeMode.dark);
+
+      final legacyLight = AppSettings.fromJson({'themePreset': 'gruvboxLight'});
+      expect(legacyLight.themeMode, AppThemeMode.light);
+      expect(legacyLight.themePreset, AppThemePreset.gruvboxLight);
+      expect(legacyLight.themePreset.darkVariant, AppThemePreset.gruvbox);
+      expect(AppThemePreset.gruvbox.lightVariant, AppThemePreset.gruvboxLight);
+
+      final legacyDark = AppSettings.fromJson({'themePreset': 'amoled'});
+      expect(legacyDark.themeMode, AppThemeMode.dark);
+      expect(
+        legacyDark.themePreset.lightVariant,
+        AppThemePreset.materialYouLight,
+      );
+    });
+
     test('JellyfinClient.rewriteServerOrigin rewrites Jellyfin URLs and preserves external URLs', () {
       expect(
         JellyfinClient.rewriteServerOrigin(

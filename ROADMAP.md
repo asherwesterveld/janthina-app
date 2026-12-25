@@ -191,9 +191,19 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 ## P6 — Android Auto & CarPlay
 *Dedicated car browsing, voice playback, and safe driver controls.*
 
-- [ ] **Android Auto** `MediaBrowserService` browse tree (For You, Mixes, Playlists, Podcasts Inbox, Audiobooks, Downloads)
+- [x] **Android Auto** `MediaBrowserService` browse tree (For You, Playlists, Podcasts Inbox, Audiobooks, Downloads) + `automotive_app_desc.xml`
 - [ ] **Apple CarPlay** `CPTemplateApplicationSceneDelegate` templates (Now Playing, Tab Bar, List templates)
-- [ ] Voice search & resume playback integration for Android Auto / Siri
+- [~] Voice search & resume playback integration (*Android Auto `playFromMediaId`/`playFromSearch` implemented; Siri/CarPlay pending*)
+
+---
+
+## P6.5 — Settings, Themes & Plugin-Managed Config
+*Polish appearance switching, clearly label synced vs. device-local prefs, and surface plugin-managed knobs.*
+
+- [x] **Theme auto-switching**: Follow System / Light / Dark `SegmentedButton` with paired Material You, AMOLED Black, and Gruvbox families
+- [x] **Synced vs. device-local labeling**: initial badges in Settings (Appearance/Liquid Glass marked device-local)
+- [ ] **Plugin-managed settings UI**: read/write server-side mix lane rules, genre mappings, library IDs, and AudioMuse-AI toggle from Janthina admin settings
+- [ ] **Expand Settings organization**: group into concise sub-pages (Appearance, Playback, Downloads, Podcasts & Ad Skip, Companion Plugin, Diagnostics)
 
 ---
 
@@ -210,7 +220,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
   - [ ] Android release hardening: `key.properties` signing config, R8 + Cast/`audio_service` keep rules, network security config replacing global `usesCleartextTraffic`, and widget background command routing via foreground/media-button intent
   - [ ] Lint & code structure: enable `strict-casts`/`strict-raw-types`/`discarded_futures`, replace silent `catch (_)` blocks, split large files (`now_playing_sheet.dart`, `search_screen.dart`, `home_screen.dart`, `jellyfin_client.dart`, `app_audio_handler.dart`, `library_db.dart`, `CastBridge.kt`)
   - [ ] Accessibility & theme hygiene: `IconButton` tooltips, `Semantics` for custom gestures, 48dp targets, 200% text scale check, centralize hard-coded colors in `AppTheme`, single `safeLaunch()` URL helper
-  - [ ] Small app hygiene: sort podcast episodes by date before 200-item cap, page playlists/audiobooks in `warmSync`, ReplayGain clamp, clear cast callbacks in `disposeHandler`, log `_init` errors
+  - [ ] Small app hygiene: sort podcast episodes by date before 200-item cap, page playlists/audiobooks in `warmSync`, log `_init` errors (*ReplayGain clamp & cast callback cleanup in `disposeHandler` done*)
   - [ ] Plugin hygiene: rate-limit/serialize `requests/sync-sheet` (`SemaphoreSlim`), `updatedAt` check in `ApplySheetStatusUpdatesAsync`, enforce `Enable*` feature flags, input length/kind/decade validation, reject `Guid.Empty` API-key callers, `PRAGMA user_version` migrations + `PRAGMA optimize`/WAL checkpoint, tombstone pruning policy, rely on Jellyfin SQLite (`ExcludeAssets="runtime"`), `IHttpClientFactory`, clean `Plugin.cs` startup
   - [ ] Localization (`ARB`/`gen_l10n`), `foss` flavor without proprietary Cast SDK, third-party lookup privacy toggles, WorkManager battery/unmetered constraints
 

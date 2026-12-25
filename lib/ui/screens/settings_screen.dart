@@ -153,25 +153,93 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         padding: const EdgeInsets.only(bottom: 160),
         children: [
           const _SettingsSection('Appearance'),
-          for (final preset in AppThemePreset.values)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: SegmentedButton<AppThemeMode>(
+              segments: const [
+                ButtonSegment(
+                  value: AppThemeMode.system,
+                  icon: Icon(Icons.brightness_auto_rounded, size: 18),
+                  label: Text('System'),
+                ),
+                ButtonSegment(
+                  value: AppThemeMode.light,
+                  icon: Icon(Icons.light_mode_rounded, size: 18),
+                  label: Text('Light'),
+                ),
+                ButtonSegment(
+                  value: AppThemeMode.dark,
+                  icon: Icon(Icons.dark_mode_rounded, size: 18),
+                  label: Text('Dark'),
+                ),
+              ],
+              selected: {settings.themeMode},
+              onSelectionChanged: (sel) => notifier.update(
+                settings.copyWith(themeMode: sel.first),
+              ),
+            ),
+          ),
+          for (final family in [
+            (
+              label: 'Material You',
+              preset: AppThemePreset.materialYou,
+              swatch: const Color(0xFFD3869B),
+              subtitle: 'Dynamic system accent colors',
+            ),
+            (
+              label: 'AMOLED Black',
+              preset: AppThemePreset.amoled,
+              swatch: const Color(0xFF000000),
+              subtitle: 'True pitch-black dark mode',
+            ),
+            (
+              label: 'Gruvbox',
+              preset: AppThemePreset.gruvbox,
+              swatch: const Color(0xFF83A598),
+              subtitle: 'Warm retro contrast palette',
+            ),
+          ])
             ListTile(
-              title: Text(preset.label),
-              leading: Icon(
-                settings.themePreset == preset
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_off_rounded,
-                color: settings.themePreset == preset
-                    ? Theme.of(context).colorScheme.primary
-                    : null,
+              title: Text(family.label),
+              subtitle: Text(family.subtitle),
+              leading: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: family.swatch,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                    width: 1.5,
+                  ),
+                ),
               ),
-              onTap: () => notifier.update(
-                settings.copyWith(themePreset: preset),
-              ),
+              trailing: settings.themePreset.darkVariant == family.preset
+                  ? Icon(
+                      Icons.check_circle_rounded,
+                      color: Theme.of(context).colorScheme.primary,
+                    )
+                  : null,
+              onTap: () {
+                final isLight = switch (settings.themeMode) {
+                  AppThemeMode.light => true,
+                  AppThemeMode.dark => false,
+                  AppThemeMode.system =>
+                    MediaQuery.platformBrightnessOf(context) == Brightness.light,
+                };
+                notifier.update(
+                  settings.copyWith(
+                    themePreset: isLight
+                        ? family.preset.lightVariant
+                        : family.preset.darkVariant,
+                  ),
+                );
+              },
             ),
           SwitchListTile(
             title: const Text('Liquid Glass chrome (experimental)'),
             subtitle: const Text(
-              'Frosted translucent mini-player, nav bar, and filter pills',
+              'This device only • Frosted translucent mini-player, nav bar, and pills',
             ),
             secondary: const Icon(Icons.blur_on_rounded),
             value: settings.liquidGlassUi,

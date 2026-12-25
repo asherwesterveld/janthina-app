@@ -2172,6 +2172,222 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     await super.stop();
   }
 
+  // --- Android Auto MediaBrowserService browse tree & voice search ---
+
+  static const String _aaForYou = 'aa_for_you';
+  static const String _aaPlaylists = 'aa_playlists';
+  static const String _aaPodcasts = 'aa_podcasts';
+  static const String _aaAudiobooks = 'aa_audiobooks';
+  static const String _aaDownloads = 'aa_downloads';
+
+  MediaItem _aaFolder(String id, String title, String subtitle) => MediaItem(
+        id: id,
+        title: title,
+        displaySubtitle: subtitle,
+        playable: false,
+      );
+
+  MediaItem _aaTrackItem(AudioTrack t, {String? idPrefix}) => MediaItem(
+        id: '${idPrefix ?? 'aa_track:'}${t.id}',
+        title: t.title,
+        artist: t.artist,
+        album: t.album,
+        duration: t.duration > Duration.zero ? t.duration : null,
+        artUri: (t.artworkUrl != null && t.artworkUrl!.isNotEmpty)
+            ? Uri.tryParse(t.artworkUrl!)
+            : null,
+        playable: true,
+      );
+
+  @override
+  Future<List<MediaItem>> getChildren(
+    String parentMediaId, [
+    Map<String, dynamic>? options,
+  ]) async {
+    if (parentMediaId == AudioService.browsableRootId) {
+      return [
+        _aaFolder(_aaForYou, 'For You', 'Favorites & recent music'),
+        _aaFolder(_aaPlaylists, 'Playlists', 'Your Jellyfin playlists'),
+        _aaFolder(_aaPodcasts, 'Podcasts Inbox', 'Unplayed episodes'),
+        _aaFolder(_aaAudiobooks, 'Audiobooks', 'Pick up where you left off'),
+        _aaFolder(_aaDownloads, 'Downloads', 'Available offline'),
+      ];
+    }
+
+    final db = _libraryDb;
+    if (db == null) return const [];
+
+    switch (parentMediaId) {
+      case _aaForYou:
+        final tracks = await db.getTracks(limit: 40);
+        return tracks.map(_aaTrackItem).toList();
+      case _aaPlaylists:
+        final playlists = await db.getPlaylists();
+        return playlists
+            .map(
+              (p) => MediaItem(
+                id: 'aa_playlist:${p.id}',
+                title: p.name,
+                displaySubtitle: '${p.trackCount} tracks',
+                artUri: (p.artworkUrl != null && p.artworkUrl!.isNotEmpty)
+                    ? Uri.tryParse(p.artworkUrl!)
+                    : null,
+                playable: true,
+              ),
+            )
+            .toList();
+      case _aaPodcasts:
+        final states = await db.getEpisodeStates();
+        final episodes = await db.getAllCachedPodcastEpisodes();
+        final inbox = episodes
+            .where((e) => states[e.id]?.played != true)
+            .toList()
+          ..sort(
+            (a, b) => (b.publishedAt ?? DateTime(2000))
+                .compareTo(a.publishedAt ?? DateTime(2000)),
+          );
+        return inbox
+            .take(50)
+            .map((e) => _aaTrackItem(e, idPrefix: 'aa_podcast:'))
+            .toList();
+      case _aaAudiobooks:
+        final books = await db.getAlbums(kind: MediaKind.audiobook, limit: 100);
+        return books
+            .map(
+              (b) => MediaItem(
+                id: 'aa_album:${b.id}',
+                title: b.title,
+                artist: b.artist,
+                artUri: (b.artworkUrl != null && b.artworkUrl!.isNotEmpty)
+                    ? Uri.tryParse(b.artworkUrl!)
+                    : null,
+                playable: true,
+              ),
+            )
+            .toList();
+      case _aaDownloads:
+        final dlRows = await db.getDownloads();
+        final items = <MediaItem>[];
+        for (final row in dlRows.take(60)) {
+          if (_downloads?.getLocalPath(row.trackId) == null) continue;
+          items.add(
+            MediaItem(
+              id: 'aa_track:${row.trackId}',
+              title: row.title,
+              artist: row.artist,
+              album: row.album,
+              duration: row.durationMs > 0
+                  ? Duration(milliseconds: row.durationMs)
+                  : null,
+              playable: true,
+            ),
+          );
+        }
+        return items;
+      default:
+        return const [];
+    }
+  }
+
+  @override
+  Future<void> playFromMediaId(
+    String mediaId, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    final db = _libraryDb;
+    if (db == null) return;
+
+    if (mediaId.startsWith('aa_album:')) {
+      final albumId = mediaId.substring('aa_album:'.length);
+      final tracks = await db.getAlbumTracks(albumId);
+      if (tracks.isNotEmpty) {
+        await playQueue(tracks, initialIndex: 0);
+      }
+      return;
+    }
+
+    if (mediaId.startsWith('aa_playlist:')) {
+      final playlistId = mediaId.substring('aa_playlist:'.length);
+      try {
+        final tracks = await _jellyfin.getPlaylistTracks(playlistId);
+        if (tracks.isNotEmpty) {
+          await playQueue(tracks, initialIndex: 0);
+        }
+      } catch (_) {}
+      return;
+    }
+
+    if (mediaId.startsWith('aa_podcast:')) {
+      final epId = mediaId.substring('aa_podcast:'.length);
+      final episodes = await db.getAllCachedPodcastEpisodes();
+      final idx = episodes.indexWhere((e) => e.id == epId);
+      if (idx >= 0) {
+        await playQueue([episodes[idx]], initialIndex: 0);
+      }
+      return;
+    }
+
+    final trackId = mediaId.startsWith('aa_track:')
+        ? mediaId.substring('aa_track:'.length)
+        : mediaId;
+    final all = await db.getTracks(limit: 5000);
+    final idx = all.indexWhere((t) => t.id == trackId);
+    if (idx >= 0) {
+      await playQueue(all, initialIndex: idx);
+      return;
+    }
+    final episodes = await db.getAllCachedPodcastEpisodes();
+    final epIdx = episodes.indexWhere((e) => e.id == trackId);
+    if (epIdx >= 0) {
+      await playQueue([episodes[epIdx]], initialIndex: 0);
+    }
+  }
+
+  @override
+  Future<void> playFromSearch(
+    String query, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      if (_snapshot.currentTrack != null) {
+        await play();
+      } else {
+        final db = _libraryDb;
+        if (db != null) {
+          final tracks = await db.getTracks(limit: 50);
+          if (tracks.isNotEmpty) await playQueue(tracks, initialIndex: 0);
+        }
+      }
+      return;
+    }
+
+    final db = _libraryDb;
+    if (db == null) return;
+    final results = await db.searchLocal(trimmed);
+    if (results.songs.isNotEmpty) {
+      await playQueue(results.songs, initialIndex: 0);
+      return;
+    }
+    if (results.albums.isNotEmpty) {
+      final tracks = await db.getAlbumTracks(results.albums.first.id);
+      if (tracks.isNotEmpty) {
+        await playQueue(tracks, initialIndex: 0);
+        return;
+      }
+    }
+    final lower = trimmed.toLowerCase();
+    final episodes = await db.getAllCachedPodcastEpisodes();
+    final matched = episodes
+        .where((e) =>
+            e.title.toLowerCase().contains(lower) ||
+            e.artist.toLowerCase().contains(lower))
+        .toList();
+    if (matched.isNotEmpty) {
+      await playQueue([matched.first], initialIndex: 0);
+    }
+  }
+
   Future<void> disposeHandler() async {
     if (_disposed) return;
     unawaited(_saveCurrentProgress());
@@ -2179,6 +2395,10 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _localEngine.detach();
     onFetchAutoplayRadio = null;
     onRadioCompletion = null;
+    _cast?.onTrackFinished = null;
+    _cast?.onCustomMessage = null;
+    _cast?.onSpeakerIdle = null;
+    _cast?.onAdoptedRemoteMedia = null;
     _cast?.stateNotifier.removeListener(_onCastStateChanged);
     _persistTimer?.cancel();
     _sleepTimer?.cancel();

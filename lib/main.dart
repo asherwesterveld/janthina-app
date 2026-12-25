@@ -17,6 +17,7 @@ import 'core/cast/cast_manager.dart';
 import 'core/downloads/download_manager.dart';
 import 'core/downloads/smart_download_service.dart';
 import 'core/logging/app_logger.dart';
+import 'core/models/app_settings.dart';
 import 'core/models/media_models.dart';
 import 'core/plugin/janthina_plugin_client.dart';
 import 'core/podcasts/ad_skip_service.dart';
@@ -438,10 +439,24 @@ class JanthinaApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
-    final isLight = settings.themePreset.isLight;
-    final theme = AppTheme.buildTheme(
+    final themeMode = switch (settings.themeMode) {
+      AppThemeMode.system => ThemeMode.system,
+      AppThemeMode.light => ThemeMode.light,
+      AppThemeMode.dark => ThemeMode.dark,
+    };
+    final platformBrightness = MediaQuery.platformBrightnessOf(context);
+    final isLight = switch (settings.themeMode) {
+      AppThemeMode.light => true,
+      AppThemeMode.dark => false,
+      AppThemeMode.system => platformBrightness == Brightness.light,
+    };
+    final lightTheme = AppTheme.buildTheme(
       dynamicSeed,
-      preset: settings.themePreset,
+      preset: settings.themePreset.lightVariant,
+    );
+    final darkTheme = AppTheme.buildTheme(
+      dynamicSeed,
+      preset: settings.themePreset.darkVariant,
     );
 
     SystemChrome.setSystemUIOverlayStyle(
@@ -457,9 +472,9 @@ class JanthinaApp extends ConsumerWidget {
     return MaterialApp(
       title: 'Janthina',
       debugShowCheckedModeBanner: false,
-      themeMode: isLight ? ThemeMode.light : ThemeMode.dark,
-      theme: theme,
-      darkTheme: theme,
+      themeMode: themeMode,
+      theme: lightTheme,
+      darkTheme: darkTheme,
       home: const AppShell(),
     );
   }
