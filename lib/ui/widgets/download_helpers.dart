@@ -1,8 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 import 'external_links.dart';
 
 /// Consistent icon for download state across tracks, episodes, and sheets.
@@ -30,7 +34,7 @@ Color? downloadIconColorFor(
 }) {
   if (!isDownloaded) return null;
   final scheme = Theme.of(context).colorScheme;
-  if (isAdAnalyzed) return const Color(0xFFF59E0B);
+  if (isAdAnalyzed) return AppTheme.statusWarning;
   if (isSmart) return scheme.secondary;
   return scheme.primary;
 }
@@ -40,11 +44,15 @@ String downloadTooltipFor({
   required bool isDownloaded,
   required bool isSmart,
   required bool isDownloading,
+  AppLocalizations? l10n,
 }) {
-  if (isDownloading) return 'Cancel download';
-  if (isDownloaded && isSmart) return 'Smart download · tap to keep permanently';
-  if (isDownloaded) return 'Remove download';
-  return 'Download';
+  final strings = l10n ?? AppLocalizationsEn();
+  if (isDownloading) return strings.downloadCancelTooltip;
+  if (isDownloaded && isSmart) {
+    return strings.downloadSmartKeepTooltip;
+  }
+  if (isDownloaded) return strings.downloadRemoveTooltip;
+  return strings.downloadAction;
 }
 
 /// Shared 3-state tap action:
@@ -59,18 +67,20 @@ Future<void> handleTrackDownloadTap(
 ) async {
   final mgr = ref.read(downloadManagerProvider);
   final dlState = ref.read(downloadsProvider);
-  final isDownloading = ref.read(downloadProgressProvider).containsKey(track.id);
+  final isDownloading = ref
+      .read(downloadProgressProvider)
+      .containsKey(track.id);
   final item = dlState.items[track.id];
 
   if (isDownloading) {
     unawaited(mgr.cancelDownload(track.id));
-    showAppToast(context, ref, 'Download cancelled');
+    showAppToast(context, ref, l10nOf(context).downloadCancelledToast);
     return;
   }
   if (item != null && item.isSmart) {
     await mgr.promoteToManual(track.id);
     if (context.mounted) {
-      showAppToast(context, ref, 'Kept as permanent download');
+      showAppToast(context, ref, l10nOf(context).downloadKeptPermanentToast);
     }
     return;
   }

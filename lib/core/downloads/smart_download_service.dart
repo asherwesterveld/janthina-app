@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+
 import '../api/jellyfin_client.dart';
+import '../logging/app_logger.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../plugin/janthina_plugin_client.dart';
@@ -63,13 +65,13 @@ class SmartDownloadService {
 
     try {
       final capMb = settings.smartDownloadCapMb;
-      final int? budgetBytes =
-          capMb > 0 ? (capMb * 1024 * 1024 * 0.95).round() : null;
+      final int? budgetBytes = capMb > 0
+          ? (capMb * 1024 * 1024 * 0.95).round()
+          : null;
       final musicCap = maxNewPerRun ?? (capMb > 0 ? 500 : 80);
 
       bool hasRoom() =>
-          budgetBytes == null ||
-          downloadManager.state.totalBytes < budgetBytes;
+          budgetBytes == null || downloadManager.state.totalBytes < budgetBytes;
 
       DateTime? lastProgressAt;
       Future<void> emitProgress({
@@ -86,11 +88,17 @@ class SmartDownloadService {
             current > 0 &&
             current < total &&
             lastProgressAt != null &&
-            now.difference(lastProgressAt!) < const Duration(milliseconds: 600)) {
+            now.difference(lastProgressAt!) <
+                const Duration(milliseconds: 600)) {
           return;
         }
         lastProgressAt = now;
-        await onProgress(title: title, body: body, current: current, total: total);
+        await onProgress(
+          title: title,
+          body: body,
+          current: current,
+          total: total,
+        );
       }
 
       await emitProgress(
@@ -111,7 +119,12 @@ class SmartDownloadService {
           if (!hasRoom()) break;
           try {
             await podcastService.refreshFeedIntoDb(feedUrl, db);
-          } catch (_) {}
+          } catch (e) {
+            AppLogger.instance.log(
+              'SmartDownload podcast feed refresh failed ($feedUrl): $e',
+              level: 'D',
+            );
+          }
         }
         if (enabledFeeds.isNotEmpty) {
           final inboxEps = await db
@@ -128,7 +141,8 @@ class SmartDownloadService {
             if (!hasRoom() || consecutiveFailures >= 3) break;
             final ep = missingPods[i];
             await emitProgress(
-              title: 'Smart Downloads · Podcasts (${i + 1}/${missingPods.length})',
+              title:
+                  'Smart Downloads · Podcasts (${i + 1}/${missingPods.length})',
               body: ep.title,
               current: i,
               total: missingPods.length,
@@ -172,19 +186,34 @@ class SmartDownloadService {
             try {
               final mix = await pc.getRecommendationMix(mixId);
               if (mix != null) addCandidates(mix.tracks);
-            } catch (_) {}
+            } catch (e) {
+              AppLogger.instance.log(
+                'SmartDownload mix fetch failed ($mixId): $e',
+                level: 'D',
+              );
+            }
           }
         }
 
         // 2c. Favorites
         try {
           addCandidates(await jellyfin.getFavoriteTracks(limit: 200));
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.instance.log(
+            'SmartDownload favorites fetch failed: $e',
+            level: 'W',
+          );
+        }
 
         // 2d. Recently played
         try {
           addCandidates(await jellyfin.getRecentlyPlayed(limit: 60));
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.instance.log(
+            'SmartDownload recently played fetch failed: $e',
+            level: 'W',
+          );
+        }
 
         final missingMusic = candidates.where((t) {
           return !downloadManager.state.isDownloaded(t.id) &&
@@ -194,7 +223,11 @@ class SmartDownloadService {
         var musicAdded = 0;
         var consecutiveFailures = 0;
         for (var i = 0; i < missingMusic.length; i++) {
-          if (musicAdded >= musicCap || !hasRoom() || consecutiveFailures >= 3) break;
+          if (musicAdded >= musicCap ||
+              !hasRoom() ||
+              consecutiveFailures >= 3) {
+            break;
+          }
           final track = missingMusic[i];
           await emitProgress(
             title: 'Smart Downloads · Music (${i + 1}/${missingMusic.length})',
@@ -236,7 +269,12 @@ class SmartDownloadService {
           kidsQuota: settings.kidsSpeedDialQuota,
           christmasWindow: settings.christmasWindowParam,
         );
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'SmartDownload SpeedDial fetch failed: $e',
+          level: 'D',
+        );
+      }
     }
     if (dial == null) {
       final now = DateTime.now();
@@ -246,7 +284,12 @@ class SmartDownloadService {
       if (cached != null) {
         try {
           dial = SpeedDialResponse.fromJson(cached);
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.instance.log(
+            'SmartDownload SpeedDial cache parse failed: $e',
+            level: 'W',
+          );
+        }
       }
     }
     if (dial == null) return;
@@ -259,12 +302,22 @@ class SmartDownloadService {
           try {
             final mix = await pc.getRecommendationMix(mixId);
             if (mix != null) addCandidates(mix.tracks);
-          } catch (_) {}
+          } catch (e) {
+            AppLogger.instance.log(
+              'SmartDownload SpeedDial mix fetch failed ($mixId): $e',
+              level: 'D',
+            );
+          }
         }
       } else if (tile.tileType == 'album' && tile.id.isNotEmpty) {
         try {
           addCandidates(await jellyfin.getAlbumTracks(tile.id));
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.instance.log(
+            'SmartDownload SpeedDial album fetch failed (${tile.id}): $e',
+            level: 'D',
+          );
+        }
       } else if (tile.trackIds.isNotEmpty) {
         trackIds.addAll(tile.trackIds);
       } else if (tile.id.isNotEmpty) {
@@ -274,7 +327,12 @@ class SmartDownloadService {
     if (trackIds.isNotEmpty) {
       try {
         addCandidates(await jellyfin.getTracksByIds(trackIds));
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'SmartDownload SpeedDial tracks fetch failed: $e',
+          level: 'D',
+        );
+      }
     }
   }
 }

@@ -1,6 +1,10 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import '../../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 import 'edge_safe_dismissible.dart';
 
 /// Wraps a vertical list row with a destructive left-swipe action that replaces
@@ -15,9 +19,9 @@ class SwipeWithInlineUndo extends StatefulWidget {
     this.onRequestRemoval,
     this.countdown,
     this.onUndo,
-    this.swipeLeftTint = const Color(0xFFF43F5E),
+    this.swipeLeftTint = AppTheme.statusDanger,
     this.swipeLeftIcon = Icons.delete_outline_rounded,
-    this.swipeLeftLabel = 'Remove',
+    this.swipeLeftLabel,
     this.rightBackground,
     this.onSwipeRight,
     this.enabled = true,
@@ -35,7 +39,7 @@ class SwipeWithInlineUndo extends StatefulWidget {
   final VoidCallback? onUndo;
   final Color swipeLeftTint;
   final IconData swipeLeftIcon;
-  final String swipeLeftLabel;
+  final String? swipeLeftLabel;
 
   /// Optional non-removing right-swipe background (apply & snap back).
   final Widget? rightBackground;
@@ -58,10 +62,7 @@ class _SwipeWithInlineUndoState extends State<SwipeWithInlineUndo>
   @override
   void initState() {
     super.initState();
-    _countdownCtrl = AnimationController(
-      vsync: this,
-      duration: _undoDuration,
-    );
+    _countdownCtrl = AnimationController(vsync: this, duration: _undoDuration);
   }
 
   @override
@@ -128,15 +129,14 @@ class _SwipeWithInlineUndoState extends State<SwipeWithInlineUndo>
                         widget.undoLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                     ),
                     TextButton(
                       onPressed: widget.onUndo ?? _undo,
                       child: Text(
-                        'UNDO',
+                        l10nOf(context).commonUndoCaps,
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
                           color: widget.swipeLeftTint,
@@ -152,9 +152,10 @@ class _SwipeWithInlineUndoState extends State<SwipeWithInlineUndo>
                   return LinearProgressIndicator(
                     value: (1.0 - countdown.value).clamp(0.0, 1.0),
                     minHeight: 2,
-                    backgroundColor: Colors.transparent,
-                    valueColor:
-                        AlwaysStoppedAnimation<Color>(widget.swipeLeftTint),
+                    backgroundColor: AppTheme.transparent,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      widget.swipeLeftTint,
+                    ),
                   );
                 },
               ),
@@ -166,7 +167,8 @@ class _SwipeWithInlineUndoState extends State<SwipeWithInlineUndo>
 
     if (!widget.enabled) return widget.child;
 
-    final hasRight = widget.onSwipeRight != null && widget.rightBackground != null;
+    final hasRight =
+        widget.onSwipeRight != null && widget.rightBackground != null;
 
     return EdgeSafeDismissible(
       key: widget.key!,
@@ -182,7 +184,7 @@ class _SwipeWithInlineUndoState extends State<SwipeWithInlineUndo>
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              widget.swipeLeftLabel,
+              widget.swipeLeftLabel ?? l10nOf(context).commonRemove,
               style: TextStyle(
                 color: widget.swipeLeftTint,
                 fontWeight: FontWeight.w600,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../logging/app_logger.dart';
 
 /// Returns true if [raw] is a valid `http` or `https` URL with a non-empty host.
@@ -22,10 +23,7 @@ Future<bool> safeLaunchUrl(
   LaunchMode mode = LaunchMode.externalApplication,
 }) async {
   if (!isSafeHttpUrl(raw)) {
-    AppLogger.instance.log(
-      'Blocked unsafe or invalid URL: $raw',
-      level: 'W',
-    );
+    AppLogger.instance.log('Blocked unsafe or invalid URL: $raw', level: 'W');
     if (context != null && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not open invalid link')),
@@ -39,18 +37,16 @@ Future<bool> safeLaunchUrl(
     if (!launched) {
       AppLogger.instance.log('launchUrl returned false for $uri', level: 'W');
       if (context != null && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open link')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Could not open link')));
       }
     }
     return launched;
   } catch (e) {
     AppLogger.instance.log('Failed to launch $uri: $e', level: 'W');
     if (context != null && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open link')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Could not open link')));
     }
     return false;
   }

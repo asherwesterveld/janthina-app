@@ -11,6 +11,63 @@ class AppTheme {
   static const Color brandVioletLight = Color(0xFF6D3DF2);
   static const Color brandBlueLight = Color(0xFF0086C9);
 
+  // Semantic status & badge colors
+  static const Color statusSuccess = Color(0xFF10B981);
+  static const Color statusInfo = Color(0xFF00A4DC);
+  static const Color statusWarning = Color(0xFFF59E0B);
+  static const Color statusAdSkip = Color(0xFFFFCA28);
+  static const Color statusDanger = Color(0xFFF43F5E);
+
+  // Media overlay, scrim & glass tokens
+  static const Color transparent = Colors.transparent;
+  static const Color scrimBlack = Colors.black;
+  static const Color scrimDark = Color(0xFF141414);
+  static const Color scrimDarkElevated = Color(0xFF1F1F1F);
+  static const Color scrimDark45 = Colors.black45;
+  static const Color scrimDark54 = Colors.black54;
+  static const Color scrimDark87 = Colors.black87;
+  static const Color scrimGradientMid = Color(0x7A000000);
+  static const Color scrimGradientCard = Color(0xD9000000);
+  static const Color scrimGradientStrong = Color(0xEB000000);
+  static const Color mediaOverlayFg = Colors.white;
+  static const Color mediaOverlayFgMuted = Colors.white70;
+  static const Color mediaOverlayFgSubtle = Colors.white38;
+  static const Color mediaOverlayHandle = Colors.white30;
+  static const Color mediaOverlayTrack = Colors.white24;
+  static const Color mediaOverlaySurface = Colors.white12;
+  static const Color glassTintLight = Colors.white;
+  static const Color glassTintDark = Colors.black;
+
+  // Third-party external service brand colors
+  static const Map<String, Color> externalServiceColors = {
+    'apple_podcasts': Color(0xFF9933CC),
+    'castbox': Color(0xFFF55B23),
+    'fountain': Color(0xFF21242D),
+    'google': Color(0xFF4285F4),
+    'overcast': Color(0xFFFC7E0F),
+    'pocket_casts': Color(0xFFF43E37),
+    'podcast_addict': Color(0xFFF48225),
+    'podcast_index': Color(0xFF1F2937),
+    'spotify': Color(0xFF1DB954),
+    'youtube': Color(0xFFFF0000),
+    'amazon': Color(0xFFFF9900),
+    'audible': Color(0xFFF7991C),
+    'goodreads': Color(0xFF553B08),
+    'libby': Color(0xFF00829B),
+    'libro_fm': Color(0xFF1A1A1A),
+    'storygraph': Color(0xFF1E3A5F),
+    'amazon_music': Color(0xFF00A8E1),
+    'apple_music': Color(0xFFFA243C),
+    'bandcamp': Color(0xFF1DA0C3),
+    'deezer': Color(0xFFA238FF),
+    'qobuz': Color(0xFF1F242D),
+    'soundcloud': Color(0xFFFF5500),
+    'tidal': Color(0xFF111111),
+  };
+
+  static Color externalServiceColor(String key) =>
+      externalServiceColors[key] ?? brandVioletDark;
+
   static ThemeData buildTheme(
     Color? dynamicSeed, {
     Brightness brightness = Brightness.dark,
@@ -57,9 +114,7 @@ class AppTheme {
       mid = const Color(0xFFE8E3F3);
       high = const Color(0xFFDCD5EB);
       navBg = const Color(0xFFF4F1FA);
-      final base = ColorScheme.fromSeed(
-        seedColor: brandVioletLight,
-      );
+      final base = ColorScheme.fromSeed(seedColor: brandVioletLight);
       scheme = base.copyWith(
         primary: brandVioletLight,
         secondary: brandBlueLight,
@@ -146,13 +201,13 @@ class AppTheme {
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
         ),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {
-          TargetPlatform.android: ZoomPageTransitionsBuilder(),
-        },
+        builders: {TargetPlatform.android: ZoomPageTransitionsBuilder()},
       ),
     );
   }

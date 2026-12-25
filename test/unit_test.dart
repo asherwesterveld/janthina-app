@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Size;
+
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -55,36 +56,39 @@ void main() {
       expect(unowned.isUnowned, isTrue);
     });
 
-    test('AlbumItem and ArtistItem distinguish owned vs unowned via MediaSource', () {
-      const ownedAlbum = AlbumItem(id: 'jf_a1', title: 'A', artist: 'Art');
-      const unownedAlbum = AlbumItem(
-        id: '99',
-        title: 'B',
-        artist: 'Art',
-        source: MediaSource.discovery,
-      );
-      const unownedBook = AlbumItem(
-        id: '88',
-        title: 'Book',
-        artist: 'Author',
-        source: MediaSource.discovery,
-        kind: MediaKind.audiobook,
-      );
-      const ownedArtist = ArtistItem(id: 'jf_art1', name: 'Art');
-      const unownedArtist = ArtistItem(
-        id: '42',
-        name: 'Art',
-        source: MediaSource.discovery,
-      );
+    test(
+      'AlbumItem and ArtistItem distinguish owned vs unowned via MediaSource',
+      () {
+        const ownedAlbum = AlbumItem(id: 'jf_a1', title: 'A', artist: 'Art');
+        const unownedAlbum = AlbumItem(
+          id: '99',
+          title: 'B',
+          artist: 'Art',
+          source: MediaSource.discovery,
+        );
+        const unownedBook = AlbumItem(
+          id: '88',
+          title: 'Book',
+          artist: 'Author',
+          source: MediaSource.discovery,
+          kind: MediaKind.audiobook,
+        );
+        const ownedArtist = ArtistItem(id: 'jf_art1', name: 'Art');
+        const unownedArtist = ArtistItem(
+          id: '42',
+          name: 'Art',
+          source: MediaSource.discovery,
+        );
 
-      expect(ownedAlbum.isOwned, isTrue);
-      expect(unownedAlbum.isUnownedAlbum, isTrue);
-      expect(unownedAlbum.isUnownedBook, isFalse);
-      expect(unownedBook.isUnownedBook, isTrue);
-      expect(unownedBook.isUnowned, isTrue);
-      expect(ownedArtist.isOwned, isTrue);
-      expect(unownedArtist.isUnowned, isTrue);
-    });
+        expect(ownedAlbum.isOwned, isTrue);
+        expect(unownedAlbum.isUnownedAlbum, isTrue);
+        expect(unownedAlbum.isUnownedBook, isFalse);
+        expect(unownedBook.isUnownedBook, isTrue);
+        expect(unownedBook.isUnowned, isTrue);
+        expect(ownedArtist.isOwned, isTrue);
+        expect(unownedArtist.isUnowned, isTrue);
+      },
+    );
 
     test('JellyfinSession round-trips cleanly through JSON', () {
       const session = JellyfinSession(
@@ -121,7 +125,10 @@ Invalid line without timestamp
       expect(lines[0].text, 'First line');
       expect(lines[0].start, const Duration(seconds: 12, milliseconds: 340));
       expect(lines[1].text, 'Second line');
-      expect(lines[1].start, const Duration(minutes: 1, seconds: 5, milliseconds: 500));
+      expect(
+        lines[1].start,
+        const Duration(minutes: 1, seconds: 5, milliseconds: 500),
+      );
       expect(lines[2].text, 'Third line');
       expect(lines[2].start, const Duration(minutes: 2, seconds: 10));
     });
@@ -178,7 +185,8 @@ Invalid line without timestamp
 
   group('PodcastService.stableEpisodeId & DownloadedItem.isSmart', () {
     test('stableEpisodeId is deterministic, prefixed, and compact', () {
-      const input = 'guid-12345|https://cdn.example.com/very/long/path/episode.mp3?token=abcdef123456';
+      const input =
+          'guid-12345|https://cdn.example.com/very/long/path/episode.mp3?token=abcdef123456';
       final id1 = PodcastService.stableEpisodeId(input);
       final id2 = PodcastService.stableEpisodeId(input);
       final id3 = PodcastService.stableEpisodeId('${input}x');
@@ -213,42 +221,53 @@ Invalid line without timestamp
     String? artBuilder(String id, {String? tag}) =>
         tag != null ? 'https://jf/Items/$id/Images/Primary?tag=$tag' : null;
 
-    test('resolves Author / Book1.m4b + Book2.m4b with author from parent folder', () {
-      final books = JellyfinClient.resolveAudiobooksFromItems(
-        libraryId: 'lib_books',
-        artworkUrlBuilder: artBuilder,
-        folders: [
-          {'Id': 'f_author', 'Name': 'Brandon Sanderson', 'ParentId': 'lib_books'},
-        ],
-        audioBooks: [
-          {
-            'Id': 'b1',
-            'Name': 'Mistborn',
-            'ParentId': 'f_author',
-            'Path': '/books/Brandon Sanderson/Mistborn.m4b',
-          },
-          {
-            'Id': 'b2',
-            'Name': 'Elantris',
-            'ParentId': 'f_author',
-            'Path': '/books/Brandon Sanderson/Elantris.m4b',
-          },
-        ],
-      );
+    test(
+      'resolves Author / Book1.m4b + Book2.m4b with author from parent folder',
+      () {
+        final books = JellyfinClient.resolveAudiobooksFromItems(
+          libraryId: 'lib_books',
+          artworkUrlBuilder: artBuilder,
+          folders: [
+            {
+              'Id': 'f_author',
+              'Name': 'Brandon Sanderson',
+              'ParentId': 'lib_books',
+            },
+          ],
+          audioBooks: [
+            {
+              'Id': 'b1',
+              'Name': 'Mistborn',
+              'ParentId': 'f_author',
+              'Path': '/books/Brandon Sanderson/Mistborn.m4b',
+            },
+            {
+              'Id': 'b2',
+              'Name': 'Elantris',
+              'ParentId': 'f_author',
+              'Path': '/books/Brandon Sanderson/Elantris.m4b',
+            },
+          ],
+        );
 
-      expect(books.length, 2);
-      expect(books[0].title, 'Elantris');
-      expect(books[0].artist, 'Brandon Sanderson');
-      expect(books[1].title, 'Mistborn');
-      expect(books[1].artist, 'Brandon Sanderson');
-    });
+        expect(books.length, 2);
+        expect(books[0].title, 'Elantris');
+        expect(books[0].artist, 'Brandon Sanderson');
+        expect(books[1].title, 'Mistborn');
+        expect(books[1].artist, 'Brandon Sanderson');
+      },
+    );
 
     test('collapses Author / Book Title / chapter mp3s into a single book', () {
       final books = JellyfinClient.resolveAudiobooksFromItems(
         libraryId: 'lib_books',
         artworkUrlBuilder: artBuilder,
         folders: [
-          {'Id': 'f_author', 'Name': 'Terry Pratchett', 'ParentId': 'lib_books'},
+          {
+            'Id': 'f_author',
+            'Name': 'Terry Pratchett',
+            'ParentId': 'lib_books',
+          },
           {
             'Id': 'f_book',
             'Name': 'Guards! Guards!',
@@ -282,34 +301,37 @@ Invalid line without timestamp
       expect(books[0].duration, const Duration(seconds: 3));
     });
 
-    test('keeps nested Author / Series / Book1.m4b, Book2.m4b as separate books', () {
-      final books = JellyfinClient.resolveAudiobooksFromItems(
-        libraryId: 'lib_books',
-        artworkUrlBuilder: artBuilder,
-        folders: [
-          {'Id': 'f_author', 'Name': 'Andy Weir', 'ParentId': 'lib_books'},
-          {'Id': 'f_series', 'Name': 'Sci-Fi', 'ParentId': 'f_author'},
-        ],
-        audioBooks: [
-          {
-            'Id': 'b1',
-            'Name': 'Project Hail Mary',
-            'ParentId': 'f_series',
-            'Path': '/books/Andy Weir/Sci-Fi/Project Hail Mary.m4b',
-          },
-          {
-            'Id': 'b2',
-            'Name': 'The Martian',
-            'ParentId': 'f_series',
-            'Path': '/books/Andy Weir/Sci-Fi/The Martian.m4b',
-          },
-        ],
-      );
+    test(
+      'keeps nested Author / Series / Book1.m4b, Book2.m4b as separate books',
+      () {
+        final books = JellyfinClient.resolveAudiobooksFromItems(
+          libraryId: 'lib_books',
+          artworkUrlBuilder: artBuilder,
+          folders: [
+            {'Id': 'f_author', 'Name': 'Andy Weir', 'ParentId': 'lib_books'},
+            {'Id': 'f_series', 'Name': 'Sci-Fi', 'ParentId': 'f_author'},
+          ],
+          audioBooks: [
+            {
+              'Id': 'b1',
+              'Name': 'Project Hail Mary',
+              'ParentId': 'f_series',
+              'Path': '/books/Andy Weir/Sci-Fi/Project Hail Mary.m4b',
+            },
+            {
+              'Id': 'b2',
+              'Name': 'The Martian',
+              'ParentId': 'f_series',
+              'Path': '/books/Andy Weir/Sci-Fi/The Martian.m4b',
+            },
+          ],
+        );
 
-      expect(books.length, 2);
-      expect(books.map((b) => b.title), ['Project Hail Mary', 'The Martian']);
-      expect(books.every((b) => b.artist == 'Andy Weir'), isTrue);
-    });
+        expect(books.length, 2);
+        expect(books.map((b) => b.title), ['Project Hail Mary', 'The Martian']);
+        expect(books.every((b) => b.artist == 'Andy Weir'), isTrue);
+      },
+    );
 
     test('prefers People Author metadata over folder fallback', () {
       final books = JellyfinClient.resolveAudiobooksFromItems(
@@ -337,83 +359,89 @@ Invalid line without timestamp
   });
 
   group('JellyfinClient.parseAudiobookDetails', () {
-    test('extracts metadata, narrators, language, size, and embedded chapters', () {
-      const book = AlbumItem(
-        id: 'book_1',
-        title: 'Dune',
-        artist: 'Frank Herbert',
-        kind: MediaKind.audiobook,
-      );
-      const track = AudioTrack(
-        id: 'book_1',
-        title: 'Dune',
-        artist: 'Frank Herbert',
-        kind: MediaKind.audiobook,
-        duration: Duration(hours: 21),
-      );
-      final rawItem = {
-        'Id': 'book_1',
-        'Name': 'Dune',
-        'ProductionYear': 2006,
-        'RunTimeTicks': const Duration(hours: 21).inMicroseconds * 10,
-        'Overview': '<p>Set on the desert planet <b>Arrakis</b>.</p>',
-        'Genres': ['Science Fiction & Fantasy', 'Science Fiction'],
-        'Tags': ['Space Opera'],
-        'Studios': [
-          {'Name': 'Macmillan Audio'},
-        ],
-        'People': [
-          {'Name': 'Frank Herbert', 'Type': 'Author'},
-          {'Name': 'Scott Brick', 'Type': 'Narrator'},
-          {'Name': 'Orlagh Cassidy', 'Role': 'Narrator'},
-        ],
-        'MediaSources': [
-          {
-            'Size': 635300000,
-            'MediaStreams': [
-              {'Type': 'Audio', 'DisplayLanguage': 'English'},
-            ],
+    test(
+      'extracts metadata, narrators, language, size, and embedded chapters',
+      () {
+        const book = AlbumItem(
+          id: 'book_1',
+          title: 'Dune',
+          artist: 'Frank Herbert',
+          kind: MediaKind.audiobook,
+        );
+        const track = AudioTrack(
+          id: 'book_1',
+          title: 'Dune',
+          artist: 'Frank Herbert',
+          kind: MediaKind.audiobook,
+          duration: Duration(hours: 21),
+        );
+        final rawItem = {
+          'Id': 'book_1',
+          'Name': 'Dune',
+          'ProductionYear': 2006,
+          'RunTimeTicks': const Duration(hours: 21).inMicroseconds * 10,
+          'Overview': '<p>Set on the desert planet <b>Arrakis</b>.</p>',
+          'Genres': ['Science Fiction & Fantasy', 'Science Fiction'],
+          'Tags': ['Space Opera'],
+          'Studios': [
+            {'Name': 'Macmillan Audio'},
+          ],
+          'People': [
+            {'Name': 'Frank Herbert', 'Type': 'Author'},
+            {'Name': 'Scott Brick', 'Type': 'Narrator'},
+            {'Name': 'Orlagh Cassidy', 'Role': 'Narrator'},
+          ],
+          'MediaSources': [
+            {
+              'Size': 635300000,
+              'MediaStreams': [
+                {'Type': 'Audio', 'DisplayLanguage': 'English'},
+              ],
+            },
+          ],
+          'UserData': {
+            'PlaybackPositionTicks':
+                const Duration(hours: 8).inMicroseconds * 10,
           },
-        ],
-        'UserData': {
-          'PlaybackPositionTicks':
-              const Duration(hours: 8).inMicroseconds * 10,
-        },
-        'Chapters': [
-          {'Name': 'Book I: Dune', 'StartPositionTicks': 0},
-          {
-            'Name': 'Chapter 2',
-            'StartPositionTicks':
-                const Duration(minutes: 45).inMicroseconds * 10,
-          },
-        ],
-      };
+          'Chapters': [
+            {'Name': 'Book I: Dune', 'StartPositionTicks': 0},
+            {
+              'Name': 'Chapter 2',
+              'StartPositionTicks':
+                  const Duration(minutes: 45).inMicroseconds * 10,
+            },
+          ],
+        };
 
-      final details = JellyfinClient.parseAudiobookDetails(
-        book: book,
-        item: rawItem,
-        tracks: const [track],
-      );
+        final details = JellyfinClient.parseAudiobookDetails(
+          book: book,
+          item: rawItem,
+          tracks: const [track],
+        );
 
-      expect(details.overview, 'Set on the desert planet Arrakis .');
-      expect(details.narrators, ['Scott Brick', 'Orlagh Cassidy']);
-      expect(details.publisher, 'Macmillan Audio');
-      expect(details.genres, ['Science Fiction & Fantasy', 'Science Fiction']);
-      expect(details.tags, ['Space Opera']);
-      expect(details.language, 'English');
-      expect(details.sizeBytes, 635300000);
-      expect(details.book.year, 2006);
-      expect(details.resumePosition, const Duration(hours: 8));
-      expect(details.chapters.length, 2);
-      expect(details.chapters[0].title, 'Book I: Dune');
-      expect(details.chapters[0].duration, const Duration(minutes: 45));
-      expect(details.chapters[1].title, 'Chapter 2');
-      expect(details.chapters[1].start, const Duration(minutes: 45));
-      expect(
-        details.chapters[1].duration,
-        const Duration(hours: 20, minutes: 15),
-      );
-    });
+        expect(details.overview, 'Set on the desert planet Arrakis .');
+        expect(details.narrators, ['Scott Brick', 'Orlagh Cassidy']);
+        expect(details.publisher, 'Macmillan Audio');
+        expect(details.genres, [
+          'Science Fiction & Fantasy',
+          'Science Fiction',
+        ]);
+        expect(details.tags, ['Space Opera']);
+        expect(details.language, 'English');
+        expect(details.sizeBytes, 635300000);
+        expect(details.book.year, 2006);
+        expect(details.resumePosition, const Duration(hours: 8));
+        expect(details.chapters.length, 2);
+        expect(details.chapters[0].title, 'Book I: Dune');
+        expect(details.chapters[0].duration, const Duration(minutes: 45));
+        expect(details.chapters[1].title, 'Chapter 2');
+        expect(details.chapters[1].start, const Duration(minutes: 45));
+        expect(
+          details.chapters[1].duration,
+          const Duration(hours: 20, minutes: 15),
+        );
+      },
+    );
   });
 
   group('JellyfinClient auth header & 401 interceptor', () {
@@ -519,62 +547,62 @@ Invalid line without timestamp
       expect(podLocal.headers, isEmpty);
     });
 
-    test('parseRfc822Date preserves numeric and named timezone offsets as UTC', () {
-      final plus2 = PodcastService.parseRfc822Date(
-        'Mon, 01 Dec 2025 14:00:00 +0200',
-      );
-      final minus7 = PodcastService.parseRfc822Date(
-        'Mon, 01 Dec 2025 05:00:00 -0700',
-      );
-      final gmt = PodcastService.parseRfc822Date(
-        'Mon, 01 Dec 2025 12:00:00 GMT',
-      );
-      final est = PodcastService.parseRfc822Date(
-        'Mon, 01 Dec 2025 07:00:00 EST',
-      );
-      final expected = DateTime.utc(2025, 12, 1, 12);
-      expect(plus2, expected);
-      expect(minus7, expected);
-      expect(gmt, expected);
-      expect(est, expected);
-    });
+    test(
+      'parseRfc822Date preserves numeric and named timezone offsets as UTC',
+      () {
+        final plus2 = PodcastService.parseRfc822Date(
+          'Mon, 01 Dec 2025 14:00:00 +0200',
+        );
+        final minus7 = PodcastService.parseRfc822Date(
+          'Mon, 01 Dec 2025 05:00:00 -0700',
+        );
+        final gmt = PodcastService.parseRfc822Date(
+          'Mon, 01 Dec 2025 12:00:00 GMT',
+        );
+        final est = PodcastService.parseRfc822Date(
+          'Mon, 01 Dec 2025 07:00:00 EST',
+        );
+        final expected = DateTime.utc(2025, 12, 1, 12);
+        expect(plus2, expected);
+        expect(minus7, expected);
+        expect(gmt, expected);
+        expect(est, expected);
+      },
+    );
   });
 
   group('Drift LibraryDb sync deletions, reactivity, and downloads', () {
-    test('pruneStaleAlbums removes old generation rows and watchAlbums reacts', () async {
-      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
-      addTearDown(db.close);
+    test(
+      'pruneStaleAlbums removes old generation rows and watchAlbums reacts',
+      () async {
+        final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+        addTearDown(db.close);
 
-      final emissions = <List<AlbumItem>>[];
-      final sub = db.watchAlbums().listen(emissions.add);
-      addTearDown(sub.cancel);
+        final emissions = <List<AlbumItem>>[];
+        final sub = db.watchAlbums().listen(emissions.add);
+        addTearDown(sub.cancel);
 
-      await db.upsertAlbums(
-        const [
+        await db.upsertAlbums(const [
           AlbumItem(id: 'a1', title: 'Old Album', artist: 'A'),
           AlbumItem(id: 'a2', title: 'Kept Album', artist: 'B'),
-        ],
-        syncGeneration: 100,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect((await db.getAlbums()).map((a) => a.id), ['a2', 'a1']);
+        ], syncGeneration: 100);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect((await db.getAlbums()).map((a) => a.id), ['a2', 'a1']);
 
-      await db.upsertAlbums(
-        const [
+        await db.upsertAlbums(const [
           AlbumItem(id: 'a2', title: 'Kept Album', artist: 'B'),
           AlbumItem(id: 'a3', title: 'New Album', artist: 'C'),
-        ],
-        syncGeneration: 200,
-      );
-      final pruned = await db.pruneStaleAlbums(200, kind: MediaKind.music);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+        ], syncGeneration: 200);
+        final pruned = await db.pruneStaleAlbums(200, kind: MediaKind.music);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
 
-      expect(pruned, 1);
-      final remaining = await db.getAlbums();
-      expect(remaining.map((a) => a.id).toSet(), {'a2', 'a3'});
-      expect(emissions.isNotEmpty, isTrue);
-      expect(emissions.last.map((a) => a.id).toSet(), {'a2', 'a3'});
-    });
+        expect(pruned, 1);
+        final remaining = await db.getAlbums();
+        expect(remaining.map((a) => a.id).toSet(), {'a2', 'a3'});
+        expect(emissions.isNotEmpty, isTrue);
+        expect(emissions.last.map((a) => a.id).toSet(), {'a2', 'a3'});
+      },
+    );
 
     test('downloads table stores relativePath and isSmart', () async {
       final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
@@ -599,30 +627,32 @@ Invalid line without timestamp
       expect(rows.first.isSmart, isTrue);
     });
 
-    test('watchAllResumePositions emits live updates on saveResumePosition',
-        () async {
-      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
-      addTearDown(db.close);
+    test(
+      'watchAllResumePositions emits live updates on saveResumePosition',
+      () async {
+        final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+        addTearDown(db.close);
 
-      final emissions = <Map<String, Duration>>[];
-      final sub = db.watchAllResumePositions().listen(emissions.add);
-      addTearDown(sub.cancel);
+        final emissions = <Map<String, Duration>>[];
+        final sub = db.watchAllResumePositions().listen(emissions.add);
+        addTearDown(sub.cancel);
 
-      await db.saveResumePosition('ep1', const Duration(seconds: 42));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+        await db.saveResumePosition('ep1', const Duration(seconds: 42));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
 
-      expect(emissions.isNotEmpty, isTrue);
-      expect(emissions.last['ep1'], const Duration(seconds: 42));
-    });
+        expect(emissions.isNotEmpty, isTrue);
+        expect(emissions.last['ep1'], const Duration(seconds: 42));
+      },
+    );
   });
 
   group('QueueController', () {
     AudioTrack mkTrack(String id) => AudioTrack(
-          id: id,
-          title: 'Track $id',
-          artist: 'Artist',
-          kind: MediaKind.music,
-        );
+      id: id,
+      title: 'Track $id',
+      artist: 'Artist',
+      kind: MediaKind.music,
+    );
 
     test('setQueue, enqueueNext, enqueueLast, reorder, removeAt', () {
       final qc = QueueController();
@@ -648,26 +678,32 @@ Invalid line without timestamp
       expect(qc.currentTrack?.id, '2b');
     });
 
-    test('toggleShuffle preserves current track and restores original order', () {
-      final qc = QueueController();
-      qc.setQueue(
-        [mkTrack('1'), mkTrack('2'), mkTrack('3'), mkTrack('4'), mkTrack('5')],
-        initialIndex: 2,
-      );
-      expect(qc.currentTrack?.id, '3');
+    test(
+      'toggleShuffle preserves current track and restores original order',
+      () {
+        final qc = QueueController();
+        qc.setQueue([
+          mkTrack('1'),
+          mkTrack('2'),
+          mkTrack('3'),
+          mkTrack('4'),
+          mkTrack('5'),
+        ], initialIndex: 2);
+        expect(qc.currentTrack?.id, '3');
 
-      qc.toggleShuffle(random: math.Random(42));
-      expect(qc.shuffleEnabled, isTrue);
-      expect(qc.currentIndex, 0);
-      expect(qc.currentTrack?.id, '3');
-      expect(qc.queue.map((t) => t.id).toSet(), {'1', '2', '3', '4', '5'});
+        qc.toggleShuffle(random: math.Random(42));
+        expect(qc.shuffleEnabled, isTrue);
+        expect(qc.currentIndex, 0);
+        expect(qc.currentTrack?.id, '3');
+        expect(qc.queue.map((t) => t.id).toSet(), {'1', '2', '3', '4', '5'});
 
-      qc.toggleShuffle();
-      expect(qc.shuffleEnabled, isFalse);
-      expect(qc.queue.map((t) => t.id), ['1', '2', '3', '4', '5']);
-      expect(qc.currentIndex, 2);
-      expect(qc.currentTrack?.id, '3');
-    });
+        qc.toggleShuffle();
+        expect(qc.shuffleEnabled, isFalse);
+        expect(qc.queue.map((t) => t.id), ['1', '2', '3', '4', '5']);
+        expect(qc.currentIndex, 2);
+        expect(qc.currentTrack?.id, '3');
+      },
+    );
 
     test('cycleRepeatMode and nextIndex/previousIndex', () {
       final qc = QueueController();
@@ -684,36 +720,39 @@ Invalid line without timestamp
   });
 
   group('Tier 2: extensions, equality, and logout state policy', () {
-    test('DownloadManager.inferExtension extracts real extensions with fallbacks', () {
-      expect(
-        DownloadManager.inferExtension(
-          'https://cdn.example.com/show/ep.mp3?token=abc',
-          MediaKind.podcast,
-        ),
-        '.mp3',
-      );
-      expect(
-        DownloadManager.inferExtension(
-          'https://jf.example.com/Audio/1/stream.flac?static=true',
-          MediaKind.music,
-        ),
-        '.flac',
-      );
-      expect(
-        DownloadManager.inferExtension(
-          'https://jf.example.com/Audio/2/stream?static=true',
-          MediaKind.audiobook,
-        ),
-        '.m4b',
-      );
-      expect(
-        DownloadManager.inferExtension(
-          'https://jf.example.com/Audio/3/stream?static=true',
-          MediaKind.music,
-        ),
-        '.mp3',
-      );
-    });
+    test(
+      'DownloadManager.inferExtension extracts real extensions with fallbacks',
+      () {
+        expect(
+          DownloadManager.inferExtension(
+            'https://cdn.example.com/show/ep.mp3?token=abc',
+            MediaKind.podcast,
+          ),
+          '.mp3',
+        );
+        expect(
+          DownloadManager.inferExtension(
+            'https://jf.example.com/Audio/1/stream.flac?static=true',
+            MediaKind.music,
+          ),
+          '.flac',
+        );
+        expect(
+          DownloadManager.inferExtension(
+            'https://jf.example.com/Audio/2/stream?static=true',
+            MediaKind.audiobook,
+          ),
+          '.m4b',
+        );
+        expect(
+          DownloadManager.inferExtension(
+            'https://jf.example.com/Audio/3/stream?static=true',
+            MediaKind.music,
+          ),
+          '.mp3',
+        );
+      },
+    );
 
     test('domain models implement value equality and hashCode', () {
       const t1 = AudioTrack(
@@ -764,7 +803,10 @@ Invalid line without timestamp
       await db.clearJellyfinUserState();
 
       expect(await db.getResumePosition('jf_book_1'), Duration.zero);
-      expect(await db.getResumePosition('pod:abc123'), const Duration(minutes: 5));
+      expect(
+        await db.getResumePosition('pod:abc123'),
+        const Duration(minutes: 5),
+      );
       expect(await db.getBookmarks('jf_book_1'), isEmpty);
       expect((await db.getBookmarks('pod:abc123')).length, 1);
     });
@@ -812,26 +854,29 @@ Invalid line without timestamp
       expect(cache.lastModified, 'Sun, 13 Dec 2026 00:00:00 GMT');
     });
 
-    test('EpisodeStates preserves orthogonal played and inboxState fields', () async {
-      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
-      addTearDown(db.close);
+    test(
+      'EpisodeStates preserves orthogonal played and inboxState fields',
+      () async {
+        final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+        addTearDown(db.close);
 
-      await db.setEpisodePlayed('pod:ep1', true);
-      var states = await db.getEpisodeStates();
-      expect(states['pod:ep1']!.played, isTrue);
-      expect(states['pod:ep1']!.inboxState, 0);
-      expect(states['pod:ep1']!.updatedAt, greaterThan(0));
+        await db.setEpisodePlayed('pod:ep1', true);
+        var states = await db.getEpisodeStates();
+        expect(states['pod:ep1']!.played, isTrue);
+        expect(states['pod:ep1']!.inboxState, 0);
+        expect(states['pod:ep1']!.updatedAt, greaterThan(0));
 
-      await db.setEpisodeInInbox('pod:ep1', false);
-      states = await db.getEpisodeStates();
-      expect(states['pod:ep1']!.played, isTrue);
-      expect(states['pod:ep1']!.inboxState, -1);
+        await db.setEpisodeInInbox('pod:ep1', false);
+        states = await db.getEpisodeStates();
+        expect(states['pod:ep1']!.played, isTrue);
+        expect(states['pod:ep1']!.inboxState, -1);
 
-      await db.setEpisodeInInbox('pod:ep1', true);
-      states = await db.getEpisodeStates();
-      expect(states['pod:ep1']!.played, isTrue);
-      expect(states['pod:ep1']!.inboxState, 1);
-    });
+        await db.setEpisodeInInbox('pod:ep1', true);
+        states = await db.getEpisodeStates();
+        expect(states['pod:ep1']!.played, isTrue);
+        expect(states['pod:ep1']!.inboxState, 1);
+      },
+    );
 
     test('PodcastEpisodes caches, limits inbox per show, and cascades on unsubscribe', () async {
       final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
@@ -912,44 +957,47 @@ Invalid line without timestamp
       return client;
     }
 
-    test('detectCapabilities parses valid response and returns null on 404', () async {
-      final prefs = await SharedPreferences.getInstance();
-      final storage = AppStorage(prefs);
-      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
-      addTearDown(db.close);
+    test(
+      'detectCapabilities parses valid response and returns null on 404',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final storage = AppStorage(prefs);
+        final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+        addTearDown(db.close);
 
-      final okClient = JanthinaPluginClient(
-        jellyfin: makeAuthedClient(
-          _JsonAdapter({
-            'pluginName': 'Janthina',
-            'version': '0.1.0',
-            'serverTimeMs': 123456,
-            'features': {
-              'podcastSync': true,
-              'preferencesSync': true,
-              'mediaRequests': true,
-              'smartMixes': true,
-              'audioMuse': false,
-            },
-          }),
-        ),
-        db: db,
-        storage: storage,
-      );
-      final caps = await okClient.detectCapabilities();
-      expect(caps, isNotNull);
-      expect(caps!.version, '0.1.0');
-      expect(caps.features.podcastSync, isTrue);
-      expect(caps.features.mediaRequests, isTrue);
-      expect(caps.features.audioMuse, isFalse);
+        final okClient = JanthinaPluginClient(
+          jellyfin: makeAuthedClient(
+            _JsonAdapter({
+              'pluginName': 'Janthina',
+              'version': '0.1.0',
+              'serverTimeMs': 123456,
+              'features': {
+                'podcastSync': true,
+                'preferencesSync': true,
+                'mediaRequests': true,
+                'smartMixes': true,
+                'audioMuse': false,
+              },
+            }),
+          ),
+          db: db,
+          storage: storage,
+        );
+        final caps = await okClient.detectCapabilities();
+        expect(caps, isNotNull);
+        expect(caps!.version, '0.1.0');
+        expect(caps.features.podcastSync, isTrue);
+        expect(caps.features.mediaRequests, isTrue);
+        expect(caps.features.audioMuse, isFalse);
 
-      final missingClient = JanthinaPluginClient(
-        jellyfin: makeAuthedClient(_StatusAdapter(404)),
-        db: db,
-        storage: storage,
-      );
-      expect(await missingClient.detectCapabilities(), isNull);
-    });
+        final missingClient = JanthinaPluginClient(
+          jellyfin: makeAuthedClient(_StatusAdapter(404)),
+          db: db,
+          storage: storage,
+        );
+        expect(await missingClient.detectCapabilities(), isNull);
+      },
+    );
 
     test('syncPodcasts merges remote subscriptions, tombstones, and episode states', () async {
       final prefs = await SharedPreferences.getInstance();
@@ -1031,17 +1079,14 @@ Invalid line without timestamp
 
       final plugin = JanthinaPluginClient(
         jellyfin: makeAuthedClient(
-          _JsonAdapter(
-            {
-              'id': 'req_1',
-              'title': 'Shut Up',
-              'artist': 'Alan Walker',
-              'kind': 'music',
-              'status': 'pending',
-              'createdAt': 42,
-            },
-            statusCode: 201,
-          ),
+          _JsonAdapter({
+            'id': 'req_1',
+            'title': 'Shut Up',
+            'artist': 'Alan Walker',
+            'kind': 'music',
+            'status': 'pending',
+            'createdAt': 42,
+          }, statusCode: 201),
         ),
         db: db,
         storage: storage,
@@ -1132,136 +1177,148 @@ Invalid line without timestamp
       );
     });
 
-    test('getSmartMix and getInstantMix parse PascalCase AudioMuse response', () async {
-      final prefs = await SharedPreferences.getInstance();
-      final storage = AppStorage(prefs);
-      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
-      addTearDown(db.close);
+    test(
+      'getSmartMix and getInstantMix parse PascalCase AudioMuse response',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final storage = AppStorage(prefs);
+        final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+        addTearDown(db.close);
 
-      final plugin = JanthinaPluginClient(
-        jellyfin: makeAuthedClient(
-          _JsonAdapter({
-            'Name': 'Mix based on Seed',
-            'MixType': 'instant',
-            'Source': 'audiomuse',
-            'GeneratedAtMs': 1000,
-            'Items': [
+        final plugin = JanthinaPluginClient(
+          jellyfin: makeAuthedClient(
+            _JsonAdapter({
+              'Name': 'Mix based on Seed',
+              'MixType': 'instant',
+              'Source': 'audiomuse',
+              'GeneratedAtMs': 1000,
+              'Items': [
+                {
+                  'Id': 'track_1',
+                  'Title': 'Sonic Match',
+                  'Artist': 'Artist A',
+                  'Album': 'Album A',
+                  'AlbumId': 'alb_1',
+                  'RunTimeTicks': 2000000000,
+                },
+              ],
+            }),
+          ),
+          db: db,
+          storage: storage,
+        );
+
+        final mix = await plugin.getInstantMix('seed_1');
+        expect(mix, isNotNull);
+        expect(mix!.source, 'audiomuse');
+        expect(mix.tracks.length, 1);
+        expect(mix.tracks.first.id, 'track_1');
+        expect(mix.tracks.first.title, 'Sonic Match');
+        expect(mix.tracks.first.duration, const Duration(seconds: 200));
+        expect(
+          mix.tracks.first.artworkUrl,
+          contains('/Items/alb_1/Images/Primary'),
+        );
+      },
+    );
+
+    test(
+      'getMixCatalog parses core, artist, genre, and decade cards',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final storage = AppStorage(prefs);
+        final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+        addTearDown(db.close);
+
+        final plugin = JanthinaPluginClient(
+          jellyfin: makeAuthedClient(
+            _JsonAdapter([
               {
-                'Id': 'track_1',
-                'Title': 'Sonic Match',
-                'Artist': 'Artist A',
-                'Album': 'Album A',
-                'AlbumId': 'alb_1',
-                'RunTimeTicks': 2000000000,
+                'Id': 'explore',
+                'Endpoint': 'explore',
+                'Title': 'Explore Mix',
+                'Subtitle': 'Unheard tracks matching your taste',
+                'Category': 'core',
+                'AccentHex': '#2E6F65',
               },
-            ],
-          }),
-        ),
-        db: db,
-        storage: storage,
-      );
+              {
+                'Id': 'artist-123',
+                'Endpoint': 'artist?artistId=123',
+                'Title': 'Epica Mix',
+                'Subtitle': 'Artist + similar sounds',
+                'Category': 'artist',
+                'AccentHex': '#4B5D8A',
+                'ArtworkItemId': 'art_123',
+              },
+            ]),
+          ),
+          db: db,
+          storage: storage,
+        );
 
-      final mix = await plugin.getInstantMix('seed_1');
-      expect(mix, isNotNull);
-      expect(mix!.source, 'audiomuse');
-      expect(mix.tracks.length, 1);
-      expect(mix.tracks.first.id, 'track_1');
-      expect(mix.tracks.first.title, 'Sonic Match');
-      expect(mix.tracks.first.duration, const Duration(seconds: 200));
-      expect(mix.tracks.first.artworkUrl, contains('/Items/alb_1/Images/Primary'));
-    });
+        final cards = await plugin.getMixCatalog();
+        expect(cards.length, 2);
+        expect(cards[0].endpoint, 'explore');
+        expect(cards[1].category, 'artist');
+        expect(cards[1].artworkUrl, contains('/Items/art_123/Images/Primary'));
+      },
+    );
 
-    test('getMixCatalog parses core, artist, genre, and decade cards', () async {
-      final prefs = await SharedPreferences.getInstance();
-      final storage = AppStorage(prefs);
-      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
-      addTearDown(db.close);
+    test(
+      'updateMediaRequest and syncMediaRequestsWithSheet parse updated items',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final storage = AppStorage(prefs);
+        final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+        addTearDown(db.close);
 
-      final plugin = JanthinaPluginClient(
-        jellyfin: makeAuthedClient(
-          _JsonAdapter([
-            {
-              'Id': 'explore',
-              'Endpoint': 'explore',
-              'Title': 'Explore Mix',
-              'Subtitle': 'Unheard tracks matching your taste',
-              'Category': 'core',
-              'AccentHex': '#2E6F65',
-            },
-            {
-              'Id': 'artist-123',
-              'Endpoint': 'artist?artistId=123',
-              'Title': 'Epica Mix',
-              'Subtitle': 'Artist + similar sounds',
-              'Category': 'artist',
-              'AccentHex': '#4B5D8A',
-              'ArtworkItemId': 'art_123',
-            },
-          ]),
-        ),
-        db: db,
-        storage: storage,
-      );
-
-      final cards = await plugin.getMixCatalog();
-      expect(cards.length, 2);
-      expect(cards[0].endpoint, 'explore');
-      expect(cards[1].category, 'artist');
-      expect(cards[1].artworkUrl, contains('/Items/art_123/Images/Primary'));
-    });
-
-    test('updateMediaRequest and syncMediaRequestsWithSheet parse updated items', () async {
-      final prefs = await SharedPreferences.getInstance();
-      final storage = AppStorage(prefs);
-      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
-      addTearDown(db.close);
-
-      final updatePlugin = JanthinaPluginClient(
-        jellyfin: makeAuthedClient(
-          _JsonAdapter({
-            'Id': 'req_1',
-            'Title': 'Shut Up (Deluxe)',
-            'Artist': 'Alan Walker',
-            'Notes': 'FLAC',
-            'Status': 'fulfilled',
-            'CreatedAt': 42,
-            'UpdatedAt': 99,
-          }),
-        ),
-        db: db,
-        storage: storage,
-      );
-
-      final updated = await updatePlugin.updateMediaRequest(
-        'req_1',
-        title: 'Shut Up (Deluxe)',
-        notes: 'FLAC',
-      );
-      expect(updated, isNotNull);
-      expect(updated!.isFulfilled, isTrue);
-      expect(updated.notes, 'FLAC');
-      expect(updated.updatedAt, 99);
-
-      final syncPlugin = JanthinaPluginClient(
-        jellyfin: makeAuthedClient(
-          _JsonAdapter([
-            {
+        final updatePlugin = JanthinaPluginClient(
+          jellyfin: makeAuthedClient(
+            _JsonAdapter({
               'Id': 'req_1',
               'Title': 'Shut Up (Deluxe)',
               'Artist': 'Alan Walker',
+              'Notes': 'FLAC',
               'Status': 'fulfilled',
               'CreatedAt': 42,
-            },
-          ]),
-        ),
-        db: db,
-        storage: storage,
-      );
+              'UpdatedAt': 99,
+            }),
+          ),
+          db: db,
+          storage: storage,
+        );
 
-      final synced = await syncPlugin.syncMediaRequestsWithSheet();
-      expect(synced.length, 1);
-      expect(synced.first.isFulfilled, isTrue);
-    });
+        final updated = await updatePlugin.updateMediaRequest(
+          'req_1',
+          title: 'Shut Up (Deluxe)',
+          notes: 'FLAC',
+        );
+        expect(updated, isNotNull);
+        expect(updated!.isFulfilled, isTrue);
+        expect(updated.notes, 'FLAC');
+        expect(updated.updatedAt, 99);
+
+        final syncPlugin = JanthinaPluginClient(
+          jellyfin: makeAuthedClient(
+            _JsonAdapter([
+              {
+                'Id': 'req_1',
+                'Title': 'Shut Up (Deluxe)',
+                'Artist': 'Alan Walker',
+                'Status': 'fulfilled',
+                'CreatedAt': 42,
+              },
+            ]),
+          ),
+          db: db,
+          storage: storage,
+        );
+
+        final synced = await syncPlugin.syncMediaRequestsWithSheet();
+        expect(synced.length, 1);
+        expect(synced.first.isFulfilled, isTrue);
+      },
+    );
 
     test('getMixCatalog parses PreviewArtworkIds and AppStorage persists followed artists', () async {
       final prefs = await SharedPreferences.getInstance();
@@ -1269,7 +1326,10 @@ Invalid line without timestamp
       final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
       addTearDown(db.close);
 
-      await storage.saveFollowedArtists(['Epica', 'Within Temptation'], updatedAtMs: 5000);
+      await storage.saveFollowedArtists([
+        'Epica',
+        'Within Temptation',
+      ], updatedAtMs: 5000);
       expect(storage.loadFollowedArtists(), ['Epica', 'Within Temptation']);
       expect(storage.getFollowedArtistsUpdatedAt(), 5000);
 
@@ -1293,7 +1353,10 @@ Invalid line without timestamp
 
       final cards = await plugin.getMixCatalog();
       expect(cards.first.previewArtworkUrls.length, 4);
-      expect(cards.first.previewArtworkUrls.first, contains('/Items/a1/Images/Primary'));
+      expect(
+        cards.first.previewArtworkUrls.first,
+        contains('/Items/a1/Images/Primary'),
+      );
     });
   });
 
@@ -1301,42 +1364,72 @@ Invalid line without timestamp
     test('rankSearchCategories prioritizes owned exact matches over unowned and weak partials', () {
       final ranked = rankSearchCategories('delain', {
         SearchCategory.songs: const [
-          SearchMatchCandidate(primary: 'April Rain', secondary: 'Delain', owned: true),
+          SearchMatchCandidate(
+            primary: 'April Rain',
+            secondary: 'Delain',
+            owned: true,
+          ),
         ],
         SearchCategory.albums: const [
-          SearchMatchCandidate(primary: 'Delain Acoustic', secondary: 'Delain', owned: false),
+          SearchMatchCandidate(
+            primary: 'Delain Acoustic',
+            secondary: 'Delain',
+            owned: false,
+          ),
         ],
         SearchCategory.artists: const [
           SearchMatchCandidate(primary: 'Delain', owned: true),
         ],
       });
       expect(ranked.first, SearchCategory.artists);
-      expect(ranked, containsAllInOrder([SearchCategory.artists, SearchCategory.albums, SearchCategory.songs]));
+      expect(
+        ranked,
+        containsAllInOrder([
+          SearchCategory.artists,
+          SearchCategory.albums,
+          SearchCategory.songs,
+        ]),
+      );
     });
 
     test('rankSearchCategories puts exact unowned match ahead of weak owned partial', () {
       final ranked = rankSearchCategories('hybrid theory', {
         SearchCategory.songs: const [
-          SearchMatchCandidate(primary: 'In the End', secondary: 'Linkin Park', owned: true),
+          SearchMatchCandidate(
+            primary: 'In the End',
+            secondary: 'Linkin Park',
+            owned: true,
+          ),
         ],
         SearchCategory.albums: const [
-          SearchMatchCandidate(primary: 'Hybrid Theory', secondary: 'Linkin Park', owned: false),
+          SearchMatchCandidate(
+            primary: 'Hybrid Theory',
+            secondary: 'Linkin Park',
+            owned: false,
+          ),
         ],
       });
       expect(ranked.first, SearchCategory.albums);
     });
 
-    test('rankSearchCategories scores multi-word title+artist song query highest', () {
-      final ranked = rankSearchCategories('shut up alan walker', {
-        SearchCategory.artists: const [
-          SearchMatchCandidate(primary: 'Alan Walker', owned: false),
-        ],
-        SearchCategory.songs: const [
-          SearchMatchCandidate(primary: 'Shut Up', secondary: 'Alan Walker', owned: false),
-        ],
-      });
-      expect(ranked.first, SearchCategory.songs);
-    });
+    test(
+      'rankSearchCategories scores multi-word title+artist song query highest',
+      () {
+        final ranked = rankSearchCategories('shut up alan walker', {
+          SearchCategory.artists: const [
+            SearchMatchCandidate(primary: 'Alan Walker', owned: false),
+          ],
+          SearchCategory.songs: const [
+            SearchMatchCandidate(
+              primary: 'Shut Up',
+              secondary: 'Alan Walker',
+              owned: false,
+            ),
+          ],
+        });
+        expect(ranked.first, SearchCategory.songs);
+      },
+    );
 
     test('AppStorage persists, deduplicates, and removes recent search queries and selections', () async {
       SharedPreferences.setMockInitialValues({});
@@ -1363,7 +1456,11 @@ Invalid line without timestamp
         kind: RecentSelectionKind.song,
         title: 'In the End',
         subtitle: 'Linkin Park',
-        payload: {'id': 'song_1', 'title': 'In the End', 'artist': 'Linkin Park'},
+        payload: {
+          'id': 'song_1',
+          'title': 'In the End',
+          'artist': 'Linkin Park',
+        },
       );
       await storage.addRecentSearchSelection(s1);
       await storage.addRecentSearchSelection(s2);
@@ -1373,25 +1470,36 @@ Invalid line without timestamp
       expect(loaded.length, 2);
       expect(loaded.first.id, 'art_1');
 
-      await storage.removeRecentSearchSelection(RecentSelectionKind.artist, 'art_1');
-      expect(storage.loadRecentSearchSelections().map((e) => e.id).toList(), ['song_1']);
+      await storage.removeRecentSearchSelection(
+        RecentSelectionKind.artist,
+        'art_1',
+      );
+      expect(storage.loadRecentSearchSelections().map((e) => e.id).toList(), [
+        'song_1',
+      ]);
     });
   });
 
   group('NowPlayingSheet 3-phase drawer snap resolver', () {
-    test('flicking up from closed stops at Mid, flicking up from Mid goes Full', () {
-      expect(resolveDrawerSnapTarget(0.05, -800), kDrawerMidStop);
-      expect(resolveDrawerSnapTarget(0.15, -1600), kDrawerMidStop);
-      expect(resolveDrawerSnapTarget(0.55, -800), 1.0);
-      expect(resolveDrawerSnapTarget(0.05, -2400), 1.0);
-    });
+    test(
+      'flicking up from closed stops at Mid, flicking up from Mid goes Full',
+      () {
+        expect(resolveDrawerSnapTarget(0.05, -800), kDrawerMidStop);
+        expect(resolveDrawerSnapTarget(0.15, -1600), kDrawerMidStop);
+        expect(resolveDrawerSnapTarget(0.55, -800), 1.0);
+        expect(resolveDrawerSnapTarget(0.05, -2400), 1.0);
+      },
+    );
 
-    test('flicking down from Full stops at Mid, flicking down from Mid closes', () {
-      expect(resolveDrawerSnapTarget(0.95, 800), kDrawerMidStop);
-      expect(resolveDrawerSnapTarget(0.85, 1800), kDrawerMidStop);
-      expect(resolveDrawerSnapTarget(0.45, 800), 0.0);
-      expect(resolveDrawerSnapTarget(0.45, 1800), 0.0);
-    });
+    test(
+      'flicking down from Full stops at Mid, flicking down from Mid closes',
+      () {
+        expect(resolveDrawerSnapTarget(0.95, 800), kDrawerMidStop);
+        expect(resolveDrawerSnapTarget(0.85, 1800), kDrawerMidStop);
+        expect(resolveDrawerSnapTarget(0.45, 800), 0.0);
+        expect(resolveDrawerSnapTarget(0.45, 1800), 0.0);
+      },
+    );
 
     test('slow release snaps to nearest of closed, mid, or full', () {
       expect(resolveDrawerSnapTarget(0.20, 0), 0.0);
@@ -1402,36 +1510,36 @@ Invalid line without timestamp
   });
 
   group('P0 app fixes', () {
-    test('getAudiobooks throws on network failure instead of returning empty list', () async {
-      final client = JellyfinClient(deviceName: 'Test');
-      client.setSession(
-        const JellyfinSession(
-          serverUrl: 'https://jf.example.com',
-          userId: 'u1',
-          username: 'asher',
-          accessToken: 'tok_secret',
-          deviceId: 'dev_1',
-        ),
-      );
-      client.dio.httpClientAdapter = _StatusAdapter(500);
-      await expectLater(client.getAudiobooks(), throwsA(isA<DioException>()));
-    });
+    test(
+      'getAudiobooks throws on network failure instead of returning empty list',
+      () async {
+        final client = JellyfinClient(deviceName: 'Test');
+        client.setSession(
+          const JellyfinSession(
+            serverUrl: 'https://jf.example.com',
+            userId: 'u1',
+            username: 'asher',
+            accessToken: 'tok_secret',
+            deviceId: 'dev_1',
+          ),
+        );
+        client.dio.httpClientAdapter = _StatusAdapter(500);
+        await expectLater(client.getAudiobooks(), throwsA(isA<DioException>()));
+      },
+    );
 
     test('upsertAlbums + pruneStaleAlbums preserves audiobooks when sync is aborted', () async {
       final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
       addTearDown(db.close);
 
-      await db.upsertAlbums(
-        const [
-          AlbumItem(
-            id: 'book_1',
-            title: 'Dune',
-            artist: 'Frank Herbert',
-            kind: MediaKind.audiobook,
-          ),
-        ],
-        syncGeneration: 10,
-      );
+      await db.upsertAlbums(const [
+        AlbumItem(
+          id: 'book_1',
+          title: 'Dune',
+          artist: 'Frank Herbert',
+          kind: MediaKind.audiobook,
+        ),
+      ], syncGeneration: 10);
       final cached = await db.getAlbums(kind: MediaKind.audiobook);
       expect(cached.length, 1);
       expect(cached.first.title, 'Dune');
@@ -1448,9 +1556,9 @@ Invalid line without timestamp
         author: 'Host',
       );
       await db.upsertPodcast(show);
-      final before = await (rawDb.select(rawDb.podcasts)
-            ..where((t) => t.feedUrl.equals(show.feedUrl)))
-          .getSingle();
+      final before = await (rawDb.select(
+        rawDb.podcasts,
+      )..where((t) => t.feedUrl.equals(show.feedUrl))).getSingle();
 
       await Future<void>.delayed(const Duration(milliseconds: 5));
       await db.updatePodcastMetadataFromFeed(
@@ -1461,9 +1569,9 @@ Invalid line without timestamp
         ),
       );
 
-      final after = await (rawDb.select(rawDb.podcasts)
-            ..where((t) => t.feedUrl.equals(show.feedUrl)))
-          .getSingle();
+      final after = await (rawDb.select(
+        rawDb.podcasts,
+      )..where((t) => t.feedUrl.equals(show.feedUrl))).getSingle();
       expect(after.title, 'Updated Feed Title');
       expect(after.updatedAt, before.updatedAt);
       expect(after.lastRefreshedAt, greaterThan(0));
@@ -1518,8 +1626,12 @@ Invalid line without timestamp
 
     test('PodcastService episode IDs include feedUrl so identical guids do not collide', () {
       const guid = 'ep-1';
-      final idA = PodcastService.stableEpisodeId('https://feed-a.example/rss.xml|$guid');
-      final idB = PodcastService.stableEpisodeId('https://feed-b.example/rss.xml|$guid');
+      final idA = PodcastService.stableEpisodeId(
+        'https://feed-a.example/rss.xml|$guid',
+      );
+      final idB = PodcastService.stableEpisodeId(
+        'https://feed-b.example/rss.xml|$guid',
+      );
       expect(idA, isNot(equals(idB)));
       expect(idA, startsWith('pod:'));
     });
@@ -1533,47 +1645,58 @@ Invalid line without timestamp
       final dlDir = Directory('${tmpDir.path}/downloads/device');
       await dlDir.create(recursive: true);
       for (final id in ['manual1', 'smart_old', 'smart_new']) {
-        await File('${dlDir.path}/$id.mp3').writeAsBytes(List.filled(600 * 1024, 1));
+        await File('${dlDir.path}/$id.mp3')
+            .writeAsBytes(List.filled(600 * 1024, 1));
       }
 
       const mb600 = 600 * 1024;
-      await db.upsertDownload(DownloadsCompanion.insert(
-        trackId: 'manual1',
-        title: 'Manual',
-        artist: 'A',
-        relativePath: 'downloads/device/manual1.mp3',
-        sizeBytes: mb600 * 2,
-        kind: MediaKind.music.name,
-        isSmart: const Value(false),
-        downloadedAt: 1000,
-        updatedAt: 1000,
-      ));
-      await db.upsertDownload(DownloadsCompanion.insert(
-        trackId: 'smart_old',
-        title: 'Smart Old',
-        artist: 'A',
-        relativePath: 'downloads/device/smart_old.mp3',
-        sizeBytes: mb600,
-        kind: MediaKind.music.name,
-        isSmart: const Value(true),
-        downloadedAt: 2000,
-        updatedAt: 2000,
-      ));
-      await db.upsertDownload(DownloadsCompanion.insert(
-        trackId: 'smart_new',
-        title: 'Smart New',
-        artist: 'A',
-        relativePath: 'downloads/device/smart_new.mp3',
-        sizeBytes: mb600,
-        kind: MediaKind.music.name,
-        isSmart: const Value(true),
-        downloadedAt: 3000,
-        updatedAt: 3000,
-      ));
+      await db.upsertDownload(
+        DownloadsCompanion.insert(
+          trackId: 'manual1',
+          title: 'Manual',
+          artist: 'A',
+          relativePath: 'downloads/device/manual1.mp3',
+          sizeBytes: mb600 * 2,
+          kind: MediaKind.music.name,
+          isSmart: const Value(false),
+          downloadedAt: 1000,
+          updatedAt: 1000,
+        ),
+      );
+      await db.upsertDownload(
+        DownloadsCompanion.insert(
+          trackId: 'smart_old',
+          title: 'Smart Old',
+          artist: 'A',
+          relativePath: 'downloads/device/smart_old.mp3',
+          sizeBytes: mb600,
+          kind: MediaKind.music.name,
+          isSmart: const Value(true),
+          downloadedAt: 2000,
+          updatedAt: 2000,
+        ),
+      );
+      await db.upsertDownload(
+        DownloadsCompanion.insert(
+          trackId: 'smart_new',
+          title: 'Smart New',
+          artist: 'A',
+          relativePath: 'downloads/device/smart_new.mp3',
+          sizeBytes: mb600,
+          kind: MediaKind.music.name,
+          isSmart: const Value(true),
+          downloadedAt: 3000,
+          updatedAt: 3000,
+        ),
+      );
 
       final mgr = DownloadManager.forTesting(db, tmpDir.path);
       await mgr.loadForTesting();
-      expect(mgr.state.items.keys.toSet(), {'manual1', 'smart_old', 'smart_new'});
+      expect(mgr.state.items.keys.toSet(), {
+        'manual1',
+        'smart_old',
+        'smart_new',
+      });
 
       // Cap is 1 MB — manual1 alone is 1.2 MB, so both smart downloads must
       // be evicted, while manual1 is preserved!
@@ -1586,68 +1709,90 @@ Invalid line without timestamp
   });
 
   group('Follow-up fixes (#1, #2, podcast inbox)', () {
-    test('AppAudioHandler.isLongFormNearEnd detects mid-episode vs near-end', () {
-      const hour = Duration(hours: 1);
-      // Mid-episode skip should NOT be marked complete
-      expect(
-        AppAudioHandler.isLongFormNearEnd(const Duration(minutes: 20), hour),
-        isFalse,
-      );
-      // >= 95% (57m of 60m) IS near end
-      expect(
-        AppAudioHandler.isLongFormNearEnd(const Duration(minutes: 57), hour),
-        isTrue,
-      );
-      // <= 30s remaining on a short 2m episode IS near end
-      expect(
-        AppAudioHandler.isLongFormNearEnd(
-          const Duration(seconds: 95),
-          const Duration(minutes: 2),
-        ),
-        isTrue,
-      );
-      // Zero duration returns false
-      expect(
-        AppAudioHandler.isLongFormNearEnd(const Duration(seconds: 10), Duration.zero),
-        isFalse,
-      );
-    });
+    test(
+      'AppAudioHandler.isLongFormNearEnd detects mid-episode vs near-end',
+      () {
+        const hour = Duration(hours: 1);
+        // Mid-episode skip should NOT be marked complete
+        expect(
+          AppAudioHandler.isLongFormNearEnd(const Duration(minutes: 20), hour),
+          isFalse,
+        );
+        // >= 95% (57m of 60m) IS near end
+        expect(
+          AppAudioHandler.isLongFormNearEnd(const Duration(minutes: 57), hour),
+          isTrue,
+        );
+        // <= 30s remaining on a short 2m episode IS near end
+        expect(
+          AppAudioHandler.isLongFormNearEnd(
+            const Duration(seconds: 95),
+            const Duration(minutes: 2),
+          ),
+          isTrue,
+        );
+        // Zero duration returns false
+        expect(
+          AppAudioHandler.isLongFormNearEnd(
+            const Duration(seconds: 10),
+            Duration.zero,
+          ),
+          isFalse,
+        );
+      },
+    );
 
-    test('QueueController preserves duplicate tracks across shuffle and removeAt', () {
-      const t1 = AudioTrack(id: 'a', title: 'A', artist: 'X', kind: MediaKind.music);
-      const t2 = AudioTrack(id: 'b', title: 'B', artist: 'X', kind: MediaKind.music);
-      const t3 = AudioTrack(id: 'c', title: 'C', artist: 'X', kind: MediaKind.music);
-      final ctrl = QueueController()..setQueue([t1, t2, t1, t3]);
+    test(
+      'QueueController preserves duplicate tracks across shuffle and removeAt',
+      () {
+        const t1 = AudioTrack(
+          id: 'a',
+          title: 'A',
+          artist: 'X',
+          kind: MediaKind.music,
+        );
+        const t2 = AudioTrack(
+          id: 'b',
+          title: 'B',
+          artist: 'X',
+          kind: MediaKind.music,
+        );
+        const t3 = AudioTrack(
+          id: 'c',
+          title: 'C',
+          artist: 'X',
+          kind: MediaKind.music,
+        );
+        final ctrl = QueueController()..setQueue([t1, t2, t1, t3]);
 
-      // Shuffle must keep both copies of t1
-      ctrl.toggleShuffle(random: math.Random(1));
-      expect(ctrl.length, 4);
-      expect(ctrl.queue.where((t) => t.id == 'a').length, 2);
+        // Shuffle must keep both copies of t1
+        ctrl.toggleShuffle(random: math.Random(1));
+        expect(ctrl.length, 4);
+        expect(ctrl.queue.where((t) => t.id == 'a').length, 2);
 
-      // Unshuffle restores original 4-item order with current at index 0
-      ctrl.toggleShuffle();
-      expect(ctrl.queue.map((t) => t.id).toList(), ['a', 'b', 'a', 'c']);
-      expect(ctrl.currentIndex, 0);
+        // Unshuffle restores original 4-item order with current at index 0
+        ctrl.toggleShuffle();
+        expect(ctrl.queue.map((t) => t.id).toList(), ['a', 'b', 'a', 'c']);
+        expect(ctrl.currentIndex, 0);
 
-      // removeAt(2) removes only the second copy of 'a', keeping index 0
-      final res = ctrl.removeAt(2);
-      expect(res.removed, isTrue);
-      expect(ctrl.queue.map((t) => t.id).toList(), ['a', 'b', 'c']);
-      ctrl.toggleShuffle(random: math.Random(1));
-      ctrl.toggleShuffle();
-      expect(ctrl.queue.map((t) => t.id).toList(), ['a', 'b', 'c']);
-    });
+        // removeAt(2) removes only the second copy of 'a', keeping index 0
+        final res = ctrl.removeAt(2);
+        expect(res.removed, isTrue);
+        expect(ctrl.queue.map((t) => t.id).toList(), ['a', 'b', 'c']);
+        ctrl.toggleShuffle(random: math.Random(1));
+        ctrl.toggleShuffle();
+        expect(ctrl.queue.map((t) => t.id).toList(), ['a', 'b', 'c']);
+      },
+    );
 
     test('LibraryDb defaults inbox to 3 episodes and clearShowInbox updates states', () async {
       final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
       addTearDown(db.close);
 
       const feedUrl = 'https://example.com/feed.xml';
-      await db.upsertPodcast(const PodcastShow(
-        feedUrl: feedUrl,
-        title: 'Test Show',
-        author: 'Host',
-      ));
+      await db.upsertPodcast(
+        const PodcastShow(feedUrl: feedUrl, title: 'Test Show', author: 'Host'),
+      );
 
       final eps = [
         for (var i = 1; i <= 6; i++)
@@ -1687,11 +1832,13 @@ Invalid line without timestamp
       addTearDown(db.close);
 
       const feedUrl = 'https://example.com/no-backfill.xml';
-      await db.upsertPodcast(const PodcastShow(
-        feedUrl: feedUrl,
-        title: 'No Backfill Show',
-        author: 'Host',
-      ));
+      await db.upsertPodcast(
+        const PodcastShow(
+          feedUrl: feedUrl,
+          title: 'No Backfill Show',
+          author: 'Host',
+        ),
+      );
 
       final eps = [
         for (var i = 1; i <= 6; i++)
@@ -1708,18 +1855,18 @@ Invalid line without timestamp
       // Dismiss one of the latest 3 — older episodes (#1-#3) must not backfill.
       await db.setEpisodeInInbox('pod:nb|6', false);
       var states = await db.getEpisodeStates();
-      var inbox = await db
-          .watchCachedInboxEpisodes([feedUrl], episodeStates: states)
-          .first;
+      var inbox = await db.watchCachedInboxEpisodes([
+        feedUrl,
+      ], episodeStates: states).first;
       expect(inbox.map((e) => e.id).toList(), ['pod:nb|4', 'pod:nb|5']);
 
       // Dismiss the remaining 2 — inbox becomes empty, no backfill.
       await db.setEpisodeInInbox('pod:nb|5', false);
       await db.setEpisodeInInbox('pod:nb|4', false);
       states = await db.getEpisodeStates();
-      inbox = await db
-          .watchCachedInboxEpisodes([feedUrl], episodeStates: states)
-          .first;
+      inbox = await db.watchCachedInboxEpisodes([
+        feedUrl,
+      ], episodeStates: states).first;
       expect(inbox, isEmpty);
 
       // Newly published episode enters the inbox automatically.
@@ -1735,18 +1882,16 @@ Invalid line without timestamp
       ];
       await db.replacePodcastEpisodes(feedUrl, withNew);
       states = await db.getEpisodeStates();
-      inbox = await db
-          .watchCachedInboxEpisodes([feedUrl], episodeStates: states)
-          .first;
+      inbox = await db.watchCachedInboxEpisodes([
+        feedUrl,
+      ], episodeStates: states).first;
       expect(inbox.map((e) => e.id).toList(), ['pod:nb|7']);
 
       // seedInitialShowInbox dismisses older episodes while preserving explicit pins.
       const seedUrl = 'https://example.com/seed.xml';
-      await db.upsertPodcast(const PodcastShow(
-        feedUrl: seedUrl,
-        title: 'Seed Show',
-        author: 'Host',
-      ));
+      await db.upsertPodcast(
+        const PodcastShow(feedUrl: seedUrl, title: 'Seed Show', author: 'Host'),
+      );
       final seedEps = [
         for (var i = 1; i <= 6; i++)
           AudioTrack(
@@ -1775,7 +1920,6 @@ Invalid line without timestamp
     test('AppSettings.mergeSyncedJson updates synced prefs without overwriting device prefs', () {
       const local = AppSettings(
         themeMode: AppThemeMode.light,
-        useMaterialYou: false,
         liquidGlassUi: true,
         replayGainEnabled: false,
         offlineMode: true,
@@ -1822,13 +1966,17 @@ Invalid line without timestamp
       expect(sys.useMaterialYou, isFalse);
       expect(AppSettings.fromJson(sys.toJson()).themeMode, AppThemeMode.system);
 
-      final dark = sys.copyWith(themeMode: AppThemeMode.dark, useMaterialYou: true);
+      final dark = sys.copyWith(
+        themeMode: AppThemeMode.dark,
+        useMaterialYou: true,
+      );
       final roundTrip = AppSettings.fromJson(dark.toJson());
       expect(roundTrip.themeMode, AppThemeMode.dark);
       expect(roundTrip.useMaterialYou, isTrue);
 
-      final legacyLight =
-          AppSettings.fromJson({'themePreset': 'materialYouLight'});
+      final legacyLight = AppSettings.fromJson({
+        'themePreset': 'materialYouLight',
+      });
       expect(legacyLight.themeMode, AppThemeMode.light);
       expect(legacyLight.useMaterialYou, isTrue);
 
@@ -1854,32 +2002,38 @@ Invalid line without timestamp
       );
     });
 
-    test('Drift v5 stores dislikes, followed artists, and pinned items', () async {
-      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
-      addTearDown(db.close);
+    test(
+      'Drift v5 stores dislikes, followed artists, and pinned items',
+      () async {
+        final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+        addTearDown(db.close);
 
-      await db.setTrackDisliked('t1', true);
-      await db.setTrackDisliked('t2', true);
-      await db.setTrackDisliked('t1', false);
-      expect(await db.getDislikedTrackIds(), {'t2'});
-      expect(await db.getDislikedTrackIds(includeDeleted: true), {'t1', 't2'});
+        await db.setTrackDisliked('t1', true);
+        await db.setTrackDisliked('t2', true);
+        await db.setTrackDisliked('t1', false);
+        expect(await db.getDislikedTrackIds(), {'t2'});
+        expect(await db.getDislikedTrackIds(includeDeleted: true), {
+          't1',
+          't2',
+        });
 
-      await db.setArtistFollowed('Epica', true, artistId: 'art1');
-      await db.setArtistFollowed('Kamelot', true, artistId: 'art2');
-      await db.setArtistFollowed('Epica', false);
-      expect(await db.getFollowedArtists(), ['Kamelot']);
+        await db.setArtistFollowed('Epica', true, artistId: 'art1');
+        await db.setArtistFollowed('Kamelot', true, artistId: 'art2');
+        await db.setArtistFollowed('Epica', false);
+        expect(await db.getFollowedArtists(), ['Kamelot']);
 
-      const pin = PinnedItem(
-        id: 'alb1',
-        kind: PinnedItemKind.album,
-        title: 'The Black Halo',
-        subtitle: 'Kamelot',
-      );
-      await db.setPinnedItem(pin, true);
-      expect(await db.getPinnedItems(), [pin]);
-      await db.setPinnedItem(pin, false);
-      expect(await db.getPinnedItems(), isEmpty);
-    });
+        const pin = PinnedItem(
+          id: 'alb1',
+          kind: PinnedItemKind.album,
+          title: 'The Black Halo',
+          subtitle: 'Kamelot',
+        );
+        await db.setPinnedItem(pin, true);
+        expect(await db.getPinnedItems(), [pin]);
+        await db.setPinnedItem(pin, false);
+        expect(await db.getPinnedItems(), isEmpty);
+      },
+    );
 
     test('RadioService filters disliked tracks from LibraryDb', () async {
       SharedPreferences.setMockInitialValues({});
@@ -1890,20 +2044,36 @@ Invalid line without timestamp
 
       await db.setTrackDisliked('bad_track', true);
       final jf = JellyfinClient()
-        ..setSession(const JellyfinSession(
-          serverUrl: 'https://jf.test',
-          userId: 'u1',
-          accessToken: 'tok',
-          deviceId: 'dev1',
-          username: 'user',
-        ));
+        ..setSession(
+          const JellyfinSession(
+            serverUrl: 'https://jf.test',
+            userId: 'u1',
+            accessToken: 'tok',
+            deviceId: 'dev1',
+            username: 'user',
+          ),
+        );
       jf.dio.httpClientAdapter = _JsonAdapter({
         'Items': [
-          {'Id': 'good_track', 'Name': 'Good', 'Artists': ['A'], 'MediaType': 'Audio'},
-          {'Id': 'bad_track', 'Name': 'Bad', 'Artists': ['A'], 'MediaType': 'Audio'},
+          {
+            'Id': 'good_track',
+            'Name': 'Good',
+            'Artists': ['A'],
+            'MediaType': 'Audio',
+          },
+          {
+            'Id': 'bad_track',
+            'Name': 'Bad',
+            'Artists': ['A'],
+            'MediaType': 'Audio',
+          },
         ],
       });
-      final plugin = JanthinaPluginClient(jellyfin: jf, db: db, storage: storage);
+      final plugin = JanthinaPluginClient(
+        jellyfin: jf,
+        db: db,
+        storage: storage,
+      );
       final radio = RadioService(
         isDownloaded: (_) => false,
         jellyfin: jf,
@@ -1913,7 +2083,12 @@ Invalid line without timestamp
       );
 
       final tracks = await radio.fetchAutoplayTracks(
-        const AudioTrack(id: 'seed', title: 'Seed', artist: 'A', kind: MediaKind.music),
+        const AudioTrack(
+          id: 'seed',
+          title: 'Seed',
+          artist: 'A',
+          kind: MediaKind.music,
+        ),
       );
       expect(tracks.map((t) => t.id).toList(), ['good_track']);
     });
@@ -1936,109 +2111,138 @@ Invalid line without timestamp
     });
   });
   group('Offline mutations & audio quality classification', () {
-    test('classifyAudioQuality distinguishes Hi-Res, Lossless, Lossy, and null', () {
-      expect(classifyAudioQuality(null), isNull);
-      expect(
-        classifyAudioQuality(const TrackFileDetails(codec: 'flac', bitDepth: 24, sampleRateHz: 96000)),
-        'Hi-Res Lossless',
-      );
-      expect(
-        classifyAudioQuality(const TrackFileDetails(codec: 'flac', bitDepth: 16, sampleRateHz: 44100)),
-        'Lossless',
-      );
-      expect(
-        classifyAudioQuality(const TrackFileDetails(codec: 'pcm_s16le', bitDepth: 16, sampleRateHz: 44100)),
-        'Lossless',
-      );
-      expect(
-        classifyAudioQuality(const TrackFileDetails(codec: 'opus', bitrateKbps: 192)),
-        'Lossy',
-      );
-    });
+    test(
+      'classifyAudioQuality distinguishes Hi-Res, Lossless, Lossy, and null',
+      () {
+        expect(classifyAudioQuality(null), isNull);
+        expect(
+          classifyAudioQuality(
+            const TrackFileDetails(
+              codec: 'flac',
+              bitDepth: 24,
+              sampleRateHz: 96000,
+            ),
+          ),
+          'Hi-Res Lossless',
+        );
+        expect(
+          classifyAudioQuality(
+            const TrackFileDetails(
+              codec: 'flac',
+              bitDepth: 16,
+              sampleRateHz: 44100,
+            ),
+          ),
+          'Lossless',
+        );
+        expect(
+          classifyAudioQuality(
+            const TrackFileDetails(
+              codec: 'pcm_s16le',
+              bitDepth: 16,
+              sampleRateHz: 44100,
+            ),
+          ),
+          'Lossless',
+        );
+        expect(
+          classifyAudioQuality(
+            const TrackFileDetails(codec: 'opus', bitrateKbps: 192),
+          ),
+          'Lossy',
+        );
+      },
+    );
 
-    test('LibraryDb PendingMutations deduplicates toggle_favorite and orders FIFO', () async {
-      final rawDb = AppDatabase(NativeDatabase.memory());
-      final db = LibraryDb.forTesting(rawDb);
-      addTearDown(db.close);
+    test(
+      'LibraryDb PendingMutations deduplicates toggle_favorite and orders FIFO',
+      () async {
+        final rawDb = AppDatabase(NativeDatabase.memory());
+        final db = LibraryDb.forTesting(rawDb);
+        addTearDown(db.close);
 
-      await db.upsertTracks(const [
-        AudioTrack(
-          id: 't1',
-          title: 'Track 1',
-          artist: 'Artist',
-          kind: MediaKind.music,
-        ),
-      ]);
-      await db.setTrackFavorite('t1', true);
-      final tracks = await db.getTracks();
-      expect(tracks.first.isFavorite, isTrue);
+        await db.upsertTracks(const [
+          AudioTrack(
+            id: 't1',
+            title: 'Track 1',
+            artist: 'Artist',
+            kind: MediaKind.music,
+          ),
+        ]);
+        await db.setTrackFavorite('t1', true);
+        final tracks = await db.getTracks();
+        expect(tracks.first.isFavorite, isTrue);
 
-      await db.enqueuePendingMutation('toggle_favorite', {
-        'itemId': 't1',
-        'makeFavorite': true,
-      });
-      await db.enqueuePendingMutation('add_to_playlist', {
-        'playlistId': 'pl1',
-        'itemIds': ['t1'],
-      });
-      await db.enqueuePendingMutation('toggle_favorite', {
-        'itemId': 't1',
-        'makeFavorite': false,
-      });
-
-      final rows = await db.getPendingMutations();
-      expect(rows.length, 2);
-      expect(rows[0].type, 'add_to_playlist');
-      expect(rows[1].type, 'toggle_favorite');
-      expect(jsonDecode(rows[1].payloadJson)['makeFavorite'], isFalse);
-
-      await db.deletePendingMutation(rows[0].id);
-      expect(await db.getPendingMutationCount(), 1);
-    });
-
-    test('OfflineMutationService queues while offline and flushes on reconnect', () async {
-      final rawDb = AppDatabase(NativeDatabase.memory());
-      final db = LibraryDb.forTesting(rawDb);
-      addTearDown(db.close);
-
-      final calls = <String>[];
-      final dio = Dio()
-        ..httpClientAdapter = _CallbackAdapter((opts) {
-          calls.add('${opts.method} ${opts.path}');
-          return ResponseBody.fromString('', 200);
+        await db.enqueuePendingMutation('toggle_favorite', {
+          'itemId': 't1',
+          'makeFavorite': true,
         });
-      final jf = JellyfinClient(dio: dio, deviceName: 'Test');
-      jf.setSession(
-        const JellyfinSession(
-          serverUrl: 'https://jf.example.com',
-          userId: 'u1',
-          username: 'asher',
-          accessToken: 'tok_abc',
-          deviceId: 'dev_1',
-        ),
-      );
+        await db.enqueuePendingMutation('add_to_playlist', {
+          'playlistId': 'pl1',
+          'itemIds': ['t1'],
+        });
+        await db.enqueuePendingMutation('toggle_favorite', {
+          'itemId': 't1',
+          'makeFavorite': false,
+        });
 
-      var offline = true;
-      final service = OfflineMutationService(
-        jellyfin: jf,
-        db: db,
-        isOfflineMode: () => offline,
-      );
+        final rows = await db.getPendingMutations();
+        expect(rows.length, 2);
+        expect(rows[0].type, 'add_to_playlist');
+        expect(rows[1].type, 'toggle_favorite');
+        expect(jsonDecode(rows[1].payloadJson)['makeFavorite'], isFalse);
 
-      expect(await service.toggleFavorite('t1', true), isFalse);
-      expect(await service.addItemsToPlaylist('pl1', ['t1']), isFalse);
-      expect(await db.getPendingMutationCount(), 2);
-      expect(calls, isEmpty);
+        await db.deletePendingMutation(rows[0].id);
+        expect(await db.getPendingMutationCount(), 1);
+      },
+    );
 
-      offline = false;
-      final flushed = await service.flushPendingMutations();
-      expect(flushed, 2);
-      expect(await db.getPendingMutationCount(), 0);
-      expect(calls, [
-        'POST https://jf.example.com/Users/u1/FavoriteItems/t1',
-        'POST https://jf.example.com/Playlists/pl1/Items',
-      ]);
-    });
+    test(
+      'OfflineMutationService queues while offline and flushes on reconnect',
+      () async {
+        final rawDb = AppDatabase(NativeDatabase.memory());
+        final db = LibraryDb.forTesting(rawDb);
+        addTearDown(db.close);
+
+        final calls = <String>[];
+        final dio = Dio()
+          ..httpClientAdapter = _CallbackAdapter((opts) {
+            calls.add('${opts.method} ${opts.path}');
+            return ResponseBody.fromString('', 200);
+          });
+        final jf = JellyfinClient(dio: dio, deviceName: 'Test');
+        jf.setSession(
+          const JellyfinSession(
+            serverUrl: 'https://jf.example.com',
+            userId: 'u1',
+            username: 'asher',
+            accessToken: 'tok_abc',
+            deviceId: 'dev_1',
+          ),
+        );
+
+        var offline = true;
+        final service = OfflineMutationService(
+          jellyfin: jf,
+          db: db,
+          isOfflineMode: () => offline,
+        );
+
+        expect(await service.toggleFavorite('t1', true), isFalse);
+        expect(await service.addItemsToPlaylist('pl1', ['t1']), isFalse);
+        expect(await db.getPendingMutationCount(), 2);
+        expect(calls, isEmpty);
+
+        offline = false;
+        final flushed = await service.flushPendingMutations();
+        expect(flushed, 2);
+        expect(await db.getPendingMutationCount(), 0);
+        expect(calls, [
+          'POST https://jf.example.com/Users/u1/FavoriteItems/t1',
+          'POST https://jf.example.com/Playlists/pl1/Items',
+        ]);
+      },
+    );
 
     test('OfflineMutationService stops flush on transient error and keeps remaining rows', () async {
       final rawDb = AppDatabase(NativeDatabase.memory());
@@ -2144,7 +2348,10 @@ Invalid line without timestamp
       );
       expect(sdTabPort.columns, 5);
       expect(sdTabPort.rows, 2);
-      expect(sdTabPort.tileSize, closeTo(AdaptiveLayout.shelfItemWidth(768), 0.01));
+      expect(
+        sdTabPort.tileSize,
+        closeTo(AdaptiveLayout.shelfItemWidth(768), 0.01),
+      );
 
       final sdTabLand = AdaptiveLayout.speedDialLayout(
         1104,

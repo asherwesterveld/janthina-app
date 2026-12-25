@@ -1,8 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 import 'download_helpers.dart';
 import 'artwork_image.dart';
 import 'inline_undo_row.dart';
@@ -26,8 +30,10 @@ class PodcastEpisodeTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
-    final bool downloaded = isDownloaded ??
+    final bool downloaded =
+        isDownloaded ??
         ref.watch(downloadsProvider.select((s) => s.isDownloaded(episode.id)));
     final bool isSmartDl = ref.watch(
       downloadsProvider.select((s) => s.items[episode.id]?.isSmart ?? false),
@@ -45,34 +51,34 @@ class PodcastEpisodeTile extends ConsumerWidget {
     final progress = isPlayed
         ? 1.0
         : (episode.duration.inMilliseconds > 0
-            ? (effectivePos.inMilliseconds / episode.duration.inMilliseconds)
-                .clamp(0.0, 1.0)
-            : 0.0);
+              ? (effectivePos.inMilliseconds / episode.duration.inMilliseconds)
+                    .clamp(0.0, 1.0)
+              : 0.0);
     final progressColor =
         ThemeData.estimateBrightnessForColor(scheme.primary) == Brightness.dark
-            ? Colors.white
-            : scheme.primary;
+        ? AppTheme.mediaOverlayFg
+        : scheme.primary;
 
     return SwipeWithInlineUndo(
       key: ValueKey('${keyPrefix}_${episode.id}'),
-      undoLabel: 'Removed from inbox',
+      undoLabel: l10n.tileRemovedFromInbox,
       swipeLeftIcon: Icons.inbox_outlined,
       rightBackground: Container(
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 16),
-        color: const Color(0xFF10B981).withValues(alpha: 0.22),
+        color: AppTheme.statusSuccess.withValues(alpha: 0.22),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(
               Icons.check_circle_outline_rounded,
-              color: Color(0xFF10B981),
+              color: AppTheme.statusSuccess,
             ),
             const SizedBox(width: 8),
             Text(
-              isPlayed ? 'Unplayed' : 'Played',
+              isPlayed ? l10n.tileUnplayed : l10n.tilePlayed,
               style: const TextStyle(
-                color: Color(0xFF10B981),
+                color: AppTheme.statusSuccess,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -108,7 +114,9 @@ class PodcastEpisodeTile extends ConsumerWidget {
                   child: LinearProgressIndicator(
                     value: progress,
                     minHeight: 3.5,
-                    backgroundColor: Colors.black.withValues(alpha: 0.65),
+                    backgroundColor: AppTheme.scrimBlack.withValues(
+                      alpha: 0.65,
+                    ),
                     valueColor: AlwaysStoppedAnimation<Color>(progressColor),
                   ),
                 ),
@@ -120,9 +128,7 @@ class PodcastEpisodeTile extends ConsumerWidget {
           episode.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: isPlayed ? scheme.onSurfaceVariant : null,
-          ),
+          style: TextStyle(color: isPlayed ? scheme.onSurfaceVariant : null),
         ),
         subtitle: Row(
           children: [
@@ -140,12 +146,12 @@ class PodcastEpisodeTile extends ConsumerWidget {
             ] else if (downloaded && adCount != null) ...[
               Tooltip(
                 message: adCount > 0
-                    ? '$adCount ad${adCount == 1 ? '' : 's'} blocked'
-                    : 'Checked for ads',
+                    ? l10n.tileAdsBlocked(adCount)
+                    : l10n.tileCheckedForAds,
                 child: Icon(
                   Icons.shield_rounded,
                   size: 13,
-                  color: adCount > 0 ? const Color(0xFFFFCA28) : scheme.primary,
+                  color: adCount > 0 ? AppTheme.statusAdSkip : scheme.primary,
                 ),
               ),
               const SizedBox(width: 4),
@@ -168,22 +174,27 @@ class PodcastEpisodeTile extends ConsumerWidget {
         ),
         trailing: IconButton(
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-          visualDensity: VisualDensity.compact,
-          tooltip: 'More options',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          tooltip: l10n.commonMoreOptions,
           icon: const Icon(Icons.more_vert_rounded, size: 20),
-          onPressed: () => showMediaContextMenu(
-            context,
-            ref,
-            MediaMenuTarget.track(episode),
-          ),
+          onPressed: () {
+            unawaited(
+              showMediaContextMenu(
+                context,
+                ref,
+                MediaMenuTarget.track(episode),
+              ),
+            );
+          },
         ),
-        onTap: () => ref.read(audioHandlerProvider).playSingle(episode),
-        onLongPress: () => showMediaContextMenu(
-          context,
-          ref,
-          MediaMenuTarget.track(episode),
-        ),
+        onTap: () {
+          unawaited(ref.read(audioHandlerProvider).playSingle(episode));
+        },
+        onLongPress: () {
+          unawaited(
+            showMediaContextMenu(context, ref, MediaMenuTarget.track(episode)),
+          );
+        },
       ),
     );
   }

@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:just_audio/just_audio.dart' show LoopMode;
+
 import '../cast/cast_manager.dart';
 import '../models/media_models.dart';
 import 'playback_engine.dart';
@@ -122,7 +124,8 @@ class CastAudioEngine implements PlaybackEngine {
     if (speed != null) {
       _speed = speed;
     }
-    final jumped = !forceReload &&
+    final jumped =
+        !forceReload &&
         position == Duration.zero &&
         track != null &&
         await _cast.jumpToTrackId(track.id);

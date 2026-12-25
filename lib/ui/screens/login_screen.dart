@@ -1,9 +1,14 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/logging/app_logger.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 import '../widgets/artwork_image.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -48,9 +53,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _connectServer() async {
+    final l10n = l10nOf(context);
     final raw = _serverCtrl.text.replaceAll(RegExp(r'\s+'), '');
     if (raw.isEmpty) {
-      setState(() => _error = 'Enter your Jellyfin server address.');
+      setState(() => _error = l10n.loginEnterServerError);
       return;
     }
 
@@ -62,13 +68,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       final client = ref.read(jellyfinClientProvider);
       final resolved = await client.resolveServer(raw);
-      final results = await Future.wait([
-        client.getPublicUsers(resolved.serverUrl),
-        client.isQuickConnectEnabled(resolved.serverUrl),
-      ]);
-
-      final users = results[0] as List<PublicUser>;
-      final qcEnabled = results[1] as bool;
+      final usersFuture = client.getPublicUsers(resolved.serverUrl);
+      final qcFuture = client.isQuickConnectEnabled(resolved.serverUrl);
+      final users = await usersFuture;
+      final qcEnabled = await qcFuture;
 
       if (!mounted) return;
       setState(() {
@@ -92,10 +95,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submitPasswordLogin() async {
+    final l10n = l10nOf(context);
     final server = _resolvedServerUrl;
     final user = _userCtrl.text.trim();
     if (server == null || user.isEmpty) {
-      setState(() => _error = 'Select or enter a username.');
+      setState(() => _error = l10n.loginEnterUsernameError);
       return;
     }
 
@@ -105,7 +109,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     try {
-      await ref.read(authProvider.notifier).login(
+      await ref
+          .read(authProvider.notifier)
+          .login(
             serverUrl: server,
             username: user,
             password: _passCtrl.text,
@@ -114,7 +120,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Sign in failed: ${e.toString().replaceFirst('Exception: ', '')}';
+          _error = l10nOf(context)
+              .loginSignInFailed(e.toString().replaceFirst('Exception: ', ''));
         });
       }
     } finally {
@@ -168,7 +175,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           _qcErrorCount = 0;
           if (authed) {
             timer.cancel();
-            await ref.read(authProvider.notifier).loginWithQuickConnect(
+            await ref
+                .read(authProvider.notifier)
+                .loginWithQuickConnect(
                   serverUrl: server,
                   secret: session.secret,
                   deviceId: deviceId,
@@ -176,14 +185,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 );
             if (!mounted) return;
           }
-        } catch (_) {
+        } catch (e) {
+          AppLogger.instance.log('Quick Connect poll failed: $e', level: 'D');
           _qcErrorCount++;
           if (_qcErrorCount >= 5) {
             timer.cancel();
             if (mounted) {
               setState(() {
                 _qcSession = null;
-                _error = 'Quick Connect connection lost. Please try again.';
+                _error = l10nOf(context).loginQuickConnectLost;
               });
             }
           }
@@ -195,7 +205,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = 'Could not start Quick Connect: $e';
+          _error = l10nOf(context).loginQuickConnectStartFailed('$e');
         });
       }
     }
@@ -252,8 +262,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: _qcSession != null
                       ? _buildQuickConnectView(scheme)
                       : _resolvedServerUrl == null
-                          ? _buildServerStep(scheme)
-                          : _buildCredentialsStep(scheme),
+                      ? _buildServerStep(scheme)
+                      : _buildCredentialsStep(scheme),
                 ),
               ),
             ),
@@ -264,6 +274,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _buildServerStep(ColorScheme scheme) {
+    final l10n = l10nOf(context);
     return Column(
       key: const ValueKey('server_step'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -290,7 +301,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             child: ClipOval(
               child: ColoredBox(
-                color: Colors.black,
+                color: AppTheme.scrimBlack,
                 child: Image.asset(
                   'assets/logos/janthina_snail.gif',
                   width: 106,
@@ -309,20 +320,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
         const SizedBox(height: 18),
         Text(
-          'Janthina',
+          l10n.appTitle,
           textAlign: TextAlign.center,
-          style: Theme.of(context)
-              .textTheme
-              .headlineMedium
+          style: Theme.of(context).textTheme.headlineMedium
               ?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
         Text(
-          'Music, audiobooks & podcasts • Offline-first • Cast & car ready',
+          l10n.appTagline,
           textAlign: TextAlign.center,
-          style: Theme.of(context)
-              .textTheme
-              .bodyMedium
+          style: Theme.of(context).textTheme.bodyMedium
               ?.copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 32),
@@ -332,14 +339,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           autocorrect: false,
           enableSuggestions: false,
           textInputAction: TextInputAction.go,
-          inputFormatters: [
-            FilteringTextInputFormatter.deny(RegExp(r'\s')),
-          ],
-          onSubmitted: (_) => _connectServer(),
-          decoration: const InputDecoration(
-            labelText: 'Server address',
-            hintText: 'jellyfin.example.com or 192.168.1.10:8096',
-            prefixIcon: Icon(Icons.dns_rounded),
+          inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+          onSubmitted: (_) => unawaited(_connectServer()),
+          decoration: InputDecoration(
+            labelText: l10n.loginServerAddressLabel,
+            hintText: l10n.loginServerAddressHint,
+            prefixIcon: const Icon(Icons.dns_rounded),
           ),
         ),
         if (_error != null) ...[
@@ -361,16 +366,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   width: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text(
-                  'Connect',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              : Text(
+                  l10n.loginConnect,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
         ),
         if (widget.onSkip != null) ...[
           const SizedBox(height: 12),
           TextButton(
             onPressed: widget.onSkip,
-            child: const Text('Continue with Podcasts only'),
+            child: Text(l10n.loginContinuePodcastsOnly),
           ),
         ],
       ],
@@ -378,6 +386,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _buildCredentialsStep(ColorScheme scheme) {
+    final l10n = l10nOf(context);
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 2.5);
     return Column(
       key: const ValueKey('creds_step'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -385,6 +397,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         Row(
           children: [
             IconButton(
+              tooltip: l10n.commonBack,
               icon: const Icon(Icons.arrow_back_rounded),
               onPressed: _resetServer,
             ),
@@ -418,7 +431,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
         if (_publicUsers.isNotEmpty) ...[
           Text(
-            'Select a user',
+            l10n.loginSelectUser,
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -427,7 +440,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 92,
+            height: 68 + 24 * textScale,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _publicUsers.length,
@@ -435,42 +448,47 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               itemBuilder: (context, i) {
                 final user = _publicUsers[i];
                 final selected = _userCtrl.text.trim() == user.name;
-                return InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => setState(() => _userCtrl.text = user.name),
-                  child: Container(
-                    width: 78,
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? scheme.primaryContainer.withValues(alpha: 0.45)
-                          : scheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
+                return Semantics(
+                  button: true,
+                  selected: selected,
+                  label: l10n.loginSelectUserSemantics(user.name),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => setState(() => _userCtrl.text = user.name),
+                    child: Container(
+                      width: 78,
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
                         color: selected
-                            ? scheme.primary
-                            : Colors.white.withValues(alpha: 0.06),
+                            ? scheme.primaryContainer.withValues(alpha: 0.45)
+                            : scheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: selected
+                              ? scheme.primary
+                              : AppTheme.glassTintLight.withValues(alpha: 0.06),
+                        ),
                       ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        ArtworkImage(
-                          url: user.avatarUrl,
-                          size: 46,
-                          circular: true,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          user.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          ArtworkImage(
+                            url: user.avatarUrl,
+                            size: 46,
+                            circular: true,
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 6),
+                          Text(
+                            user.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -485,9 +503,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           autocorrect: false,
           enableSuggestions: false,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Username',
-            prefixIcon: Icon(Icons.person_outline_rounded),
+          decoration: InputDecoration(
+            labelText: l10n.loginUsernameLabel,
+            prefixIcon: const Icon(Icons.person_outline_rounded),
           ),
         ),
         const SizedBox(height: 14),
@@ -495,11 +513,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           controller: _passCtrl,
           obscureText: _obscure,
           textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _submitPasswordLogin(),
+          onSubmitted: (_) => unawaited(_submitPasswordLogin()),
           decoration: InputDecoration(
-            labelText: 'Password',
+            labelText: l10n.loginPasswordLabel,
             prefixIcon: const Icon(Icons.lock_outline_rounded),
             suffixIcon: IconButton(
+              tooltip: _obscure
+                  ? l10n.loginShowPassword
+                  : l10n.loginHidePassword,
               icon: Icon(
                 _obscure
                     ? Icons.visibility_outlined
@@ -528,9 +549,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   width: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text(
-                  'Sign In',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              : Text(
+                  l10n.loginSignIn,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
         ),
         if (_quickConnectEnabled) ...[
@@ -544,9 +568,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
             icon: const Icon(Icons.bolt_rounded),
-            label: const Text(
-              'Sign in with Quick Connect',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            label: Text(
+              l10n.loginQuickConnectButton,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -555,6 +579,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _buildQuickConnectView(ColorScheme scheme) {
+    final l10n = l10nOf(context);
     final code = _qcSession!.code;
     return Column(
       key: const ValueKey('qc_step'),
@@ -562,60 +587,66 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       children: [
         Icon(Icons.bolt_rounded, size: 48, color: scheme.primary),
         const SizedBox(height: 14),
-        const Text(
-          'Quick Connect',
+        Text(
+          l10n.loginQuickConnectTitle,
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
         Text(
-          'Open Jellyfin on another device, go to Profile → Quick Connect, and enter this code:',
+          l10n.loginQuickConnectInstructions,
           textAlign: TextAlign.center,
           style: TextStyle(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 24),
-        InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () {
-            Clipboard.setData(ClipboardData(text: code));
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Quick Connect code copied')),
-            );
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: scheme.primary.withValues(alpha: 0.5)),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  code,
-                  style: TextStyle(
-                    fontSize: 38,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 8,
-                    color: scheme.primary,
-                  ),
+        Semantics(
+          button: true,
+          label: l10n.loginQuickConnectCopySemantics,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () {
+              unawaited(Clipboard.setData(ClipboardData(text: code)));
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(l10n.loginQuickConnectCopied)),
+              );
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: scheme.primary.withValues(alpha: 0.5),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  'Tap to copy • Waiting for approval...',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.onSurfaceVariant,
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    code,
+                    style: TextStyle(
+                      fontSize: 38,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 8,
+                      color: scheme.primary,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.loginQuickConnectTapToCopy,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
         const SizedBox(height: 24),
         TextButton(
           onPressed: _cancelQuickConnect,
-          child: const Text('Use password instead'),
+          child: Text(l10n.loginUsePasswordInstead),
         ),
       ],
     );

@@ -1,0 +1,855 @@
+part of '../library_screen.dart';
+
+extension _LibraryScopeViewsHelper on _LibraryScreenState {
+  Future<void> _promptGoOnline(_LibraryScope targetScope) async {
+    final l10n = l10nOf(context);
+    final desc = targetScope == _LibraryScope.requests
+        ? l10n.libraryOfflineDescRequests
+        : l10n.libraryOfflineDescFullLibrary;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) {
+        final dL10n = l10nOf(dCtx);
+        return AlertDialog(
+          title: Text(dL10n.libraryOfflineDialogTitle),
+          content: Text(dL10n.libraryOfflineDialogBody(desc)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dCtx, false),
+              child: Text(dL10n.commonCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dCtx, true),
+              child: Text(dL10n.libraryGoOnline),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed == true && mounted) {
+      final settings = ref.read(settingsProvider);
+      await ref
+          .read(settingsProvider.notifier)
+          .update(settings.copyWith(offlineMode: false));
+      _applyScopeReset(targetScope);
+    }
+  }
+
+  void _showSortSheet() {
+    final available = _sortsForCurrentView();
+    final active = _sort;
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        constraints: modalSheetConstraints(context),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (ctx) => MediaQuery.removePadding(
+          context: ctx,
+          removeLeft: true,
+          removeRight: true,
+          child: SafeArea(
+            top: false,
+            left: false,
+            right: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    title: Text(
+                      l10nOf(ctx).librarySortByTitle,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  for (final s in available)
+                    ListTile(
+                      leading: Icon(
+                        active == s ? Icons.check_rounded : Icons.sort_rounded,
+                        color: active == s
+                            ? Theme.of(ctx).colorScheme.primary
+                            : null,
+                      ),
+                      title: Text(_sortLabel(s)),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _setSortForCurrentView(s);
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showNewMenu() {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        constraints: modalSheetConstraints(context),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (ctx) => MediaQuery.removePadding(
+          context: ctx,
+          removeLeft: true,
+          removeRight: true,
+          child: SafeArea(
+            top: false,
+            left: false,
+            right: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.playlist_add_rounded),
+                    title: Text(l10nOf(ctx).playlistNewTitleCase),
+                    subtitle: Text(l10nOf(ctx).libraryNewPlaylistSubtitle),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      unawaited(_showCreatePlaylistDialog());
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.rss_feed_rounded),
+                    title: Text(l10nOf(ctx).libraryAddPodcastRss),
+                    subtitle: Text(l10nOf(ctx).libraryAddPodcastRssSubtitle),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      unawaited(_showAddRssDialog());
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCreatePlaylistDialog() async {
+    final l10n = l10nOf(context);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => SimpleInputDialog(
+        title: l10n.playlistNewTitleCase,
+        hintText: l10n.playlistNameHint,
+        actionLabel: l10n.commonCreate,
+      ),
+    );
+    if (name == null || name.isEmpty || !mounted) return;
+    try {
+      final synced = await ref
+          .read(offlineMutationServiceProvider)
+          .createPlaylist(name: name, itemIds: const []);
+      ref.invalidate(playlistsProvider);
+      if (mounted) {
+        final cL10n = l10nOf(context);
+        showAppToast(
+          context,
+          ref,
+          synced
+              ? cL10n.playlistCreatedToast(name)
+              : cL10n.queueSavedPlaylistOffline(name),
+        );
+      }
+    } catch (e) {
+      AppLogger.instance.log('Create playlist failed: $e', level: 'W');
+      if (mounted) {
+        showAppToast(
+          context,
+          ref,
+          l10nOf(context).playlistCouldNotCreate('$e'),
+        );
+      }
+    }
+  }
+
+  Future<void> _showAddRssDialog() async {
+    final l10n = l10nOf(context);
+    final url = await showDialog<String>(
+      context: context,
+      builder: (_) => SimpleInputDialog(
+        title: l10n.libraryAddRssDialogTitle,
+        hintText: l10n.libraryAddRssDialogHint,
+        actionLabel: l10n.menuSubscribe,
+        isUrl: true,
+      ),
+    );
+    if (url != null && url.isNotEmpty && mounted) {
+      try {
+        await ref.read(podcastsProvider.notifier).subscribeByUrl(url);
+        if (mounted) {
+          showAppToast(
+            context,
+            ref,
+            l10nOf(context).librarySubscribedPodcastToast,
+          );
+        }
+      } catch (e) {
+        AppLogger.instance.log('Add RSS feed failed: $e', level: 'W');
+        if (mounted) {
+          showAppToast(
+            context,
+            ref,
+            l10nOf(context).libraryRssParseFailed('$e'),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _showNewRequestDialog() async {
+    final titleCtrl = TextEditingController();
+    final artistCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+    var kind = 'album';
+    try {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dCtx) => StatefulBuilder(
+          builder: (dCtx, setLocal) {
+            final dL10n = l10nOf(dCtx);
+            return AlertDialog(
+              title: Text(dL10n.requestsNew),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SegmentedButton<String>(
+                      segments: [
+                        ButtonSegment(
+                          value: 'music',
+                          label: Text(dL10n.libraryRequestSong),
+                        ),
+                        ButtonSegment(
+                          value: 'album',
+                          label: Text(dL10n.libraryRequestAlbum),
+                        ),
+                        ButtonSegment(
+                          value: 'audiobook',
+                          label: Text(dL10n.libraryRequestBook),
+                        ),
+                      ],
+                      selected: {kind},
+                      onSelectionChanged: (s) => setLocal(() => kind = s.first),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: titleCtrl,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        labelText: dL10n.detailsTitleLabel,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: artistCtrl,
+                      decoration: InputDecoration(
+                        labelText: kind == 'audiobook'
+                            ? dL10n.infoAuthorLabel
+                            : dL10n.detailsArtistLabel,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: notesCtrl,
+                      decoration: InputDecoration(
+                        labelText: dL10n.libraryNotesOptional,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dCtx, false),
+                  child: Text(dL10n.commonCancel),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dCtx, true),
+                  child: Text(dL10n.commonSubmit),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+      if (ok == true && titleCtrl.text.trim().isNotEmpty && mounted) {
+        await ref
+            .read(mediaRequestsProvider.notifier)
+            .toggleRequest(
+              title: titleCtrl.text.trim(),
+              artist: artistCtrl.text.trim(),
+              kind: kind,
+              notes: notesCtrl.text.trim().isEmpty
+                  ? null
+                  : notesCtrl.text.trim(),
+            );
+        if (mounted) {
+          showAppToast(context, ref, l10nOf(context).libraryRequestSubmitted);
+        }
+      }
+    } finally {
+      titleCtrl.dispose();
+      artistCtrl.dispose();
+      notesCtrl.dispose();
+    }
+  }
+
+  Widget _buildFavoritesScope({
+    required bool isGrid,
+    required double bottomPadding,
+  }) {
+    final favTracks = ref.watch(favoritesProvider);
+    final favIds = favTracks.map((t) => t.id).toSet();
+    final favAlbumIds = favTracks
+        .map((t) => t.albumId)
+        .whereType<String>()
+        .toSet();
+    final followedNames = ref.watch(followedArtistsProvider);
+    final songs = _applySort(favTracks, (s) => s.title);
+    final albums = _applySort(
+      (ref.watch(albumsProvider).value ?? const <AlbumItem>[])
+          .where((a) => favIds.contains(a.id) || favAlbumIds.contains(a.id))
+          .toList(),
+      (a) => a.title,
+    );
+
+    final ownedArtists =
+        ref.watch(artistsProvider).value ?? const <ArtistItem>[];
+    final ownedByLower = {
+      for (final a in ownedArtists) a.name.trim().toLowerCase(): a,
+    };
+    final artistMap = <String, ArtistItem>{};
+    for (final a in ownedArtists) {
+      if (favIds.contains(a.id) ||
+          followedNames.any(
+            (f) => f.trim().toLowerCase() == a.name.trim().toLowerCase(),
+          )) {
+        artistMap[a.name.trim().toLowerCase()] = a;
+      }
+    }
+    for (final name in followedNames) {
+      final lower = name.trim().toLowerCase();
+      artistMap.putIfAbsent(
+        lower,
+        () => ownedByLower[lower] ?? ArtistItem(id: 'ext_$name', name: name),
+      );
+    }
+    final favArtists = _applySort(artistMap.values.toList(), (a) => a.name);
+
+    if (_category == _LibraryCategory.songs) {
+      final dlIds = ref.watch(downloadsProvider).items.keys.toSet();
+      return _buildSongsListView(songs, dlIds, bottomPadding);
+    }
+
+    final entries = <_LibEntry>[];
+    if (_category == null) {
+      entries.addAll(
+        songs.map(
+          (s) => _LibEntry(
+            id: 'fs_${s.id}',
+            title: s.title,
+            subtitle: s.artist,
+            artworkUrl: s.artworkUrl,
+            kind: MediaKind.music,
+            menuTarget: MediaMenuTarget.track(s),
+            onTap: () {
+              unawaited(ref.read(audioHandlerProvider).playSingle(s));
+            },
+            onPlayNext: () {
+              unawaited(ref.read(audioHandlerProvider).enqueueNext(s));
+            },
+            onAddToQueue: () {
+              unawaited(ref.read(audioHandlerProvider).enqueueLast(s));
+            },
+          ),
+        ),
+      );
+    }
+    if (_category == null || _category == _LibraryCategory.albums) {
+      entries.addAll(
+        albums.map(
+          (a) => _LibEntry(
+            id: 'fa_${a.id}',
+            title: a.title,
+            subtitle: a.artist,
+            artworkUrl: a.artworkUrl,
+            kind: MediaKind.music,
+            menuTarget: MediaMenuTarget.album(a),
+            onTap: () {
+              unawaited(
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => AlbumDetailScreen(album: a),
+                  ),
+                ),
+              );
+            },
+            onPlayNext: () {
+              unawaited(() async {
+                final tracks = await ref
+                    .read(libraryRepositoryProvider)
+                    .getAlbumTracks(a.id);
+                for (final t in tracks.reversed) {
+                  await ref.read(audioHandlerProvider).enqueueNext(t);
+                }
+              }());
+            },
+            onAddToQueue: () {
+              unawaited(() async {
+                final tracks = await ref
+                    .read(libraryRepositoryProvider)
+                    .getAlbumTracks(a.id);
+                await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
+              }());
+            },
+          ),
+        ),
+      );
+    }
+    final l10n = l10nOf(context);
+    if (_category == null || _category == _LibraryCategory.artists) {
+      entries.addAll(
+        favArtists.map((ar) {
+          final noLibraryMusic =
+              ar.id.startsWith('ext_') || ar.id.startsWith('mb_');
+          return _LibEntry(
+            id: 'far_${ar.name}',
+            title: ar.name,
+            subtitle: noLibraryMusic
+                ? l10n.libraryArtistNoMusic
+                : (ar.albumCount != null
+                      ? l10n.libraryCountAlbums(
+                          NumberFormat.decimalPattern().format(ar.albumCount!),
+                          ar.albumCount!,
+                        )
+                      : l10n.libraryArtistFallback),
+            artworkUrl: ar.artworkUrl,
+            kind: MediaKind.music,
+            isCircle: true,
+            menuTarget: MediaMenuTarget.artist(ar),
+            onTap: () {
+              unawaited(
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => ArtistDetailScreen(artist: ar),
+                  ),
+                ),
+              );
+            },
+          );
+        }),
+      );
+    }
+
+    if (entries.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(l10n.libraryNoFavoritesYet),
+        ),
+      );
+    }
+
+    return isGrid
+        ? _buildGrid(entries, bottomPadding: bottomPadding, bookAspect: false)
+        : _buildEntryListView(entries, bottomPadding: bottomPadding);
+  }
+
+  Widget _buildBookmarksScope(double bottomPadding) {
+    final bookmarksAsync = ref.watch(allBookmarksProvider);
+    final books = ref.watch(audiobooksProvider).value ?? const <AlbumItem>[];
+    final podcastEps =
+        ref.watch(allPodcastEpisodesProvider).value ?? const <AudioTrack>[];
+    final downloads = ref.watch(downloadsProvider).items.values;
+
+    final trackById = <String, AudioTrack>{};
+    for (final d in downloads) {
+      trackById[d.trackId] = d.toAudioTrack();
+    }
+    for (final ep in podcastEps) {
+      trackById.putIfAbsent(ep.id, () => ep);
+    }
+    for (final b in books) {
+      trackById.putIfAbsent(
+        b.id,
+        () => AudioTrack(
+          id: b.id,
+          title: b.title,
+          artist: b.artist,
+          album: b.title,
+          albumId: b.id,
+          artistId: b.artistId,
+          artworkUrl: b.artworkUrl,
+          duration: b.duration,
+          kind: MediaKind.audiobook,
+          resumePosition: b.resumePosition,
+        ),
+      );
+    }
+
+    final l10n = l10nOf(context);
+    return bookmarksAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) =>
+          Center(child: Text(l10n.libraryBookmarksLoadError('$e'))),
+      data: (marks) {
+        final filtered = <({Bookmark mark, AudioTrack? track})>[];
+        for (final m in marks) {
+          final tr = trackById[m.trackId];
+          if (_category == _LibraryCategory.books &&
+              tr?.kind != MediaKind.audiobook) {
+            continue;
+          }
+          if (_category == _LibraryCategory.podcasts &&
+              tr?.kind != MediaKind.podcast) {
+            continue;
+          }
+          filtered.add((mark: m, track: tr));
+        }
+
+        if (filtered.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                l10n.libraryNoBookmarksYet,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
+
+        final scheme = Theme.of(context).colorScheme;
+        return ListView.builder(
+          controller: _scrollController,
+          padding: EdgeInsets.only(bottom: bottomPadding),
+          itemCount: filtered.length,
+          itemBuilder: (context, i) {
+            final item = filtered[i];
+            final m = item.mark;
+            final tr = item.track;
+            final isWhole = m.positionMs == LibraryDb.wholeItemPositionMs;
+            final pos = Duration(milliseconds: m.positionMs.clamp(0, 1 << 30));
+            final badgeText = isWhole
+                ? l10n.libraryBookmarkSavedBadge
+                : _formatTs(pos);
+
+            return SwipeWithInlineUndo(
+              key: ValueKey('bm_${m.id}'),
+              undoLabel: l10n.libraryBookmarkRemovedUndo,
+              onCommit: () async {
+                await ref.read(libraryDbProvider).deleteBookmark(m.id);
+                ref.invalidate(allBookmarksProvider);
+              },
+              child: ListTile(
+                leading: tr != null
+                    ? ArtworkImage(url: tr.artworkUrl, size: 48, kind: tr.kind)
+                    : const CircleAvatar(child: Icon(Icons.bookmark_rounded)),
+                title: Text(
+                  tr?.title ?? m.trackId,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  m.note.isNotEmpty
+                      ? m.note
+                      : (tr?.artist ?? l10n.bookmarkDefaultNote),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onPrimaryContainer,
+                      fontFeatures: isWhole
+                          ? null
+                          : const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                onTap: tr == null
+                    ? null
+                    : () async {
+                        final handler = ref.read(audioHandlerProvider);
+                        await handler.playSingle(tr);
+                        if (!isWhole) {
+                          await handler.seek(pos);
+                        }
+                      },
+                onLongPress: tr == null
+                    ? null
+                    : () {
+                        unawaited(
+                          showMediaContextMenu(
+                            context,
+                            ref,
+                            MediaMenuTarget.track(tr),
+                          ),
+                        );
+                      },
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildRequestsScope({
+    required bool isGrid,
+    required double bottomPadding,
+  }) {
+    final allRequests = ref.watch(mediaRequestsProvider);
+    final filtered = _applySort(
+      allRequests.where((r) {
+        final k = r.kind.toLowerCase();
+        return switch (_category) {
+          _LibraryCategory.songs => k == 'music' || k == 'song',
+          _LibraryCategory.albums => k == 'album',
+          _LibraryCategory.books => k == 'audiobook' || k == 'book',
+          _ => true,
+        };
+      }).toList(),
+      (r) => r.title,
+    );
+
+    final l10n = l10nOf(context);
+    if (filtered.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            l10n.libraryNoRequestsYet,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (isGrid) {
+      final textScale = MediaQuery.textScalerOf(context)
+          .scale(1.0)
+          .clamp(1.0, 2.5);
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          const hPad = 16.0;
+          const spacing = 10.0;
+          final metrics = AdaptiveLayout.libraryGridMetrics(
+            constraints.maxWidth - hPad * 2,
+            spacing: spacing,
+            textAllowance: 68.0 * textScale,
+          );
+          return GridView.builder(
+            controller: _scrollController,
+            padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomPadding),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: metrics.crossAxisCount,
+              crossAxisSpacing: spacing,
+              mainAxisSpacing: 12,
+              mainAxisExtent: metrics.mainAxisExtent,
+            ),
+            itemCount: filtered.length,
+            itemBuilder: (context, i) {
+              final r = filtered[i];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AspectRatio(
+                    aspectRatio: 1,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: Icon(
+                          r.kind == 'audiobook'
+                              ? Icons.menu_book_rounded
+                              : Icons.album_rounded,
+                          size: 32,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    r.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  _buildStatusPill(r.status),
+                ],
+              );
+            },
+          );
+        },
+      );
+    }
+
+    return ListView.builder(
+      controller: _scrollController,
+      padding: EdgeInsets.only(bottom: bottomPadding),
+      itemCount: filtered.length,
+      itemBuilder: (context, i) {
+        final r = filtered[i];
+        return SwipeWithInlineUndo(
+          key: ValueKey('req_${r.id}'),
+          undoLabel: l10n.libraryRequestCancelledUndo,
+          swipeLeftLabel: l10n.commonCancel,
+          onCommit: () =>
+              ref.read(mediaRequestsProvider.notifier).deleteRequest(r.id),
+          child: ListTile(
+            leading: CircleAvatar(
+              child: Icon(
+                r.kind == 'audiobook'
+                    ? Icons.menu_book_rounded
+                    : Icons.music_note_rounded,
+              ),
+            ),
+            title: Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(
+              r.artist.isNotEmpty ? r.artist : r.kind,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: _buildStatusPill(r.status),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStatusPill(String status) {
+    final l10n = l10nOf(context);
+    final lower = status.toLowerCase();
+    final (Color bg, Color fg, String label) = switch (lower) {
+      'fulfilled' || 'available' => (
+        AppTheme.statusSuccess.withValues(alpha: 0.18),
+        AppTheme.statusSuccess,
+        l10n.requestsAvailable,
+      ),
+      'approved' => (
+        AppTheme.statusInfo.withValues(alpha: 0.18),
+        AppTheme.statusInfo,
+        l10n.requestsApproved,
+      ),
+      _ => (
+        AppTheme.statusWarning.withValues(alpha: 0.18),
+        AppTheme.statusWarning,
+        l10n.requestsPending,
+      ),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg),
+      ),
+    );
+  }
+
+  Widget _buildDislikesScope(double bottomPadding) {
+    final l10n = l10nOf(context);
+    final dislikedIds = ref.watch(dislikedTracksProvider).toList();
+    if (dislikedIds.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(l10n.libraryNoDislikesYet, textAlign: TextAlign.center),
+        ),
+      );
+    }
+
+    final songs = ref.watch(songsProvider).value ?? const <AudioTrack>[];
+    final byId = {for (final s in songs) s.id: s};
+    final downloads = ref.watch(downloadsProvider).items.values;
+    for (final d in downloads) {
+      byId.putIfAbsent(d.trackId, () => d.toAudioTrack());
+    }
+
+    return ListView.builder(
+      controller: _scrollController,
+      padding: EdgeInsets.only(bottom: bottomPadding),
+      itemCount: dislikedIds.length,
+      itemBuilder: (context, i) {
+        final id = dislikedIds[i];
+        final track = byId[id];
+        return SwipeWithInlineUndo(
+          key: ValueKey('dis_$id'),
+          undoLabel: l10n.libraryDislikeRemovedUndo,
+          onCommit: () => ref.read(dislikedTracksProvider.notifier).toggle(id),
+          child: ListTile(
+            leading: ArtworkImage(url: track?.artworkUrl, size: 48),
+            title: Text(
+              track?.title ?? l10n.trackFallbackTitle(id),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              track?.artist ?? l10n.libraryDislikedSongFallback,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                tapTargetSize: MaterialTapTargetSize.padded,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              onPressed: () {
+                unawaited(ref.read(dislikedTracksProvider.notifier).toggle(id));
+              },
+              icon: const Icon(Icons.thumb_down_rounded, size: 15),
+              label: Text(
+                l10n.commonUndo,
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

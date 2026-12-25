@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
 import '../../core/utils/url_utils.dart';
 
 class LinkifiedText extends StatefulWidget {
@@ -59,9 +62,7 @@ class _LinkifiedTextState extends State<LinkifiedText> {
     _recognizers.clear();
 
     final pattern = widget.onTimestampTap != null
-        ? RegExp(
-            r'https?://[^\s<>()\[\]]+|\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b',
-          )
+        ? RegExp(r'https?://[^\s<>()\[\]]+|\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b')
         : RegExp(r'https?://[^\s<>()\[\]]+');
     final spans = <InlineSpan>[];
     var last = 0;
@@ -84,10 +85,7 @@ class _LinkifiedTextState extends State<LinkifiedText> {
         }
         final rec = TapGestureRecognizer()
           ..onTap = () {
-            safeLaunchUrl(
-              url,
-              context: context,
-            );
+            unawaited(safeLaunchUrl(url, context: context));
           };
         _recognizers.add(rec);
         spans.add(
@@ -131,8 +129,6 @@ class _LinkifiedTextState extends State<LinkifiedText> {
       spans.add(TextSpan(text: widget.text.substring(last)));
     }
 
-    return SelectableText.rich(
-      TextSpan(style: widget.style, children: spans),
-    );
+    return SelectableText.rich(TextSpan(style: widget.style, children: spans));
   }
 }

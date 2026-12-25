@@ -6,7 +6,10 @@ void main() {
   group('isSafeHttpUrl', () {
     test('accepts valid http and https URLs', () {
       expect(isSafeHttpUrl('https://janthina.app'), isTrue);
-      expect(isSafeHttpUrl('https://janthina.app/plugin-manifest.json'), isTrue);
+      expect(
+        isSafeHttpUrl('https://janthina.app/plugin-manifest.json'),
+        isTrue,
+      );
       expect(isSafeHttpUrl('http://192.168.1.5:8096/feed.xml'), isTrue);
       expect(isSafeHttpUrl('  https://example.com/rss  '), isTrue);
     });
@@ -64,9 +67,7 @@ void main() {
     });
 
     test('mergeSyncedJson refuses to disable all three media types', () {
-      const local = AppSettings(
-        showAudiobooks: false,
-      );
+      const local = AppSettings(showAudiobooks: false);
       final merged = local.mergeSyncedJson({
         'showMusic': false,
         'showAudiobooks': false,

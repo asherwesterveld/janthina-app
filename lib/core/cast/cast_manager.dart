@@ -3,7 +3,9 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
 import '../api/stream_resolver.dart';
+import '../logging/app_logger.dart';
 import '../models/media_models.dart';
 
 class CastDeviceInfo {
@@ -22,6 +24,7 @@ class CastDeviceInfo {
 
 class CastState {
   const CastState({
+    this.isSupported = true,
     this.devices = const [],
     this.connectedDevice,
     this.isScanning = false,
@@ -34,6 +37,7 @@ class CastState {
     this.currentTrackId,
   });
 
+  final bool isSupported;
   final List<CastDeviceInfo> devices;
   final CastDeviceInfo? connectedDevice;
   final bool isScanning;
@@ -48,6 +52,7 @@ class CastState {
   bool get isConnected => connectedDevice != null;
 
   CastState copyWith({
+    bool? isSupported,
     List<CastDeviceInfo>? devices,
     CastDeviceInfo? connectedDevice,
     bool clearConnectedDevice = false,
@@ -62,6 +67,7 @@ class CastState {
     bool clearTrackId = false,
   }) {
     return CastState(
+      isSupported: isSupported ?? this.isSupported,
       devices: devices ?? this.devices,
       connectedDevice: clearConnectedDevice
           ? null
@@ -73,15 +79,16 @@ class CastState {
       isBuffering: isBuffering ?? this.isBuffering,
       position: position ?? this.position,
       duration: duration ?? this.duration,
-      currentTrackId:
-          clearTrackId ? null : (currentTrackId ?? this.currentTrackId),
+      currentTrackId: clearTrackId
+          ? null
+          : (currentTrackId ?? this.currentTrackId),
     );
   }
 }
 
 class CastManager {
   CastManager({this.streamResolver}) {
-    if (_isCastSupported) {
+    if (_isPlatformSupported) {
       _channel.setMethodCallHandler(_handleNativeCall);
       unawaited(_syncInitialState());
     }
@@ -95,11 +102,12 @@ class CastManager {
 
   static const _channel = MethodChannel('app.janthina.player/cast');
   bool _detached = false;
-  bool get _isCastSupported =>
+  bool get _isPlatformSupported =>
       !_detached &&
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
+  bool get _isCastSupported => _isPlatformSupported && state.isSupported;
 
   Future<void> detach() async {
     if (_detached) return;
@@ -107,24 +115,27 @@ class CastManager {
     onCustomMessage = null;
     onSpeakerIdle = null;
     onAdoptedRemoteMedia = null;
-    if (_isCastSupported) _channel.setMethodCallHandler(null);
+    if (_isPlatformSupported) _channel.setMethodCallHandler(null);
     final done = disconnect();
     _detached = true;
     await done;
   }
 
-  final ValueNotifier<CastState> stateNotifier =
-      ValueNotifier<CastState>(const CastState());
+  final ValueNotifier<CastState> stateNotifier = ValueNotifier<CastState>(
+    const CastState(),
+  );
 
   VoidCallback? onTrackFinished;
-  void Function(String namespace, Map<String, dynamic> payload)? onCustomMessage;
+  void Function(String namespace, Map<String, dynamic> payload)?
+  onCustomMessage;
   VoidCallback? onSpeakerIdle;
   void Function(
     AudioTrack track,
     List<AudioTrack> adoptedQueue,
     Duration position,
     bool isPlaying,
-  )? onAdoptedRemoteMedia;
+  )?
+  onAdoptedRemoteMedia;
 
   List<AudioTrack> _pendingQueue = const [];
   List<AudioTrack> _activeQueue = const [];
@@ -139,13 +150,24 @@ class CastManager {
 
   Future<void> _syncInitialState() async {
     try {
-      final rawState =
-          await _channel.invokeMethod<Map<dynamic, dynamic>>('getState');
-      if (!_detached && rawState != null) {
+      final rawState = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'getState',
+      );
+      if (_detached) return;
+      if (rawState != null) {
         _applySessionState(rawState);
+      } else {
+        final supported = await _channel.invokeMethod<bool>('isSupported');
+        if (!_detached && supported != null) {
+          stateNotifier.value = state.copyWith(isSupported: supported);
+        }
       }
-      await scanDevices(silent: true);
-    } catch (_) {}
+      if (state.isSupported) {
+        await scanDevices(silent: true);
+      }
+    } catch (e) {
+      AppLogger.instance.log('Cast _syncInitialState failed: $e', level: 'D');
+    }
   }
 
   Future<dynamic> _handleNativeCall(MethodCall call) async {
@@ -170,10 +192,15 @@ class CastManager {
         if (ns.isNotEmpty && rawPayload.isNotEmpty) {
           try {
             final decoded = jsonDecode(rawPayload);
-            if (decoded is Map) {
+            if (decoded is Map<dynamic, dynamic>) {
               onCustomMessage?.call(ns, Map<String, dynamic>.from(decoded));
             }
-          } catch (_) {}
+          } catch (e) {
+            AppLogger.instance.log(
+              'Cast custom message decode failed: $e',
+              level: 'W',
+            );
+          }
         }
     }
   }
@@ -187,14 +214,12 @@ class CastManager {
         isSelected: (m['isSelected'] as bool?) ?? false,
       );
     }).toList();
-    stateNotifier.value = state.copyWith(
-      devices: parsed,
-      isScanning: false,
-    );
+    stateNotifier.value = state.copyWith(devices: parsed, isScanning: false);
   }
 
   void _applySessionState(Map<dynamic, dynamic> map) {
-    final connected = (map['connected'] as bool?) ?? false;
+    final supported = (map['supported'] as bool?) ?? state.isSupported;
+    final connected = supported && ((map['connected'] as bool?) ?? false);
     if (!connected) {
       _activeQueue = const [];
       _pendingQueue = const [];
@@ -203,6 +228,7 @@ class CastManager {
       _optimisticPosition = null;
       _optimisticPositionUntil = null;
       stateNotifier.value = state.copyWith(
+        isSupported: supported,
         clearConnectedDevice: true,
         clearTrackId: true,
         isConnecting: false,
@@ -220,15 +246,18 @@ class CastManager {
       model: (map['deviceModel'] as String?) ?? '',
       isSelected: true,
     );
-    final vol = ((map['volume'] as num?)?.toDouble() ?? state.volume)
-        .clamp(0.0, 1.0);
+    final vol = ((map['volume'] as num?)?.toDouble() ?? state.volume).clamp(
+      0.0,
+      1.0,
+    );
     final playing = (map['isPlaying'] as bool?) ?? false;
     final buffering = (map['isBuffering'] as bool?) ?? false;
     final posMs = (map['positionMs'] as num?)?.toInt() ?? 0;
     final durMs = (map['durationMs'] as num?)?.toInt() ?? 0;
     final trackId = map['currentTrackId'] as String?;
 
-    var effectivePos = (posMs == 0 &&
+    var effectivePos =
+        (posMs == 0 &&
             ((buffering && state.position > Duration.zero) ||
                 (_pendingQueue.isNotEmpty &&
                     !playing &&
@@ -260,6 +289,7 @@ class CastManager {
     }
 
     stateNotifier.value = state.copyWith(
+      isSupported: supported,
       connectedDevice: device,
       isConnecting: false,
       volume: vol,
@@ -346,7 +376,9 @@ class CastManager {
     if (!_isCastSupported) return;
     try {
       await _channel.invokeMethod<void>('syncMediaRouter');
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Cast syncMediaRouter failed: $e', level: 'D');
+    }
   }
 
   Future<void> scanDevices({bool silent = false}) async {
@@ -379,8 +411,9 @@ class CastManager {
     _pendingPosition = position;
     if (position > Duration.zero) {
       _optimisticPosition = position;
-      _optimisticPositionUntil =
-          DateTime.now().add(const Duration(milliseconds: 4500));
+      _optimisticPositionUntil = DateTime.now().add(
+        const Duration(milliseconds: 4500),
+      );
     }
     stateNotifier.value = state.copyWith(
       isConnecting: true,
@@ -456,18 +489,17 @@ class CastManager {
   Future<void> loadTrack(
     AudioTrack track, {
     Duration position = Duration.zero,
-  }) =>
-      loadQueue([track], position: position);
+  }) => loadQueue([track], position: position);
 
   Future<bool> jumpToTrackId(String trackId) async {
     if (!_isCastSupported) return false;
     try {
-      final ok = await _channel.invokeMethod<bool>(
-        'jumpToTrackId',
-        {'trackId': trackId},
-      );
+      final ok = await _channel.invokeMethod<bool>('jumpToTrackId', {
+        'trackId': trackId,
+      });
       return ok ?? false;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Cast jumpToTrackId failed: $e', level: 'W');
       return false;
     }
   }
@@ -486,38 +518,51 @@ class CastManager {
     final clamped = level.clamp(0.0, 1.0);
     stateNotifier.value = state.copyWith(volume: clamped);
     unawaited(
-      _channel
-          .invokeMethod<void>('setVolume', {'level': clamped})
-          .catchError((_) {}),
+      _channel.invokeMethod<void>('setVolume', {'level': clamped}).catchError((
+        Object e,
+      ) {
+        AppLogger.instance.log('Cast setVolume failed: $e', level: 'D');
+      }),
     );
   }
 
   void togglePlayPause(bool play) {
     if (!_isCastSupported) return;
     _optimisticPlaying = play;
-    _optimisticPlayingUntil =
-        DateTime.now().add(const Duration(milliseconds: 1400));
+    _optimisticPlayingUntil = DateTime.now().add(
+      const Duration(milliseconds: 1400),
+    );
     stateNotifier.value = state.copyWith(isPlaying: play, isBuffering: false);
     unawaited(
-      _channel.invokeMethod<void>(play ? 'play' : 'pause').catchError((_) {}),
+      _channel.invokeMethod<void>(play ? 'play' : 'pause').catchError((
+        Object e,
+      ) {
+        AppLogger.instance.log('Cast togglePlayPause failed: $e', level: 'W');
+      }),
     );
   }
 
   int _seekRequest = 0;
   Future<bool> seekTo(Duration position) async {
-    if (!_isCastSupported || !state.isConnected || position.isNegative) return false;
+    if (!_isCastSupported || !state.isConnected || position.isNegative) {
+      return false;
+    }
     final request = ++_seekRequest;
     final before = state;
     try {
-      final ok = await _channel.invokeMethod<bool>('seekTo', {
-        'positionMs': position.inMilliseconds,
-      }).timeout(const Duration(seconds: 10));
-      if (ok != true || !_isCastSupported || request != _seekRequest ||
-          !state.isConnected || state.currentTrackId != before.currentTrackId ||
+      final ok = await _channel
+          .invokeMethod<bool>('seekTo', {'positionMs': position.inMilliseconds})
+          .timeout(const Duration(seconds: 10));
+      if (ok != true ||
+          !_isCastSupported ||
+          request != _seekRequest ||
+          !state.isConnected ||
+          state.currentTrackId != before.currentTrackId ||
           state.connectedDevice?.id != before.connectedDevice?.id) {
         return false;
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Cast seekTo failed: $e', level: 'W');
       return false;
     }
     final now = DateTime.now();
@@ -540,7 +585,8 @@ class CastManager {
         'tracks': upcoming.take(20).map(_serializeTrack).toList(),
       });
       return ok != false;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Cast replaceUpcoming failed: $e', level: 'W');
       return false;
     }
   }
@@ -573,7 +619,9 @@ class CastManager {
       if (ok != true) {
         await _syncUpcomingAfterFallback();
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Cast insertTrack failed: $e', level: 'W');
+    }
   }
 
   Future<void> appendTrack(AudioTrack track) async {
@@ -587,7 +635,9 @@ class CastManager {
       if (ok != true) {
         await _syncUpcomingAfterFallback();
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Cast appendTrack failed: $e', level: 'W');
+    }
   }
 
   Future<void> removeTrackAt(int index) async {
@@ -596,12 +646,15 @@ class CastManager {
     final track = _activeQueue[index];
     _activeQueue = List<AudioTrack>.from(_activeQueue)..removeAt(index);
     try {
-      final ok =
-          await _channel.invokeMethod<bool>('removeTrack', {'trackId': track.id});
+      final ok = await _channel.invokeMethod<bool>('removeTrack', {
+        'trackId': track.id,
+      });
       if (ok != true) {
         await _syncUpcomingAfterFallback();
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Cast removeTrackAt failed: $e', level: 'W');
+    }
   }
 
   bool _moving = false;
@@ -627,23 +680,25 @@ class CastManager {
     final expectedIds = tracks.map((t) => t.id).toList();
     final list = List<AudioTrack>.from(tracks);
     final item = list.removeAt(oldIndex);
-    final beforeTrackId =
-        newIndex < list.length ? list[newIndex].id : null;
+    final beforeTrackId = newIndex < list.length ? list[newIndex].id : null;
     bool unique(String id) =>
         id.isNotEmpty && expectedIds.indexOf(id) == expectedIds.lastIndexOf(id);
-    final idsUnique = unique(item.id) &&
-        (beforeTrackId == null || unique(beforeTrackId));
+    final idsUnique =
+        unique(item.id) && (beforeTrackId == null || unique(beforeTrackId));
     // After shuffle or adoption our mirror may only cover a contiguous slice.
     final source = original.indexWhere((t) => t.id == item.id);
     final offset = oldIndex - source;
-    final inWindow = idsUnique &&
+    final inWindow =
+        idsUnique &&
         source >= 0 &&
         offset >= 0 &&
         offset + original.length <= tracks.length &&
         newIndex >= offset &&
         newIndex < offset + original.length &&
-        List.generate(original.length, (i) => original[i].id == expectedIds[offset + i])
-            .every((ok) => ok);
+        List.generate(
+          original.length,
+          (i) => original[i].id == expectedIds[offset + i],
+        ).every((ok) => ok);
     list.insert(newIndex, item);
 
     Future<bool> fallbackReplace() async {
@@ -678,7 +733,8 @@ class CastManager {
         return true;
       }
       return await fallbackReplace();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Cast moveTrack failed: $e', level: 'W');
       return false;
     } finally {
       _moving = false;
@@ -689,7 +745,9 @@ class CastManager {
     if (!_isCastSupported || !state.isConnected) return;
     try {
       await _channel.invokeMethod<void>('setRepeatMode', {'mode': mode});
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Cast setRepeatMode failed: $e', level: 'W');
+    }
   }
 
   Future<void> sendCustomMessage(
@@ -702,7 +760,9 @@ class CastManager {
         'namespace': namespace,
         'payload': jsonEncode(payload),
       });
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Cast sendCustomMessage failed: $e', level: 'D');
+    }
   }
 
   Future<void> disconnect() async {
@@ -711,7 +771,9 @@ class CastManager {
     _pendingQueue = const [];
     try {
       await _channel.invokeMethod<void>('disconnect');
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Cast disconnect failed: $e', level: 'D');
+    }
     stateNotifier.value = state.copyWith(
       clearConnectedDevice: true,
       clearTrackId: true,

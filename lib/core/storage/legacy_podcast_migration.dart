@@ -58,7 +58,8 @@ Future<void> migrateLegacyPodcastIds(GeneratedDatabase db) async {
   ]) {
     // Keep all columns (including paths and timestamps) for offline recovery,
     // but never expose unresolved IDs to normal reads or synchronization.
-    final unresolved = '$scope AND $key NOT IN (SELECT old_id FROM podcast_id_map)';
+    final unresolved =
+        '$scope AND $key NOT IN (SELECT old_id FROM podcast_id_map)';
     await db.customStatement('''
       CREATE TABLE legacy_pre_v3_$table AS SELECT * FROM $table WHERE $unresolved
     ''');

@@ -88,8 +88,7 @@ class _Db extends Fake implements LibraryDb {
     String episodeId, {
     String? feedUrl,
     String? showTitle,
-  }) async =>
-      null;
+  }) async => null;
   Completer<void>? delay;
   @override
   Future<Map<String, Duration>> getAllResumePositions() async => values;
@@ -153,7 +152,9 @@ Future<void> close(WidgetTester tester, AppAudioHandler handler) async {
 
 void main() {
   for (final synced in [Duration.zero, const Duration(seconds: 87)]) {
-    testWidgets('paused timer and Continue preserve synced $synced', (tester) async {
+    testWidgets('paused timer and Continue preserve synced $synced', (
+      tester,
+    ) async {
       final storage = await seed(MediaKind.podcast);
       final db = _Db();
       final engine = _Engine();
@@ -165,30 +166,42 @@ void main() {
       db.values['podcast'] = synced;
       await tester.pump(const Duration(seconds: 6));
       final afterTick = db.values['podcast'];
-      await handler.playQueue([track(MediaKind.podcast).copyWith(resumePosition: saved)]);
+      await handler.playQueue([
+        track(MediaKind.podcast).copyWith(resumePosition: saved),
+      ]);
       await close(tester, handler);
       expect(afterTick, synced);
       expect(engine.loaded, synced);
     });
-    testWidgets('Continue uses synced podcast position $synced before stream delivery', (tester) async {
-      final storage = await seed(MediaKind.podcast);
-      final db = _Db();
-      final engine = _Engine();
-      final handler = open(storage, engine, db);
-      await tester.pump();
-      db.values['podcast'] = synced;
-      await handler.playQueue([track(MediaKind.podcast).copyWith(resumePosition: saved)]);
-      await close(tester, handler);
-      expect(engine.loaded, synced);
-    });
+    testWidgets(
+      'Continue uses synced podcast position $synced before stream delivery',
+      (tester) async {
+        final storage = await seed(MediaKind.podcast);
+        final db = _Db();
+        final engine = _Engine();
+        final handler = open(storage, engine, db);
+        await tester.pump();
+        db.values['podcast'] = synced;
+        await handler.playQueue([
+          track(MediaKind.podcast).copyWith(resumePosition: saved),
+        ]);
+        await close(tester, handler);
+        expect(engine.loaded, synced);
+      },
+    );
   }
-  testWidgets('Continue Listening starts music at the saved queue offset', (tester) async {
+  testWidgets('Continue Listening starts music at the saved queue offset', (
+    tester,
+  ) async {
     final storage = await seed(MediaKind.music);
     final engine = _Engine();
     final handler = open(storage, engine);
     final session = storage.loadLastPlaybackState()!;
-    await handler.playQueue(session.queue,
-        initialIndex: session.currentIndex, startPosition: session.position);
+    await handler.playQueue(
+      session.queue,
+      initialIndex: session.currentIndex,
+      startPosition: session.position,
+    );
     await tester.pump();
     await close(tester, handler);
     expect(engine.currentIndex, 1);

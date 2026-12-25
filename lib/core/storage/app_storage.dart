@@ -1,24 +1,35 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../logging/app_logger.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../models/recommendation_exclusion.dart';
 import 'account_scope.dart';
 
-typedef SavedPlayback = ({List<AudioTrack> queue, int currentIndex, Duration position});
+typedef SavedPlayback = ({
+  List<AudioTrack> queue,
+  int currentIndex,
+  Duration position,
+});
 
 class AppStorage {
-  AppStorage(this._prefs, {FlutterSecureStorage? secureStorage, JellyfinSession? session})
-      : scope = AccountScope.of(session),
-        _credentials = _prefs.getString(_sessionKey),
-        _cachedSession = session,
-        _secureStorage = secureStorage ?? const FlutterSecureStorage();
+  AppStorage(
+    this._prefs, {
+    FlutterSecureStorage? secureStorage,
+    JellyfinSession? session,
+  }) : scope = AccountScope.of(session),
+       _credentials = _prefs.getString(_sessionKey),
+       _cachedSession = session,
+       _secureStorage = secureStorage ?? const FlutterSecureStorage();
 
   // Never retarget an existing object: late writes must stay in the old profile.
   final AccountScope scope;
@@ -53,7 +64,7 @@ class AppStorage {
     final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
     final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     final id = 'janthina-$hex';
-    _prefs.setString(_deviceIdKey, id);
+    unawaited(_prefs.setString(_deviceIdKey, id));
     return id;
   }
 
@@ -69,10 +80,12 @@ class AppStorage {
   String get _deletedPodcastsKey => scope.key('plugin_deleted_podcasts_v1');
   String get _adSkipDisabledFeedsKey => scope.key('ad_skip_disabled_feeds_v1');
   String get _followedArtistsKey => scope.key('followed_artists_v1');
-  String get _followedArtistsUpdatedAtKey => scope.key('followed_artists_updated_at_v1');
+  String get _followedArtistsUpdatedAtKey =>
+      scope.key('followed_artists_updated_at_v1');
   String get _dislikedTrackIdsKey => scope.key('disliked_track_ids_v1');
   String get _recentSearchQueriesKey => scope.key('recent_search_queries_v1');
-  String get _recentSearchSelectionsKey => scope.key('recent_search_selections_v1');
+  String get _recentSearchSelectionsKey =>
+      scope.key('recent_search_selections_v1');
   String get _pinnedItemsKey => scope.key('pinned_items_v1');
   String get _lastPlaybackStateKey => scope.key('last_playback_state_v1');
   String _continueKey(MediaKind kind) => scope.key('continue_${kind.name}_v1');
@@ -89,7 +102,12 @@ class AppStorage {
           final item = PinnedItem.fromJson(decoded);
           if (item.id.isNotEmpty) out.add(item);
         }
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'AppStorage loadPinnedItems decode failed: $e',
+          level: 'D',
+        );
+      }
     }
     return out;
   }
@@ -131,9 +149,14 @@ class AppStorage {
       return _cachedSettings = const AppSettings();
     }
     try {
-      return _cachedSettings =
-          AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-    } catch (_) {
+      return _cachedSettings = AppSettings.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+    } catch (e) {
+      AppLogger.instance.log(
+        'AppStorage loadSettings parse failed: $e',
+        level: 'W',
+      );
       return _cachedSettings = const AppSettings();
     }
   }
@@ -161,9 +184,9 @@ class AppStorage {
       _prefs.setInt(_lastFullWarmSyncKey, ms);
 
   ({String? musicId, String? audiobookId}) loadCachedLibraryIds() => (
-        musicId: _prefs.getString(_musicLibIdKey),
-        audiobookId: _prefs.getString(_audiobookLibIdKey),
-      );
+    musicId: _prefs.getString(_musicLibIdKey),
+    audiobookId: _prefs.getString(_audiobookLibIdKey),
+  );
 
   Future<void> saveCachedLibraryIds({
     String? musicId,
@@ -185,7 +208,11 @@ class AppStorage {
         jsonDecode(raw) as Map<String, dynamic>,
       );
       return data.isEmpty ? null : data;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AppStorage loadCachedHomeFeed parse failed: $e',
+        level: 'D',
+      );
       return null;
     }
   }
@@ -197,9 +224,13 @@ class AppStorage {
 
   // Download metadata only carries the primary artist. A changed set of
   // excluded credits makes older selections unsafe to reuse offline.
-  String get artistExclusionKey => (loadRecommendationExclusions()
-      .where((entry) => entry.kind == 'artist' || entry.kind == null)
-      .map((entry) => entry.id).toList()..sort()).join(':');
+  String get artistExclusionKey =>
+      (loadRecommendationExclusions()
+              .where((entry) => entry.kind == 'artist' || entry.kind == null)
+              .map((entry) => entry.id)
+              .toList()
+            ..sort())
+          .join(':');
 
   String _speedDialKey(String? mood) =>
       scope.key('speed_dial_v1.${mood ?? 'all'}');
@@ -209,9 +240,16 @@ class AppStorage {
     if (raw == null) return null;
     try {
       final entry = jsonDecode(raw) as Map<String, dynamic>;
-      if (entry['options'] != options || entry['artists'] != artistExclusionKey) return null;
+      if (entry['options'] != options ||
+          entry['artists'] != artistExclusionKey) {
+        return null;
+      }
       return entry['response'] as Map<String, dynamic>;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AppStorage loadCachedSpeedDial parse failed: $e',
+        level: 'D',
+      );
       return null;
     }
   }
@@ -221,11 +259,14 @@ class AppStorage {
     String options,
     Map<String, dynamic> response,
   ) async {
-    await _prefs.setString(_speedDialKey(mood), jsonEncode({
-      'artists': artistExclusionKey,
-      'options': options,
-      'response': response,
-    }));
+    await _prefs.setString(
+      _speedDialKey(mood),
+      jsonEncode({
+        'artists': artistExclusionKey,
+        'options': options,
+        'response': response,
+      }),
+    );
   }
 
   String get _mixCatalogCacheKey => scope.key('mix_catalog_v1');
@@ -239,7 +280,11 @@ class AppStorage {
           .whereType<Map<dynamic, dynamic>>()
           .map((m) => Map<String, dynamic>.from(m))
           .toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AppStorage loadCachedMixCatalog parse failed: $e',
+        level: 'D',
+      );
       return null;
     }
   }
@@ -261,7 +306,11 @@ class AppStorage {
           .whereType<Map<dynamic, dynamic>>()
           .map((m) => Map<String, dynamic>.from(m))
           .toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AppStorage loadCachedNewReleases parse failed: $e',
+        level: 'D',
+      );
       return null;
     }
   }
@@ -286,7 +335,11 @@ class AppStorage {
     try {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       return decoded.map((k, v) => MapEntry(k, (v as num).toInt()));
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AppStorage getDeletedPodcastTombstones parse failed: $e',
+        level: 'W',
+      );
       return {};
     }
   }
@@ -331,12 +384,15 @@ class AppStorage {
 
   /// Read credentials before opening *any* user database or starting background
   /// work. Unowned pre-profile data is deliberately not claimed by this login.
-  static Future<AppStorage> restore(SharedPreferences prefs,
-          {FlutterSecureStorage? secureStorage}) =>
-      _credentialsOp(() => _restore(prefs, secureStorage));
+  static Future<AppStorage> restore(
+    SharedPreferences prefs, {
+    FlutterSecureStorage? secureStorage,
+  }) => _credentialsOp(() => _restore(prefs, secureStorage));
 
   static Future<AppStorage> _restore(
-      SharedPreferences prefs, FlutterSecureStorage? secureStorage) async {
+    SharedPreferences prefs,
+    FlutterSecureStorage? secureStorage,
+  ) async {
     final secure = secureStorage ?? const FlutterSecureStorage();
     final guest = AppStorage(prefs, secureStorage: secure);
     final raw = prefs.getString(_sessionKey);
@@ -348,20 +404,31 @@ class AppStorage {
       final legacy = !map.containsKey('profile');
       if (!legacy && map['profile'] != owner.id) return guest;
       final key = legacy ? _accessTokenKey : owner.key(_accessTokenKey);
-      final token = await secure.read(key: key) ??
+      final token =
+          await secure.read(key: key) ??
           (legacy ? map['accessToken'] as String? : null);
       if (token == null || token.isEmpty) return guest;
       final session = JellyfinSession.fromJson({...map, 'accessToken': token});
-      final storage = AppStorage(prefs, secureStorage: secure, session: session);
+      final storage = AppStorage(
+        prefs,
+        secureStorage: secure,
+        session: session,
+      );
       if (legacy) {
         await storage._saveSession(session);
         try {
           await secure.delete(key: _accessTokenKey);
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.instance.log(
+            'AppStorage legacy token delete failed: $e',
+            level: 'D',
+          );
+        }
       }
       return storage;
-    } catch (_) {
+    } catch (e) {
       // Unavailable keychain or malformed metadata must not expose a profile.
+      AppLogger.instance.log('AppStorage restore failed: $e', level: 'W');
       return guest;
     }
   }
@@ -382,19 +449,27 @@ class AppStorage {
       _credentialsOp(() => _saveSession(session));
 
   Future<void> _saveSession(JellyfinSession session) async {
-    if (_revoked || _credentials != _prefs.getString(_sessionKey) ||
-        scope.id != AccountScope.of(session).id || session.accessToken.isEmpty) {
-      throw StateError('Cannot bind credentials to a stale or different profile');
+    if (_revoked ||
+        _credentials != _prefs.getString(_sessionKey) ||
+        scope.id != AccountScope.of(session).id ||
+        session.accessToken.isEmpty) {
+      throw StateError(
+        'Cannot bind credentials to a stale or different profile',
+      );
     }
     final rng = Random.secure();
     final raw = jsonEncode({
       ...session.toJson(),
       'accessToken': '',
       'profile': scope.id,
-      'login': base64Url.encode(List.generate(16, (_) => rng.nextInt(256))),
+      'login': base64Url.encode(
+        List<int>.generate(16, (_) => rng.nextInt(256)),
+      ),
     });
     await _secureStorage.write(
-        key: scope.key(_accessTokenKey), value: session.accessToken);
+      key: scope.key(_accessTokenKey),
+      value: session.accessToken,
+    );
     if (!await _prefs.setString(_sessionKey, raw)) {
       throw StateError('Could not persist this login');
     }
@@ -407,14 +482,20 @@ class AppStorage {
     _revoked = true;
     return _credentialsOp(() async {
       final raw = _prefs.getString(_sessionKey);
-      if (scope == AccountScope.device || raw == null || raw != _credentials ||
-          (jsonDecode(raw) as Map)['profile'] != scope.id) {
+      if (scope == AccountScope.device ||
+          raw == null ||
+          raw != _credentials ||
+          (jsonDecode(raw) as Map<String, dynamic>)['profile'] != scope.id) {
         return;
       }
       final cleared = await _prefs.remove(_sessionKey);
       try {
         await _secureStorage.delete(key: scope.key(_accessTokenKey));
-      } catch (_) {
+      } catch (e) {
+        AppLogger.instance.log(
+          'AppStorage clearSession token delete failed: $e',
+          level: 'W',
+        );
         if (!cleared) rethrow;
       }
     });
@@ -430,15 +511,21 @@ class AppStorage {
       final dbDir = Directory(p.join(support.parent.path, 'databases'));
       if (dbDir.existsSync()) {
         for (final suffix in ['', '-journal', '-wal', '-shm']) {
-          final file = File(p.join(dbDir.path, 'janthina_library_v1.db$suffix'));
+          final file = File(
+            p.join(dbDir.path, 'janthina_library_v1.db$suffix'),
+          );
           if (file.existsSync()) {
             await file.delete();
           }
         }
       }
       await _prefs.setBool(_legacyV1CleanedKey, true);
-    } catch (_) {
+    } catch (e) {
       // Non-fatal: retry next launch if needed.
+      AppLogger.instance.log(
+        'AppStorage cleanupLegacyArtifacts failed: $e',
+        level: 'D',
+      );
     }
   }
 
@@ -498,7 +585,12 @@ class AppStorage {
         final decoded = jsonDecode(raw) as Map<String, dynamic>;
         final item = RecentSearchSelection.fromJson(decoded);
         if (item.id.isNotEmpty) out.add(item);
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'AppStorage loadRecentSearchSelections parse failed: $e',
+          level: 'D',
+        );
+      }
     }
     return out;
   }
@@ -538,10 +630,14 @@ class AppStorage {
 
   Set<RecommendationExclusion> loadRecommendationExclusions() {
     final entries = <RecommendationExclusion>{};
-    for (final value in _prefs.getStringList(_excludedRecsKey) ?? const <String>[]) {
+    for (final value
+        in _prefs.getStringList(_excludedRecsKey) ?? const <String>[]) {
       // Legacy values are bare IDs, with no way to reconstruct their kind.
       final parts = value.split(':');
-      final entry = parseExclusion(parts.last, parts.length == 1 ? null : parts.first);
+      final entry = parseExclusion(
+        parts.last,
+        parts.length == 1 ? null : parts.first,
+      );
       if (entry != null) entries.add(entry);
     }
     return entries;
@@ -556,10 +652,11 @@ class AppStorage {
     }
   }
 
-  Future<void> saveRecommendationExclusions(Set<RecommendationExclusion> entries) =>
-      saveExcludedRecommendationIds({
-        for (final e in entries) e.kind == null ? e.id : '${e.kind}:${e.id}',
-      });
+  Future<void> saveRecommendationExclusions(
+    Set<RecommendationExclusion> entries,
+  ) => saveExcludedRecommendationIds({
+    for (final e in entries) e.kind == null ? e.id : '${e.kind}:${e.id}',
+  });
 
   List<Map<String, dynamic>> loadPendingTelemetryEvents() {
     final raw = _prefs.getStringList(_telemetryQueueKey) ?? const [];
@@ -568,7 +665,12 @@ class AppStorage {
       try {
         final d = jsonDecode(s);
         if (d is Map<String, dynamic>) out.add(d);
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'AppStorage loadPendingTelemetryEvents parse failed: $e',
+          level: 'D',
+        );
+      }
     }
     return out;
   }
@@ -579,12 +681,14 @@ class AppStorage {
     String? payloadJson,
   }) async {
     final list = _prefs.getStringList(_telemetryQueueKey)?.toList() ?? [];
-    list.add(jsonEncode({
-      'eventType': eventType,
-      'itemId': itemId,
-      'payloadJson': payloadJson,
-      'createdAt': DateTime.now().millisecondsSinceEpoch,
-    }));
+    list.add(
+      jsonEncode({
+        'eventType': eventType,
+        'itemId': itemId,
+        'payloadJson': payloadJson,
+        'createdAt': DateTime.now().millisecondsSinceEpoch,
+      }),
+    );
     if (list.length > 200) {
       list.removeRange(0, list.length - 200);
     }
@@ -601,10 +705,18 @@ class AppStorage {
       final url = data[field] as String?;
       if (url == null) continue;
       final uri = Uri.tryParse(url);
-      if (uri == null || uri.userInfo.isNotEmpty || uri.queryParameters.keys.any(
-        (key) => const {'api_key', 'apikey', 'access_token', 'token', 'x-emby-token', 'authorization'}
-            .contains(key.toLowerCase()),
-      )) {
+      if (uri == null ||
+          uri.userInfo.isNotEmpty ||
+          uri.queryParameters.keys.any(
+            (key) => const {
+              'api_key',
+              'apikey',
+              'access_token',
+              'token',
+              'x-emby-token',
+              'authorization',
+            }.contains(key.toLowerCase()),
+          )) {
         data.remove(field);
       }
     }
@@ -666,9 +778,13 @@ class AppStorage {
     if (raw == null || raw.isEmpty) return const [];
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return const [];
+      if (decoded is! List<dynamic>) return const [];
       return decoded.whereType<Map<String, dynamic>>().toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AppStorage _loadRawRecentMusicQueues parse failed: $e',
+        level: 'D',
+      );
       return const [];
     }
   }
@@ -678,14 +794,16 @@ class AppStorage {
     for (final map in _loadRawRecentMusicQueues()) {
       try {
         final qRaw = map['queue'];
-        if (qRaw is! List || qRaw.isEmpty) continue;
+        if (qRaw is! List<dynamic> || qRaw.isEmpty) continue;
         final parsed = <AudioTrack>[
           for (final item in qRaw)
             if (item is Map<String, dynamic>) AudioTrack.fromJson(item),
         ];
         if (parsed.isEmpty) continue;
-        final idx = ((map['currentIndex'] as num?)?.toInt() ?? 0)
-            .clamp(0, parsed.length - 1);
+        final idx = ((map['currentIndex'] as num?)?.toInt() ?? 0).clamp(
+          0,
+          parsed.length - 1,
+        );
         final posMs = (map['positionMs'] as num?)?.toInt() ?? 0;
         final updatedAtMs = (map['updatedAtMs'] as num?)?.toInt() ?? 0;
         out.add((
@@ -696,12 +814,18 @@ class AppStorage {
           ),
           updatedAtMs: updatedAtMs,
         ));
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'AppStorage loadRecentMusicQueues item parse failed: $e',
+          level: 'D',
+        );
+      }
     }
     return out;
   }
 
-  SavedPlayback? loadLastPlaybackState() => _loadPlayback(_lastPlaybackStateKey);
+  SavedPlayback? loadLastPlaybackState() =>
+      _loadPlayback(_lastPlaybackStateKey);
 
   Future<void> clearContinueListening(MediaKind kind, String trackId) async {
     // Check both pointers before yielding: another queue may already be active.
@@ -719,7 +843,9 @@ class AppStorage {
       final filtered = recent.where((entry) {
         final qRaw = entry['queue'];
         final idx = (entry['currentIndex'] as num?)?.toInt() ?? 0;
-        if (qRaw is! List || idx < 0 || idx >= qRaw.length) return true;
+        if (qRaw is! List<dynamic> || idx < 0 || idx >= qRaw.length) {
+          return true;
+        }
         final item = qRaw[idx];
         if (item is! Map<String, dynamic>) return true;
         return item['id'] != trackId;
@@ -743,7 +869,8 @@ class AppStorage {
     final saved = _loadPlayback(_continueKey(kind));
     if (saved == null) return null;
     final track = saved.queue[saved.currentIndex];
-    if (track.kind != kind || track.id.isEmpty ||
+    if (track.kind != kind ||
+        track.id.isEmpty ||
         (track.duration > Duration.zero && saved.position >= track.duration)) {
       return null;
     }
@@ -763,7 +890,11 @@ class AppStorage {
         for (final e in decoded.entries)
           if (e.value is String) e.key: e.value as String,
       };
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AppStorage loadLibrarySorts parse failed: $e',
+        level: 'D',
+      );
       return {};
     }
   }
@@ -784,7 +915,11 @@ class AppStorage {
         for (final e in decoded.entries)
           if (e.value is bool) e.key: e.value as bool,
       };
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AppStorage loadLibraryGridModes parse failed: $e',
+        level: 'D',
+      );
       return {};
     }
   }
@@ -802,7 +937,7 @@ class AppStorage {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return null;
       final qRaw = decoded['queue'];
-      if (qRaw is! List || qRaw.isEmpty) return null;
+      if (qRaw is! List<dynamic> || qRaw.isEmpty) return null;
       final parsed = <AudioTrack>[];
       for (final item in qRaw) {
         if (item is Map<String, dynamic>) {
@@ -810,15 +945,21 @@ class AppStorage {
         }
       }
       if (parsed.isEmpty) return null;
-      final idx =
-          ((decoded['currentIndex'] as num?)?.toInt() ?? 0).clamp(0, parsed.length - 1);
+      final idx = ((decoded['currentIndex'] as num?)?.toInt() ?? 0).clamp(
+        0,
+        parsed.length - 1,
+      );
       final posMs = (decoded['positionMs'] as num?)?.toInt() ?? 0;
       return (
         queue: parsed,
         currentIndex: idx,
         position: Duration(milliseconds: posMs < 0 ? 0 : posMs),
       );
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AppStorage _loadPlayback parse failed: $e',
+        level: 'D',
+      );
       return null;
     }
   }

@@ -7,12 +7,21 @@ import 'package:janthina/core/storage/library_db.dart';
 
 void main() {
   group('AdSkipService pure helpers', () {
-    test('cosineSimilarity handles identical, orthogonal, and empty vectors', () {
-      expect(AdSkipService.cosineSimilarity([1, 2, 3], [1, 2, 3]), closeTo(1.0, 1e-6));
-      expect(AdSkipService.cosineSimilarity([1, 0, 0], [0, 1, 0]), closeTo(0.0, 1e-6));
-      expect(AdSkipService.cosineSimilarity([], []), 0.0);
-      expect(AdSkipService.cosineSimilarity([0, 0], [1, 1]), 0.0);
-    });
+    test(
+      'cosineSimilarity handles identical, orthogonal, and empty vectors',
+      () {
+        expect(
+          AdSkipService.cosineSimilarity([1, 2, 3], [1, 2, 3]),
+          closeTo(1.0, 1e-6),
+        );
+        expect(
+          AdSkipService.cosineSimilarity([1, 0, 0], [0, 1, 0]),
+          closeTo(0.0, 1e-6),
+        );
+        expect(AdSkipService.cosineSimilarity([], []), 0.0);
+        expect(AdSkipService.cosineSimilarity([0, 0], [1, 1]), 0.0);
+      },
+    );
 
     test('parseGeminiAdJson parses clean and markdown-fenced JSON and drops short spans', () {
       const raw = '''
@@ -24,7 +33,10 @@ void main() {
 ]
 ```
 ''';
-      final parsed = AdSkipService.parseGeminiAdJson(raw, maxDurationMs: 300000);
+      final parsed = AdSkipService.parseGeminiAdJson(
+        raw,
+        maxDurationMs: 300000,
+      );
       expect(parsed.length, 2);
       expect(parsed[0].startMs, 12000);
       expect(parsed[0].endMs, 55000);
@@ -34,8 +46,14 @@ void main() {
     });
 
     test('parseGeminiAdJson returns empty on malformed output', () {
-      expect(AdSkipService.parseGeminiAdJson('no json here', maxDurationMs: 60000), isEmpty);
-      expect(AdSkipService.parseGeminiAdJson('[invalid]', maxDurationMs: 60000), isEmpty);
+      expect(
+        AdSkipService.parseGeminiAdJson('no json here', maxDurationMs: 60000),
+        isEmpty,
+      );
+      expect(
+        AdSkipService.parseGeminiAdJson('[invalid]', maxDurationMs: 60000),
+        isEmpty,
+      );
     });
 
     test('mergeAdRanges merges overlapping and nearby ranges', () {
@@ -51,60 +69,64 @@ void main() {
       expect(merged[1].startMs, 120000);
     });
 
-    test('detectHeuristicAdRanges catches sponsor phrases in transcript cues', () {
-      const cues = [
-        TranscriptCue(
-          startTime: Duration(seconds: 5),
-          text: 'Welcome back to the show everyone.',
-        ),
-        TranscriptCue(
-          startTime: Duration(seconds: 60),
-          text: 'This episode is brought to you by NordVPN, use code JANTHINA.',
-        ),
-      ];
-      final hits = AdSkipService.detectHeuristicAdRanges(cues);
-      expect(hits.length, 1);
-      expect(hits.first.startMs, 60000);
-      expect(hits.first.source, 'heuristic');
-    });
-
-    test('buildFewShotPrompt includes confirmed and false-positive examples', () {
-      final prompt = AdSkipService.buildFewShotPrompt(
-        cues: const [
+    test(
+      'detectHeuristicAdRanges catches sponsor phrases in transcript cues',
+      () {
+        const cues = [
           TranscriptCue(
-            startTime: Duration.zero,
-            text: 'Hello listeners',
+            startTime: Duration(seconds: 5),
+            text: 'Welcome back to the show everyone.',
           ),
-        ],
-        confirmedExamples: const [
-          PodcastAdExample(
-            id: '1',
-            feedUrl: 'https://example.com/feed',
-            episodeId: 'ep1',
-            isAd: true,
-            snippet: 'Sponsored by Acme',
-            startMs: 10000,
-            endMs: 40000,
-            createdAt: 0,
+          TranscriptCue(
+            startTime: Duration(seconds: 60),
+            text:
+                'This episode is brought to you by NordVPN, use code JANTHINA.',
           ),
-        ],
-        falsePositiveExamples: const [
-          PodcastAdExample(
-            id: '2',
-            feedUrl: 'https://example.com/feed',
-            episodeId: 'ep1',
-            isAd: false,
-            snippet: 'Host joking about coffee',
-            startMs: 60000,
-            endMs: 80000,
-            createdAt: 0,
-          ),
-        ],
-      );
-      expect(prompt, contains('AD: "Sponsored by Acme"'));
-      expect(prompt, contains('NOT_AD: "Host joking about coffee"'));
-      expect(prompt, contains('[0] Hello listeners'));
-    });
+        ];
+        final hits = AdSkipService.detectHeuristicAdRanges(cues);
+        expect(hits.length, 1);
+        expect(hits.first.startMs, 60000);
+        expect(hits.first.source, 'heuristic');
+      },
+    );
+
+    test(
+      'buildFewShotPrompt includes confirmed and false-positive examples',
+      () {
+        final prompt = AdSkipService.buildFewShotPrompt(
+          cues: const [
+            TranscriptCue(startTime: Duration.zero, text: 'Hello listeners'),
+          ],
+          confirmedExamples: const [
+            PodcastAdExample(
+              id: '1',
+              feedUrl: 'https://example.com/feed',
+              episodeId: 'ep1',
+              isAd: true,
+              snippet: 'Sponsored by Acme',
+              startMs: 10000,
+              endMs: 40000,
+              createdAt: 0,
+            ),
+          ],
+          falsePositiveExamples: const [
+            PodcastAdExample(
+              id: '2',
+              feedUrl: 'https://example.com/feed',
+              episodeId: 'ep1',
+              isAd: false,
+              snippet: 'Host joking about coffee',
+              startMs: 60000,
+              endMs: 80000,
+              createdAt: 0,
+            ),
+          ],
+        );
+        expect(prompt, contains('AD: "Sponsored by Acme"'));
+        expect(prompt, contains('NOT_AD: "Host joking about coffee"'));
+        expect(prompt, contains('[0] Hello listeners'));
+      },
+    );
 
     test('extractSponsorsFromShowNotes parses LINUX Unplugged sponsor block and stops at Links', () {
       const notes = '''
@@ -122,25 +144,28 @@ Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
       expect(sponsors, equals(['Managed Nebula', 'Quince']));
     });
 
-    test('detectTranscriptGapAds catches spoken DAI gaps and ignores silence', () {
-      const cues = [
-        TranscriptCue(startTime: Duration(seconds: 40), text: 'Welcome'),
-        TranscriptCue(startTime: Duration(seconds: 50), text: 'Topic one'),
-        TranscriptCue(startTime: Duration(seconds: 100), text: 'Topic two'),
-      ];
-      // 24 x 5s buckets (0..120s). Pre-roll 0-40s has speech (0.06).
-      // Mid-roll gap 58-100s is silent (0.005) so should NOT trigger.
-      final rms = List<double>.generate(24, (b) => b < 8 ? 0.06 : 0.005);
-      final hits = AdSkipService.detectTranscriptGapAds(
-        cues: cues,
-        rmsPer5Sec: rms,
-        durationMs: 120000,
-      );
-      expect(hits.length, 1);
-      expect(hits.first.startMs, 0);
-      expect(hits.first.endMs, 40000);
-      expect(hits.first.source, 'transcript_gap');
-    });
+    test(
+      'detectTranscriptGapAds catches spoken DAI gaps and ignores silence',
+      () {
+        const cues = [
+          TranscriptCue(startTime: Duration(seconds: 40), text: 'Welcome'),
+          TranscriptCue(startTime: Duration(seconds: 50), text: 'Topic one'),
+          TranscriptCue(startTime: Duration(seconds: 100), text: 'Topic two'),
+        ];
+        // 24 x 5s buckets (0..120s). Pre-roll 0-40s has speech (0.06).
+        // Mid-roll gap 58-100s is silent (0.005) so should NOT trigger.
+        final rms = List<double>.generate(24, (b) => b < 8 ? 0.06 : 0.005);
+        final hits = AdSkipService.detectTranscriptGapAds(
+          cues: cues,
+          rmsPer5Sec: rms,
+          durationMs: 120000,
+        );
+        expect(hits.length, 1);
+        expect(hits.first.startMs, 0);
+        expect(hits.first.endMs, 40000);
+        expect(hits.first.source, 'transcript_gap');
+      },
+    );
 
     test('buildCandidateChunks splits long transcripts and keeps intro/sponsor/outro', () {
       final cues = List<TranscriptCue>.generate(
@@ -166,30 +191,35 @@ Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
       );
     });
 
-    test('buildCandidateChunks overlaps trailing cues across consecutive chunks', () {
-      final cues = List<TranscriptCue>.generate(
-        40,
-        (i) => TranscriptCue(
-          startTime: Duration(seconds: i * 10),
-          text: 'Cue $i ${'word ' * 35}',
-        ),
-      );
-      final chunks = AdSkipService.buildCandidateChunks(
-        cues,
-        maxChunkChars: 1200,
-        overlapChars: 400,
-        maxChunks: 20,
-      );
-      expect(chunks.length, greaterThanOrEqualTo(2));
-      for (var i = 0; i < chunks.length - 1; i++) {
-        final tail = chunks[i].last;
-        expect(
-          chunks[i + 1].any((c) => c.startTime == tail.startTime && c.text == tail.text),
-          isTrue,
-          reason: 'Chunk ${i + 1} should overlap tail cue of chunk $i',
+    test(
+      'buildCandidateChunks overlaps trailing cues across consecutive chunks',
+      () {
+        final cues = List<TranscriptCue>.generate(
+          40,
+          (i) => TranscriptCue(
+            startTime: Duration(seconds: i * 10),
+            text: 'Cue $i ${'word ' * 35}',
+          ),
         );
-      }
-    });
+        final chunks = AdSkipService.buildCandidateChunks(
+          cues,
+          maxChunkChars: 1200,
+          overlapChars: 400,
+          maxChunks: 20,
+        );
+        expect(chunks.length, greaterThanOrEqualTo(2));
+        for (var i = 0; i < chunks.length - 1; i++) {
+          final tail = chunks[i].last;
+          expect(
+            chunks[i + 1].any(
+              (c) => c.startTime == tail.startTime && c.text == tail.text,
+            ),
+            isTrue,
+            reason: 'Chunk ${i + 1} should overlap tail cue of chunk $i',
+          );
+        }
+      },
+    );
 
     test('matchAnchorToRss matches fuzzy speech and rejects unmatched DAI ads', () {
       const cues = [
@@ -232,11 +262,18 @@ Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
       ];
       const anchors = [
         AnchorMatch(audioMs: 55000, rssMs: 10000, score: 0.8), // +45s pre-roll
-        AnchorMatch(audioMs: 735000, rssMs: 600000, score: 0.8), // +135s after mid-roll (+90s)
+        AnchorMatch(
+          audioMs: 735000,
+          rssMs: 600000,
+          score: 0.8,
+        ), // +135s after mid-roll (+90s)
       ];
       final remapped = AdSkipService.remapRssCues(cues, anchors);
       expect(remapped[0].startTime.inMilliseconds, 55000); // +45s
-      expect(remapped[1].startTime.inMilliseconds, 145000); // +45s (before midpoint)
+      expect(
+        remapped[1].startTime.inMilliseconds,
+        145000,
+      ); // +45s (before midpoint)
       expect(remapped[2].startTime.inMilliseconds, 735000); // +135s
       expect(remapped[3].startTime.inMilliseconds, 835000); // +135s
     });
@@ -244,14 +281,32 @@ Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
     test('remapRssCues handles long pre-roll boundary anchor and mid-roll DAI edges', () {
       const cues = [
         TranscriptCue(startTime: Duration.zero, text: 'Show start'),
-        TranscriptCue(startTime: Duration(seconds: 100), text: 'Before mid-roll'),
-        TranscriptCue(startTime: Duration(seconds: 800), text: 'Right before break'),
+        TranscriptCue(
+          startTime: Duration(seconds: 100),
+          text: 'Before mid-roll',
+        ),
+        TranscriptCue(
+          startTime: Duration(seconds: 800),
+          text: 'Right before break',
+        ),
         TranscriptCue(startTime: Duration(seconds: 900), text: 'After break'),
       ];
       const anchors = [
-        AnchorMatch(audioMs: 165000, rssMs: 0, score: 1.0), // +165s long pre-roll
-        AnchorMatch(audioMs: 1015000, rssMs: 850000, score: 1.0), // pre-edge (+165s)
-        AnchorMatch(audioMs: 1103000, rssMs: 850000, score: 1.0), // post-edge (+253s)
+        AnchorMatch(
+          audioMs: 165000,
+          rssMs: 0,
+          score: 1.0,
+        ), // +165s long pre-roll
+        AnchorMatch(
+          audioMs: 1015000,
+          rssMs: 850000,
+          score: 1.0,
+        ), // pre-edge (+165s)
+        AnchorMatch(
+          audioMs: 1103000,
+          rssMs: 850000,
+          score: 1.0,
+        ), // post-edge (+253s)
       ];
       final remapped = AdSkipService.remapRssCues(cues, anchors);
       expect(remapped[0].startTime.inMilliseconds, 165000);
@@ -270,13 +325,17 @@ Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
       final decoded = AdSkipService.decodeAnchors(encoded);
       expect(decoded.length, 3);
       expect(
-        AdSkipService.remapTimestamp(const Duration(seconds: 60), decoded)
-            .inMilliseconds,
+        AdSkipService.remapTimestamp(
+          const Duration(seconds: 60),
+          decoded,
+        ).inMilliseconds,
         225000,
       );
       expect(
-        AdSkipService.remapTimestamp(const Duration(seconds: 900), decoded)
-            .inMilliseconds,
+        AdSkipService.remapTimestamp(
+          const Duration(seconds: 900),
+          decoded,
+        ).inMilliseconds,
         1152999,
       );
       expect(AdSkipService.decodeAnchors('45s:+45s'), isEmpty);
@@ -351,10 +410,7 @@ Support LINUX Unplugged (https://jupitersignal.memberful.com/checkout)
       expect(fps.first.hitCount, 2);
 
       await libraryDb.upsertShowPrior(
-        PodcastShowPriorsCompanion.insert(
-          feedUrl: 'feed1',
-          updatedAt: 1,
-        ),
+        PodcastShowPriorsCompanion.insert(feedUrl: 'feed1', updatedAt: 1),
       );
       expect((await libraryDb.getShowPrior('feed1'))?.feedUrl, 'feed1');
 

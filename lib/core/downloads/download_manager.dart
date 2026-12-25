@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:background_downloader/background_downloader.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
 import '../api/stream_resolver.dart';
 import '../logging/app_logger.dart';
 import '../models/media_models.dart';
@@ -48,36 +50,36 @@ class DownloadedItem {
   final bool isSmart;
 
   AudioTrack toAudioTrack() => AudioTrack(
-        id: trackId,
-        title: title,
-        artist: artist,
-        album: album,
-        albumId: albumId,
-        artistId: artistId,
-        source: kind == MediaKind.podcast
-            ? MediaSource.podcast
-            : MediaSource.jellyfin,
-        artworkUrl: artworkUrl,
-        duration: Duration(milliseconds: durationMs),
-        kind: kind,
-      );
+    id: trackId,
+    title: title,
+    artist: artist,
+    album: album,
+    albumId: albumId,
+    artistId: artistId,
+    source: kind == MediaKind.podcast
+        ? MediaSource.podcast
+        : MediaSource.jellyfin,
+    artworkUrl: artworkUrl,
+    duration: Duration(milliseconds: durationMs),
+    kind: kind,
+  );
 
   Map<String, dynamic> toJson() => {
-        'trackId': trackId,
-        'title': title,
-        'artist': artist,
-        'album': album,
-        'albumId': albumId,
-        'artistId': artistId,
-        'artworkUrl': artworkUrl,
-        'localPath': localPath,
-        'relativePath': relativePath,
-        'sizeBytes': sizeBytes,
-        'kind': kind.name,
-        'durationMs': durationMs,
-        'downloadedAt': downloadedAt.toIso8601String(),
-        'isSmart': isSmart,
-      };
+    'trackId': trackId,
+    'title': title,
+    'artist': artist,
+    'album': album,
+    'albumId': albumId,
+    'artistId': artistId,
+    'artworkUrl': artworkUrl,
+    'localPath': localPath,
+    'relativePath': relativePath,
+    'sizeBytes': sizeBytes,
+    'kind': kind.name,
+    'durationMs': durationMs,
+    'downloadedAt': downloadedAt.toIso8601String(),
+    'isSmart': isSmart,
+  };
 
   factory DownloadedItem.fromJson(Map<String, dynamic> json) {
     final abs = (json['localPath'] as String?) ?? '';
@@ -98,7 +100,8 @@ class DownloadedItem {
         orElse: () => MediaKind.music,
       ),
       durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
-      downloadedAt: DateTime.tryParse(json['downloadedAt'] as String? ?? '') ??
+      downloadedAt:
+          DateTime.tryParse(json['downloadedAt'] as String? ?? '') ??
           DateTime.now(),
       isSmart: (json['isSmart'] as bool?) ?? false,
     );
@@ -106,10 +109,7 @@ class DownloadedItem {
 }
 
 class DownloadsState {
-  const DownloadsState({
-    this.items = const {},
-    this.progress = const {},
-  });
+  const DownloadsState({this.items = const {}, this.progress = const {}});
 
   final Map<String, DownloadedItem> items;
   final Map<String, double> progress;
@@ -138,7 +138,7 @@ class DownloadManager {
 
   final AccountScope scope;
   bool _detached = false;
-  bool _registered = false;
+  final bool _registered = false;
 
   Future<void> detach() async {
     if (_detached) return;
@@ -147,7 +147,10 @@ class DownloadManager {
       FileDownloader().unregisterCallbacks(callback: _onTaskStatus);
       FileDownloader().unregisterCallbacks(callback: _onTaskProgress);
     }
-    final tasks = {..._inFlight.keys, ...progress.keys}.map(scope.taskId).toList();
+    final tasks = {
+      ..._inFlight.keys,
+      ...progress.keys,
+    }.map(scope.taskId).toList();
     for (final pending in _inFlight.values) {
       pending.complete();
     }
@@ -157,8 +160,12 @@ class DownloadManager {
     if (tasks.isNotEmpty) {
       try {
         await FileDownloader().cancelTasksWithIds(tasks);
-      } catch (_) {
+      } catch (e) {
         // A late completion can only be reconciled by its owning profile.
+        AppLogger.instance.log(
+          'Download cancelTasksWithIds failed: $e',
+          level: 'D',
+        );
       }
     }
   }
@@ -186,7 +193,8 @@ class DownloadManager {
 
   DownloadsState get state => stateNotifier.value;
   Map<String, double> get progress => progressNotifier.value;
-  void Function(DownloadedItem item, String localPath)? onPodcastDownloadCompleted;
+  void Function(DownloadedItem item, String localPath)?
+  onPodcastDownloadCompleted;
 
   @visibleForTesting
   DownloadManager.forTesting(
@@ -343,8 +351,15 @@ class DownloadManager {
         _finalizeFromMeta(meta).then((_) async {
           if (_detached) return;
           try {
-            await FileDownloader().database.deleteRecordWithId(update.task.taskId);
-          } catch (_) {}
+            await FileDownloader().database.deleteRecordWithId(
+              update.task.taskId,
+            );
+          } catch (e) {
+            AppLogger.instance.log(
+              'Download database deleteRecordWithId failed: $e',
+              level: 'D',
+            );
+          }
           _inFlight.remove(trackId)?.complete();
         }),
       );
@@ -356,14 +371,26 @@ class DownloadManager {
       if (relPath != null) {
         final f = File(p.join(_docsDirPath, relPath));
         if (f.existsSync()) {
-          unawaited(f.delete().catchError((_) => f));
+          unawaited(
+            f.delete().catchError((Object e) {
+              AppLogger.instance.log(
+                'Download failed partial delete failed: $e',
+                level: 'D',
+              );
+              return f;
+            }),
+          );
         }
       }
       unawaited(
-        FileDownloader()
-            .database
+        FileDownloader().database
             .deleteRecordWithId(update.task.taskId)
-            .catchError((_) {}),
+            .catchError((Object e) {
+              AppLogger.instance.log(
+                'Download database cleanup failed: $e',
+                level: 'D',
+              );
+            }),
       );
       _inFlight.remove(trackId)?.complete();
     }
@@ -470,15 +497,14 @@ class DownloadManager {
     int maxCapMb = 2048,
     bool isSmart = false,
   }) async {
-    if (_detached || state.isDownloaded(track.id) ||
+    if (_detached ||
+        state.isDownloaded(track.id) ||
         progressNotifier.value.containsKey(track.id)) {
       return;
     }
 
-    final resolved = streamResolver?.resolve(
-          track,
-          target: StreamTarget.download,
-        ) ??
+    final resolved =
+        streamResolver?.resolve(track, target: StreamTarget.download) ??
         ResolvedStream(url: track.externalUrl ?? '');
     if (resolved.url.isEmpty) {
       debugPrint('No download URL resolved for ${track.title}');
@@ -540,26 +566,32 @@ class DownloadManager {
     } on DioException catch (e) {
       if (_detached) return;
       if (e.type != DioExceptionType.cancel) {
-        AppLogger.instance.log(
-          'Download failed for ${track.title}: $e',
-        );
+        AppLogger.instance.log('Download failed for ${track.title}: $e');
       }
       _clearProgress(track.id);
       if (partFile.existsSync()) {
         try {
           await partFile.delete();
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.instance.log(
+            'Download part cleanup failed after DioException: $e',
+            level: 'D',
+          );
+        }
       }
     } catch (e) {
       if (_detached) return;
-      AppLogger.instance.log(
-        'Download failed for ${track.title}: $e',
-      );
+      AppLogger.instance.log('Download failed for ${track.title}: $e');
       _clearProgress(track.id);
       if (partFile.existsSync()) {
         try {
           await partFile.delete();
-        } catch (_) {}
+        } catch (delErr) {
+          AppLogger.instance.log(
+            'Download part cleanup failed: $delErr',
+            level: 'D',
+          );
+        }
       }
     } finally {
       _cancelTokens.remove(track.id);
@@ -596,12 +628,22 @@ class DownloadManager {
     _cancelTokens.remove(trackId)?.cancel('Cancelled by user');
     try {
       await FileDownloader().cancelTaskWithId(scope.taskId(trackId));
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log(
+        'cancelDownload cancelTaskWithId failed: $e',
+        level: 'D',
+      );
+    }
     _clearProgress(trackId);
     _inFlight.remove(trackId)?.complete();
     try {
       await FileDownloader().database.deleteRecordWithId(scope.taskId(trackId));
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log(
+        'cancelDownload deleteRecordWithId failed: $e',
+        level: 'D',
+      );
+    }
   }
 
   Future<void> cancelDownloads(Iterable<String> trackIds) async {

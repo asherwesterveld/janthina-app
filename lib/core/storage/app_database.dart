@@ -87,7 +87,8 @@ class Podcasts extends Table {
   TextColumn get artworkUrl => text().nullable()();
   TextColumn get description => text().nullable()();
   BoolColumn get autoDownload => boolean().withDefault(const Constant(false))();
-  BoolColumn get autoAddToInbox => boolean().withDefault(const Constant(true))();
+  BoolColumn get autoAddToInbox =>
+      boolean().withDefault(const Constant(true))();
   RealColumn get defaultSpeed => real().withDefault(const Constant(1.0))();
   TextColumn get etag => text().nullable()();
   TextColumn get lastModified => text().nullable()();
@@ -257,8 +258,10 @@ class PodcastShowPriors extends Table {
   IntColumn get avgIntroMs => integer().withDefault(const Constant(0))();
   IntColumn get avgOutroMs => integer().withDefault(const Constant(0))();
   TextColumn get adZonesJson => text().withDefault(const Constant('[]'))();
-  IntColumn get musicBoundaryCount => integer().withDefault(const Constant(0))();
-  IntColumn get silenceBoundaryCount => integer().withDefault(const Constant(0))();
+  IntColumn get musicBoundaryCount =>
+      integer().withDefault(const Constant(0))();
+  IntColumn get silenceBoundaryCount =>
+      integer().withDefault(const Constant(0))();
   IntColumn get sampleCount => integer().withDefault(const Constant(0))();
   IntColumn get updatedAt => integer()();
 
@@ -309,7 +312,7 @@ class PendingMutations extends Table {
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
-      : super(executor ?? driftDatabase(name: 'janthina_library'));
+    : super(executor ?? driftDatabase(name: 'janthina_library'));
 
   AppDatabase.named(String name) : super(driftDatabase(name: name));
 
@@ -318,46 +321,46 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) => m.createAll(),
-        onUpgrade: (m, from, to) => transaction(() async {
-          if (from < 2) {
-            await m.addColumn(podcasts, podcasts.etag);
-            await m.addColumn(podcasts, podcasts.lastModified);
-            await m.createTable(podcastEpisodes);
-          }
-          if (from < 3) {
-            await m.addColumn(podcasts, podcasts.lastRefreshedAt);
-            await migrateLegacyPodcastIds(this);
-          }
-          if (from < 4) {
-            await m.createIndex(idxAlbumsKindTitle);
-            await m.createIndex(idxTracksAlbum);
-            await m.createIndex(idxTracksKindTitle);
-            await m.createIndex(idxPodEpFeedPub);
-            await m.createIndex(idxBookmarksTrack);
-          }
-          if (from < 5) {
-            await m.createTable(dislikedTracks);
-            await m.createTable(followedArtists);
-            await m.createTable(pinnedItemsTable);
-          }
-          if (from < 6) {
-            await m.createTable(podcastAdSegments);
-            await m.createTable(podcastAdExamples);
-            await m.createTable(podcastAdFingerprints);
-            await m.createTable(podcastShowPriors);
-            await m.createIndex(idxAdSegmentsEpisode);
-            await m.createIndex(idxAdExamplesFeed);
-          }
-          if (from < 7) {
-            await m.createTable(podcastLocalTranscripts);
-          }
-          if (from < 8) {
-            await m.createTable(pendingMutations);
-          }
-          // Commit the version alongside the data, even if the process exits
-          // before Drift records the successful upgrade after this callback.
-          await customStatement('PRAGMA user_version = $to');
-        }),
-      );
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) => transaction(() async {
+      if (from < 2) {
+        await m.addColumn(podcasts, podcasts.etag);
+        await m.addColumn(podcasts, podcasts.lastModified);
+        await m.createTable(podcastEpisodes);
+      }
+      if (from < 3) {
+        await m.addColumn(podcasts, podcasts.lastRefreshedAt);
+        await migrateLegacyPodcastIds(this);
+      }
+      if (from < 4) {
+        await m.createIndex(idxAlbumsKindTitle);
+        await m.createIndex(idxTracksAlbum);
+        await m.createIndex(idxTracksKindTitle);
+        await m.createIndex(idxPodEpFeedPub);
+        await m.createIndex(idxBookmarksTrack);
+      }
+      if (from < 5) {
+        await m.createTable(dislikedTracks);
+        await m.createTable(followedArtists);
+        await m.createTable(pinnedItemsTable);
+      }
+      if (from < 6) {
+        await m.createTable(podcastAdSegments);
+        await m.createTable(podcastAdExamples);
+        await m.createTable(podcastAdFingerprints);
+        await m.createTable(podcastShowPriors);
+        await m.createIndex(idxAdSegmentsEpisode);
+        await m.createIndex(idxAdExamplesFeed);
+      }
+      if (from < 7) {
+        await m.createTable(podcastLocalTranscripts);
+      }
+      if (from < 8) {
+        await m.createTable(pendingMutations);
+      }
+      // Commit the version alongside the data, even if the process exits
+      // before Drift records the successful upgrade after this callback.
+      await customStatement('PRAGMA user_version = $to');
+    }),
+  );
 }

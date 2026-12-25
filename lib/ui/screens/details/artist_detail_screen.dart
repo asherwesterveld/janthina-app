@@ -1,9 +1,13 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/discovery/discovery_service.dart';
+import '../../../core/logging/app_logger.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../l10n/l10n.dart';
 import '../../theme/adaptive_layout.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
@@ -70,31 +74,33 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
     final disc = ref.read(discoveryServiceProvider);
     try {
       if (_isUnowned) {
-        final results = await Future.wait([
-          disc.getUnownedArtistTopTracks(widget.artist),
-          disc.getUnownedRelatedArtists(widget.artist),
-        ]);
+        final tracksFuture = disc.getUnownedArtistTopTracks(widget.artist);
+        final simFuture = disc.getUnownedRelatedArtists(widget.artist);
+        final tracks = await tracksFuture;
+        final sim = await simFuture;
         if (!mounted) return;
         setState(() {
-          _tracks = results[0] as List<AudioTrack>;
-          _jfSimilar = results[1] as List<ArtistItem>;
+          _tracks = tracks;
+          _jfSimilar = sim;
           _loadingPrimary = false;
         });
       } else {
-        final results = await Future.wait([
-          jf.getArtistTopTracks(widget.artist.id),
-          jf.getArtistAlbums(widget.artist.id),
-          jf.getSimilarArtists(widget.artist.id),
-        ]);
+        final tracksFuture = jf.getArtistTopTracks(widget.artist.id);
+        final albumsFuture = jf.getArtistAlbums(widget.artist.id);
+        final simFuture = jf.getSimilarArtists(widget.artist.id);
+        final tracks = await tracksFuture;
+        final albums = await albumsFuture;
+        final sim = await simFuture;
         if (!mounted) return;
         setState(() {
-          _tracks = results[0] as List<AudioTrack>;
-          _ownedAlbums = results[1] as List<AlbumItem>;
-          _jfSimilar = results[2] as List<ArtistItem>;
+          _tracks = tracks;
+          _ownedAlbums = albums;
+          _jfSimilar = sim;
           _loadingPrimary = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Artist primary load failed: $e', level: 'W');
       if (mounted) setState(() => _loadingPrimary = false);
     }
   }
@@ -103,42 +109,48 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
     final disc = ref.read(discoveryServiceProvider);
     try {
       if (_isUnowned) {
-        final results = await Future.wait([
-          disc.searchAlbumsForArtist(
-            widget.artist.name,
-            unownedArtistId: widget.artist.id,
-          ),
-          disc.fetchUpcomingConcerts(widget.artist.name),
-        ]);
+        final albumsFuture = disc.searchAlbumsForArtist(
+          widget.artist.name,
+          unownedArtistId: widget.artist.id,
+        );
+        final concertsFuture = disc.fetchUpcomingConcerts(widget.artist.name);
+        final albums = await albumsFuture;
+        final concerts = await concertsFuture;
         if (!mounted) return;
         setState(() {
-          _discoveredAlbums = results[0] as List<AlbumItem>;
-          _concerts = results[1] as List<ConcertEvent>;
+          _discoveredAlbums = albums;
+          _concerts = concerts;
         });
       } else {
-        final results = await Future.wait([
-          disc.searchAlbumsForArtist(widget.artist.name),
-          disc.getRelatedArtistsForName(widget.artist.name),
-          disc.fetchUpcomingConcerts(widget.artist.name),
-        ]);
+        final albumsFuture = disc.searchAlbumsForArtist(widget.artist.name);
+        final simFuture = disc.getRelatedArtistsForName(widget.artist.name);
+        final concertsFuture = disc.fetchUpcomingConcerts(widget.artist.name);
+        final albums = await albumsFuture;
+        final sim = await simFuture;
+        final concerts = await concertsFuture;
         if (!mounted) return;
         setState(() {
-          _discoveredAlbums = results[0] as List<AlbumItem>;
-          _discSimilar = results[1] as List<ArtistItem>;
-          _concerts = results[2] as List<ConcertEvent>;
+          _discoveredAlbums = albums;
+          _discSimilar = sim;
+          _concerts = concerts;
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Artist discovery load failed: $e', level: 'D');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final ownedArtists =
         ref.watch(artistsProvider).value ?? const <ArtistItem>[];
     final scheme = Theme.of(context).colorScheme;
-    final artScheme =
-        ref.watch(albumArtSchemeProvider(widget.artist.artworkUrl)).value;
-    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+    final artScheme = ref
+        .watch(albumArtSchemeProvider(widget.artist.artworkUrl))
+        .value;
+    final headerTint =
+        artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         scheme.primaryContainer.withValues(alpha: 0.35);
 
     final seenSimNames = <String>{widget.artist.name.toLowerCase()};
@@ -166,20 +178,21 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
     final albums = allReleases.where((a) => !a.isSingleOrEp).toList();
     final singlesAndEps = allReleases.where((a) => a.isSingleOrEp).toList();
 
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 2.5);
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 248,
+            expandedHeight: 248 + 80 * (textScale - 1.0),
             pinned: true,
             actions: [
               IconButton(
                 icon: const Icon(Icons.open_in_new_rounded),
-                tooltip: 'Open in another app',
-                onPressed: () => showOpenInAnotherAppSheet(
-                  context,
-                  widget.artist.name,
-                ),
+                tooltip: l10n.commonOpenInAnotherApp,
+                onPressed: () =>
+                    showOpenInAnotherAppSheet(context, widget.artist.name),
               ),
             ],
             flexibleSpace: FlexibleSpaceBar(
@@ -199,18 +212,24 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        GestureDetector(
-                          onTap: () => showFullScreenArtwork(
-                            context,
-                            url: widget.artist.artworkUrl,
-                            title: widget.artist.name,
-                          ),
-                          child: GrayscaleIf(
-                            enabled: _isUnowned,
-                            child: ArtworkImage(
-                              url: highResArtworkUrl(widget.artist.artworkUrl),
-                              size: 112,
-                              circular: true,
+                        Semantics(
+                          button: true,
+                          label: l10n.artistViewImageSemantics,
+                          child: GestureDetector(
+                            onTap: () => showFullScreenArtwork(
+                              context,
+                              url: widget.artist.artworkUrl,
+                              title: widget.artist.name,
+                            ),
+                            child: GrayscaleIf(
+                              enabled: _isUnowned,
+                              child: ArtworkImage(
+                                url: highResArtworkUrl(
+                                  widget.artist.artworkUrl,
+                                ),
+                                size: 112,
+                                circular: true,
+                              ),
                             ),
                           ),
                         ),
@@ -248,7 +267,8 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                         Builder(
                           builder: (context) {
                             ref.watch(mediaRequestsProvider);
-                            final isRequested = ref
+                            final isRequested =
+                                ref
                                     .read(mediaRequestsProvider.notifier)
                                     .findMatch(
                                       externalId: widget.artist.id,
@@ -256,14 +276,16 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                       artist: widget.artist.name,
                                     ) !=
                                 null;
-                            void onTap() => toggleMediaRequest(
-                                  context,
-                                  ref,
-                                  title: widget.artist.name,
-                                  artist: widget.artist.name,
-                                  kind: 'artist',
-                                  externalId: widget.artist.id,
-                                );
+                            void onTap() => unawaited(
+                              toggleMediaRequest(
+                                context,
+                                ref,
+                                title: widget.artist.name,
+                                artist: widget.artist.name,
+                                kind: 'artist',
+                                externalId: widget.artist.id,
+                              ),
+                            );
                             if (isRequested) {
                               return FilledButton.tonalIcon(
                                 onPressed: onTap,
@@ -271,7 +293,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                   Icons.check_circle_rounded,
                                   size: 18,
                                 ),
-                                label: const Text('Requested'),
+                                label: Text(l10n.commonRequested),
                               );
                             }
                             return FilledButton.icon(
@@ -280,7 +302,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                 Icons.add_circle_outline_rounded,
                                 size: 18,
                               ),
-                              label: const Text('Request'),
+                              label: Text(l10n.commonRequest),
                             );
                           },
                         ),
@@ -292,11 +314,13 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                           child: FilledButton.icon(
                             onPressed: _tracks.isEmpty
                                 ? null
-                                : () => ref
-                                    .read(audioHandlerProvider)
-                                    .playQueue(_tracks),
+                                : () => unawaited(
+                                    ref
+                                        .read(audioHandlerProvider)
+                                        .playQueue(_tracks),
+                                  ),
                             icon: const Icon(Icons.play_arrow_rounded),
-                            label: const Text('Play Top Songs'),
+                            label: Text(l10n.artistPlayTopSongs),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -321,21 +345,22 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
                   if (_tracks.isNotEmpty) ...[
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                       child: Text(
-                        'Songs',
-                        style: TextStyle(
+                        l10n.commonSongs,
+                        style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                     SizedBox(
-                      height: 224,
+                      height: 224 + 84 * (textScale - 1.0),
                       child: PageView.builder(
-                        controller:
-                            _ensureSongsController(AdaptiveLayout.of(context)),
+                        controller: _ensureSongsController(
+                          AdaptiveLayout.of(context),
+                        ),
                         padEnds: false,
                         itemCount: (_tracks.length / 3).ceil(),
                         itemBuilder: (context, pageIdx) {
@@ -351,9 +376,8 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                     track: t,
                                     subtitle: t.album ?? t.artist,
                                     enableSwipeActions: false,
-                                    onTap: () => unawaited(
-                                      playTrackWithRadio(ref, t),
-                                    ),
+                                    onTap: () =>
+                                        unawaited(playTrackWithRadio(ref, t)),
                                   ),
                               ],
                             ),
@@ -363,10 +387,13 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                     ),
                   ],
                   if (albums.isNotEmpty)
-                    _ArtistReleaseCarousel(title: 'Albums', releases: albums),
+                    _ArtistReleaseCarousel(
+                      title: l10n.commonAlbums,
+                      releases: albums,
+                    ),
                   if (singlesAndEps.isNotEmpty)
                     _ArtistReleaseCarousel(
-                      title: 'Singles & EPs',
+                      title: l10n.artistSinglesAndEps,
                       releases: singlesAndEps,
                     ),
                   _ArtistConcertsSection(
@@ -374,18 +401,18 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                     concerts: _concerts,
                   ),
                   if (similarArtists.isNotEmpty) ...[
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 20, 16, 10),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
                       child: Text(
-                        'Similar Artists',
-                        style: TextStyle(
+                        l10n.artistSimilarArtists,
+                        style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                     SizedBox(
-                      height: 150,
+                      height: 98 + 52 * textScale,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -393,49 +420,57 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                         separatorBuilder: (_, _) => const SizedBox(width: 14),
                         itemBuilder: (context, i) {
                           final sim = similarArtists[i];
-                          final ownedMatch =
-                              ownedArtists.cast<ArtistItem?>().firstWhere(
-                                    (a) =>
-                                        a!.id == sim.id ||
-                                        a.name.toLowerCase() ==
-                                            sim.name.toLowerCase(),
-                                    orElse: () => null,
-                                  );
-                          final hasMusic = ownedMatch != null ||
+                          final ownedMatch = ownedArtists
+                              .where(
+                                (a) =>
+                                    a.id == sim.id ||
+                                    a.name.toLowerCase() ==
+                                        sim.name.toLowerCase(),
+                              )
+                              .firstOrNull;
+                          final hasMusic =
+                              ownedMatch != null ||
                               (ownedArtists.isEmpty && sim.isOwned);
                           final targetArtist = ownedMatch ?? sim;
                           return GrayscaleIf(
                             enabled: !hasMusic,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      ArtistDetailScreen(artist: targetArtist),
-                                ),
-                              ),
-                              child: SizedBox(
-                                width: 108,
-                                child: Column(
-                                  children: [
-                                    ArtworkImage(
-                                      url: sim.artworkUrl,
-                                      size: 98,
-                                      circular: true,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      sim.name,
-                                      maxLines: 2,
-                                      textAlign: TextAlign.center,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
+                            child: Semantics(
+                              button: true,
+                              label: sim.name,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () => unawaited(
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => ArtistDetailScreen(
+                                        artist: targetArtist,
                                       ),
                                     ),
-                                  ],
+                                  ),
+                                ),
+                                child: SizedBox(
+                                  width: 108,
+                                  child: Column(
+                                    children: [
+                                      ArtworkImage(
+                                        url: sim.artworkUrl,
+                                        size: 98,
+                                        circular: true,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        sim.name,
+                                        maxLines: 2,
+                                        textAlign: TextAlign.center,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -454,16 +489,16 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
 }
 
 class _ArtistReleaseCarousel extends StatelessWidget {
-  const _ArtistReleaseCarousel({
-    required this.title,
-    required this.releases,
-  });
+  const _ArtistReleaseCarousel({required this.title, required this.releases});
 
   final String title;
   final List<AlbumItem> releases;
 
   @override
   Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 2.5);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -475,7 +510,7 @@ class _ArtistReleaseCarousel extends StatelessWidget {
           ),
         ),
         SizedBox(
-          height: 205,
+          height: 144 + 61 * textScale,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -489,53 +524,57 @@ class _ArtistReleaseCarousel extends StatelessWidget {
                 if (album.year != null) '${album.year}',
                 if (album.isSingleOrEp && album.releaseTypeLabel != null)
                   album.releaseTypeLabel!,
-                if (isUnowned) 'Not in library',
+                if (isUnowned) l10nOf(context).artistNotInLibrary,
               ];
               return GrayscaleIf(
                 enabled: isUnowned,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => Navigator.push(
-                    context,
-                    buildZoomFadeRoute(
-                      AlbumDetailScreen(album: album, heroTag: tag),
+                child: Semantics(
+                  button: true,
+                  label: album.title,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => unawaited(
+                      Navigator.push(
+                        context,
+                        buildZoomFadeRoute(
+                          AlbumDetailScreen(album: album, heroTag: tag),
+                        ),
+                      ),
                     ),
-                  ),
-                  child: SizedBox(
-                    width: 144,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Hero(
-                          tag: tag,
-                          child: ArtworkImage(
-                            url: album.artworkUrl,
-                            size: 144,
-                            radius: 12,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          album.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (metaParts.isNotEmpty)
-                          Text(
-                            metaParts.join(' • '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
+                    child: SizedBox(
+                      width: 144,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Hero(
+                            tag: tag,
+                            child: ArtworkImage(
+                              url: album.artworkUrl,
+                              size: 144,
+                              radius: 12,
                             ),
                           ),
-                      ],
+                          const SizedBox(height: 8),
+                          Text(
+                            album.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          if (metaParts.isNotEmpty)
+                            Text(
+                              metaParts.join(' • '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -549,37 +588,38 @@ class _ArtistReleaseCarousel extends StatelessWidget {
 }
 
 class _FollowArtistButton extends ConsumerWidget {
-  const _FollowArtistButton({
-    required this.artistName,
-    this.artistId,
-  });
+  const _FollowArtistButton({required this.artistName, this.artistId});
   final String artistName;
   final String? artistId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = l10nOf(context);
     final followed = ref.watch(followedArtistsProvider);
     final lower = artistName.trim().toLowerCase();
     final isFollowing = followed.any((a) => a.trim().toLowerCase() == lower);
     if (isFollowing) {
       return FilledButton.tonalIcon(
-        onPressed: () => ref
-            .read(followedArtistsProvider.notifier)
-            .toggle(artistName, artistId: artistId),
+        onPressed: () => unawaited(
+          ref
+              .read(followedArtistsProvider.notifier)
+              .toggle(artistName, artistId: artistId),
+        ),
         icon: const Icon(Icons.favorite_rounded, size: 18),
-        label: const Text('Favorited'),
+        label: Text(l10n.artistFavorited),
       );
     }
     return OutlinedButton.icon(
-      onPressed: () => ref
-          .read(followedArtistsProvider.notifier)
-          .toggle(artistName, artistId: artistId),
+      onPressed: () => unawaited(
+        ref
+            .read(followedArtistsProvider.notifier)
+            .toggle(artistName, artistId: artistId),
+      ),
       icon: const Icon(Icons.favorite_border_rounded, size: 18),
-      label: const Text('Favorite'),
+      label: Text(l10n.playerFavorite),
     );
   }
 }
-
 
 class _ArtistConcertsSection extends StatelessWidget {
   const _ArtistConcertsSection({
@@ -607,6 +647,7 @@ class _ArtistConcertsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
     final q = Uri.encodeQueryComponent(artistName);
 
@@ -615,9 +656,9 @@ class _ArtistConcertsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Upcoming Concerts',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          Text(
+            l10n.artistUpcomingConcerts,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 10),
           if (concerts.isNotEmpty) ...[
@@ -670,19 +711,18 @@ class _ArtistConcertsSection extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-                  onTap: () => ExternalLinks.launch(
-                    ev.url ??
-                        'https://www.google.com/search?q=${Uri.encodeQueryComponent('$artistName ${ev.title} tickets')}',
+                  onTap: () => unawaited(
+                    ExternalLinks.launch(
+                      ev.url ??
+                          'https://www.google.com/search?q=${Uri.encodeQueryComponent('$artistName ${ev.title} tickets')}',
+                    ),
                   ),
                 ),
               ),
           ] else
             Text(
-              'Check tour dates for $artistName:',
-              style: TextStyle(
-                fontSize: 13,
-                color: scheme.onSurfaceVariant,
-              ),
+              l10n.artistCheckTourDates(artistName),
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
             ),
           const SizedBox(height: 8),
           Wrap(
@@ -690,7 +730,10 @@ class _ArtistConcertsSection extends StatelessWidget {
             runSpacing: 8,
             children: [
               ActionChip(
-                avatar: const Icon(Icons.confirmation_number_outlined, size: 17),
+                avatar: const Icon(
+                  Icons.confirmation_number_outlined,
+                  size: 17,
+                ),
                 label: const Text('Bandsintown'),
                 onPressed: () {
                   final slug = artistName
@@ -698,18 +741,22 @@ class _ArtistConcertsSection extends StatelessWidget {
                       .trim()
                       .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
                       .replaceAll(RegExp(r'^-|-$'), '');
-                  ExternalLinks.launch(
-                    slug.isNotEmpty
-                        ? 'https://www.bandsintown.com/$slug'
-                        : 'https://www.bandsintown.com/',
+                  unawaited(
+                    ExternalLinks.launch(
+                      slug.isNotEmpty
+                          ? 'https://www.bandsintown.com/$slug'
+                          : 'https://www.bandsintown.com/',
+                    ),
                   );
                 },
               ),
               ActionChip(
                 avatar: const Icon(Icons.music_note_rounded, size: 17),
                 label: const Text('Songkick'),
-                onPressed: () => ExternalLinks.launch(
-                  'https://www.songkick.com/search?query=$q',
+                onPressed: () => unawaited(
+                  ExternalLinks.launch(
+                    'https://www.songkick.com/search?query=$q',
+                  ),
                 ),
               ),
             ],

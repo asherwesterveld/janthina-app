@@ -20,7 +20,8 @@ class _Audio extends Fake implements AppAudioHandler {
   Duration? start;
 
   @override
-  Future<void> playQueue(List<AudioTrack> tracks, {
+  Future<void> playQueue(
+    List<AudioTrack> tracks, {
     int initialIndex = 0,
     bool suppressAutoplayPrefetch = false,
     Duration? startPosition,
@@ -58,21 +59,47 @@ class _Podcasts extends PodcastsNotifier {
   List<PodcastShow> build() => [];
 }
 
-const song = AudioTrack(id: 's', title: 'Saved song', artist: 'A',
-    kind: MediaKind.music, duration: Duration(seconds: 100));
-const other = AudioTrack(id: 'o', title: 'Other', artist: 'B', kind: MediaKind.music);
-const book = AudioTrack(id: 'b', title: 'Saved book', artist: 'C', kind: MediaKind.audiobook);
-const episode = AudioTrack(id: 'e', title: 'Saved episode', artist: 'D', kind: MediaKind.podcast);
+const song = AudioTrack(
+  id: 's',
+  title: 'Saved song',
+  artist: 'A',
+  kind: MediaKind.music,
+  duration: Duration(seconds: 100),
+);
+const other = AudioTrack(
+  id: 'o',
+  title: 'Other',
+  artist: 'B',
+  kind: MediaKind.music,
+);
+const book = AudioTrack(
+  id: 'b',
+  title: 'Saved book',
+  artist: 'C',
+  kind: MediaKind.audiobook,
+);
+const episode = AudioTrack(
+  id: 'e',
+  title: 'Saved episode',
+  artist: 'D',
+  kind: MediaKind.podcast,
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late SharedPreferences prefs;
   late AppStorage storage;
   late _Audio audio;
-  AppStorage profile(String user) => AppStorage(prefs, session: JellyfinSession(
-    serverUrl: 'https://example.test', userId: user, username: user,
-    accessToken: 'fixture-secret', deviceId: 'fixture',
-  ));
+  AppStorage profile(String user) => AppStorage(
+    prefs,
+    session: JellyfinSession(
+      serverUrl: 'https://example.test',
+      userId: user,
+      username: user,
+      accessToken: 'fixture-secret',
+      deviceId: 'fixture',
+    ),
+  );
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
@@ -80,40 +107,80 @@ void main() {
     audio = _Audio();
   });
 
-  Future<void> open(WidgetTester tester, {Map<String, DownloadedItem>? files}) async {
-    if (files != null) await storage.saveSettings(const AppSettings(offlineMode: true));
-    await tester.pumpWidget(ProviderScope(overrides: [
-      pinnedItemsProvider.overrideWith(_Pins.new),
-      appStorageProvider.overrideWithValue(storage),
-      jellyfinClientProvider.overrideWithValue(JellyfinClient()),
-      audioHandlerProvider.overrideWithValue(audio),
-      playbackProvider.overrideWith(_Playback.new),
-      pluginCapabilitiesProvider.overrideWith((_) async => null),
-      speedDialProvider.overrideWith((_, mood) async => null),
-      downloadsProvider.overrideWith(() => _Downloads(files ?? {})),
-      smartDownloadServiceProvider.overrideWithValue(_Smart()),
-      podcastsProvider.overrideWith(_Podcasts.new),
-      audiobooksProvider.overrideWith((_) => Stream.value([])),
-      podcastInboxProvider.overrideWith((_) => Stream.value([])),
-      newReleasesProvider.overrideWith((_) => Stream.value([])),
-      homeFeedProvider.overrideWith((_) => Stream.value(const HomeFeedData(
-        quickPicks: [other], latestAlbums: [], continueListening: [], audiobooks: [], favorites: [],
-      ))),
-    ], child: MaterialApp(home: Scaffold(body: HomeScreen(onOpenLogin: () {})))));
+  Future<void> open(
+    WidgetTester tester, {
+    Map<String, DownloadedItem>? files,
+  }) async {
+    if (files != null) {
+      await storage.saveSettings(const AppSettings(offlineMode: true));
+    }
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          pinnedItemsProvider.overrideWith(_Pins.new),
+          appStorageProvider.overrideWithValue(storage),
+          jellyfinClientProvider.overrideWithValue(JellyfinClient()),
+          audioHandlerProvider.overrideWithValue(audio),
+          playbackProvider.overrideWith(_Playback.new),
+          pluginCapabilitiesProvider.overrideWith((_) async => null),
+          speedDialProvider.overrideWith((_, mood) async => null),
+          downloadsProvider.overrideWith(() => _Downloads(files ?? {})),
+          smartDownloadServiceProvider.overrideWithValue(_Smart()),
+          podcastsProvider.overrideWith(_Podcasts.new),
+          audiobooksProvider.overrideWith((_) => Stream.value([])),
+          podcastInboxProvider.overrideWith((_) => Stream.value([])),
+          newReleasesProvider.overrideWith((_) => Stream.value([])),
+          homeFeedProvider.overrideWith(
+            (_) => Stream.value(
+              const HomeFeedData(
+                quickPicks: [other],
+                latestAlbums: [],
+                continueListening: [],
+                audiobooks: [],
+                favorites: [],
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(body: HomeScreen(onOpenLogin: () {})),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
-  testWidgets('All restores only this account’s last selection per kind', (tester) async {
-    await storage.saveLastPlaybackState(queue: [other, song], currentIndex: 1, positionMs: 45000);
-    await storage.saveLastPlaybackState(queue: [book], currentIndex: 0, positionMs: 1234);
-    await storage.saveLastPlaybackState(queue: [episode], currentIndex: 0, positionMs: 5678);
-    await profile('b').saveLastPlaybackState(queue: [other], currentIndex: 0, positionMs: 1);
+  testWidgets('All restores only this account’s last selection per kind', (
+    tester,
+  ) async {
+    await storage.saveLastPlaybackState(
+      queue: [other, song],
+      currentIndex: 1,
+      positionMs: 45000,
+    );
+    await storage.saveLastPlaybackState(
+      queue: [book],
+      currentIndex: 0,
+      positionMs: 1234,
+    );
+    await storage.saveLastPlaybackState(
+      queue: [episode],
+      currentIndex: 0,
+      positionMs: 5678,
+    );
+    await profile('b')
+        .saveLastPlaybackState(queue: [other], currentIndex: 0, positionMs: 1);
     storage = profile('a');
     await open(tester);
     for (final t in [song, book, episode]) {
       expect(find.text(t.title), findsOneWidget);
     }
-    expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, .45);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      .45,
+    );
     await tester.tap(find.text(song.title));
     expect(audio.played, ['o', 's']);
     expect(audio.index, 1);
@@ -121,25 +188,57 @@ void main() {
   });
 
   test('playback snapshots do not persist credential-bearing URLs', () async {
-    const private = AudioTrack(id: 'p', title: 'Private', artist: '', kind: MediaKind.podcast,
+    const private = AudioTrack(
+      id: 'p',
+      title: 'Private',
+      artist: '',
+      kind: MediaKind.podcast,
       externalUrl: 'https://fixture:fixture-secret@example.test/stream',
-      artworkUrl: 'https://example.test/img?api_key=fixture-secret');
-    await storage.saveLastPlaybackState(queue: [private], currentIndex: 0, positionMs: 500);
-    expect(prefs.getKeys().map(prefs.get).join(), isNot(contains('fixture-secret')));
+      artworkUrl: 'https://example.test/img?api_key=fixture-secret',
+    );
+    await storage.saveLastPlaybackState(
+      queue: [private],
+      currentIndex: 0,
+      positionMs: 500,
+    );
+    expect(
+      prefs.getKeys().map(prefs.get).join(),
+      isNot(contains('fixture-secret')),
+    );
   });
 
-  testWidgets('offline requires the selected file at render and tap', (tester) async {
+  testWidgets('offline requires the selected file at render and tap', (
+    tester,
+  ) async {
     final dir = Directory.systemTemp.createTempSync('home-continue-');
     addTearDown(() => dir.deleteSync(recursive: true));
     final file = File('${dir.path}/s')..writeAsStringSync('fixture');
-    await storage.saveLastPlaybackState(queue: [other, song], currentIndex: 1, positionMs: 45000);
-    await storage.saveLastPlaybackState(queue: [book], currentIndex: 0, positionMs: 1234);
-    await open(tester, files: {
-      for (final t in [song, book]) t.id: DownloadedItem(
-        trackId: t.id, title: 'Download ${t.id}', artist: '', localPath: '${dir.path}/${t.id}',
-        relativePath: t.id, sizeBytes: 7, kind: t.kind, downloadedAt: DateTime(2026),
-      ),
-    });
+    await storage.saveLastPlaybackState(
+      queue: [other, song],
+      currentIndex: 1,
+      positionMs: 45000,
+    );
+    await storage.saveLastPlaybackState(
+      queue: [book],
+      currentIndex: 0,
+      positionMs: 1234,
+    );
+    await open(
+      tester,
+      files: {
+        for (final t in [song, book])
+          t.id: DownloadedItem(
+            trackId: t.id,
+            title: 'Download ${t.id}',
+            artist: '',
+            localPath: '${dir.path}/${t.id}',
+            relativePath: t.id,
+            sizeBytes: 7,
+            kind: t.kind,
+            downloadedAt: DateTime(2026),
+          ),
+      },
+    );
     expect(find.text(song.title), findsOneWidget);
     expect(find.text(book.title), findsNothing);
     file.deleteSync();
@@ -147,9 +246,19 @@ void main() {
     expect(audio.played, isNull);
   });
 
-  testWidgets('completion clears only matching sessions and refreshes Home', (tester) async {
-    await storage.saveLastPlaybackState(queue: [other, song], currentIndex: 1, positionMs: 45000);
-    await storage.saveLastPlaybackState(queue: [book], currentIndex: 0, positionMs: 1234);
+  testWidgets('completion clears only matching sessions and refreshes Home', (
+    tester,
+  ) async {
+    await storage.saveLastPlaybackState(
+      queue: [other, song],
+      currentIndex: 1,
+      positionMs: 45000,
+    );
+    await storage.saveLastPlaybackState(
+      queue: [book],
+      currentIndex: 0,
+      positionMs: 1234,
+    );
     await open(tester);
     await storage.clearContinueListening(MediaKind.music, other.id);
     expect(storage.loadContinueListening(MediaKind.music)?.currentIndex, 1);
@@ -163,14 +272,29 @@ void main() {
     expect(storage.loadLastPlaybackState(), isNull);
   });
 
-  testWidgets('All updates from empty without inventing playback or progress', (tester) async {
+  testWidgets('All updates from empty without inventing playback or progress', (
+    tester,
+  ) async {
     await open(tester);
     expect(find.text('Continue listening'), findsNothing);
-    await storage.saveLastPlaybackState(queue: [song], currentIndex: 0, positionMs: 0);
+    await storage.saveLastPlaybackState(
+      queue: [song],
+      currentIndex: 0,
+      positionMs: 0,
+    );
     await tester.pumpAndSettle();
     expect(find.text(song.title), findsOneWidget);
-    expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 0);
-    await storage.saveLastPlaybackState(queue: [song], currentIndex: 0, positionMs: 100000);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      0,
+    );
+    await storage.saveLastPlaybackState(
+      queue: [song],
+      currentIndex: 0,
+      positionMs: 100000,
+    );
     await tester.pumpAndSettle();
     expect(find.text('Continue listening'), findsNothing);
   });

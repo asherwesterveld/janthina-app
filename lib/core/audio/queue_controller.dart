@@ -1,12 +1,11 @@
 import 'dart:math' as math;
+
 import 'package:just_audio/just_audio.dart' show LoopMode;
+
 import '../models/media_models.dart';
 
 class QueueEntry {
-  const QueueEntry({
-    required this.entryId,
-    required this.track,
-  });
+  const QueueEntry({required this.entryId, required this.track});
 
   final String entryId;
   final AudioTrack track;
@@ -26,8 +25,7 @@ class QueueController {
       QueueEntry(entryId: 'q_${++_seq}_${track.id}', track: track);
 
   List<QueueEntry> get entries => List.unmodifiable(_entries);
-  List<AudioTrack> get queue =>
-      List.unmodifiable(_entries.map((e) => e.track));
+  List<AudioTrack> get queue => List.unmodifiable(_entries.map((e) => e.track));
   int get currentIndex => _currentIndex;
   bool get shuffleEnabled => _shuffleEnabled;
   LoopMode get repeatMode => _repeatMode;
@@ -36,8 +34,8 @@ class QueueController {
 
   QueueEntry? get currentEntry =>
       (_currentIndex >= 0 && _currentIndex < _entries.length)
-          ? _entries[_currentIndex]
-          : null;
+      ? _entries[_currentIndex]
+      : null;
 
   AudioTrack? get currentTrack => currentEntry?.track;
 
@@ -63,7 +61,8 @@ class QueueController {
     }
     final entry = _wrap(track);
     final insertAt = (_currentIndex + 1).clamp(0, _entries.length);
-    final nextEntries = List<QueueEntry>.from(_entries)..insert(insertAt, entry);
+    final nextEntries = List<QueueEntry>.from(_entries)
+      ..insert(insertAt, entry);
     _entries = nextEntries;
     if (_shuffleEnabled) {
       _originalOrder = [..._originalOrder, entry];
@@ -116,8 +115,9 @@ class QueueController {
     final list = List<QueueEntry>.from(_entries);
     final removedEntry = list.removeAt(index);
     _entries = list;
-    _originalOrder =
-        _originalOrder.where((e) => e.entryId != removedEntry.entryId).toList();
+    _originalOrder = _originalOrder
+        .where((e) => e.entryId != removedEntry.entryId)
+        .toList();
 
     final removedCurrent = index == _currentIndex;
     if (index < _currentIndex) {
@@ -125,7 +125,11 @@ class QueueController {
     } else if (removedCurrent) {
       _currentIndex = _currentIndex.clamp(0, list.length - 1);
     }
-    return (removed: true, removedCurrent: removedCurrent, newIndex: _currentIndex);
+    return (
+      removed: true,
+      removedCurrent: removedCurrent,
+      newIndex: _currentIndex,
+    );
   }
 
   void toggleShuffle({math.Random? random}) {
@@ -134,10 +138,9 @@ class QueueController {
       if (_entries.length > 2) {
         _originalOrder = List<QueueEntry>.from(_entries);
         final current = currentEntry;
-        final rest = _entries
-            .where((e) => e.entryId != current?.entryId)
-            .toList()
-          ..shuffle(random);
+        final rest =
+            _entries.where((e) => e.entryId != current?.entryId).toList()
+              ..shuffle(random);
         _entries = [?current, ...rest];
         _currentIndex = 0;
       }
@@ -147,8 +150,9 @@ class QueueController {
         final activeEntryId = currentEntry?.entryId;
         _entries = List<QueueEntry>.from(_originalOrder);
         if (activeEntryId != null) {
-          final restoredIdx =
-              _entries.indexWhere((e) => e.entryId == activeEntryId);
+          final restoredIdx = _entries.indexWhere(
+            (e) => e.entryId == activeEntryId,
+          );
           _currentIndex = restoredIdx >= 0 ? restoredIdx : 0;
         } else {
           _currentIndex = _currentIndex.clamp(0, _entries.length - 1);

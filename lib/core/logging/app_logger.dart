@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -66,10 +67,7 @@ class AppLogger {
 
       _originalOnError = FlutterError.onError;
       FlutterError.onError = (FlutterErrorDetails details) {
-        log(
-          'FlutterError: ${details.exceptionAsString()}',
-          level: 'E',
-        );
+        log('FlutterError: ${details.exceptionAsString()}', level: 'E');
         _originalOnError?.call(details);
       };
 
@@ -104,8 +102,9 @@ class AppLogger {
         _pendingLines.clear();
         _scheduleFlush();
       }
-    } catch (_) {
+    } on Object catch (e) {
       // Keep running with in-memory ring buffer if filesystem is unavailable.
+      debugPrint('AppLogger init file sink failed: $e');
     }
   }
 
@@ -156,7 +155,9 @@ class AppLogger {
         _entries.removeRange(0, _entries.length - maxEntries);
       }
       _notify();
-    } catch (_) {}
+    } on Object catch (e) {
+      debugPrint('AppLogger ensureDiskTailLoaded failed: $e');
+    }
   }
 
   static String _inferLevel(String message) {
@@ -226,7 +227,12 @@ class AppLogger {
   void _scheduleFlush() {
     _flushTimer ??= Timer(const Duration(seconds: 1), () {
       _flushTimer = null;
-      unawaited(_sink?.flush().catchError((_) {}) ?? Future<void>.value());
+      unawaited(
+        _sink?.flush().catchError((Object e) {
+              debugPrint('AppLogger sink flush failed: $e');
+            }) ??
+            Future<void>.value(),
+      );
     });
   }
 
@@ -254,9 +260,10 @@ class AppLogger {
   }
 
   String formatAll({String query = '', String category = 'all'}) {
-    return filter(query: query, category: category)
-        .map((e) => e.formatLine())
-        .join('\n');
+    return filter(
+      query: query,
+      category: category,
+    ).map((e) => e.formatLine()).join('\n');
   }
 
   String _exportFileName() {
@@ -283,7 +290,9 @@ class AppLogger {
           await target.writeAsString(content, flush: true);
           return target;
         }
-      } catch (_) {}
+      } on Object catch (e) {
+        debugPrint('AppLogger external export failed: $e');
+      }
     }
     final docs = await getApplicationDocumentsDirectory();
     final dir = Directory(p.join(docs.path, 'logs'));
@@ -314,7 +323,9 @@ class AppLogger {
         _sink = null;
         await file.writeAsString('', flush: true);
         _sink = file.openWrite(mode: FileMode.append);
-      } catch (_) {}
+      } on Object catch (e) {
+        debugPrint('AppLogger clear file sink failed: $e');
+      }
     }
   }
 

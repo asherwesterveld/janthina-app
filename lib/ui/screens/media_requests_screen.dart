@@ -1,8 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/plugin/janthina_plugin_client.dart';
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 
 class MediaRequestsScreen extends ConsumerStatefulWidget {
   const MediaRequestsScreen({super.key});
@@ -15,7 +19,6 @@ class MediaRequestsScreen extends ConsumerStatefulWidget {
 class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
   late Future<List<MediaRequestItem>> _future;
   String _filter = 'all';
-
 
   @override
   void initState() {
@@ -37,54 +40,65 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
 
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? 'New Request' : 'Edit Request'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: titleCtrl,
-                decoration: const InputDecoration(labelText: 'Title *'),
-                textCapitalization: TextCapitalization.words,
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: artistCtrl,
-                decoration: const InputDecoration(labelText: 'Artist'),
-                textCapitalization: TextCapitalization.words,
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: albumCtrl,
-                decoration: const InputDecoration(labelText: 'Album'),
-                textCapitalization: TextCapitalization.words,
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: notesCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Notes (edition, quality, etc.)',
+      builder: (ctx) {
+        final dL10n = l10nOf(ctx);
+        return AlertDialog(
+          title: Text(
+            existing == null ? dL10n.requestsNew : dL10n.requestsEdit,
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  decoration: InputDecoration(
+                    labelText: dL10n.requestsTitleRequired,
+                  ),
+                  textCapitalization: TextCapitalization.words,
                 ),
-                maxLines: 2,
-              ),
-            ],
+                const SizedBox(height: 8),
+                TextField(
+                  controller: artistCtrl,
+                  decoration: InputDecoration(
+                    labelText: dL10n.requestsArtistLabel,
+                  ),
+                  textCapitalization: TextCapitalization.words,
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: albumCtrl,
+                  decoration: InputDecoration(
+                    labelText: dL10n.requestsAlbumLabel,
+                  ),
+                  textCapitalization: TextCapitalization.words,
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notesCtrl,
+                  decoration: InputDecoration(
+                    labelText: dL10n.requestsNotesLabel,
+                  ),
+                  maxLines: 2,
+                ),
+              ],
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (titleCtrl.text.trim().isEmpty) return;
-              Navigator.pop(ctx, true);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(dL10n.commonCancel),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (titleCtrl.text.trim().isEmpty) return;
+                Navigator.pop(ctx, true);
+              },
+              child: Text(dL10n.commonSave),
+            ),
+          ],
+        );
+      },
     );
 
     if (saved == true && mounted) {
@@ -116,15 +130,16 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Media Requests'),
+        title: Text(l10n.requestsTitle),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh requests',
+            tooltip: l10n.requestsRefreshTooltip,
             onPressed: _reload,
           ),
         ],
@@ -132,18 +147,19 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => unawaited(_openRequestDialog()),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Request'),
+        label: Text(l10n.commonRequest),
       ),
       body: Column(
         children: [
-          Padding(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: Row(
               children: [
-                for (final entry in const [
-                  ('all', 'All'),
-                  ('pending', 'Pending'),
-                  ('fulfilled', 'Fulfilled'),
+                for (final entry in [
+                  ('all', l10n.commonAll),
+                  ('pending', l10n.requestsPending),
+                  ('fulfilled', l10n.requestsFulfilled),
                 ]) ...[
                   ChoiceChip(
                     label: Text(entry.$2),
@@ -169,11 +185,11 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('Error loading requests: ${snap.error}'),
+                          Text(l10n.requestsLoadError('${snap.error}')),
                           const SizedBox(height: 12),
                           FilledButton.tonal(
                             onPressed: _reload,
-                            child: const Text('Retry'),
+                            child: Text(l10n.commonRetry),
                           ),
                         ],
                       ),
@@ -192,8 +208,12 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
                   return Center(
                     child: Text(
                       all.isEmpty
-                          ? 'No requests yet.\nTap + Request or request unowned music in Search.'
-                          : 'No $_filter requests.',
+                          ? l10n.requestsEmptyAll
+                          : l10n.requestsEmptyFiltered(
+                              _filter == 'pending'
+                                  ? l10n.requestsPending.toLowerCase()
+                                  : l10n.requestsFulfilled.toLowerCase(),
+                            ),
                       textAlign: TextAlign.center,
                       style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
@@ -254,17 +274,21 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: fulfilled
-                                          ? Colors.green.withValues(alpha: 0.2)
+                                          ? AppTheme.statusSuccess.withValues(
+                                              alpha: 0.2,
+                                            )
                                           : scheme.primaryContainer,
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: Text(
-                                      fulfilled ? 'Fulfilled' : 'Pending',
+                                      fulfilled
+                                          ? l10n.requestsFulfilled
+                                          : l10n.requestsPending,
                                       style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
                                         color: fulfilled
-                                            ? Colors.greenAccent
+                                            ? AppTheme.statusSuccess
                                             : scheme.onPrimaryContainer,
                                       ),
                                     ),
@@ -273,14 +297,13 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
                               ),
                             ),
                             IconButton(
-                              tooltip: 'Edit',
+                              tooltip: l10n.commonEdit,
                               icon: const Icon(Icons.edit_outlined),
-                              onPressed: () => unawaited(
-                                _openRequestDialog(existing: item),
-                              ),
+                              onPressed: () =>
+                                  unawaited(_openRequestDialog(existing: item)),
                             ),
                             IconButton(
-                              tooltip: 'Delete',
+                              tooltip: l10n.commonDelete,
                               icon: const Icon(Icons.delete_outline_rounded),
                               onPressed: () async {
                                 await ref

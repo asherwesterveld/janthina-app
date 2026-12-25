@@ -94,7 +94,10 @@ void main() {
       expect(report.fetchedCount, 200);
       expect(report.selectedCount, 25);
       expect(report.includedTracks.single.title, 'Track A');
-      expect(report.droppedCandidates.single.reason, 'Tag: christmas (out of window)');
+      expect(
+        report.droppedCandidates.single.reason,
+        'Tag: christmas (out of window)',
+      );
     });
   });
 

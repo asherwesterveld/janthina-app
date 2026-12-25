@@ -42,15 +42,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.google.mlkit.genai.common.DownloadStatus
-import com.google.mlkit.genai.common.FeatureStatus
-import com.google.mlkit.genai.common.audio.AudioSource
-import com.google.mlkit.genai.prompt.Generation
-import com.google.mlkit.genai.speechrecognition.SpeechRecognition
-import com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions
-import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
-import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
-import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -72,7 +63,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -105,8 +95,6 @@ object AdSkipBridge {
     @Volatile
     private var lastSmartDlNotifyMs = 0L
     private val sttMutex = Mutex()
-    private var cachedRecognizer: com.google.mlkit.genai.speechrecognition.SpeechRecognizer? = null
-    private var cachedRecognizerMode: String? = null
 
     internal fun buildAnalysisNotification(
         context: Context,
@@ -373,63 +361,21 @@ object AdSkipBridge {
         when (call.method) {
             "checkAiCoreStatus" -> {
                 scope.launch {
-                    val statusStr = try {
-                        val client = Generation.getClient()
-                        when (val status = client.checkStatus()) {
-                            FeatureStatus.AVAILABLE -> "available"
-                            FeatureStatus.DOWNLOADABLE -> "downloadable"
-                            FeatureStatus.DOWNLOADING -> "downloading"
-                            FeatureStatus.UNAVAILABLE -> {
-                                Log.w("AdSkipBridge", "AICore checkStatus returned UNAVAILABLE")
-                                "unavailable"
-                            }
-                            else -> {
-                                Log.w("AdSkipBridge", "AICore checkStatus returned unknown code: $status")
-                                "unavailable"
-                            }
-                        }
-                    } catch (e: Throwable) {
-                        Log.w("AdSkipBridge", "AICore checkStatus failed", e)
-                        val top = e.stackTrace.firstOrNull()?.let {
-                            "${it.className}.${it.methodName}:${it.lineNumber}"
-                        } ?: ""
-                        "error:${e.javaClass.simpleName}:${e.message ?: ""} @ $top"
-                    }
+                    val statusStr = AdSkipAiDelegate.checkAiCoreStatus()
                     mainHandler.post { result.success(statusStr) }
                 }
             }
 
             "testGeminiNano" -> {
                 scope.launch {
-                    val startMs = System.currentTimeMillis()
-                    val output = try {
-                        val client = Generation.getClient()
-                        val response = client.generateContent("Reply with the single word READY.")
-                        val text = response.candidates.firstOrNull()?.text?.trim() ?: "(empty)"
-                        val elapsed = System.currentTimeMillis() - startMs
-                        "ok:${elapsed}ms:$text"
-                    } catch (e: Throwable) {
-                        Log.w("AdSkipBridge", "Gemini Nano test failed", e)
-                        "error:${e.javaClass.simpleName}:${e.message ?: ""}"
-                    }
+                    val output = AdSkipAiDelegate.testGeminiNano()
                     mainHandler.post { result.success(output) }
                 }
             }
 
             "downloadAiCoreModel" -> {
                 scope.launch {
-                    val ok = try {
-                        val client = Generation.getClient()
-                        var completed = false
-                        client.download().collect { status ->
-                            if (status is DownloadStatus.DownloadCompleted) {
-                                completed = true
-                            }
-                        }
-                        completed
-                    } catch (_: Throwable) {
-                        false
-                    }
+                    val ok = AdSkipAiDelegate.downloadAiCoreModel()
                     mainHandler.post { result.success(ok) }
                 }
             }
@@ -441,14 +387,7 @@ object AdSkipBridge {
                     return
                 }
                 scope.launch {
-                    val text = try {
-                        val client = Generation.getClient()
-                        val response = client.generateContent(prompt)
-                        response.candidates.firstOrNull()?.text ?: ""
-                    } catch (e: Throwable) {
-                        Log.w("AdSkipBridge", "Gemini Nano generateContent failed", e)
-                        ""
-                    }
+                    val text = AdSkipAiDelegate.analyzeTranscriptWithGeminiNano(prompt)
                     mainHandler.post { result.success(text) }
                 }
             }
@@ -481,7 +420,7 @@ object AdSkipBridge {
 
             "checkSpeechStatus" -> {
                 scope.launch {
-                    val resp = checkSpeechStatusNative()
+                    val resp = AdSkipAiDelegate.checkSpeechStatus(ctx)
                     mainHandler.post { result.success(resp) }
                 }
             }
@@ -582,7 +521,7 @@ object AdSkipBridge {
                 val constraints = Constraints.Builder()
                     .setRequiresCharging(true)
                     .setRequiresBatteryNotLow(true)
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiredNetworkType(NetworkType.UNMETERED)
                     .build()
                 val req = PeriodicWorkRequestBuilder<ChargingPodcastSyncWorker>(
                     2,
@@ -592,7 +531,7 @@ object AdSkipBridge {
                     .build()
                 WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
                     PERIODIC_SYNC_WORK,
-                    ExistingPeriodicWorkPolicy.KEEP,
+                    ExistingPeriodicWorkPolicy.UPDATE,
                     req,
                 )
                 result.success(true)
@@ -671,7 +610,7 @@ object AdSkipBridge {
                     .build()
                 wm.enqueueUniquePeriodicWork(
                     PERIODIC_SMART_DL_WORK,
-                    ExistingPeriodicWorkPolicy.KEEP,
+                    ExistingPeriodicWorkPolicy.UPDATE,
                     req,
                 )
                 result.success(true)
@@ -729,7 +668,7 @@ object AdSkipBridge {
 
             "stopAnalysisNotification" -> {
                 scope.launch {
-                    sttMutex.withLock { closeCachedSpeechRecognizer() }
+                    sttMutex.withLock { AdSkipAiDelegate.closeCachedSpeechRecognizer() }
                 }
                 if (ctx != null) {
                     try {
@@ -1086,58 +1025,6 @@ object AdSkipBridge {
         }
     }
 
-    private suspend fun checkSpeechStatusNative(): Map<String, Any?> {
-        return try {
-            val basicOpts = speechRecognizerOptions {
-                locale = Locale.US
-                preferredMode = SpeechRecognizerOptions.Mode.MODE_BASIC
-            }
-            val basicClient = SpeechRecognition.getClient(basicOpts)
-            val basicStatus = try {
-                basicClient.checkStatus()
-            } finally {
-                try { basicClient.close() } catch (_: Throwable) {}
-            }
-            if (basicStatus != FeatureStatus.UNAVAILABLE) {
-                return hashMapOf(
-                    "available" to (basicStatus == FeatureStatus.AVAILABLE),
-                    "status" to statusName(basicStatus),
-                    "mode" to "basic",
-                )
-            }
-            val advOpts = speechRecognizerOptions {
-                locale = Locale.US
-                preferredMode = SpeechRecognizerOptions.Mode.MODE_ADVANCED
-            }
-            val advClient = SpeechRecognition.getClient(advOpts)
-            val advStatus = try {
-                advClient.checkStatus()
-            } finally {
-                try { advClient.close() } catch (_: Throwable) {}
-            }
-            hashMapOf(
-                "available" to (advStatus == FeatureStatus.AVAILABLE),
-                "status" to statusName(advStatus),
-                "mode" to "advanced",
-            )
-        } catch (e: Throwable) {
-            Log.w("AdSkipBridge", "checkSpeechStatus failed", e)
-            hashMapOf(
-                "available" to false,
-                "status" to "error:${e.javaClass.simpleName}:${e.message ?: ""}",
-                "mode" to "none",
-            )
-        }
-    }
-
-    private fun statusName(code: Int): String = when (code) {
-        FeatureStatus.AVAILABLE -> "available"
-        FeatureStatus.DOWNLOADABLE -> "downloadable"
-        FeatureStatus.DOWNLOADING -> "downloading"
-        FeatureStatus.UNAVAILABLE -> "unavailable"
-        else -> "unknown:$code"
-    }
-
     private suspend fun transcribeAudioWindowNative(
         filePath: String,
         startMs: Int,
@@ -1174,127 +1061,12 @@ object AdSkipBridge {
         }
     }
 
-    private fun closeCachedSpeechRecognizer() {
-        val existing = cachedRecognizer
-        cachedRecognizer = null
-        cachedRecognizerMode = null
-        if (existing != null) {
-            try { existing.close() } catch (_: Throwable) {}
-        }
-    }
-
-    private suspend fun getOrCreateSpeechRecognizer(): Pair<com.google.mlkit.genai.speechrecognition.SpeechRecognizer, String>? {
-        val existing = cachedRecognizer
-        val existingMode = cachedRecognizerMode
-        if (existing != null && existingMode != null) {
-            return existing to existingMode
-        }
-        val modes = listOf(
-            "basic" to SpeechRecognizerOptions.Mode.MODE_BASIC,
-            "advanced" to SpeechRecognizerOptions.Mode.MODE_ADVANCED,
-        )
-        for ((modeLabel, mode) in modes) {
-            val options = speechRecognizerOptions {
-                locale = Locale.US
-                preferredMode = mode
-            }
-            val recognizer = SpeechRecognition.getClient(options)
-            try {
-                var status = recognizer.checkStatus()
-                if (status == FeatureStatus.UNAVAILABLE) {
-                    try { recognizer.close() } catch (_: Throwable) {}
-                    continue
-                }
-                if (status == FeatureStatus.DOWNLOADABLE) {
-                    recognizer.download().collect { dl ->
-                        if (dl is DownloadStatus.DownloadCompleted) {
-                            status = FeatureStatus.AVAILABLE
-                        }
-                    }
-                }
-                if (status == FeatureStatus.AVAILABLE || status == FeatureStatus.DOWNLOADING) {
-                    cachedRecognizer = recognizer
-                    cachedRecognizerMode = modeLabel
-                    return recognizer to modeLabel
-                }
-                try { recognizer.close() } catch (_: Throwable) {}
-            } catch (e: Throwable) {
-                Log.w("AdSkipBridge", "getOrCreateSpeechRecognizer ($modeLabel) failed", e)
-                try { recognizer.close() } catch (_: Throwable) {}
-            }
-        }
-        return null
-    }
-
     private suspend fun transcribePcmFile(pcmFile: File, durationMs: Int): Map<String, Any?> {
-        var lastErr: String? = null
-        val mlkitResult = sttMutex.withLock {
-            for (attempt in 0..1) {
-                val pair = getOrCreateSpeechRecognizer() ?: break
-                val (recognizer, modeLabel) = pair
-                var pfd: ParcelFileDescriptor? = null
-                try {
-                    pfd = ParcelFileDescriptor.open(pcmFile, ParcelFileDescriptor.MODE_READ_ONLY)
-                    val request = speechRecognizerRequest {
-                        audioSource = AudioSource.fromPfd(pfd, AudioSource.Mode.ONE_SHOT)
-                    }
-                    val finals = mutableListOf<String>()
-                    var lastPartial = ""
-                    var errorMsg: String? = null
-                    val timeoutMs = (durationMs.toLong() + 15_000L).coerceIn(25_000L, 60_000L)
-                    Log.i(
-                        "AdSkipBridge",
-                        "STT start mode=$modeLabel bytes=${pcmFile.length()} timeout=${timeoutMs}ms attempt=${attempt + 1}",
-                    )
-                    withTimeoutOrNull(timeoutMs) {
-                        recognizer.startRecognition(request).collect { response ->
-                            when (response) {
-                                is SpeechRecognizerResponse.FinalTextResponse -> {
-                                    val t = response.text.trim()
-                                    if (t.isNotEmpty()) finals.add(t)
-                                }
-                                is SpeechRecognizerResponse.PartialTextResponse -> {
-                                    val t = response.text.trim()
-                                    if (t.isNotEmpty()) lastPartial = t
-                                }
-                                is SpeechRecognizerResponse.ErrorResponse -> {
-                                    errorMsg = response.e.message ?: response.e.javaClass.simpleName
-                                    Log.w("AdSkipBridge", "STT ErrorResponse ($modeLabel): $errorMsg")
-                                }
-                                else -> {}
-                            }
-                        }
-                    }
-                    val text = if (finals.isNotEmpty()) finals.joinToString(" ") else lastPartial
-                    val preview = text.take(60)
-                    Log.i(
-                        "AdSkipBridge",
-                        "STT done mode=$modeLabel len=${text.length} err=$errorMsg text=\"$preview\"",
-                    )
-                    if (errorMsg != null && (attempt == 0 || text.isEmpty())) {
-                        lastErr = errorMsg
-                        closeCachedSpeechRecognizer()
-                        continue
-                    }
-                    return@withLock hashMapOf<String, Any?>(
-                        "ok" to true,
-                        "text" to text,
-                        "utterances" to finals.toList(),
-                        "mode" to modeLabel,
-                        "bytes" to pcmFile.length(),
-                        "error" to errorMsg,
-                    )
-                } catch (e: Throwable) {
-                    Log.w("AdSkipBridge", "transcribePcmFile ($modeLabel) failed", e)
-                    lastErr = "${e.javaClass.simpleName}:${e.message ?: ""}"
-                    closeCachedSpeechRecognizer()
-                } finally {
-                    try { pfd?.close() } catch (_: Throwable) {}
-                }
-            }
-            null
+        val (mlkitResult, mlkitErr) = sttMutex.withLock {
+            AdSkipAiDelegate.transcribePcmWithMlKit(pcmFile, durationMs)
         }
         if (mlkitResult != null) return mlkitResult
+        var lastErr: String? = mlkitErr
 
         val ctx = appContext
         if (ctx != null &&
@@ -1657,7 +1429,7 @@ object AdSkipBridge {
                 val leftover = channel.tryReceive().getOrNull() ?: break
                 try { leftover.file?.delete() } catch (_: Throwable) {}
             }
-            sttMutex.withLock { closeCachedSpeechRecognizer() }
+            sttMutex.withLock { AdSkipAiDelegate.closeCachedSpeechRecognizer() }
         }
 
         return hashMapOf(

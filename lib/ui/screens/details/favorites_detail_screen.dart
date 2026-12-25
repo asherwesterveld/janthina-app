@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'playlist_detail_screen.dart';
 
 class FavoritesDetailScreen extends StatelessWidget {

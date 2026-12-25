@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../l10n/l10n.dart';
+
 class SimpleInputDialog extends StatefulWidget {
   const SimpleInputDialog({
     super.key,
@@ -47,7 +49,7 @@ class _SimpleInputDialogState extends State<SimpleInputDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(l10nOf(context).commonCancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _ctrl.text.trim()),

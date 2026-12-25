@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/logging/app_logger.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/media_context_menu.dart';
 
@@ -60,14 +65,17 @@ final _historyTracksProvider = FutureProvider<List<AudioTrack>>((ref) async {
 
   if (!offlineMode && ref.read(authProvider) != null) {
     try {
-      final recentMusic =
-          await ref.read(jellyfinClientProvider).getRecentlyPlayed(limit: 40);
+      final recentMusic = await ref
+          .read(jellyfinClientProvider)
+          .getRecentlyPlayed(limit: 40);
       for (final track in recentMusic) {
         if (seen.add(track.id)) {
           out.add(track);
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Recently played fetch failed: $e', level: 'D');
+    }
   }
 
   return out;
@@ -96,16 +104,19 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final historyAsync = ref.watch(_historyTracksProvider);
     final scheme = Theme.of(context).colorScheme;
-    final hasTrack =
-        ref.watch(playbackProvider.select((s) => s.currentTrack != null));
+    final hasTrack = ref.watch(
+      playbackProvider.select((s) => s.currentTrack != null),
+    );
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('History'),
+        title: Text(l10n.accountHistory),
         actions: [
           IconButton(
+            tooltip: l10n.historyRefreshTooltip,
             icon: const Icon(Icons.refresh_rounded),
             onPressed: () => ref.invalidate(_historyTracksProvider),
           ),
@@ -118,11 +129,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
             child: Row(
               children: [
-                for (final entry in const [
-                  (_HistoryFilter.all, 'All'),
-                  (_HistoryFilter.music, 'Music'),
-                  (_HistoryFilter.books, 'Books'),
-                  (_HistoryFilter.podcasts, 'Podcasts'),
+                for (final entry in [
+                  (_HistoryFilter.all, l10n.commonAll),
+                  (_HistoryFilter.music, l10n.commonMusic),
+                  (_HistoryFilter.books, l10n.commonBooks),
+                  (_HistoryFilter.podcasts, l10n.commonPodcasts),
                 ])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -138,7 +149,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           Expanded(
             child: historyAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Could not load history: $e')),
+              error: (e, _) => Center(child: Text(l10n.historyLoadError('$e'))),
               data: (allTracks) {
                 final filtered = allTracks.where((t) {
                   return switch (_filter) {
@@ -154,10 +165,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(24),
                       child: Text(
-                        'No playback history yet.',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                        l10n.historyEmpty,
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
                     ),
                   );
@@ -198,9 +208,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                             if (timeText.isNotEmpty)
                               Text(
                                 timeText,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelSmall
+                                style: Theme.of(context).textTheme.labelSmall
                                     ?.copyWith(
                                       color: scheme.onSurfaceVariant,
                                       fontFeatures: const [
@@ -209,23 +217,41 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                                     ),
                               ),
                             IconButton(
-                              icon: const Icon(Icons.more_vert_rounded, size: 20),
-                              onPressed: () => showMediaContextMenu(
-                                context,
-                                ref,
-                                MediaMenuTarget.track(track),
+                              tooltip: l10n.commonMoreOptions,
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
                               ),
+                              icon: const Icon(
+                                Icons.more_vert_rounded,
+                                size: 20,
+                              ),
+                              onPressed: () {
+                                unawaited(
+                                  showMediaContextMenu(
+                                    context,
+                                    ref,
+                                    MediaMenuTarget.track(track),
+                                  ),
+                                );
+                              },
                             ),
                           ],
                         ),
-                        onTap: () => ref
-                            .read(audioHandlerProvider)
-                            .playSingle(track),
-                        onLongPress: () => showMediaContextMenu(
-                          context,
-                          ref,
-                          MediaMenuTarget.track(track),
-                        ),
+                        onTap: () {
+                          unawaited(
+                            ref.read(audioHandlerProvider).playSingle(track),
+                          );
+                        },
+                        onLongPress: () {
+                          unawaited(
+                            showMediaContextMenu(
+                              context,
+                              ref,
+                              MediaMenuTarget.track(track),
+                            ),
+                          );
+                        },
                       );
                     },
                   ),

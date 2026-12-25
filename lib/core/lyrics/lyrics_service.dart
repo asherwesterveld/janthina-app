@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
+
 import '../api/jellyfin_client.dart';
+import '../logging/app_logger.dart';
 import '../models/media_models.dart';
 
 class LyricLine {
@@ -23,14 +25,15 @@ class LyricsResult {
 
 class LyricsService {
   LyricsService({Dio? dio})
-      : _dio = dio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(seconds: 6),
-                receiveTimeout: const Duration(seconds: 8),
-                headers: {'User-Agent': 'Janthina/0.1.0 (https://janthina.app)'},
-              ),
-            );
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 6),
+              receiveTimeout: const Duration(seconds: 8),
+              headers: {'User-Agent': 'Janthina/0.1.0 (https://janthina.app)'},
+            ),
+          );
 
   final Dio _dio;
   final Map<String, LyricsResult?> _cache = {};
@@ -100,8 +103,9 @@ class LyricsService {
           return result;
         }
       }
-    } catch (_) {
+    } catch (e) {
       // No lyrics found
+      AppLogger.instance.log('LRCLIB lyrics lookup failed: $e', level: 'D');
     }
 
     _cache[track.id] = null;

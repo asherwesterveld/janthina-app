@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
 import '../widgets/artwork_image.dart';
 
 class DislikesScreen extends ConsumerWidget {
@@ -9,17 +13,18 @@ class DislikesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = l10nOf(context);
     final dislikedIds = ref.watch(dislikedTracksProvider).toList();
     final jf = ref.read(jellyfinClientProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('My dislikes')),
+      appBar: AppBar(title: Text(l10n.dislikesScreenTitle)),
       body: dislikedIds.isEmpty
-          ? const Center(
+          ? Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: const EdgeInsets.all(24),
                 child: Text(
-                  'No disliked songs yet.\nTap thumbs down on any song in the player to exclude it from auto-generated mixes.',
+                  l10n.dislikesEmptyScreen,
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -39,12 +44,9 @@ class DislikesScreen extends ConsumerWidget {
                     final id = dislikedIds[i];
                     final track = byId[id];
                     return ListTile(
-                      leading: ArtworkImage(
-                        url: track?.artworkUrl,
-                        size: 46,
-                      ),
+                      leading: ArtworkImage(url: track?.artworkUrl, size: 46),
                       title: Text(
-                        track?.title ?? 'Track ($id)',
+                        track?.title ?? l10n.trackFallbackTitle(id),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -57,10 +59,14 @@ class DislikesScreen extends ConsumerWidget {
                           : null,
                       trailing: IconButton(
                         icon: const Icon(Icons.close_rounded),
-                        tooltip: 'Remove dislike',
-                        onPressed: () => ref
-                            .read(dislikedTracksProvider.notifier)
-                            .toggle(id),
+                        tooltip: l10n.menuRemoveDislike,
+                        onPressed: () {
+                          unawaited(
+                            ref
+                                .read(dislikedTracksProvider.notifier)
+                                .toggle(id),
+                          );
+                        },
                       ),
                     );
                   },

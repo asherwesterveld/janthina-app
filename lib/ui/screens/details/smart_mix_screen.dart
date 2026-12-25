@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/models/media_models.dart';
 import '../../../core/plugin/janthina_plugin_client.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../l10n/l10n.dart';
 import '../../widgets/media_track_tile.dart';
 import '../debug/mix_inspector_sheet.dart';
 
@@ -38,12 +42,14 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final route = (id: widget.mixType, recommendation: widget.recommendation);
-    if (route.recommendation && isChristmasMix(route.id) &&
+    if (route.recommendation &&
+        isChristmasMix(route.id) &&
         !ref.watch(recommendationSeasonProvider).active) {
       return Scaffold(
         appBar: AppBar(title: Text(widget.title)),
-        body: const Center(child: Text('Outside your Christmas mix window.')),
+        body: Center(child: Text(l10n.smartMixOutsideChristmas)),
       );
     }
     final provider = smartMixProvider((route: route, refresh: _refresh));
@@ -56,42 +62,57 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
         : mixAsync.value;
     final disliked = ref.watch(dislikedTracksProvider);
     void play(List<AudioTrack> tracks, {int initialIndex = 0}) {
-      ref.read(audioHandlerProvider).playQueue(
-        tracks,
-        initialIndex: initialIndex,
-        suppressAutoplayPrefetch: offlineTracks != null,
+      unawaited(
+        ref
+            .read(audioHandlerProvider)
+            .playQueue(
+              tracks,
+              initialIndex: initialIndex,
+              suppressAutoplayPrefetch: offlineTracks != null,
+            ),
       );
     }
+
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
-          if (widget.recommendation && selection != null && selection.tracks.isNotEmpty)
+          if (widget.recommendation &&
+              selection != null &&
+              selection.tracks.isNotEmpty)
             IconButton(
               icon: const Icon(Icons.query_stats_rounded),
-              tooltip: 'Why this mix?',
-              onPressed: () => showMixInspectorSheet(
-                context,
-                route: route,
-                mixTitle: widget.title,
-                selection: selection,
-                locallyFiltered: selection.tracks.any((t) => disliked.contains(t.id)),
+              tooltip: l10n.menuWhyThisMix,
+              onPressed: () => unawaited(
+                showMixInspectorSheet(
+                  context,
+                  route: route,
+                  mixTitle: widget.title,
+                  selection: selection,
+                  locallyFiltered: selection.tracks.any(
+                    (t) => disliked.contains(t.id),
+                  ),
+                ),
               ),
             ),
           if (offlineTracks == null)
             IconButton(
               icon: const Icon(Icons.refresh_rounded),
-              tooltip: 'Refresh mix',
-              onPressed: mixAsync.isLoading ? null : () {
-                if (widget.recommendation && !_refresh) {
-                  ref.invalidate(smartMixProvider((route: route, refresh: true)));
-                  setState(() => _refresh = true);
-                } else {
-                  ref.invalidate(provider);
-                }
-              },
+              tooltip: l10n.menuRefreshMix,
+              onPressed: mixAsync.isLoading
+                  ? null
+                  : () {
+                      if (widget.recommendation && !_refresh) {
+                        ref.invalidate(
+                          smartMixProvider((route: route, refresh: true)),
+                        );
+                        setState(() => _refresh = true);
+                      } else {
+                        ref.invalidate(provider);
+                      }
+                    },
             ),
         ],
       ),
@@ -104,11 +125,11 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Could not load mix: $e'),
+                Text(l10n.smartMixLoadError('$e')),
                 const SizedBox(height: 12),
                 FilledButton.tonal(
                   onPressed: () => ref.invalidate(provider),
-                  child: const Text('Retry'),
+                  child: Text(l10n.commonRetry),
                 ),
               ],
             ),
@@ -119,16 +140,14 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
               .where((t) => !disliked.contains(t.id))
               .toList();
           if (tracks.isEmpty) {
-            return const Center(
-              child: Text('No tracks available for this mix yet.'),
-            );
+            return Center(child: Text(l10n.smartMixNoTracks));
           }
           final sourceLabel = switch (mix?.source) {
-            'audiomuse' => 'Powered by AudioMuse-AI',
-            'hybrid' || 'audiomuse+jellyfin' => 'AudioMuse-AI + Jellyfin',
-            _ when offlineTracks != null => 'Downloaded tracks',
-            _ when widget.recommendation => 'Janthina Recommendations',
-            _ => 'Jellyfin Smart Mix',
+            'audiomuse' => l10n.smartMixSourceAudioMuse,
+            'hybrid' || 'audiomuse+jellyfin' => l10n.smartMixSourceHybrid,
+            _ when offlineTracks != null => l10n.smartMixSourceDownloaded,
+            _ when widget.recommendation => l10n.smartMixSourceJanthina,
+            _ => l10n.smartMixSourceJellyfin,
           };
 
           return ListView.builder(
@@ -184,12 +203,18 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            Chip(
-                              label: Text(
-                                '$sourceLabel • ${tracks.length} tracks',
-                                style: const TextStyle(fontSize: 11),
+                            Flexible(
+                              child: Chip(
+                                label: Text(
+                                  l10n.smartMixChipLabel(
+                                    sourceLabel,
+                                    tracks.length,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 11),
+                                ),
                               ),
-                              visualDensity: VisualDensity.compact,
                             ),
                           ],
                         ),
@@ -200,7 +225,7 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
                               child: FilledButton.icon(
                                 onPressed: () => play(tracks),
                                 icon: const Icon(Icons.play_arrow_rounded),
-                                label: const Text('Play'),
+                                label: Text(l10n.commonPlay),
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -211,7 +236,7 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
                                   play(shuffled);
                                 },
                                 icon: const Icon(Icons.shuffle_rounded),
-                                label: const Text('Shuffle'),
+                                label: Text(l10n.commonShuffle),
                               ),
                             ),
                           ],

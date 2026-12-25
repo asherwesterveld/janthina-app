@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/logging/app_logger.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
 import '../player/now_playing_sheet.dart';
 import '../screens/detail_screens.dart';
 import '../screens/home_screen.dart';
@@ -15,6 +19,7 @@ import '../screens/library_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/search_screen.dart';
 import '../theme/adaptive_layout.dart';
+import '../theme/app_theme.dart';
 import '../widgets/artwork_image.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -50,10 +55,10 @@ class _AppShellState extends ConsumerState<AppShell>
   );
 
   static const double _navHeight = 54;
-  static const MethodChannel _bgRefreshChannel =
-      MethodChannel('app.janthina.player/background_refresh');
-  bool get _isIos =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  static const MethodChannel _bgRefreshChannel = MethodChannel(
+    'app.janthina.player/background_refresh',
+  );
+  bool get _isIos => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   void initState() {
@@ -65,7 +70,16 @@ class _AppShellState extends ConsumerState<AppShell>
     )..addListener(_onPlayerControllerTick);
     if (_isIos) {
       _bgRefreshChannel.setMethodCallHandler(_handleBackgroundRefresh);
-      _bgRefreshChannel.invokeMethod<void>('scheduleRefresh').catchError((_) {});
+      unawaited(
+        _bgRefreshChannel.invokeMethod<void>('scheduleRefresh').catchError((
+          Object e,
+        ) {
+          AppLogger.instance.log(
+            'Background refresh schedule failed: $e',
+            level: 'W',
+          );
+        }),
+      );
     }
   }
 
@@ -76,10 +90,9 @@ class _AppShellState extends ConsumerState<AppShell>
     } else if (call.method == 'onSmartDownload') {
       final settings = ref.read(settingsProvider);
       final podcasts = ref.read(podcastsProvider);
-      await ref.read(smartDownloadServiceProvider).run(
-            settings: settings,
-            podcasts: podcasts,
-          );
+      await ref
+          .read(smartDownloadServiceProvider)
+          .run(settings: settings, podcasts: podcasts);
     }
     return null;
   }
@@ -145,10 +158,9 @@ class _AppShellState extends ConsumerState<AppShell>
         final settings = ref.read(settingsProvider);
         if (settings.offlineMode) return;
         final podcasts = ref.read(podcastsProvider);
-        await ref.read(smartDownloadServiceProvider).run(
-              settings: settings,
-              podcasts: podcasts,
-            );
+        await ref
+            .read(smartDownloadServiceProvider)
+            .run(settings: settings, podcasts: podcasts);
       }),
     );
   }
@@ -166,8 +178,7 @@ class _AppShellState extends ConsumerState<AppShell>
         }
       }
       if (caps.features.preferencesSync && mounted) {
-        final merged =
-            await plugin.syncPreferences(ref.read(settingsProvider));
+        final merged = await plugin.syncPreferences(ref.read(settingsProvider));
         if (merged != null && mounted) {
           ref.read(settingsProvider.notifier).applySynced(merged);
         }
@@ -185,16 +196,16 @@ class _AppShellState extends ConsumerState<AppShell>
           }
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Companion plugin sync failed: $e', level: 'W');
+    }
   }
 
   Widget _buildTabNavigator(int index, Widget root) {
     return Navigator(
       key: _tabNavKeys[index],
       observers: [_tabObservers[index]],
-      onGenerateRoute: (_) => MaterialPageRoute<void>(
-        builder: (_) => root,
-      ),
+      onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => root),
     );
   }
 
@@ -221,9 +232,10 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 
   void _pushInActiveTab(Widget screen) {
-    _tabNavKeys[_tabIndex].currentState?.push(
-      MaterialPageRoute<void>(builder: (_) => screen),
-    );
+    final nav = _tabNavKeys[_tabIndex].currentState;
+    if (nav != null) {
+      unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => screen)));
+    }
   }
 
   @override
@@ -234,33 +246,30 @@ class _AppShellState extends ConsumerState<AppShell>
       final err = next.lastError;
       final prevErr = prev?.lastError;
       if (err != null && err != prevErr && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(err)));
       }
     });
 
     ref.listen(sessionExpiredProvider, (prev, expired) {
       if (expired && prev != true && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Session expired — please sign in again'),
-          ),
+          SnackBar(content: Text(l10nOf(context).sessionExpiredMessage)),
         );
         ref.read(sessionExpiredProvider.notifier).clear();
       }
     });
 
-    ref.listen<bool>(
-      settingsProvider.select((s) => s.offlineMode),
-      (prev, next) {
-        if (prev == true && next == false && mounted) {
-          unawaited(
-            ref.read(offlineMutationServiceProvider).flushPendingMutations(),
-          );
-        }
-      },
-    );
+    ref.listen<bool>(settingsProvider.select((s) => s.offlineMode), (
+      prev,
+      next,
+    ) {
+      if (prev == true && next == false && mounted) {
+        unawaited(
+          ref.read(offlineMutationServiceProvider).flushPendingMutations(),
+        );
+      }
+    });
 
     ref.listen<(String?, MediaKind?, bool)>(
       playbackProvider.select(
@@ -279,10 +288,7 @@ class _AppShellState extends ConsumerState<AppShell>
             if (!mounted || ref.read(settingsProvider).offlineMode) return;
             if (ref.read(authProvider) == null) return;
             unawaited(
-              ref
-                  .read(janthinaPluginClientProvider)
-                  .syncPodcasts()
-                  .then((ok) {
+              ref.read(janthinaPluginClientProvider).syncPodcasts().then((ok) {
                 if (ok && mounted) {
                   ref.invalidate(podcastInboxProvider);
                 }
@@ -295,9 +301,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
     if (session == null && !_skippedLogin) {
       _warmedUp = false;
-      return LoginScreen(
-        onSkip: () => setState(() => _skippedLogin = true),
-      );
+      return LoginScreen(onSkip: () => setState(() => _skippedLogin = true));
     }
 
     if (session != null) {
@@ -309,8 +313,9 @@ class _AppShellState extends ConsumerState<AppShell>
     final layout = AdaptiveLayout.of(context);
     final isLandscape = layout.isLandscape;
     final miniPlayerHeight = layout.miniPlayerHeight;
-    final liquidGlass =
-        ref.watch(settingsProvider.select((s) => s.liquidGlassUi));
+    final liquidGlass = ref.watch(
+      settingsProvider.select((s) => s.liquidGlassUi),
+    );
 
     final tabStack = IndexedStack(
       index: _tabIndex,
@@ -352,23 +357,23 @@ class _AppShellState extends ConsumerState<AppShell>
       bottomNavHeight: isLandscape
           ? 0
           : (liquidGlass ? _navHeight + 10 : _navHeight),
-      onOpenAlbum: (album) =>
-          _pushInActiveTab(AlbumDetailScreen(album: album)),
+      onOpenAlbum: (album) => _pushInActiveTab(AlbumDetailScreen(album: album)),
       onOpenArtist: (artist) =>
           _pushInActiveTab(ArtistDetailScreen(artist: artist)),
-      onOpenAuthor: (name, id) => _pushInActiveTab(
-        AuthorDetailScreen(authorName: name, authorId: id),
-      ),
+      onOpenAuthor: (name, id) =>
+          _pushInActiveTab(AuthorDetailScreen(authorName: name, authorId: id)),
       onOpenPodcastShow: (show) =>
           _pushInActiveTab(PodcastDetailScreen(show: show)),
-      onOpenFavorites: () =>
-          _pushInActiveTab(const FavoritesDetailScreen()),
+      onOpenFavorites: () => _pushInActiveTab(const FavoritesDetailScreen()),
     );
 
-    return ValueListenableBuilder<({String url, String? title, MediaKind kind})?>(
+    return ValueListenableBuilder<
+      ({String url, String? title, MediaKind kind})?
+    >(
       valueListenable: fullScreenArtworkNotifier,
       builder: (context, artworkPayload, child) {
-        final canSystemPop = artworkPayload == null &&
+        final canSystemPop =
+            artworkPayload == null &&
             _tabIndex == 0 &&
             !_playerExpanded &&
             !_tabCanPop[0];
@@ -415,12 +420,7 @@ class _AppShellState extends ConsumerState<AppShell>
                           top: false,
                           bottom: false,
                           right: false,
-                          child: Stack(
-                            children: [
-                              tabStack,
-                              playerSheet,
-                            ],
-                          ),
+                          child: Stack(children: [tabStack, playerSheet]),
                         ),
                       ),
                       AnimatedBuilder(
@@ -505,12 +505,15 @@ class _YtmBottomBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final offlineMode =
-        ref.watch(settingsProvider.select((s) => s.offlineMode));
-    final liquidGlass =
-        ref.watch(settingsProvider.select((s) => s.liquidGlassUi));
+    final offlineMode = ref.watch(
+      settingsProvider.select((s) => s.offlineMode),
+    );
+    final liquidGlass = ref.watch(
+      settingsProvider.select((s) => s.liquidGlassUi),
+    );
     final scheme = Theme.of(context).colorScheme;
-    final baseBg = Theme.of(context).navigationBarTheme.backgroundColor ??
+    final baseBg =
+        Theme.of(context).navigationBarTheme.backgroundColor ??
         scheme.surfaceContainerLow;
     final solidBg = offlineMode
         ? Color.alphaBlend(
@@ -521,17 +524,23 @@ class _YtmBottomBar extends ConsumerWidget {
     final bg = liquidGlass ? solidBg.withValues(alpha: 0.56) : solidBg;
     final activeColor = offlineMode ? scheme.primary : scheme.onSurface;
     final inactiveColor = scheme.onSurfaceVariant.withValues(alpha: 0.72);
+    final l10n = l10nOf(context);
 
-    const items = [
-      (Icons.home_outlined, Icons.home_rounded, 'Home'),
-      (Icons.search_outlined, Icons.search_rounded, 'Search'),
-      (Icons.library_music_outlined, Icons.library_music_rounded, 'Library'),
+    final items = [
+      (Icons.home_outlined, Icons.home_rounded, l10n.navHome),
+      (Icons.search_outlined, Icons.search_rounded, l10n.navSearch),
+      (
+        Icons.library_music_outlined,
+        Icons.library_music_rounded,
+        l10n.navLibrary,
+      ),
     ];
 
     final bar = Container(
       height: liquidGlass ? height + 4 : height + bottomInset,
-      padding:
-          liquidGlass ? EdgeInsets.zero : EdgeInsets.only(bottom: bottomInset),
+      padding: liquidGlass
+          ? EdgeInsets.zero
+          : EdgeInsets.only(bottom: bottomInset),
       decoration: BoxDecoration(
         color: liquidGlass ? solidBg.withValues(alpha: 0.60) : bg,
         borderRadius: liquidGlass ? BorderRadius.circular(28) : null,
@@ -539,7 +548,7 @@ class _YtmBottomBar extends ConsumerWidget {
             ? Border.all(
                 color: offlineMode
                     ? scheme.primary
-                    : Colors.white.withValues(alpha: 0.16),
+                    : AppTheme.glassTintLight.withValues(alpha: 0.16),
                 width: offlineMode ? 1.8 : 0.9,
               )
             : Border(
@@ -558,49 +567,63 @@ class _YtmBottomBar extends ConsumerWidget {
             children: [
               for (var i = 0; i < items.length; i++)
                 Expanded(
-                  child: InkWell(
-                    onTap: () => onSelected(i),
-                    splashColor: Colors.transparent,
-                    highlightColor: Colors.transparent,
-                    child: Center(
-                      child: Container(
-                        padding: liquidGlass
-                            ? const EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 3,
-                              )
-                            : EdgeInsets.zero,
-                        decoration: (liquidGlass && selectedIndex == i)
-                            ? BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.10),
-                                borderRadius: BorderRadius.circular(20),
-                              )
-                            : null,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              selectedIndex == i ? items[i].$2 : items[i].$1,
-                              size: 22,
-                              color: selectedIndex == i
-                                  ? activeColor
-                                  : inactiveColor,
+                  child: Semantics(
+                    button: true,
+                    selected: selectedIndex == i,
+                    label: items[i].$3,
+                    child: InkWell(
+                      onTap: () => onSelected(i),
+                      splashColor: AppTheme.transparent,
+                      highlightColor: AppTheme.transparent,
+                      child: Center(
+                        child: Container(
+                          padding: liquidGlass
+                              ? const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                  vertical: 3,
+                                )
+                              : EdgeInsets.zero,
+                          decoration: (liquidGlass && selectedIndex == i)
+                              ? BoxDecoration(
+                                  color: AppTheme.glassTintLight.withValues(
+                                    alpha: 0.10,
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                )
+                              : null,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  selectedIndex == i
+                                      ? items[i].$2
+                                      : items[i].$1,
+                                  size: 22,
+                                  color: selectedIndex == i
+                                      ? activeColor
+                                      : inactiveColor,
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  items[i].$3,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: selectedIndex == i
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                    color: selectedIndex == i
+                                        ? activeColor
+                                        : inactiveColor,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 1),
-                            Text(
-                              items[i].$3,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: selectedIndex == i
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                                color: selectedIndex == i
-                                    ? activeColor
-                                    : inactiveColor,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -619,7 +642,7 @@ class _YtmBottomBar extends ConsumerWidget {
           borderRadius: BorderRadius.circular(28),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.28),
+              color: AppTheme.scrimBlack.withValues(alpha: 0.28),
               blurRadius: 20,
               offset: const Offset(0, 6),
             ),
@@ -655,12 +678,15 @@ class _YtmNavigationRail extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final offlineMode =
-        ref.watch(settingsProvider.select((s) => s.offlineMode));
-    final liquidGlass =
-        ref.watch(settingsProvider.select((s) => s.liquidGlassUi));
+    final offlineMode = ref.watch(
+      settingsProvider.select((s) => s.offlineMode),
+    );
+    final liquidGlass = ref.watch(
+      settingsProvider.select((s) => s.liquidGlassUi),
+    );
     final scheme = Theme.of(context).colorScheme;
-    final baseBg = Theme.of(context).navigationBarTheme.backgroundColor ??
+    final baseBg =
+        Theme.of(context).navigationBarTheme.backgroundColor ??
         scheme.surfaceContainerLow;
     final solidBg = offlineMode
         ? Color.alphaBlend(
@@ -671,17 +697,23 @@ class _YtmNavigationRail extends ConsumerWidget {
     final bg = liquidGlass ? solidBg.withValues(alpha: 0.56) : solidBg;
     final activeFg = scheme.onSurface;
     final inactiveFg = scheme.onSurfaceVariant.withValues(alpha: 0.78);
+    final l10n = l10nOf(context);
 
-    const items = [
-      (Icons.home_outlined, Icons.home_rounded, 'Home'),
-      (Icons.search_outlined, Icons.search_rounded, 'Search'),
-      (Icons.library_music_outlined, Icons.library_music_rounded, 'Library'),
+    final items = [
+      (Icons.home_outlined, Icons.home_rounded, l10n.navHome),
+      (Icons.search_outlined, Icons.search_rounded, l10n.navSearch),
+      (
+        Icons.library_music_outlined,
+        Icons.library_music_rounded,
+        l10n.navLibrary,
+      ),
     ];
 
     final rail = Container(
       width: liquidGlass ? width : width + rightInset,
-      padding:
-          liquidGlass ? EdgeInsets.zero : EdgeInsets.only(right: rightInset),
+      padding: liquidGlass
+          ? EdgeInsets.zero
+          : EdgeInsets.only(right: rightInset),
       decoration: BoxDecoration(
         color: liquidGlass ? solidBg.withValues(alpha: 0.60) : bg,
         borderRadius: liquidGlass ? BorderRadius.circular(26) : null,
@@ -689,7 +721,7 @@ class _YtmNavigationRail extends ConsumerWidget {
             ? Border.all(
                 color: offlineMode
                     ? scheme.primary
-                    : Colors.white.withValues(alpha: 0.16),
+                    : AppTheme.glassTintLight.withValues(alpha: 0.16),
                 width: offlineMode ? 1.8 : 0.9,
               )
             : Border(
@@ -706,38 +738,46 @@ class _YtmNavigationRail extends ConsumerWidget {
         children: [
           for (var i = 0; i < items.length; i++) ...[
             if (i > 0) SizedBox(height: compact ? 6 : 10),
-            InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => onSelected(i),
-              child: Container(
-                width: compact ? 50 : 56,
-                padding: EdgeInsets.symmetric(vertical: compact ? 7 : 10),
-                decoration: BoxDecoration(
-                  color: (liquidGlass && selectedIndex == i)
-                      ? Colors.white.withValues(alpha: 0.10)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      selectedIndex == i ? items[i].$2 : items[i].$1,
-                      size: compact ? 20 : 22,
-                      color: selectedIndex == i ? activeFg : inactiveFg,
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      items[i].$3,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: selectedIndex == i
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+            Semantics(
+              button: true,
+              selected: selectedIndex == i,
+              label: items[i].$3,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => onSelected(i),
+                child: Container(
+                  width: compact ? 50 : 56,
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: EdgeInsets.symmetric(vertical: compact ? 7 : 10),
+                  decoration: BoxDecoration(
+                    color: (liquidGlass && selectedIndex == i)
+                        ? AppTheme.glassTintLight.withValues(alpha: 0.10)
+                        : AppTheme.transparent,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        selectedIndex == i ? items[i].$2 : items[i].$1,
+                        size: compact ? 20 : 22,
                         color: selectedIndex == i ? activeFg : inactiveFg,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 3),
+                      Text(
+                        items[i].$3,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: selectedIndex == i
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: selectedIndex == i ? activeFg : inactiveFg,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -753,7 +793,7 @@ class _YtmNavigationRail extends ConsumerWidget {
           borderRadius: BorderRadius.circular(26),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.24),
+              color: AppTheme.scrimBlack.withValues(alpha: 0.24),
               blurRadius: 18,
               offset: const Offset(-2, 4),
             ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import '../api/jellyfin_client.dart';
 import '../logging/app_logger.dart';
 import '../models/media_models.dart';
@@ -6,11 +7,7 @@ import 'app_storage.dart';
 import 'library_db.dart';
 
 class LibraryRepository {
-  LibraryRepository({
-    required this.jellyfin,
-    required this.db,
-    this.storage,
-  });
+  LibraryRepository({required this.jellyfin, required this.db, this.storage});
 
   final JellyfinClient jellyfin;
   final LibraryDb db;
@@ -89,12 +86,10 @@ class LibraryRepository {
       )
       .toList();
 
-  Stream<List<AlbumItem>> watchAlbums() =>
-      db.watchAlbums().map(_rewriteAlbums);
+  Stream<List<AlbumItem>> watchAlbums() => db.watchAlbums().map(_rewriteAlbums);
   Stream<List<ArtistItem>> watchArtists() =>
       db.watchArtists().map(_rewriteArtists);
-  Stream<List<AudioTrack>> watchSongs() =>
-      db.watchTracks().map(_rewriteTracks);
+  Stream<List<AudioTrack>> watchSongs() => db.watchTracks().map(_rewriteTracks);
   Stream<List<PlaylistItem>> watchPlaylists() =>
       db.watchPlaylists().map(_rewritePlaylists);
   Stream<List<AlbumItem>> watchAudiobooks() =>
@@ -120,7 +115,12 @@ class LibraryRepository {
         jellyfin
             .getAlbums(limit: limit)
             .then((b) => db.upsertAlbums(b, serverId: _serverId))
-            .catchError((_) {}),
+            .catchError((Object e) {
+              AppLogger.instance.log(
+                'Background albums refresh failed: $e',
+                level: 'D',
+              );
+            }),
       );
       return _rewriteAlbums(cached);
     }
@@ -136,7 +136,12 @@ class LibraryRepository {
         jellyfin
             .getArtists(limit: limit)
             .then((b) => db.upsertArtists(b, serverId: _serverId))
-            .catchError((_) {}),
+            .catchError((Object e) {
+              AppLogger.instance.log(
+                'Background artists refresh failed: $e',
+                level: 'D',
+              );
+            }),
       );
       return _rewriteArtists(cached);
     }
@@ -152,7 +157,12 @@ class LibraryRepository {
         jellyfin
             .getSongs(limit: limit)
             .then((b) => db.upsertTracks(b, serverId: _serverId))
-            .catchError((_) {}),
+            .catchError((Object e) {
+              AppLogger.instance.log(
+                'Background songs refresh failed: $e',
+                level: 'D',
+              );
+            }),
       );
       return _rewriteTracks(cached);
     }
@@ -168,7 +178,12 @@ class LibraryRepository {
         jellyfin
             .getPlaylists(limit: limit)
             .then((b) => db.upsertPlaylists(b, serverId: _serverId))
-            .catchError((_) {}),
+            .catchError((Object e) {
+              AppLogger.instance.log(
+                'Background playlists refresh failed: $e',
+                level: 'D',
+              );
+            }),
       );
       return _rewritePlaylists(cached);
     }
@@ -184,7 +199,12 @@ class LibraryRepository {
         jellyfin
             .getAudiobooks(limit: limit)
             .then((books) => db.upsertAlbums(books, serverId: _serverId))
-            .catchError((_) {}),
+            .catchError((Object e) {
+              AppLogger.instance.log(
+                'Background audiobooks refresh failed: $e',
+                level: 'D',
+              );
+            }),
       );
       return _rewriteAlbums(cached);
     }
@@ -209,7 +229,8 @@ class LibraryRepository {
     }
 
     final lastFullMs = storage?.getLastFullWarmSyncMs() ?? 0;
-    final needsFullSweep = force ||
+    final needsFullSweep =
+        force ||
         !hasCachedAlbums ||
         lastFullMs == 0 ||
         (nowMs - lastFullMs) >= const Duration(hours: 24).inMilliseconds;
@@ -218,24 +239,43 @@ class LibraryRepository {
     try {
       if (!needsFullSweep) {
         // Lightweight incremental sync: fetch most recently added albums & tracks
-        // without scanning/pruning the entire library.
+        // without scanning/pruning the entire library, while keeping playlists
+        // and audiobooks paginated and pruned accurately.
         final recentAlbums = await jellyfin.getAlbums(
           sortBy: 'DateCreated',
           sortOrder: 'Descending',
           limit: 200,
         );
-        await db.upsertAlbums(recentAlbums, syncGeneration: gen);
+        await db.upsertAlbums(
+          recentAlbums,
+          syncGeneration: gen,
+          serverId: _serverId,
+        );
 
         final recentSongs = await jellyfin.getSongs(
           sortBy: 'DateCreated',
           sortOrder: 'Descending',
           limit: 200,
         );
-        await db.upsertTracks(recentSongs, syncGeneration: gen);
+        await db.upsertTracks(
+          recentSongs,
+          syncGeneration: gen,
+          serverId: _serverId,
+        );
 
-        final playlists = await jellyfin.getPlaylists(limit: 200);
-        await db.upsertPlaylists(playlists, syncGeneration: gen);
+        await for (final page in jellyfin.catalogPlaylists()) {
+          await db.upsertPlaylists(
+            page,
+            syncGeneration: gen,
+            serverId: _serverId,
+          );
+        }
+        await for (final page in jellyfin.catalogAudiobooks()) {
+          await db.upsertAlbums(page, syncGeneration: gen, serverId: _serverId);
+        }
+        if (!identical(session, jellyfin.session)) return;
         await db.pruneStalePlaylists(gen);
+        await db.pruneStaleAlbums(gen, kind: MediaKind.audiobook);
 
         await storage?.setLastWarmSyncMs(DateTime.now().millisecondsSinceEpoch);
         return;
@@ -248,7 +288,11 @@ class LibraryRepository {
         await db.upsertArtists(page, syncGeneration: gen, serverId: _serverId);
       }
       await for (final page in jellyfin.catalogPlaylists()) {
-        await db.upsertPlaylists(page, syncGeneration: gen, serverId: _serverId);
+        await db.upsertPlaylists(
+          page,
+          syncGeneration: gen,
+          serverId: _serverId,
+        );
       }
       await for (final page in jellyfin.catalogAudiobooks()) {
         await db.upsertAlbums(page, syncGeneration: gen, serverId: _serverId);
@@ -266,7 +310,10 @@ class LibraryRepository {
       await storage?.setLastWarmSyncMs(doneMs);
       await storage?.setLastFullWarmSyncMs(doneMs);
     } catch (e) {
-      AppLogger.instance.log('LibraryRepository warmSync failed: $e', level: 'W');
+      AppLogger.instance.log(
+        'LibraryRepository warmSync failed: $e',
+        level: 'W',
+      );
     }
   }
 }

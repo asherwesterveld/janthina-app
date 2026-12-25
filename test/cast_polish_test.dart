@@ -91,13 +91,16 @@ void main() {
     expect(moves, hasLength(1));
   });
 
-  test('ambiguous source or successor does not target the first copy', () async {
-    final tracks = queue.queue;
-    await cast.loadQueue([...tracks, tracks.first]);
-    expect(await cast.moveTrack(0, 2), isTrue);
-    expect(moves, isEmpty);
-    expect(replacements, hasLength(1));
-  });
+  test(
+    'ambiguous source or successor does not target the first copy',
+    () async {
+      final tracks = queue.queue;
+      await cast.loadQueue([...tracks, tracks.first]);
+      expect(await cast.moveTrack(0, 2), isTrue);
+      expect(moves, isEmpty);
+      expect(replacements, hasLength(1));
+    },
+  );
 
   test('the bridge can verify its window against pre-move IDs', () async {
     final tracks = [
@@ -112,13 +115,16 @@ void main() {
     expect(args['beforeTrackId'], '16');
   });
 
-  test('a partial mirror falls back cleanly outside its matching slice', () async {
-    final tracks = queue.queue;
-    await cast.loadQueue(tracks.sublist(1));
-    expect(await cast.moveTrack(0, 1, fullQueue: tracks), isTrue);
-    expect(await cast.moveTrack(2, 0, fullQueue: tracks), isTrue);
-    expect(replacements, hasLength(2));
-  });
+  test(
+    'a partial mirror falls back cleanly outside its matching slice',
+    () async {
+      final tracks = queue.queue;
+      await cast.loadQueue(tracks.sublist(1));
+      expect(await cast.moveTrack(0, 1, fullQueue: tracks), isTrue);
+      expect(await cast.moveTrack(2, 0, fullQueue: tracks), isTrue);
+      expect(replacements, hasLength(2));
+    },
+  );
 
   test('late success cannot overwrite a replacement queue', () async {
     final ack = Completer<bool>();
@@ -163,7 +169,10 @@ void main() {
     reply = () async => true;
     await handler.seek(const Duration(seconds: 42));
     await Future<void>.delayed(Duration.zero);
-    expect(storage.loadLastPlaybackState()!.position, const Duration(seconds: 42));
+    expect(
+      storage.loadLastPlaybackState()!.position,
+      const Duration(seconds: 42),
+    );
     final ack = Completer<bool>();
     reply = () => ack.future;
     final pending = handler.reorderQueue(0, 2);

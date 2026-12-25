@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dynamic_color/dynamic_color.dart';
@@ -9,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'core/api/jellyfin_client.dart';
 import 'core/api/stream_resolver.dart';
 import 'core/audio/app_audio_handler.dart';
@@ -27,6 +29,7 @@ import 'core/services/offline_mutation_service.dart';
 import 'core/services/widget_sync_service.dart';
 import 'core/storage/app_storage.dart';
 import 'core/storage/library_db.dart';
+import 'l10n/l10n.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/theme/app_theme.dart';
 
@@ -38,8 +41,8 @@ Future<void> main() async {
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: Colors.transparent,
+      statusBarColor: AppTheme.transparent,
+      systemNavigationBarColor: AppTheme.transparent,
       statusBarIconBrightness: Brightness.light,
       systemNavigationBarIconBrightness: Brightness.light,
     ),
@@ -55,7 +58,15 @@ Future<void> main() async {
       androidStopForegroundOnPause: false,
     ),
   );
-  final pkgFuture = PackageInfo.fromPlatform().then<PackageInfo?>((v) => v).catchError((_) => null);
+  final pkgFuture = PackageInfo.fromPlatform()
+      .then<PackageInfo?>((v) => v)
+      .catchError((Object e) {
+        AppLogger.instance.log(
+          'PackageInfo.fromPlatform failed: $e',
+          level: 'D',
+        );
+        return null;
+      });
   final deviceNameFuture = () async {
     try {
       final deviceInfo = DeviceInfoPlugin();
@@ -66,7 +77,9 @@ Future<void> main() async {
         final info = await deviceInfo.iosInfo;
         if (info.name.isNotEmpty) return info.name;
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('DeviceInfo lookup failed: $e', level: 'D');
+    }
     return 'Janthina';
   }();
   final dynamicSeedFuture = () async {
@@ -76,28 +89,36 @@ Future<void> main() async {
         return Color(palette.primary.get(80));
       }
       return await DynamicColorPlugin.getAccentColor();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('DynamicColor lookup failed: $e', level: 'D');
       return null;
     }
   }();
 
   final initial = await AppStorage.restore(await prefsFuture);
   final pkg = await pkgFuture;
-  final appVersion = (pkg != null && pkg.version.isNotEmpty) ? pkg.version : '1.0.0';
+  final appVersion = (pkg != null && pkg.version.isNotEmpty)
+      ? pkg.version
+      : '1.0.0';
   final deviceName = await deviceNameFuture;
   final dynamicSeed = await dynamicSeedFuture;
   final service = await audioServiceFuture;
 
   final host = _RuntimeHost(service, deviceName, appVersion, dynamicSeed);
   await host.open(initial);
-  runApp(ValueListenableBuilder<Widget>(
-    valueListenable: host.root,
-    builder: (_, root, _) => root,
-  ));
+  runApp(
+    ValueListenableBuilder<Widget>(
+      valueListenable: host.root,
+      builder: (_, root, _) => root,
+    ),
+  );
 }
 
 JellyfinClient createSessionClient(
-    AppStorage storage, String deviceName, String appVersion) {
+  AppStorage storage,
+  String deviceName,
+  String appVersion,
+) {
   final existingSession = storage.loadSession();
   final jellyfin = JellyfinClient(
     deviceName: deviceName,
@@ -123,7 +144,12 @@ JellyfinClient createSessionClient(
 // AudioService is process-wide. Everything behind its switch belongs to just
 // one login, even when reauthenticating the same profile with a new token.
 class _RuntimeHost {
-  _RuntimeHost(this.service, this.deviceName, this.appVersion, this.dynamicSeed);
+  _RuntimeHost(
+    this.service,
+    this.deviceName,
+    this.appVersion,
+    this.dynamicSeed,
+  );
 
   final SwitchAudioHandler service;
   final String deviceName;
@@ -133,8 +159,13 @@ class _RuntimeHost {
 
   Future<void> open(AppStorage storage, {bool expired = false}) async {
     unawaited(storage.cleanupLegacyArtifacts());
-    final libraryDb = await LibraryDb.open(databaseName: storage.scope.databaseName);
-    final downloads = await DownloadManager.open(libraryDb, scope: storage.scope);
+    final libraryDb = await LibraryDb.open(
+      databaseName: storage.scope.databaseName,
+    );
+    final downloads = await DownloadManager.open(
+      libraryDb,
+      scope: storage.scope,
+    );
     final castManager = CastManager();
 
     final jellyfin = createSessionClient(storage, deviceName, appVersion);
@@ -192,10 +223,15 @@ class _RuntimeHost {
 
     final podcastService = PodcastService();
     final adSkipService = AdSkipService(libraryDb: libraryDb);
-    adSkipService.onChargingSweepRequested = ({bool ignoreCharging = false}) async {
+    adSkipService
+        .onChargingSweepRequested = ({bool ignoreCharging = false}) async {
       final cfg = storage.loadSettings();
       if (!ignoreCharging && !cfg.smartAdSkipEnabled) return;
-      if (!ignoreCharging && cfg.adSkipChargingOnly && !await adSkipService.isCharging()) return;
+      if (!ignoreCharging &&
+          cfg.adSkipChargingOnly &&
+          !await adSkipService.isCharging()) {
+        return;
+      }
       AppLogger.instance.log(
         ignoreCharging
             ? 'AdSkip manual download & analyze started'
@@ -217,18 +253,23 @@ class _RuntimeHost {
         for (final feedUrl in enabledFeeds) {
           try {
             await podcastService.refreshFeedIntoDb(feedUrl, libraryDb);
-          } catch (_) {}
+          } catch (e) {
+            AppLogger.instance.log(
+              'AdSkip sweep feed refresh failed ($feedUrl): $e',
+              level: 'D',
+            );
+          }
         }
         final inboxEps = enabledFeeds.isEmpty
             ? <AudioTrack>[]
             : (await libraryDb
-                    .watchCachedInboxEpisodes(
-                      enabledFeeds,
-                      episodeStates: epStates,
-                    )
-                    .first)
-                .where((ep) => !(epStates[ep.id]?.played ?? false))
-                .toList();
+                      .watchCachedInboxEpisodes(
+                        enabledFeeds,
+                        episodeStates: epStates,
+                      )
+                      .first)
+                  .where((ep) => !(epStates[ep.id]?.played ?? false))
+                  .toList();
         if (ignoreCharging || cfg.autoDownloadPodcastInbox) {
           final missing = inboxEps
               .where((ep) => !downloads.state.isDownloaded(ep.id))
@@ -245,25 +286,26 @@ class _RuntimeHost {
                 missing[i],
                 maxCapMb: cfg.smartDownloadCapMb,
               );
-            } catch (_) {}
+            } catch (e) {
+              AppLogger.instance.log(
+                'AdSkip sweep inbox download failed (${missing[i].id}): $e',
+                level: 'W',
+              );
+            }
           }
         }
         final inboxIds = inboxEps.map((e) => e.id).toSet();
         final analyzedIds = await libraryDb.getAdAnalyzedEpisodeIds();
-        final showsByTitle = {
-          for (final s in shows) s.title.toLowerCase(): s,
-        };
-        final pending = downloads.state.items.values
-            .where((d) {
-              if (d.kind.name != 'podcast') return false;
-              if (!inboxIds.contains(d.trackId)) return false;
-              if (analyzedIds.contains(d.trackId)) return false;
-              final ep = d.toAudioTrack();
-              final show = showsByTitle[ep.artist.toLowerCase()];
-              final feedUrl = show?.feedUrl ?? ep.albumId ?? '';
-              return !disabledFeeds.contains(feedUrl);
-            })
-            .toList();
+        final showsByTitle = {for (final s in shows) s.title.toLowerCase(): s};
+        final pending = downloads.state.items.values.where((d) {
+          if (d.kind.name != 'podcast') return false;
+          if (!inboxIds.contains(d.trackId)) return false;
+          if (analyzedIds.contains(d.trackId)) return false;
+          final ep = d.toAudioTrack();
+          final show = showsByTitle[ep.artist.toLowerCase()];
+          final feedUrl = show?.feedUrl ?? ep.albumId ?? '';
+          return !disabledFeeds.contains(feedUrl);
+        }).toList();
         for (var i = 0; i < pending.length; i++) {
           final dl = pending[i];
           if (!ignoreCharging &&
@@ -286,7 +328,12 @@ class _RuntimeHost {
             try {
               extras = await podcastService.fetchEpisodeExtras(show, ep.id);
               cues = await podcastService.fetchTranscript(extras);
-            } catch (_) {}
+            } catch (e) {
+              AppLogger.instance.log(
+                'AdSkip sweep extras/transcript fetch failed (${ep.id}): $e',
+                level: 'D',
+              );
+            }
           }
           await adSkipService.analyzeEpisodeDetailed(
             ep,
@@ -325,18 +372,18 @@ class _RuntimeHost {
         final added = await smartSvc.run(
           settings: cfg,
           podcasts: shows,
-          onProgress: ({
-            required String title,
-            required String body,
-            int current = 0,
-            int total = 0,
-          }) =>
-              adSkipService.updateSmartDownloadNotification(
-            title: title,
-            body: body,
-            current: current,
-            total: total,
-          ),
+          onProgress:
+              ({
+                required String title,
+                required String body,
+                int current = 0,
+                int total = 0,
+              }) => adSkipService.updateSmartDownloadNotification(
+                title: title,
+                body: body,
+                current: current,
+                total: total,
+              ),
         );
         AppLogger.instance.log('Smart Downloads sweep finished (added $added)');
       } catch (e) {
@@ -382,7 +429,9 @@ class _RuntimeHost {
             }
           }
         } catch (e) {
-          AppLogger.instance.log('Widget tile playback failed ($kind/$itemId): $e');
+          AppLogger.instance.log(
+            'Widget tile playback failed ($kind/$itemId): $e',
+          );
         }
       }
       ..start();
@@ -429,9 +478,10 @@ class _RuntimeHost {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final context = appKey.currentContext;
         if (context == null) return;
-        ProviderScope.containerOf(context, listen: false)
-            .read(sessionExpiredProvider.notifier)
-            .markExpired();
+        ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(sessionExpiredProvider.notifier).markExpired();
       });
     }
   }
@@ -468,16 +518,19 @@ class JanthinaApp extends ConsumerWidget {
 
     SystemChrome.setSystemUIOverlayStyle(
       SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: Colors.transparent,
+        statusBarColor: AppTheme.transparent,
+        systemNavigationBarColor: AppTheme.transparent,
         statusBarIconBrightness: isLight ? Brightness.dark : Brightness.light,
-        systemNavigationBarIconBrightness:
-            isLight ? Brightness.dark : Brightness.light,
+        systemNavigationBarIconBrightness: isLight
+            ? Brightness.dark
+            : Brightness.light,
       ),
     );
 
     return MaterialApp(
-      title: 'Janthina',
+      onGenerateTitle: (context) => l10nOf(context).appTitle,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       debugShowCheckedModeBanner: false,
       themeMode: themeMode,
       theme: lightTheme,

@@ -1,8 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/lyrics/lyrics_service.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
 
 class LyricsPanel extends ConsumerStatefulWidget {
   const LyricsPanel({
@@ -46,14 +50,15 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
         kind: t.kind,
       )),
     );
+    final l10n = l10nOf(context);
     return lyricsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, _) => const Center(child: Text('Lyrics unavailable')),
+      error: (_, _) => Center(child: Text(l10n.lyricsUnavailable)),
       data: (result) {
         if (result == null || result.lines.isEmpty) {
           return Center(
             child: Text(
-              'No lyrics found for this track',
+              l10n.lyricsNoneFound,
               style: TextStyle(color: widget.fgMuted),
             ),
           );
@@ -87,7 +92,9 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
                   )
                 : -1;
             if (result.isSynced) {
-              if (_autoScroll && activeIdx >= 0 && activeIdx != _lastScrolledIdx) {
+              if (_autoScroll &&
+                  activeIdx >= 0 &&
+                  activeIdx != _lastScrolledIdx) {
                 _lastScrolledIdx = activeIdx;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (!_scrollCtrl.hasClients) return;
@@ -112,7 +119,9 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    'Source: ${result.source}${result.isSynced ? ' • Tap line to seek' : ''}',
+                    result.isSynced
+                        ? l10n.lyricsSourceSynced(result.source)
+                        : l10n.lyricsSource(result.source),
                     style: TextStyle(fontSize: 11, color: widget.fgMuted),
                   ),
                 ),
@@ -135,29 +144,35 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
                           itemBuilder: (context, i) {
                             final line = result.lines[i];
                             final isActive = i == activeIdx;
-                            return InkWell(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: line.start != null
-                                  ? () => handler.seek(line.start!)
+                            return Semantics(
+                              button: line.start != null,
+                              label: line.start != null
+                                  ? l10n.lyricsSeekSemantics(line.text)
                                   : null,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 10,
-                                  horizontal: 4,
-                                ),
-                                child: AnimatedDefaultTextStyle(
-                                  duration: const Duration(milliseconds: 180),
-                                  style: TextStyle(
-                                    fontSize: isActive ? 21 : 17,
-                                    fontWeight: isActive
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: isActive
-                                        ? widget.fg
-                                        : widget.fg.withValues(alpha: 0.42),
-                                    height: 1.35,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: line.start != null
+                                    ? () => unawaited(handler.seek(line.start!))
+                                    : null,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                    horizontal: 4,
                                   ),
-                                  child: Text(line.text),
+                                  child: AnimatedDefaultTextStyle(
+                                    duration: const Duration(milliseconds: 180),
+                                    style: TextStyle(
+                                      fontSize: isActive ? 21 : 17,
+                                      fontWeight: isActive
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: isActive
+                                          ? widget.fg
+                                          : widget.fg.withValues(alpha: 0.42),
+                                      height: 1.35,
+                                    ),
+                                    child: Text(line.text),
+                                  ),
                                 ),
                               ),
                             );
@@ -181,7 +196,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
                                 Icons.my_location_rounded,
                                 size: 16,
                               ),
-                              label: const Text('Sync'),
+                              label: Text(l10n.commonSync),
                             ),
                           ),
                         ),
@@ -197,17 +212,16 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
   }
 }
 
-
-int _findActiveLineIndex(List<dynamic> lines, Duration pos) {
+int _findActiveLineIndex(List<LyricLine> lines, Duration pos) {
   var lo = 0;
   var hi = lines.length - 1;
   var ans = -1;
   while (lo <= hi) {
     final mid = (lo + hi) >> 1;
-    final start = lines[mid].start as Duration?;
+    final start = lines[mid].start;
     if (start == null) {
       for (var i = 0; i < lines.length; i++) {
-        final s = lines[i].start as Duration?;
+        final s = lines[i].start;
         if (s != null && pos >= s) ans = i;
       }
       return ans;

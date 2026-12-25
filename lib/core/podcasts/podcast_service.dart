@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:isolate';
+
 import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
 import 'package:xml/xml.dart';
+
+import '../logging/app_logger.dart';
 import '../models/media_models.dart';
 import '../storage/library_db.dart';
 import '../utils/url_utils.dart';
@@ -67,14 +70,15 @@ class PodcastFeedResult {
 
 class PodcastService {
   PodcastService({Dio? dio})
-      : _dio = dio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(seconds: 10),
-                receiveTimeout: const Duration(seconds: 15),
-                headers: {'User-Agent': 'Janthina/0.1.0'},
-              ),
-            );
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 15),
+              headers: {'User-Agent': 'Janthina/0.1.0'},
+            ),
+          );
 
   final Dio _dio;
   final Map<String, Podcast20Extras> _extrasByEpisodeId = {};
@@ -91,7 +95,11 @@ class PodcastService {
     try {
       await fetchFeed(show.feedUrl);
       return _extrasByEpisodeId[episodeId];
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Podcast fetchEpisodeExtras failed (${show.feedUrl}): $e',
+        level: 'D',
+      );
       return null;
     }
   }
@@ -133,11 +141,13 @@ class PodcastService {
       shows.add(
         PodcastShow(
           feedUrl: feedUrl,
-          title: (item['collectionName'] as String?) ??
+          title:
+              (item['collectionName'] as String?) ??
               (item['trackName'] as String?) ??
               'Podcast',
           author: (item['artistName'] as String?) ?? '',
-          artworkUrl: (item['artworkUrl600'] as String?) ??
+          artworkUrl:
+              (item['artworkUrl600'] as String?) ??
               (item['artworkUrl100'] as String?),
         ),
       );
@@ -163,8 +173,7 @@ class PodcastService {
       options: Options(
         responseType: ResponseType.plain,
         headers: headers.isEmpty ? null : headers,
-        validateStatus: (s) =>
-            s != null && ((s >= 200 && s < 300) || s == 304),
+        validateStatus: (s) => s != null && ((s >= 200 && s < 300) || s == 304),
       ),
     );
     final resEtag = res.headers.value('etag');
@@ -260,8 +269,9 @@ class PodcastService {
 
       final epTitle = _textOf(item, 'title') ?? 'Untitled Episode';
       final rawGuid = _textOf(item, 'guid')?.trim();
-      final idSeed =
-          (rawGuid != null && rawGuid.isNotEmpty) ? rawGuid : audioUrl;
+      final idSeed = (rawGuid != null && rawGuid.isNotEmpty)
+          ? rawGuid
+          : audioUrl;
       final epId = stableEpisodeId('$feedUrl|$idSeed');
       final encodedHtml = _textOf(item, 'encoded', namespace: '*');
       final descHtml = _textOf(item, 'description');
@@ -335,7 +345,11 @@ class PodcastService {
     return PodcastFeedResult(show: show, episodes: episodes, extras: extras);
   }
 
-  static String? _textOf(XmlElement parent, String localName, {String? namespace}) {
+  static String? _textOf(
+    XmlElement parent,
+    String localName, {
+    String? namespace,
+  }) {
     for (final el in parent.childElements) {
       if (el.name.local == localName) {
         final text = el.innerText.trim();
@@ -403,10 +417,16 @@ class PodcastService {
           withoutTz = trimmed.substring(0, namedMatch.start).trim();
         }
       }
-      final local =
-          DateFormat('EEE, dd MMM yyyy HH:mm:ss', 'en_US').parseUtc(withoutTz);
+      final local = DateFormat(
+        'EEE, dd MMM yyyy HH:mm:ss',
+        'en_US',
+      ).parseUtc(withoutTz);
       return local.subtract(Duration(minutes: offsetMinutes));
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Podcast parseRfc822Date fallback for "$trimmed": $e',
+        level: 'D',
+      );
       return DateTime.tryParse(trimmed)?.toUtc();
     }
   }
@@ -447,7 +467,11 @@ class PodcastService {
         try {
           final feed = await fetchFeed(s.feedUrl);
           return feed.episodes.take(5).toList();
-        } catch (_) {
+        } catch (e) {
+          AppLogger.instance.log(
+            'Podcast fetchInbox feed failed (${s.feedUrl}): $e',
+            level: 'W',
+          );
           return <AudioTrack>[];
         }
       }),
@@ -475,7 +499,9 @@ class PodcastService {
     if (url != null && url.isNotEmpty) {
       try {
         final res = await _dio.get<dynamic>(url);
-        final data = res.data is String ? jsonDecode(res.data as String) : res.data;
+        final data = res.data is String
+            ? jsonDecode(res.data as String)
+            : res.data;
         if (data is Map<String, dynamic>) {
           final rawChapters = (data['chapters'] as List<dynamic>?) ?? const [];
           final out = <PodcastChapter>[];
@@ -494,7 +520,12 @@ class PodcastService {
           }
           if (out.isNotEmpty) return out;
         }
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'Podcast fetchChapters failed ($url): $e',
+          level: 'D',
+        );
+      }
     }
 
     // Fallback: parse timestamps in episode description like `00:12:34 Topic` or `12:34 - Topic`
@@ -538,14 +569,18 @@ class PodcastService {
         final decoded = jsonDecode(body);
         if (decoded is Map<String, dynamic>) {
           final segments = (decoded['segments'] as List<dynamic>?) ?? const [];
-          return segments.whereType<Map<String, dynamic>>().map((s) {
-            final sec = (s['startTime'] as num?)?.toDouble() ?? 0;
-            return TranscriptCue(
-              startTime: Duration(milliseconds: (sec * 1000).round()),
-              text: ((s['body'] ?? s['text']) as String?)?.trim() ?? '',
-              speaker: s['speaker'] as String?,
-            );
-          }).where((c) => c.text.isNotEmpty).toList();
+          return segments
+              .whereType<Map<String, dynamic>>()
+              .map((s) {
+                final sec = (s['startTime'] as num?)?.toDouble() ?? 0;
+                return TranscriptCue(
+                  startTime: Duration(milliseconds: (sec * 1000).round()),
+                  text: ((s['body'] ?? s['text']) as String?)?.trim() ?? '',
+                  speaker: s['speaker'] as String?,
+                );
+              })
+              .where((c) => c.text.isNotEmpty)
+              .toList();
         }
       }
 
@@ -588,7 +623,11 @@ class PodcastService {
           .where((l) => l.isNotEmpty)
           .map((l) => TranscriptCue(startTime: Duration.zero, text: l))
           .toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Podcast fetchTranscript failed ($url): $e',
+        level: 'D',
+      );
       return const [];
     }
   }

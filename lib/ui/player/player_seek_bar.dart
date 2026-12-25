@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/app_database.dart';
 import '../theme/app_theme.dart';
@@ -50,7 +53,7 @@ class _AdSegmentSliderTrackShape extends RoundedRectSliderTrackShape {
       isDiscrete: isDiscrete,
     );
     final paint = Paint()
-      ..color = const Color(0xFFFFCA28).withValues(alpha: 0.92)
+      ..color = AppTheme.statusAdSkip.withValues(alpha: 0.92)
       ..style = PaintingStyle.fill;
     final radius = Radius.circular(trackRect.height);
 
@@ -90,8 +93,9 @@ class MiniPlayerProgressBar extends ConsumerWidget {
     final pos = ref.watch(playbackPositionProvider);
     final dur = ref.watch(playbackProvider.select((s) => s.duration));
     final totalMs = dur.inMilliseconds;
-    final progress =
-        totalMs > 0 ? (pos.inMilliseconds / totalMs).clamp(0.0, 1.0) : 0.0;
+    final progress = totalMs > 0
+        ? (pos.inMilliseconds / totalMs).clamp(0.0, 1.0)
+        : 0.0;
     return LinearProgressIndicator(
       value: progress,
       minHeight: 2.5,
@@ -102,11 +106,7 @@ class MiniPlayerProgressBar extends ConsumerWidget {
 }
 
 class FullPlayerSeekBar extends ConsumerStatefulWidget {
-  const FullPlayerSeekBar({
-    super.key,
-    required this.fg,
-    required this.fgMuted,
-  });
+  const FullPlayerSeekBar({super.key, required this.fg, required this.fgMuted});
 
   final Color fg;
   final Color fgMuted;
@@ -124,8 +124,10 @@ class _FullPlayerSeekBarState extends ConsumerState<FullPlayerSeekBar> {
     final dur = ref.watch(playbackProvider.select((s) => s.duration));
     final handler = ref.read(audioHandlerProvider);
     final durationMs = dur.inMilliseconds.toDouble();
-    final positionMs = (_scrubValue ?? pos.inMilliseconds.toDouble())
-        .clamp(0.0, durationMs > 0 ? durationMs : 1.0);
+    final positionMs = (_scrubValue ?? pos.inMilliseconds.toDouble()).clamp(
+      0.0,
+      durationMs > 0 ? durationMs : 1.0,
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -151,7 +153,7 @@ class _FullPlayerSeekBarState extends ConsumerState<FullPlayerSeekBar> {
                 max: durationMs > 0 ? durationMs : 1.0,
                 onChanged: (v) => setState(() => _scrubValue = v),
                 onChangeEnd: (v) {
-                  handler.seek(Duration(milliseconds: v.round()));
+                  unawaited(handler.seek(Duration(milliseconds: v.round())));
                   setState(() => _scrubValue = null);
                 },
               ),

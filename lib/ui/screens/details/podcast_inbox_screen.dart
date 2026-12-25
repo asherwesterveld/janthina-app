@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/providers/app_providers.dart';
+import '../../../l10n/l10n.dart';
 import '../../widgets/media_track_tile.dart';
 
 class PodcastInboxScreen extends ConsumerWidget {
@@ -8,14 +12,16 @@ class PodcastInboxScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = l10nOf(context);
     final inboxAsync = ref.watch(podcastInboxProvider);
     final episodeStates = ref.watch(episodeStatesProvider).value ?? const {};
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('New Episodes'),
+        title: Text(l10n.inboxTitle),
         actions: [
           IconButton(
+            tooltip: l10n.inboxRefreshTooltip,
             icon: const Icon(Icons.refresh_rounded),
             onPressed: () => ref.invalidate(podcastInboxProvider),
           ),
@@ -23,12 +29,10 @@ class PodcastInboxScreen extends ConsumerWidget {
       ),
       body: inboxAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error loading inbox: $e')),
+        error: (e, _) => Center(child: Text(l10n.inboxLoadError('$e'))),
         data: (episodes) {
           if (episodes.isEmpty) {
-            return const Center(
-              child: Text('Subscribe to podcasts to see new episodes here.'),
-            );
+            return Center(child: Text(l10n.inboxEmptyPrompt));
           }
           return ListView.builder(
             padding: const EdgeInsets.only(bottom: 160),
@@ -43,9 +47,8 @@ class PodcastInboxScreen extends ConsumerWidget {
                 titleStyle: TextStyle(
                   fontWeight: isPlayed ? FontWeight.w400 : FontWeight.w600,
                 ),
-                onTap: () => ref
-                    .read(audioHandlerProvider)
-                    .playSingle(ep),
+                onTap: () =>
+                    unawaited(ref.read(audioHandlerProvider).playSingle(ep)),
               );
             },
           );

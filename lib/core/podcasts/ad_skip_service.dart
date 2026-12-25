@@ -91,10 +91,16 @@ class AdAnalysisReport {
   String toDiagnosticText() {
     final sb = StringBuffer()
       ..writeln('Result: ${segments.length} saved ad segment(s)')
-      ..writeln('Audio file scanned: ${hadLocalFile ? 'Yes (MediaCodec)' : 'No (not downloaded)'}')
+      ..writeln(
+        'Audio file scanned: ${hadLocalFile ? 'Yes (MediaCodec)' : 'No (not downloaded)'}',
+      )
       ..writeln('RSS transcript cues: $transcriptCueCount')
-      ..writeln('Show-notes sponsors: ${sponsorsExtracted.isEmpty ? 'None found' : sponsorsExtracted.join(', ')}')
-      ..writeln('Gemini Nano (AICore): $aiCoreStatus ($chunksSentToGemini chunks sent)')
+      ..writeln(
+        'Show-notes sponsors: ${sponsorsExtracted.isEmpty ? 'None found' : sponsorsExtracted.join(', ')}',
+      )
+      ..writeln(
+        'Gemini Nano (AICore): $aiCoreStatus ($chunksSentToGemini chunks sent)',
+      )
       ..writeln(
         'Hits: fingerprint=$fingerprintHits, transcript_gap=$transcriptGapHits, '
         'gemini_nano=$geminiHits, heuristic=$heuristicHits',
@@ -124,10 +130,8 @@ class AdAnalysisReport {
 /// 4. Feedback Loop: Undo Skip / Mark as Ad / rapid +30s scrubs update local
 ///    Drift tables so accuracy improves per show over time.
 class AdSkipService {
-  AdSkipService({
-    required this.libraryDb,
-    MethodChannel? channel,
-  }) : _channel = channel ?? const MethodChannel('app.janthina.player/ad_skip');
+  AdSkipService({required this.libraryDb, MethodChannel? channel})
+    : _channel = channel ?? const MethodChannel('app.janthina.player/ad_skip');
 
   final LibraryDb libraryDb;
   final MethodChannel _channel;
@@ -186,7 +190,11 @@ class AdSkipService {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
     try {
       return await _channel.invokeMethod<bool>('isUnmeteredNetwork') ?? false;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip isUnmeteredNetwork failed: $e',
+        level: 'D',
+      );
       return false;
     }
   }
@@ -199,7 +207,11 @@ class AdSkipService {
             {'enabled': enabled},
           ) ??
           false;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip schedulePeriodicSmartDownloads failed: $e',
+        level: 'W',
+      );
       return false;
     }
   }
@@ -218,14 +230,24 @@ class AdSkipService {
         'current': current,
         'total': total,
       });
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip updateSmartDownloadNotification failed: $e',
+        level: 'D',
+      );
+    }
   }
 
   Future<void> stopSmartDownloadNotification() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       await _channel.invokeMethod<bool>('stopSmartDownloadNotification');
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip stopSmartDownloadNotification failed: $e',
+        level: 'D',
+      );
+    }
   }
 
   Future<void> runSmartDownloadSweep() async {
@@ -235,7 +257,12 @@ class AdSkipService {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         try {
           await _channel.invokeMethod<bool>('notifySmartDownloadComplete');
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.instance.log(
+            'AdSkip notifySmartDownloadComplete failed: $e',
+            level: 'D',
+          );
+        }
       }
     }
   }
@@ -247,7 +274,11 @@ class AdSkipService {
             'schedulePeriodicChargingSync',
           )) ??
           false;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip schedulePeriodicChargingSync failed: $e',
+        level: 'W',
+      );
       return false;
     }
   }
@@ -256,7 +287,8 @@ class AdSkipService {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {
       return (await _channel.invokeMethod<bool>('isCharging')) ?? false;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('AdSkip isCharging failed: $e', level: 'D');
       return false;
     }
   }
@@ -275,38 +307,56 @@ class AdSkipService {
         'current': current,
         'total': total,
       });
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip updateAnalysisNotification failed: $e',
+        level: 'D',
+      );
+    }
   }
 
   Future<void> stopAnalysisNotification() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       await _channel.invokeMethod<bool>('stopAnalysisNotification');
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip stopAnalysisNotification failed: $e',
+        level: 'D',
+      );
+    }
   }
 
   Future<void> _maybeRunPendingChargingSweep() async {
     try {
-      final pending = (await _channel.invokeMethod<bool>(
-            'consumePendingChargingSweep',
-          )) ??
+      final pending =
+          (await _channel.invokeMethod<bool>('consumePendingChargingSweep')) ??
           false;
       if (pending && await isCharging()) {
         await runChargingSweep();
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip _maybeRunPendingChargingSweep failed: $e',
+        level: 'D',
+      );
+    }
   }
 
   Future<void> _maybeRunPendingSmartDownload() async {
     try {
-      final pending = (await _channel.invokeMethod<bool>(
-            'consumePendingSmartDownload',
-          )) ??
+      final pending =
+          (await _channel.invokeMethod<bool>('consumePendingSmartDownload')) ??
           false;
       if (pending) {
         await runSmartDownloadSweep();
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip _maybeRunPendingSmartDownload failed: $e',
+        level: 'D',
+      );
+    }
   }
 
   Future<void> runChargingSweep({bool ignoreCharging = false}) async {
@@ -320,7 +370,12 @@ class AdSkipService {
       sweepRunningNotifier.value = false;
       try {
         await _channel.invokeMethod<bool>('notifyChargingSweepComplete');
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'AdSkip notifyChargingSweepComplete failed: $e',
+          level: 'D',
+        );
+      }
     }
   }
 
@@ -331,7 +386,8 @@ class AdSkipService {
     try {
       return (await _channel.invokeMethod<String>('checkAiCoreStatus')) ??
           'unavailable';
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('AdSkip checkAiCoreStatus failed: $e', level: 'D');
       return 'unavailable';
     }
   }
@@ -339,8 +395,13 @@ class AdSkipService {
   Future<bool> downloadAiCoreModel() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {
-      return (await _channel.invokeMethod<bool>('downloadAiCoreModel')) ?? false;
-    } catch (_) {
+      return (await _channel.invokeMethod<bool>('downloadAiCoreModel')) ??
+          false;
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip downloadAiCoreModel failed: $e',
+        level: 'W',
+      );
       return false;
     }
   }
@@ -362,14 +423,22 @@ class AdSkipService {
     try {
       return (await _channel.invokeMethod<bool>('ensureSpeechPermission')) ??
           false;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip ensureSpeechPermission failed: $e',
+        level: 'D',
+      );
       return false;
     }
   }
 
   Future<Map<String, dynamic>> checkSpeechStatus() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return const {'available': false, 'status': 'unsupported', 'mode': 'none'};
+      return const {
+        'available': false,
+        'status': 'unsupported',
+        'mode': 'none',
+      };
     }
     try {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
@@ -385,7 +454,7 @@ class AdSkipService {
   }
 
   Future<({bool ok, String text, String mode, int bytes, String? error})>
-      transcribeAudioWindowDetailed(
+  transcribeAudioWindowDetailed(
     String filePath, {
     required int startMs,
     int durationMs = 18000,
@@ -402,11 +471,7 @@ class AdSkipService {
     try {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         'transcribeAudioWindow',
-        {
-          'filePath': filePath,
-          'startMs': startMs,
-          'durationMs': durationMs,
-        },
+        {'filePath': filePath, 'startMs': startMs, 'durationMs': durationMs},
       );
       if (raw == null) {
         return (
@@ -461,10 +526,19 @@ class AdSkipService {
           'feedUrl': episode.albumId ?? episode.artist,
           'filePath': localPath,
         });
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'AdSkip scheduleChargingAnalysis failed: $e',
+          level: 'W',
+        );
+      }
       return;
     }
-    await analyzeEpisode(episode, localFilePath: localPath, forceImmediate: true);
+    await analyzeEpisode(
+      episode,
+      localFilePath: localPath,
+      forceImmediate: true,
+    );
   }
 
   Future<void> consumePendingChargingResults() async {
@@ -489,7 +563,12 @@ class AdSkipService {
         }
       }
       onSegmentsUpdated?.call();
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip consumePendingChargingResults failed: $e',
+        level: 'W',
+      );
+    }
   }
 
   Future<List<PodcastAdSegment>> analyzeEpisode(
@@ -526,295 +605,318 @@ class AdSkipService {
     }
     try {
       final sw = Stopwatch()..start();
-    final feedUrl = episode.albumId ?? episode.artist;
-    final detected = <AdRange>[];
-    final notes = <String>[];
-    var durationMs = episode.duration.inMilliseconds;
-    final sponsors = extractSponsorsFromShowNotes(description);
-    var effectiveCues = cues ?? const <TranscriptCue>[];
-    var fpHitCount = 0;
-    var gapHitCount = 0;
-    var geminiHitCount = 0;
-    var heuristicHitCount = 0;
-    var chunksSent = 0;
-    var aiStatus = 'not_checked';
-    var hadLocalFile = false;
-    var rmsPer5Sec = const <double>[];
-    var allBoundariesMs = <int>[];
+      final feedUrl = episode.albumId ?? episode.artist;
+      final detected = <AdRange>[];
+      final notes = <String>[];
+      var durationMs = episode.duration.inMilliseconds;
+      final sponsors = extractSponsorsFromShowNotes(description);
+      var effectiveCues = cues ?? const <TranscriptCue>[];
+      var fpHitCount = 0;
+      var gapHitCount = 0;
+      var geminiHitCount = 0;
+      var heuristicHitCount = 0;
+      var chunksSent = 0;
+      var aiStatus = 'not_checked';
+      var hadLocalFile = false;
+      var rmsPer5Sec = const <double>[];
+      var allBoundariesMs = <int>[];
 
-    // Stage 1 & 2: Native audio boundary + fingerprint + RMS envelope pass
-    if (!kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        localFilePath != null &&
-        localFilePath.isNotEmpty) {
-      hadLocalFile = true;
-      try {
-        final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
-          'analyzeAudioFile',
-          {'filePath': localFilePath},
-        );
-        if (raw != null) {
-          final map = Map<String, dynamic>.from(raw);
-          durationMs = (map['durationMs'] as num?)?.toInt() ?? durationMs;
-          final rawRms = (map['rmsPer5Sec'] as List<dynamic>?) ?? const [];
-          rmsPer5Sec = rawRms.whereType<num>().map((n) => n.toDouble()).toList();
-          final silList = ((map['silenceBoundariesMs'] as List<dynamic>?) ?? const [])
-              .whereType<num>()
-              .map((n) => n.toInt())
-              .toList();
-          final musList = ((map['musicBoundariesMs'] as List<dynamic>?) ?? const [])
-              .whereType<num>()
-              .map((n) => n.toInt())
-              .toList();
-          allBoundariesMs = [...silList, ...musList]..sort();
-          final fpHits = await _matchFingerprints(map);
-          fpHitCount = fpHits.length;
-          detected.addAll(fpHits);
-          await _updateShowPriorBoundaries(feedUrl, map);
-          notes.add(
-            'Audio envelope: ${rmsPer5Sec.length}x5s buckets, '
-            '${silList.length} silence gaps, ${musList.length} music shifts',
+      // Stage 1 & 2: Native audio boundary + fingerprint + RMS envelope pass
+      if (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android &&
+          localFilePath != null &&
+          localFilePath.isNotEmpty) {
+        hadLocalFile = true;
+        try {
+          final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+            'analyzeAudioFile',
+            {'filePath': localFilePath},
           );
-        } else {
-          notes.add('Native audio scan returned null for downloaded file');
-        }
-      } catch (e) {
-        notes.add('Native audio scan error: $e');
-      }
-    } else {
-      notes.add('Episode not downloaded locally — skipped audio/fingerprint scan');
-    }
-
-    // Stage 2b: On-device Speech Recognition DAI anchor alignment & transcript remapping
-    if (hadLocalFile && localFilePath != null && localFilePath.isNotEmpty && durationMs > 0) {
-      final speechStatus = await checkSpeechStatus();
-      final speechState = (speechStatus['status'] as String?) ?? 'unknown';
-      final speechMode = (speechStatus['mode'] as String?) ?? 'none';
-      notes.add('On-device STT: $speechState ($speechMode)');
-
-      final canTryStt = speechState == 'available' || speechState == 'downloadable';
-      final hasSpeechPerm = canTryStt ? await ensureSpeechPermission() : false;
-      if (canTryStt && !hasSpeechPerm) {
-        notes.add(
-          'Audio permission denied — enable microphone permission to run on-device STT for DAI detection & transcript sync',
-        );
-      }
-      if (canTryStt && hasSpeechPerm && effectiveCues.isNotEmpty) {
-        await updateAnalysisNotification(
-          title: '${notificationPrefix}Aligning transcript',
-          body: episode.title,
-        );
-        final alignResult = await _alignRssTranscriptWithAudio(
-          filePath: localFilePath,
-          rssCues: effectiveCues,
-          durationMs: durationMs,
-          boundariesMs: allBoundariesMs,
-        );
-        notes.addAll(alignResult.notes);
-        if (alignResult.daiRanges.isNotEmpty) {
-          gapHitCount += alignResult.daiRanges.length;
-          detected.addAll(alignResult.daiRanges);
-        }
-        if (alignResult.remappedCues != null && alignResult.remappedCues!.isNotEmpty) {
-          effectiveCues = alignResult.remappedCues!;
-          await libraryDb.upsertLocalTranscript(
-            episodeId: episode.id,
-            source: 'rss_remapped',
-            cues: effectiveCues,
-            offsetSummary: alignResult.offsetSummary,
-          );
-        }
-      } else if (canTryStt && hasSpeechPerm && effectiveCues.isEmpty) {
-        final cached = await libraryDb.getLocalTranscript(episode.id);
-        final cachedCues = cached != null
-            ? LibraryDb.decodeTranscriptCues(cached.cuesJson)
-            : const <TranscriptCue>[];
-        if (cachedCues.isNotEmpty) {
-          effectiveCues = cachedCues;
-          notes.add(
-            'Reused cached on-device transcript (${cachedCues.length} cues)',
-          );
-        } else {
-          final generated = await _generateOnDeviceTranscript(
-            filePath: localFilePath,
-            durationMs: durationMs,
-            episodeTitle: episode.title,
-            notificationPrefix: notificationPrefix,
-          );
-          if (generated.silentSkipped > 0) {
-            notes.add('Skipped ${generated.silentSkipped} silent chunk(s)');
-          }
-          if (generated.cues.isNotEmpty) {
-            effectiveCues = generated.cues;
-            await libraryDb.upsertLocalTranscript(
-              episodeId: episode.id,
-              source: 'on_device',
-              cues: generated.cues,
-              offsetSummary: 'generated:${generated.cues.length}',
-            );
+          if (raw != null) {
+            final map = Map<String, dynamic>.from(raw);
+            durationMs = (map['durationMs'] as num?)?.toInt() ?? durationMs;
+            final rawRms = (map['rmsPer5Sec'] as List<dynamic>?) ?? const [];
+            rmsPer5Sec = rawRms
+                .whereType<num>()
+                .map((n) => n.toDouble())
+                .toList();
+            final silList =
+                ((map['silenceBoundariesMs'] as List<dynamic>?) ?? const [])
+                    .whereType<num>()
+                    .map((n) => n.toInt())
+                    .toList();
+            final musList =
+                ((map['musicBoundariesMs'] as List<dynamic>?) ?? const [])
+                    .whereType<num>()
+                    .map((n) => n.toInt())
+                    .toList();
+            allBoundariesMs = [...silList, ...musList]..sort();
+            final fpHits = await _matchFingerprints(map);
+            fpHitCount = fpHits.length;
+            detected.addAll(fpHits);
+            await _updateShowPriorBoundaries(feedUrl, map);
             notes.add(
-              'Generated on-device transcript (${generated.cues.length} cues)',
+              'Audio envelope: ${rmsPer5Sec.length}x5s buckets, '
+              '${silList.length} silence gaps, ${musList.length} music shifts',
             );
           } else {
-            final errSuffix = generated.firstError != null
-                ? ': ${generated.firstError}'
-                : '';
-            notes.add('On-device transcript generation returned 0 cues$errSuffix');
+            notes.add('Native audio scan returned null for downloaded file');
           }
-        }
-      }
-    }
-
-    // Stage 2c: Fallback RMS transcript-gap diagnostic when no DAI anchors matched
-    if (effectiveCues.isNotEmpty) {
-      final lastCueMs = effectiveCues.last.startTime.inMilliseconds;
-      if (durationMs > 0 && durationMs - lastCueMs >= 20000) {
-        final driftSec = (durationMs - lastCueMs) ~/ 1000;
-        notes.add(
-          'DAI drift remaining: audio is +${driftSec}s longer than transcript',
-        );
-      }
-      if (rmsPer5Sec.isNotEmpty && gapHitCount == 0) {
-        final gapHits = detectTranscriptGapAds(
-          cues: effectiveCues,
-          rmsPer5Sec: rmsPer5Sec,
-          durationMs: durationMs,
-        );
-        gapHitCount += gapHits.length;
-        detected.addAll(gapHits);
-        if (gapHits.isNotEmpty) {
-          notes.add('RMS gap check found ${gapHits.length} spoken gap(s) missing from transcript');
-        }
-      }
-    }
-
-    // Stage 3: Full-episode chunked Gemini Nano NPU pass + sponsor heuristic fallback
-    if (effectiveCues.isNotEmpty) {
-      final examples = await libraryDb.getShowAdExamples(feedUrl);
-      final prior = await libraryDb.getShowPrior(feedUrl);
-      aiStatus = await checkAiCoreStatus();
-      final maxDur = durationMs > 0 ? durationMs : 4 * 3600 * 1000;
-
-      if (aiStatus == 'available') {
-        final chunks = buildCandidateChunks(
-          effectiveCues,
-          sponsors: sponsors,
-        );
-        for (var i = 0; i < chunks.length; i++) {
-          await updateAnalysisNotification(
-            title: '${notificationPrefix}Scanning ads ${i + 1}/${chunks.length}',
-            body: episode.title,
-            current: i + 1,
-            total: chunks.length,
-          );
-          final prompt = buildFewShotPrompt(
-            cues: chunks[i],
-            confirmedExamples: examples.confirmed,
-            falsePositiveExamples: examples.falsePositives,
-            sponsors: sponsors,
-            prior: prior,
-            durationMs: durationMs,
-          );
-          chunksSent++;
-          try {
-            final response = await _channel.invokeMethod<String>(
-              'analyzeTranscriptWithGeminiNano',
-              {'prompt': prompt},
-            );
-            if (response != null && response.trim().isNotEmpty) {
-              final parsed = parseGeminiAdJson(
-                response,
-                maxDurationMs: maxDur,
-              );
-              geminiHitCount += parsed.length;
-              detected.addAll(parsed);
-              if (parsed.isEmpty) {
-                final preview = response.replaceAll('\n', ' ');
-                final short = preview.length > 90
-                    ? '${preview.substring(0, 90)}...'
-                    : preview;
-                notes.add('Chunk ${i + 1}: 0 hits ("$short")');
-              } else {
-                notes.add('Chunk ${i + 1}: ${parsed.length} hit(s)');
-              }
-            } else {
-              notes.add('Chunk ${i + 1}: empty Gemini Nano response');
-            }
-          } catch (e) {
-            notes.add('Chunk ${i + 1} error: $e');
-          }
+        } catch (e) {
+          notes.add('Native audio scan error: $e');
         }
       } else {
-        notes.add('Gemini Nano unavailable ($aiStatus) — used heuristics only');
+        notes.add(
+          'Episode not downloaded locally — skipped audio/fingerprint scan',
+        );
       }
 
-      final heuristicHits = detectHeuristicAdRanges(
-        effectiveCues,
-        extraSponsors: sponsors,
+      // Stage 2b: On-device Speech Recognition DAI anchor alignment & transcript remapping
+      if (hadLocalFile &&
+          localFilePath != null &&
+          localFilePath.isNotEmpty &&
+          durationMs > 0) {
+        final speechStatus = await checkSpeechStatus();
+        final speechState = (speechStatus['status'] as String?) ?? 'unknown';
+        final speechMode = (speechStatus['mode'] as String?) ?? 'none';
+        notes.add('On-device STT: $speechState ($speechMode)');
+
+        final canTryStt =
+            speechState == 'available' || speechState == 'downloadable';
+        final hasSpeechPerm = canTryStt
+            ? await ensureSpeechPermission()
+            : false;
+        if (canTryStt && !hasSpeechPerm) {
+          notes.add(
+            'Audio permission denied — enable microphone permission to run on-device STT for DAI detection & transcript sync',
+          );
+        }
+        if (canTryStt && hasSpeechPerm && effectiveCues.isNotEmpty) {
+          await updateAnalysisNotification(
+            title: '${notificationPrefix}Aligning transcript',
+            body: episode.title,
+          );
+          final alignResult = await _alignRssTranscriptWithAudio(
+            filePath: localFilePath,
+            rssCues: effectiveCues,
+            durationMs: durationMs,
+            boundariesMs: allBoundariesMs,
+          );
+          notes.addAll(alignResult.notes);
+          if (alignResult.daiRanges.isNotEmpty) {
+            gapHitCount += alignResult.daiRanges.length;
+            detected.addAll(alignResult.daiRanges);
+          }
+          if (alignResult.remappedCues != null &&
+              alignResult.remappedCues!.isNotEmpty) {
+            effectiveCues = alignResult.remappedCues!;
+            await libraryDb.upsertLocalTranscript(
+              episodeId: episode.id,
+              source: 'rss_remapped',
+              cues: effectiveCues,
+              offsetSummary: alignResult.offsetSummary,
+            );
+          }
+        } else if (canTryStt && hasSpeechPerm && effectiveCues.isEmpty) {
+          final cached = await libraryDb.getLocalTranscript(episode.id);
+          final cachedCues = cached != null
+              ? LibraryDb.decodeTranscriptCues(cached.cuesJson)
+              : const <TranscriptCue>[];
+          if (cachedCues.isNotEmpty) {
+            effectiveCues = cachedCues;
+            notes.add(
+              'Reused cached on-device transcript (${cachedCues.length} cues)',
+            );
+          } else {
+            final generated = await _generateOnDeviceTranscript(
+              filePath: localFilePath,
+              durationMs: durationMs,
+              episodeTitle: episode.title,
+              notificationPrefix: notificationPrefix,
+            );
+            if (generated.silentSkipped > 0) {
+              notes.add('Skipped ${generated.silentSkipped} silent chunk(s)');
+            }
+            if (generated.cues.isNotEmpty) {
+              effectiveCues = generated.cues;
+              await libraryDb.upsertLocalTranscript(
+                episodeId: episode.id,
+                source: 'on_device',
+                cues: generated.cues,
+                offsetSummary: 'generated:${generated.cues.length}',
+              );
+              notes.add(
+                'Generated on-device transcript (${generated.cues.length} cues)',
+              );
+            } else {
+              final errSuffix = generated.firstError != null
+                  ? ': ${generated.firstError}'
+                  : '';
+              notes.add(
+                'On-device transcript generation returned 0 cues$errSuffix',
+              );
+            }
+          }
+        }
+      }
+
+      // Stage 2c: Fallback RMS transcript-gap diagnostic when no DAI anchors matched
+      if (effectiveCues.isNotEmpty) {
+        final lastCueMs = effectiveCues.last.startTime.inMilliseconds;
+        if (durationMs > 0 && durationMs - lastCueMs >= 20000) {
+          final driftSec = (durationMs - lastCueMs) ~/ 1000;
+          notes.add(
+            'DAI drift remaining: audio is +${driftSec}s longer than transcript',
+          );
+        }
+        if (rmsPer5Sec.isNotEmpty && gapHitCount == 0) {
+          final gapHits = detectTranscriptGapAds(
+            cues: effectiveCues,
+            rmsPer5Sec: rmsPer5Sec,
+            durationMs: durationMs,
+          );
+          gapHitCount += gapHits.length;
+          detected.addAll(gapHits);
+          if (gapHits.isNotEmpty) {
+            notes.add(
+              'RMS gap check found ${gapHits.length} spoken gap(s) missing from transcript',
+            );
+          }
+        }
+      }
+
+      // Stage 3: Full-episode chunked Gemini Nano NPU pass + sponsor heuristic fallback
+      if (effectiveCues.isNotEmpty) {
+        final examples = await libraryDb.getShowAdExamples(feedUrl);
+        final prior = await libraryDb.getShowPrior(feedUrl);
+        aiStatus = await checkAiCoreStatus();
+        final maxDur = durationMs > 0 ? durationMs : 4 * 3600 * 1000;
+
+        if (aiStatus == 'available') {
+          final chunks = buildCandidateChunks(
+            effectiveCues,
+            sponsors: sponsors,
+          );
+          for (var i = 0; i < chunks.length; i++) {
+            await updateAnalysisNotification(
+              title:
+                  '${notificationPrefix}Scanning ads ${i + 1}/${chunks.length}',
+              body: episode.title,
+              current: i + 1,
+              total: chunks.length,
+            );
+            final prompt = buildFewShotPrompt(
+              cues: chunks[i],
+              confirmedExamples: examples.confirmed,
+              falsePositiveExamples: examples.falsePositives,
+              sponsors: sponsors,
+              prior: prior,
+              durationMs: durationMs,
+            );
+            chunksSent++;
+            try {
+              final response = await _channel.invokeMethod<String>(
+                'analyzeTranscriptWithGeminiNano',
+                {'prompt': prompt},
+              );
+              if (response != null && response.trim().isNotEmpty) {
+                final parsed = parseGeminiAdJson(
+                  response,
+                  maxDurationMs: maxDur,
+                );
+                geminiHitCount += parsed.length;
+                detected.addAll(parsed);
+                if (parsed.isEmpty) {
+                  final preview = response.replaceAll('\n', ' ');
+                  final short = preview.length > 90
+                      ? '${preview.substring(0, 90)}...'
+                      : preview;
+                  notes.add('Chunk ${i + 1}: 0 hits ("$short")');
+                } else {
+                  notes.add('Chunk ${i + 1}: ${parsed.length} hit(s)');
+                }
+              } else {
+                notes.add('Chunk ${i + 1}: empty Gemini Nano response');
+              }
+            } catch (e) {
+              notes.add('Chunk ${i + 1} error: $e');
+            }
+          }
+        } else {
+          notes.add(
+            'Gemini Nano unavailable ($aiStatus) — used heuristics only',
+          );
+        }
+
+        final heuristicHits = detectHeuristicAdRanges(
+          effectiveCues,
+          extraSponsors: sponsors,
+        );
+        heuristicHitCount = heuristicHits.length;
+        detected.addAll(heuristicHits);
+        if (heuristicHits.isNotEmpty) {
+          notes.add(
+            'Keyword/sponsor heuristic found ${heuristicHits.length} candidate(s)',
+          );
+        }
+      } else {
+        aiStatus = await checkAiCoreStatus();
+        notes.add('No RSS <podcast:transcript> available for this episode');
+      }
+
+      final merged = mergeAdRanges(detected);
+      if (merged.isNotEmpty) {
+        await libraryDb.clearAutoAdSegments(episode.id);
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final companions = [
+          for (final r in merged)
+            PodcastAdSegmentsCompanion.insert(
+              id: '${episode.id}:${r.startMs}-${r.endMs}',
+              episodeId: episode.id,
+              feedUrl: feedUrl,
+              startMs: r.startMs,
+              endMs: r.endMs,
+              source: r.source,
+              confidence: Value(r.confidence),
+              snippet: Value(r.snippet),
+              createdAt: now,
+            ),
+        ];
+        await libraryDb.upsertAdSegments(companions);
+        if (durationMs > 0) {
+          await _updateShowPriorFromRanges(feedUrl, merged, durationMs);
+        }
+        onSegmentsUpdated?.call();
+      }
+
+      sw.stop();
+      if (await libraryDb.getLocalTranscript(episode.id) == null) {
+        await libraryDb.upsertLocalTranscript(
+          episodeId: episode.id,
+          source: 'analyzed_clean',
+          cues: const [],
+          offsetSummary: 'clean',
+        );
+      }
+      final saved = await libraryDb.getAdSegments(episode.id);
+      final report = AdAnalysisReport(
+        segments: saved,
+        hadLocalFile: hadLocalFile,
+        transcriptCueCount: effectiveCues.length,
+        sponsorsExtracted: sponsors,
+        aiCoreStatus: aiStatus,
+        chunksSentToGemini: chunksSent,
+        geminiHits: geminiHitCount,
+        fingerprintHits: fpHitCount,
+        transcriptGapHits: gapHitCount,
+        heuristicHits: heuristicHitCount,
+        elapsedMs: sw.elapsedMilliseconds,
+        notes: notes,
       );
-      heuristicHitCount = heuristicHits.length;
-      detected.addAll(heuristicHits);
-      if (heuristicHits.isNotEmpty) {
-        notes.add('Keyword/sponsor heuristic found ${heuristicHits.length} candidate(s)');
-      }
-    } else {
-      aiStatus = await checkAiCoreStatus();
-      notes.add('No RSS <podcast:transcript> available for this episode');
-    }
-
-    final merged = mergeAdRanges(detected);
-    if (merged.isNotEmpty) {
-      await libraryDb.clearAutoAdSegments(episode.id);
-      final now = DateTime.now().millisecondsSinceEpoch;
-      final companions = [
-        for (final r in merged)
-          PodcastAdSegmentsCompanion.insert(
-            id: '${episode.id}:${r.startMs}-${r.endMs}',
-            episodeId: episode.id,
-            feedUrl: feedUrl,
-            startMs: r.startMs,
-            endMs: r.endMs,
-            source: r.source,
-            confidence: Value(r.confidence),
-            snippet: Value(r.snippet),
-            createdAt: now,
-          ),
-      ];
-      await libraryDb.upsertAdSegments(companions);
-      if (durationMs > 0) {
-        await _updateShowPriorFromRanges(feedUrl, merged, durationMs);
-      }
-      onSegmentsUpdated?.call();
-    }
-
-    sw.stop();
-    if (await libraryDb.getLocalTranscript(episode.id) == null) {
-      await libraryDb.upsertLocalTranscript(
-        episodeId: episode.id,
-        source: 'analyzed_clean',
-        cues: const [],
-        offsetSummary: 'clean',
+      AppLogger.instance.log(
+        'AdSkip Report [${episode.title}]:\n${report.toDiagnosticText()}',
       );
-    }
-    final saved = await libraryDb.getAdSegments(episode.id);
-    final report = AdAnalysisReport(
-      segments: saved,
-      hadLocalFile: hadLocalFile,
-      transcriptCueCount: effectiveCues.length,
-      sponsorsExtracted: sponsors,
-      aiCoreStatus: aiStatus,
-      chunksSentToGemini: chunksSent,
-      geminiHits: geminiHitCount,
-      fingerprintHits: fpHitCount,
-      transcriptGapHits: gapHitCount,
-      heuristicHits: heuristicHitCount,
-      elapsedMs: sw.elapsedMilliseconds,
-      notes: notes,
-    );
-    AppLogger.instance.log(
-      'AdSkip Report [${episode.title}]:\n${report.toDiagnosticText()}',
-    );
-    return report;
+      return report;
     } finally {
       if (manageNotification) {
         await stopAnalysisNotification();
@@ -848,7 +950,9 @@ class AdSkipService {
     ]);
   }
 
-  Future<List<AdRange>> _matchFingerprints(Map<String, dynamic> analysis) async {
+  Future<List<AdRange>> _matchFingerprints(
+    Map<String, dynamic> analysis,
+  ) async {
     final bank = await libraryDb.getAllAdFingerprints();
     if (bank.isEmpty) return const [];
     final rawWindows = (analysis['windows'] as List<dynamic>?) ?? const [];
@@ -862,8 +966,11 @@ class AdSkipService {
 
       for (final fp in bank) {
         final decoded = jsonDecode(fp.signatureJson);
-        if (decoded is! List) continue;
-        final fpVec = decoded.whereType<num>().map((n) => n.toDouble()).toList();
+        if (decoded is! List<dynamic>) continue;
+        final fpVec = decoded
+            .whereType<num>()
+            .map((n) => n.toDouble())
+            .toList();
         final sim = cosineSimilarity(sig, fpVec);
         if (sim >= 0.90) {
           hits.add(
@@ -889,7 +996,8 @@ class AdSkipService {
   ) async {
     if (feedUrl.isEmpty) return;
     final silenceCount =
-        ((analysis['silenceBoundariesMs'] as List<dynamic>?) ?? const []).length;
+        ((analysis['silenceBoundariesMs'] as List<dynamic>?) ?? const [])
+            .length;
     final musicCount =
         ((analysis['musicBoundariesMs'] as List<dynamic>?) ?? const []).length;
     final existing = await libraryDb.getShowPrior(feedUrl);
@@ -899,9 +1007,12 @@ class AdSkipService {
         avgIntroMs: Value(existing?.avgIntroMs ?? 0),
         avgOutroMs: Value(existing?.avgOutroMs ?? 0),
         adZonesJson: Value(existing?.adZonesJson ?? '[]'),
-        musicBoundaryCount: Value((existing?.musicBoundaryCount ?? 0) + musicCount),
-        silenceBoundaryCount:
-            Value((existing?.silenceBoundaryCount ?? 0) + silenceCount),
+        musicBoundaryCount: Value(
+          (existing?.musicBoundaryCount ?? 0) + musicCount,
+        ),
+        silenceBoundaryCount: Value(
+          (existing?.silenceBoundaryCount ?? 0) + silenceCount,
+        ),
         sampleCount: Value((existing?.sampleCount ?? 0) + 1),
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       ),
@@ -918,17 +1029,19 @@ class AdSkipService {
     final zones = <List<double>>[];
     try {
       final decoded = jsonDecode(existing?.adZonesJson ?? '[]');
-      if (decoded is List) {
+      if (decoded is List<dynamic>) {
         for (final z in decoded) {
-          if (z is List && z.length == 2) {
-            zones.add([
-              (z[0] as num).toDouble(),
-              (z[1] as num).toDouble(),
-            ]);
+          if (z is List<dynamic> && z.length == 2) {
+            zones.add([(z[0] as num).toDouble(), (z[1] as num).toDouble()]);
           }
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip _updateShowPriorFromRanges parse failed ($feedUrl): $e',
+        level: 'D',
+      );
+    }
 
     var introMs = existing?.avgIntroMs ?? 0;
     var outroMs = existing?.avgOutroMs ?? 0;
@@ -1029,11 +1142,7 @@ class AdSkipService {
       try {
         final rawSig = await _channel.invokeMethod<List<dynamic>>(
           'extractFingerprint',
-          {
-            'filePath': localFilePath,
-            'startMs': startMs,
-            'endMs': endMs,
-          },
+          {'filePath': localFilePath, 'startMs': startMs, 'endMs': endMs},
         );
         final sig = (rawSig ?? const [])
             .whereType<num>()
@@ -1043,9 +1152,9 @@ class AdSkipService {
           final label = startMs < 30000
               ? 'intro'
               : (episode.duration.inMilliseconds > 0 &&
-                      endMs > episode.duration.inMilliseconds - 60000
-                  ? 'outro'
-                  : 'ad');
+                        endMs > episode.duration.inMilliseconds - 60000
+                    ? 'outro'
+                    : 'ad');
           await libraryDb.upsertAdFingerprint(
             id: 'fp:${episode.id}:$startMs-$endMs',
             feedUrl: feedUrl,
@@ -1055,15 +1164,18 @@ class AdSkipService {
             signatureJson: jsonEncode(sig),
           );
         }
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'AdSkip extractFingerprint failed (${episode.id}): $e',
+          level: 'D',
+        );
+      }
     }
 
     if (episode.duration.inMilliseconds > 0) {
-      await _updateShowPriorFromRanges(
-        feedUrl,
-        [AdRange(startMs: startMs, endMs: endMs, source: source)],
-        episode.duration.inMilliseconds,
-      );
+      await _updateShowPriorFromRanges(feedUrl, [
+        AdRange(startMs: startMs, endMs: endMs, source: source),
+      ], episode.duration.inMilliseconds);
     }
     onSegmentsUpdated?.call();
   }
@@ -1120,10 +1232,14 @@ class AdSkipService {
           continue;
         }
         final lowerLine = line.toLowerCase();
-        if (stopHeadings.any((h) => lowerLine == h || lowerLine == '$h:' || lowerLine.startsWith(h))) {
+        if (stopHeadings.any(
+          (h) =>
+              lowerLine == h || lowerLine == '$h:' || lowerLine.startsWith(h),
+        )) {
           break;
         }
-        final isBullet = line.startsWith('•') ||
+        final isBullet =
+            line.startsWith('•') ||
             line.startsWith('-') ||
             line.startsWith('*') ||
             RegExp(r'^[A-Z][\w\s&.\-]{1,36}\s*[\(:—-]').hasMatch(line);
@@ -1235,7 +1351,11 @@ class AdSkipService {
 
     final selected = <int>{0, allChunks.length - 1};
     final lowerSponsors = sponsors.map((s) => s.toLowerCase()).toList();
-    for (var i = 1; i < allChunks.length - 1 && selected.length < maxChunks; i++) {
+    for (
+      var i = 1;
+      i < allChunks.length - 1 && selected.length < maxChunks;
+      i++
+    ) {
       final text = allChunks[i].map((c) => c.text.toLowerCase()).join(' ');
       if (lowerSponsors.any(text.contains) ||
           _sponsorPatterns.any(text.contains)) {
@@ -1274,7 +1394,9 @@ class AdSkipService {
       ..writeln('If there are no paid ads, return [].');
 
     if (sponsors.isNotEmpty) {
-      sb.writeln('Known sponsors listed in episode show notes: ${sponsors.join(', ')}.');
+      sb.writeln(
+        'Known sponsors listed in episode show notes: ${sponsors.join(', ')}.',
+      );
     }
     if (prior != null && prior.sampleCount > 0) {
       sb.writeln(
@@ -1320,11 +1442,17 @@ class AdSkipService {
     final slice = cleaned.substring(startIdx, endIdx + 1);
     try {
       final decoded = jsonDecode(slice);
-      if (decoded is! List) return const [];
+      if (decoded is! List<dynamic>) return const [];
       final out = <AdRange>[];
       for (final item in decoded.whereType<Map<String, dynamic>>()) {
-        final s = ((item['startMs'] as num?)?.toInt() ?? 0).clamp(0, maxDurationMs);
-        final e = ((item['endMs'] as num?)?.toInt() ?? 0).clamp(0, maxDurationMs);
+        final s = ((item['startMs'] as num?)?.toInt() ?? 0).clamp(
+          0,
+          maxDurationMs,
+        );
+        final e = ((item['endMs'] as num?)?.toInt() ?? 0).clamp(
+          0,
+          maxDurationMs,
+        );
         if (e - s < 15000) continue;
         out.add(
           AdRange(
@@ -1336,7 +1464,8 @@ class AdSkipService {
         );
       }
       return out;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('AdSkip parseGeminiAdJson failed: $e', level: 'D');
       return const [];
     }
   }
@@ -1364,7 +1493,9 @@ class AdSkipService {
           AdRange(
             startMs: start,
             endMs: end,
-            snippet: cue.text.length > 140 ? cue.text.substring(0, 140) : cue.text,
+            snippet: cue.text.length > 140
+                ? cue.text.substring(0, 140)
+                : cue.text,
             source: 'heuristic',
             confidence: 0.65,
           ),
@@ -1401,10 +1532,43 @@ class AdSkipService {
   }
 
   static const _stopWords = <String>{
-    'the', 'and', 'for', 'that', 'this', 'with', 'you', 'your', 'are', 'but',
-    'not', 'have', 'from', 'they', 'was', 'were', 'been', 'will', 'would',
-    'can', 'could', 'just', 'like', 'about', 'what', 'when', 'where', 'which',
-    'there', 'their', 'then', 'than', 'into', 'out', 'all', 'also', 'our',
+    'the',
+    'and',
+    'for',
+    'that',
+    'this',
+    'with',
+    'you',
+    'your',
+    'are',
+    'but',
+    'not',
+    'have',
+    'from',
+    'they',
+    'was',
+    'were',
+    'been',
+    'will',
+    'would',
+    'can',
+    'could',
+    'just',
+    'like',
+    'about',
+    'what',
+    'when',
+    'where',
+    'which',
+    'there',
+    'their',
+    'then',
+    'than',
+    'into',
+    'out',
+    'all',
+    'also',
+    'our',
   };
 
   static List<String> _normalizeWords(String text) {
@@ -1497,7 +1661,8 @@ class AdSkipService {
           for (var k = 0; k + 1 < candWords.length; k++)
             '${candWords[k]}_${candWords[k + 1]}',
         };
-        bigramScore = spokenBigrams.intersection(candBigrams).length /
+        bigramScore =
+            spokenBigrams.intersection(candBigrams).length /
             spokenBigrams.length;
       }
       final score = (containment * 0.72) + (bigramScore * 0.28);
@@ -1532,10 +1697,10 @@ class AdSkipService {
     if (!trimmed.startsWith('[')) return const [];
     try {
       final decoded = jsonDecode(trimmed);
-      if (decoded is! List) return const [];
+      if (decoded is! List<dynamic>) return const [];
       final out = <AnchorMatch>[];
       for (final item in decoded) {
-        if (item is! Map) continue;
+        if (item is! Map<dynamic, dynamic>) continue;
         final a = (item['a'] as num?)?.toInt();
         final r = (item['r'] as num?)?.toInt();
         if (a == null || r == null) continue;
@@ -1546,17 +1711,15 @@ class AdSkipService {
         return c != 0 ? c : x.audioMs.compareTo(y.audioMs);
       });
       return out;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('AdSkip decodeAnchors failed: $e', level: 'D');
       return const [];
     }
   }
 
   /// Remaps a single RSS timestamp (cue or chapter) onto the downloaded MP3
   /// timeline using a piecewise offset map built from [anchors].
-  static Duration remapTimestamp(
-    Duration rssTime,
-    List<AnchorMatch> anchors,
-  ) {
+  static Duration remapTimestamp(Duration rssTime, List<AnchorMatch> anchors) {
     if (anchors.isEmpty) return rssTime;
     final sorted = List<AnchorMatch>.from(anchors)
       ..sort((a, b) {
@@ -1613,12 +1776,15 @@ class AdSkipService {
     ];
   }
 
-  Future<({
-    List<AdRange> daiRanges,
-    List<TranscriptCue>? remappedCues,
-    String offsetSummary,
-    List<String> notes,
-  })> _alignRssTranscriptWithAudio({
+  Future<
+    ({
+      List<AdRange> daiRanges,
+      List<TranscriptCue>? remappedCues,
+      String offsetSummary,
+      List<String> notes,
+    })
+  >
+  _alignRssTranscriptWithAudio({
     required String filePath,
     required List<TranscriptCue> rssCues,
     required int durationMs,
@@ -1694,7 +1860,9 @@ class AdSkipService {
         break;
       } else if (res.text != null && res.text!.isNotEmpty) {
         preRollSnippets.add(res.text!);
-        notes.add('Pre-roll @ ${t ~/ 1000}s unmatched (likely DAI): "${preview(res.text!)}"');
+        notes.add(
+          'Pre-roll @ ${t ~/ 1000}s unmatched (likely DAI): "${preview(res.text!)}"',
+        );
       }
     }
 
@@ -1724,11 +1892,12 @@ class AdSkipService {
     final refinedAnchors = List<AnchorMatch>.from(anchors);
     final earliestAnchor = anchors.isNotEmpty ? anchors.first : null;
     int plateauMedianOffset(AnchorMatch refAnchor) {
-      final vals = anchors
-          .where((x) => (x.offsetMs - refAnchor.offsetMs).abs() <= 10000)
-          .map((x) => x.offsetMs)
-          .toList()
-        ..sort();
+      final vals =
+          anchors
+              .where((x) => (x.offsetMs - refAnchor.offsetMs).abs() <= 10000)
+              .map((x) => x.offsetMs)
+              .toList()
+            ..sort();
       if (vals.isEmpty) return refAnchor.offsetMs;
       return vals[vals.length ~/ 2];
     }
@@ -1754,9 +1923,7 @@ class AdSkipService {
               : combinedPre,
         ),
       );
-      refinedAnchors.add(
-        AnchorMatch(audioMs: daiEnd, rssMs: 0, score: 1.0),
-      );
+      refinedAnchors.add(AnchorMatch(audioMs: daiEnd, rssMs: 0, score: 1.0));
       notes.add(
         'Pre-roll DAI detected: 0s – ${daiEnd ~/ 1000}s (+${daiEnd ~/ 1000}s)',
       );
@@ -1861,10 +2028,15 @@ class AdSkipService {
       rawStart = rawStart.clamp(minStart, maxStart);
       if (uStart != null) {
         final minCover = math.max(minStart, uStart - jumpMs + 5000);
-        rawStart = rawStart.clamp(minCover, math.max(minCover, math.min(uStart, maxStart)));
+        rawStart = rawStart.clamp(
+          minCover,
+          math.max(minCover, math.min(uStart, maxStart)),
+        );
       }
       final validStartBounds = boundariesMs
-          .where((bMs) => bMs >= minStart && bMs <= math.min(maxStart + 6000, hi))
+          .where(
+            (bMs) => bMs >= minStart && bMs <= math.min(maxStart + 6000, hi),
+          )
           .toList();
       final snappedStart = _snapToNearestBoundary(
         rawStart,
@@ -1897,18 +2069,10 @@ class AdSkipService {
       // Pin exact before/after boundary anchors so remapRssCues steps right at the DAI.
       final splitRssMs = math.max(0, snappedStart - beforeOffset);
       refinedAnchors.add(
-        AnchorMatch(
-          audioMs: snappedStart,
-          rssMs: splitRssMs,
-          score: 1.0,
-        ),
+        AnchorMatch(audioMs: snappedStart, rssMs: splitRssMs, score: 1.0),
       );
       refinedAnchors.add(
-        AnchorMatch(
-          audioMs: finalEnd,
-          rssMs: splitRssMs + 1,
-          score: 1.0,
-        ),
+        AnchorMatch(audioMs: finalEnd, rssMs: splitRssMs + 1, score: 1.0),
       );
       notes.add(
         'Mid-roll DAI pinned: ${snappedStart ~/ 1000}s – ${finalEnd ~/ 1000}s (+${jumpMs ~/ 1000}s)',
@@ -1920,7 +2084,8 @@ class AdSkipService {
       final postT = durationMs - 35000;
       final res = await probe(postT, hintRssMs: postT - lastOffset);
       if (res.match == null && res.text != null && res.text!.isNotEmpty) {
-        final remappedLastMs = rssCues.last.startTime.inMilliseconds + lastOffset;
+        final remappedLastMs =
+            rssCues.last.startTime.inMilliseconds + lastOffset;
         if (durationMs - remappedLastMs >= 15000) {
           final start = _snapToNearestBoundary(
             math.max(0, remappedLastMs),
@@ -1972,7 +2137,9 @@ class AdSkipService {
     ];
     final remapped = remapRssCues(rssCues, smoothedAnchors);
     final summary = encodeAnchors(smoothedAnchors);
-    notes.add('Remapped ${remapped.length} RSS cues using ${smoothedAnchors.length} anchor(s)');
+    notes.add(
+      'Remapped ${remapped.length} RSS cues using ${smoothedAnchors.length} anchor(s)',
+    );
     return (
       daiRanges: daiRanges,
       remappedCues: remapped,
@@ -1982,7 +2149,7 @@ class AdSkipService {
   }
 
   Future<({List<TranscriptCue> cues, String? firstError, int silentSkipped})>
-      _generateOnDeviceTranscript({
+  _generateOnDeviceTranscript({
     required String filePath,
     required int durationMs,
     String episodeTitle = '',
@@ -2007,7 +2174,7 @@ class AdSkipService {
           final rawCues = (raw['cues'] as List<dynamic>?) ?? const [];
           final cues = <TranscriptCue>[];
           for (final item in rawCues) {
-            if (item is Map) {
+            if (item is Map<dynamic, dynamic>) {
               final startMs = (item['startMs'] as num?)?.toInt() ?? 0;
               final text = (item['text'] as String?)?.trim() ?? '';
               if (text.isNotEmpty) {
@@ -2026,11 +2193,19 @@ class AdSkipService {
             silentSkipped: (raw['silentSkipped'] as num?)?.toInt() ?? 0,
           );
         }
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'AdSkip transcribeAudioFull failed: $e',
+          level: 'D',
+        );
+      }
     }
 
     final limitMs = math.min(durationMs, maxDurationMs);
-    final totalChunks = ((limitMs - 3000 + chunkMs - 1) ~/ chunkMs).clamp(1, 9999);
+    final totalChunks = ((limitMs - 3000 + chunkMs - 1) ~/ chunkMs).clamp(
+      1,
+      9999,
+    );
     final cues = <TranscriptCue>[];
     String? firstError;
     var chunkIndex = 0;

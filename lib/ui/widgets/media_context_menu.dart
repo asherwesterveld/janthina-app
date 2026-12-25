@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
+
 import '../../core/audio/app_audio_handler.dart';
+import '../../core/logging/app_logger.dart';
 import '../../core/models/media_models.dart';
 import '../../core/plugin/janthina_plugin_client.dart' show MixRoute;
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
 import '../theme/adaptive_layout.dart';
 import '../../core/storage/library_db.dart' show EpisodeStateRecord;
 import '../screens/debug/mix_inspector_sheet.dart';
@@ -44,89 +49,87 @@ class MediaMenuTarget {
   });
 
   factory MediaMenuTarget.track(AudioTrack t) => MediaMenuTarget._(
-        kind: switch (t.kind) {
-          MediaKind.music => MediaMenuKind.song,
-          MediaKind.audiobook => MediaMenuKind.book,
-          MediaKind.podcast => MediaMenuKind.podcastEpisode,
-        },
-        id: t.id,
-        title: t.title,
-        subtitle: t.album != null && t.album!.isNotEmpty
-            ? '${t.artist} · ${t.album}'
-            : t.artist,
-        artworkUrl: t.artworkUrl,
-        track: t,
-      );
+    kind: switch (t.kind) {
+      MediaKind.music => MediaMenuKind.song,
+      MediaKind.audiobook => MediaMenuKind.book,
+      MediaKind.podcast => MediaMenuKind.podcastEpisode,
+    },
+    id: t.id,
+    title: t.title,
+    subtitle: t.album != null && t.album!.isNotEmpty
+        ? '${t.artist} · ${t.album}'
+        : t.artist,
+    artworkUrl: t.artworkUrl,
+    track: t,
+  );
 
   factory MediaMenuTarget.album(AlbumItem a) => MediaMenuTarget._(
-        kind: a.kind == MediaKind.audiobook
-            ? MediaMenuKind.book
-            : MediaMenuKind.album,
-        id: a.id,
-        title: a.title,
-        subtitle: a.artist,
-        artworkUrl: a.artworkUrl,
-        album: a,
-      );
+    kind: a.kind == MediaKind.audiobook
+        ? MediaMenuKind.book
+        : MediaMenuKind.album,
+    id: a.id,
+    title: a.title,
+    subtitle: a.artist,
+    artworkUrl: a.artworkUrl,
+    album: a,
+  );
 
   factory MediaMenuTarget.playlist(PlaylistItem p) => MediaMenuTarget._(
-        kind: MediaMenuKind.playlist,
-        id: p.id,
-        title: p.name,
-        subtitle: p.trackCount != null ? '${p.trackCount} songs' : 'Playlist',
-        artworkUrl: p.artworkUrl,
-        playlist: p,
-      );
+    kind: MediaMenuKind.playlist,
+    id: p.id,
+    title: p.name,
+    subtitle: p.trackCount != null ? '${p.trackCount} songs' : 'Playlist',
+    artworkUrl: p.artworkUrl,
+    playlist: p,
+  );
 
   factory MediaMenuTarget.artist(ArtistItem a) => MediaMenuTarget._(
-        kind: MediaMenuKind.artist,
-        id: a.id,
-        title: a.name,
-        subtitle: a.id.startsWith('ext_') || a.id.startsWith('mb_')
-            ? 'Artist · No music in library'
-            : (a.albumCount != null ? '${a.albumCount} albums' : 'Artist'),
-        artworkUrl: a.artworkUrl,
-        artist: a,
-      );
+    kind: MediaMenuKind.artist,
+    id: a.id,
+    title: a.name,
+    subtitle: a.id.startsWith('ext_') || a.id.startsWith('mb_')
+        ? 'Artist · No music in library'
+        : (a.albumCount != null ? '${a.albumCount} albums' : 'Artist'),
+    artworkUrl: a.artworkUrl,
+    artist: a,
+  );
 
   factory MediaMenuTarget.author({
     required String name,
     String? id,
     String? artworkUrl,
-  }) =>
-      MediaMenuTarget._(
-        kind: MediaMenuKind.author,
-        id: id ?? 'author_$name',
-        title: name,
-        subtitle: 'Author',
-        artworkUrl: artworkUrl,
-        authorName: name,
-        authorId: id,
-      );
+  }) => MediaMenuTarget._(
+    kind: MediaMenuKind.author,
+    id: id ?? 'author_$name',
+    title: name,
+    subtitle: 'Author',
+    artworkUrl: artworkUrl,
+    authorName: name,
+    authorId: id,
+  );
 
   factory MediaMenuTarget.podcastShow(PodcastShow s) => MediaMenuTarget._(
-        kind: MediaMenuKind.podcastShow,
-        id: s.feedUrl,
-        title: s.title,
-        subtitle: s.author.isNotEmpty ? s.author : 'Podcast',
-        artworkUrl: s.artworkUrl,
-        podcast: s,
-      );
+    kind: MediaMenuKind.podcastShow,
+    id: s.feedUrl,
+    title: s.title,
+    subtitle: s.author.isNotEmpty ? s.author : 'Podcast',
+    artworkUrl: s.artworkUrl,
+    podcast: s,
+  );
 
   factory MediaMenuTarget.autoMix({
     required MixRoute route,
     required String title,
     required String subtitle,
     String? artworkUrl,
-  }) =>
-      MediaMenuTarget._(
-        kind: MediaMenuKind.autoMix,
-        id: route.id,
-        title: title,
-        subtitle: subtitle,
-        artworkUrl: artworkUrl,
-        mixRoute: route,
-      );
+  }) => MediaMenuTarget._(
+    kind: MediaMenuKind.autoMix,
+    id: route.id,
+    title: title,
+    subtitle: subtitle,
+    artworkUrl: artworkUrl,
+    mixRoute: route,
+  );
 
   final MediaMenuKind kind;
   final String id;
@@ -141,6 +144,26 @@ class MediaMenuTarget {
   final String? authorName;
   final String? authorId;
   final MixRoute? mixRoute;
+
+  String localizedSubtitle(AppLocalizations l10n) => switch (kind) {
+    MediaMenuKind.playlist =>
+      playlist?.trackCount != null
+          ? l10n.menuPlaylistSongCount(playlist!.trackCount!)
+          : l10n.libraryPlaylistFallback,
+    MediaMenuKind.artist =>
+      artist != null &&
+              (artist!.id.startsWith('ext_') || artist!.id.startsWith('mb_'))
+          ? l10n.menuArtistNoMusicInLibrary
+          : (artist?.albumCount != null
+                ? l10n.menuArtistAlbumCount(artist!.albumCount!)
+                : l10n.libraryArtistFallback),
+    MediaMenuKind.author => l10n.infoAuthorLabel,
+    MediaMenuKind.podcastShow =>
+      (podcast?.author.isNotEmpty ?? false)
+          ? podcast!.author
+          : l10n.libraryPodcastFallback,
+    _ => subtitle,
+  };
 
   bool get isMusic =>
       kind == MediaMenuKind.song ||
@@ -224,23 +247,28 @@ class _MediaContextMenuSheetState
   @override
   void initState() {
     super.initState();
-    _loadInitialState();
-    if (const {MediaMenuKind.song, MediaMenuKind.album, MediaMenuKind.artist}
-        .contains(widget.target.kind)) {
-      ref.read(excludedRecommendationsProvider.notifier).refresh();
+    unawaited(_loadInitialState());
+    if (const {
+      MediaMenuKind.song,
+      MediaMenuKind.album,
+      MediaMenuKind.artist,
+    }.contains(widget.target.kind)) {
+      unawaited(ref.read(excludedRecommendationsProvider.notifier).refresh());
     }
   }
 
   Future<void> _loadInitialState() async {
     final t = widget.target;
-    if (t.kind == MediaMenuKind.book || t.kind == MediaMenuKind.podcastEpisode) {
+    if (t.kind == MediaMenuKind.book ||
+        t.kind == MediaMenuKind.podcastEpisode) {
       final db = ref.read(libraryDbProvider);
       final marked = await db.hasWholeItemBookmark(t.id);
       bool? played;
       if (t.kind == MediaMenuKind.book) {
         final resume = await db.getResumePosition(t.id);
         final dur = t.track?.duration ?? t.album?.duration ?? Duration.zero;
-        played = dur > Duration.zero &&
+        played =
+            dur > Duration.zero &&
             resume.inMilliseconds >= (dur.inMilliseconds * 0.95);
       }
       if (mounted) {
@@ -256,8 +284,8 @@ class _MediaContextMenuSheetState
     final t = widget.target;
     final artKind = switch (t.kind) {
       MediaMenuKind.book || MediaMenuKind.author => MediaKind.audiobook,
-      MediaMenuKind.podcastShow || MediaMenuKind.podcastEpisode =>
-        MediaKind.podcast,
+      MediaMenuKind.podcastShow ||
+      MediaMenuKind.podcastEpisode => MediaKind.podcast,
       _ => MediaKind.music,
     };
     if (t.kind == MediaMenuKind.artist || t.kind == MediaMenuKind.author) {
@@ -285,12 +313,7 @@ class _MediaContextMenuSheetState
         ),
       );
     }
-    return ArtworkImage(
-      url: t.artworkUrl,
-      size: 48,
-      radius: 7,
-      kind: artKind,
-    );
+    return ArtworkImage(url: t.artworkUrl, size: 48, radius: 7, kind: artKind);
   }
 
   PinnedItem? _buildPinnedItem() {
@@ -306,7 +329,7 @@ class _MediaContextMenuSheetState
         _ => PinnedItemKind.song,
       },
       title: t.title,
-      subtitle: t.subtitle,
+      subtitle: t.localizedSubtitle(l10nOf(context)),
       artworkUrl: t.artworkUrl,
       artistId: t.track?.artistId ?? t.album?.artistId,
       albumId: t.track?.albumId ?? t.album?.id,
@@ -355,18 +378,20 @@ class _MediaContextMenuSheetState
   }) async {
     final parent = widget.parentContext;
     final parentRef = widget.parentRef;
+    final l10n = l10nOf(context);
     final pendingTracks = _resolveMusicTracks();
     Navigator.pop(context);
-    bool stillCurrent() => parent.mounted &&
+    bool stillCurrent() =>
+        parent.mounted &&
         identical(parentRef.read(audioHandlerProvider), handler);
-    var message = 'No tracks added to queue';
+    var message = l10n.menuQueueNoTracksAdded;
     try {
       final tracks = (await pendingTracks)
           .where((track) => track.kind == MediaKind.music && !track.isUnowned)
           .toList();
       if (!stillCurrent()) return;
       if (handler.snapshot.currentTrack?.kind.isLongForm ?? false) {
-        message = 'Queue actions are unavailable during spoken-word playback';
+        message = l10n.menuQueueUnavailableSpokenWord;
       } else if (tracks.isNotEmpty) {
         final ids = tracks.map((track) => track.id).toSet();
         int requestedCount(PlaybackSnapshot state) =>
@@ -384,21 +409,26 @@ class _MediaContextMenuSheetState
         final after = handler.snapshot;
         if (requestedCount(after) > requestedCount(before) &&
             (before.queue.isNotEmpty || after.lastError == null)) {
-          message = next ? 'Added to Play next' : 'Added to queue';
+          message = next ? l10n.menuAddedToPlayNext : l10n.menuAddedToQueue;
         }
       }
-    } catch (_) {
-      message = 'Could not add tracks to queue';
+    } catch (e) {
+      AppLogger.instance.log('Queue add failed: $e', level: 'W');
+      message = l10n.menuQueueCouldNotAdd;
     }
-    if (parent.mounted && stillCurrent()) showAppToast(parent, parentRef, message);
+    if (parent.mounted && stillCurrent()) {
+      showAppToast(parent, parentRef, message);
+    }
   }
 
   Future<void> _startMusicRadio(AppAudioHandler handler) async {
     final parent = widget.parentContext;
     final parentRef = widget.parentRef;
+    final l10n = l10nOf(context);
     final pendingTracks = _resolveMusicTracks();
     Navigator.pop(context);
-    bool stillCurrent() => parent.mounted &&
+    bool stillCurrent() =>
+        parent.mounted &&
         identical(parentRef.read(audioHandlerProvider), handler);
     try {
       final tracks = await pendingTracks;
@@ -409,9 +439,10 @@ class _MediaContextMenuSheetState
       if (music.isNotEmpty) {
         await playTrackWithRadio(parentRef, music.first, context: parent);
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Start radio failed: $e', level: 'W');
       if (parent.mounted && stillCurrent()) {
-        showAppToast(parent, parentRef, 'Could not start radio');
+        showAppToast(parent, parentRef, l10n.menuCouldNotStartRadio);
       }
     }
   }
@@ -426,25 +457,30 @@ class _MediaContextMenuSheetState
     switch (t.kind) {
       case MediaMenuKind.song:
         final albums = ref.read(albumsProvider).value ?? const <AlbumItem>[];
-        final match = albums.cast<AlbumItem?>().firstWhere(
+        final match = albums
+            .where(
               (a) =>
-                  a != null &&
-                  (a.id == t.track?.albumId ||
-                      a.title.toLowerCase() ==
-                          (t.track?.album ?? '').toLowerCase()),
-              orElse: () => null,
-            );
+                  a.id == t.track?.albumId ||
+                  a.title.toLowerCase() == (t.track?.album ?? '').toLowerCase(),
+            )
+            .firstOrNull;
         if (match != null) {
-          nav.push(MaterialPageRoute<void>(
-              builder: (_) => AlbumDetailScreen(album: match)));
+          unawaited(
+            nav.push(
+              MaterialPageRoute<void>(
+                builder: (_) => AlbumDetailScreen(album: match),
+              ),
+            ),
+          );
         }
       case MediaMenuKind.album:
       case MediaMenuKind.book:
-        final album = t.album ??
+        final album =
+            t.album ??
             AlbumItem(
               id: t.track?.albumId ?? t.id,
               title: t.track?.album ?? t.title,
-              artist: t.track?.artist ?? t.subtitle,
+              artist: t.track?.artist ?? t.localizedSubtitle(l10nOf(context)),
               artistId: t.track?.artistId,
               artworkUrl: t.artworkUrl,
               kind: t.kind == MediaMenuKind.book
@@ -453,34 +489,63 @@ class _MediaContextMenuSheetState
               duration: t.track?.duration ?? Duration.zero,
               resumePosition: t.track?.resumePosition ?? Duration.zero,
             );
-        nav.push(MaterialPageRoute<void>(
-            builder: (_) => AlbumDetailScreen(album: album)));
+        unawaited(
+          nav.push(
+            MaterialPageRoute<void>(
+              builder: (_) => AlbumDetailScreen(album: album),
+            ),
+          ),
+        );
       case MediaMenuKind.playlist:
         if (t.playlist != null) {
-          nav.push(MaterialPageRoute<void>(
-              builder: (_) => PlaylistDetailScreen(playlist: t.playlist!)));
+          unawaited(
+            nav.push(
+              MaterialPageRoute<void>(
+                builder: (_) => PlaylistDetailScreen(playlist: t.playlist!),
+              ),
+            ),
+          );
         }
       case MediaMenuKind.artist:
         if (t.artist != null) {
-          nav.push(MaterialPageRoute<void>(
-              builder: (_) => ArtistDetailScreen(artist: t.artist!)));
+          unawaited(
+            nav.push(
+              MaterialPageRoute<void>(
+                builder: (_) => ArtistDetailScreen(artist: t.artist!),
+              ),
+            ),
+          );
         }
       case MediaMenuKind.author:
-        nav.push(MaterialPageRoute<void>(
-          builder: (_) => AuthorDetailScreen(
-            authorName: t.authorName ?? t.title,
-            authorId: t.authorId,
+        unawaited(
+          nav.push(
+            MaterialPageRoute<void>(
+              builder: (_) => AuthorDetailScreen(
+                authorName: t.authorName ?? t.title,
+                authorId: t.authorId,
+              ),
+            ),
           ),
-        ));
+        );
       case MediaMenuKind.podcastShow:
         if (t.podcast != null) {
-          nav.push(MaterialPageRoute<void>(
-              builder: (_) => PodcastDetailScreen(show: t.podcast!)));
+          unawaited(
+            nav.push(
+              MaterialPageRoute<void>(
+                builder: (_) => PodcastDetailScreen(show: t.podcast!),
+              ),
+            ),
+          );
         }
       case MediaMenuKind.podcastEpisode:
         if (t.track != null) {
-          nav.push(MaterialPageRoute<void>(
-              builder: (_) => PodcastEpisodeDetailScreen(episode: t.track!)));
+          unawaited(
+            nav.push(
+              MaterialPageRoute<void>(
+                builder: (_) => PodcastEpisodeDetailScreen(episode: t.track!),
+              ),
+            ),
+          );
         }
       case MediaMenuKind.autoMix:
         _openAutoMix();
@@ -492,16 +557,20 @@ class _MediaContextMenuSheetState
     final route = target.mixRoute!;
     final parent = widget.parentContext;
     final accent = Theme.of(parent).colorScheme.primary;
-    Navigator.of(parent).push(MaterialPageRoute<void>(
-      builder: (_) => SmartMixScreen(
-        mixType: route.id,
-        recommendation: route.recommendation,
-        refreshOnOpen: refresh,
-        title: target.title,
-        subtitle: target.subtitle,
-        accentColor: accent,
+    unawaited(
+      Navigator.of(parent).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SmartMixScreen(
+            mixType: route.id,
+            recommendation: route.recommendation,
+            refreshOnOpen: refresh,
+            title: target.title,
+            subtitle: target.subtitle,
+            accentColor: accent,
+          ),
+        ),
       ),
-    ));
+    );
   }
 
   void _goToParentCreator() {
@@ -517,11 +586,15 @@ class _MediaContextMenuSheetState
         final name = t.track?.artist ?? t.album?.artist ?? '';
         final id = t.track?.artistId ?? t.album?.artistId ?? 'ext_$name';
         if (name.isEmpty) return;
-        nav.push(MaterialPageRoute<void>(
-          builder: (_) => ArtistDetailScreen(
-            artist: ArtistItem(id: id, name: name),
+        unawaited(
+          nav.push(
+            MaterialPageRoute<void>(
+              builder: (_) => ArtistDetailScreen(
+                artist: ArtistItem(id: id, name: name),
+              ),
+            ),
           ),
-        ));
+        );
       case MediaMenuKind.book:
         if (widget.onOpenAuthor != null) {
           widget.onOpenAuthor!();
@@ -530,25 +603,34 @@ class _MediaContextMenuSheetState
         final name = t.track?.artist ?? t.album?.artist ?? '';
         final id = t.track?.artistId ?? t.album?.artistId;
         if (name.isEmpty) return;
-        nav.push(MaterialPageRoute<void>(
-          builder: (_) => AuthorDetailScreen(authorName: name, authorId: id),
-        ));
+        unawaited(
+          nav.push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  AuthorDetailScreen(authorName: name, authorId: id),
+            ),
+          ),
+        );
       case MediaMenuKind.podcastEpisode:
         if (widget.onOpenPodcast != null) {
           widget.onOpenPodcast!();
           return;
         }
         final shows = ref.read(podcastsProvider);
-        final match = shows.cast<PodcastShow?>().firstWhere(
+        final match = shows
+            .where(
               (s) =>
-                  s != null &&
-                  s.title.toLowerCase() ==
-                      (t.track?.album ?? '').toLowerCase(),
-              orElse: () => null,
-            );
+                  s.title.toLowerCase() == (t.track?.album ?? '').toLowerCase(),
+            )
+            .firstOrNull;
         if (match != null) {
-          nav.push(MaterialPageRoute<void>(
-              builder: (_) => PodcastDetailScreen(show: match)));
+          unawaited(
+            nav.push(
+              MaterialPageRoute<void>(
+                builder: (_) => PodcastDetailScreen(show: match),
+              ),
+            ),
+          );
         }
       default:
         break;
@@ -557,6 +639,7 @@ class _MediaContextMenuSheetState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final t = widget.target;
     final scheme = Theme.of(context).colorScheme;
     final handler = ref.watch(audioHandlerProvider);
@@ -573,23 +656,31 @@ class _MediaContextMenuSheetState
           hidden ? Icons.visibility_off_rounded : Icons.visibility_off_outlined,
           color: hidden ? scheme.primary : null,
         ),
-        title: Text(hidden ? 'Allow in suggestions' : "Don't suggest"),
+        title: Text(
+          hidden ? l10n.menuAllowInSuggestions : l10n.menuDontSuggest,
+        ),
         onTap: () async {
           final messenger = ScaffoldMessenger.of(context);
           Navigator.pop(context);
-          final ok = await exclusions.toggle(id, itemKind: kind, exclude: !hidden);
+          final ok = await exclusions.toggle(
+            id,
+            itemKind: kind,
+            exclude: !hidden,
+          );
           if (!ok && messenger.mounted) {
-            messenger.showSnackBar(const SnackBar(
-              content: Text('Could not update recommendations. Check your connection and try again.'),
-            ));
+            messenger.showSnackBar(
+              SnackBar(content: Text(l10n.menuCouldNotUpdateRecommendations)),
+            );
           }
         },
       );
     }
+
     final followed = ref.watch(followedArtistsProvider);
     final downloads = ref.watch(downloadsProvider);
     final epStates =
-        ref.watch(episodeStatesProvider).value ?? const <String, EpisodeStateRecord>{};
+        ref.watch(episodeStatesProvider).value ??
+        const <String, EpisodeStateRecord>{};
     final isDownloaded = downloads.items.containsKey(t.id);
 
     final playbackItems = <Widget>[];
@@ -602,26 +693,28 @@ class _MediaContextMenuSheetState
         t.kind == MediaMenuKind.playlist) {
       final isUnowned = t.track?.isUnowned ?? false;
       if (!isUnowned) {
-        final longFormActive = ref.watch(playbackProvider.select(
-          (s) => s.currentTrack?.kind.isLongForm ?? false,
-        ));
+        final longFormActive = ref.watch(
+          playbackProvider.select(
+            (s) => s.currentTrack?.kind.isLongForm ?? false,
+          ),
+        );
         playbackItems.addAll([
           if (!longFormActive) ...[
             ListTile(
               leading: const Icon(Icons.playlist_play_rounded),
-              title: const Text('Play next'),
-              onTap: () => _enqueueMusic(handler, next: true),
+              title: Text(l10n.playNextLabel),
+              onTap: () => unawaited(_enqueueMusic(handler, next: true)),
             ),
             ListTile(
               leading: const Icon(Icons.queue_music_rounded),
-              title: const Text('Add to queue'),
-              onTap: () => _enqueueMusic(handler, next: false),
+              title: Text(l10n.addToQueueLabel),
+              onTap: () => unawaited(_enqueueMusic(handler, next: false)),
             ),
           ],
           ListTile(
             leading: const Icon(Icons.radio_rounded),
-            title: const Text('Start radio'),
-            onTap: () => _startMusicRadio(handler),
+            title: Text(l10n.menuStartRadio),
+            onTap: () => unawaited(_startMusicRadio(handler)),
           ),
         ]);
       }
@@ -629,8 +722,8 @@ class _MediaContextMenuSheetState
       playbackItems.add(
         ListTile(
           leading: const Icon(Icons.radio_rounded),
-          title: const Text('Start radio'),
-          onTap: () => _startMusicRadio(handler),
+          title: Text(l10n.menuStartRadio),
+          onTap: () => unawaited(_startMusicRadio(handler)),
         ),
       );
     }
@@ -643,10 +736,12 @@ class _MediaContextMenuSheetState
           libraryItems.add(
             ListTile(
               leading: const Icon(Icons.playlist_add_rounded),
-              title: const Text('Add to playlist'),
+              title: Text(l10n.playerAddToPlaylist),
               onTap: () {
                 Navigator.pop(context);
-                showAddToPlaylistSheet(widget.parentContext, ref, tr);
+                unawaited(
+                  showAddToPlaylistSheet(widget.parentContext, ref, tr),
+                );
               },
             ),
           );
@@ -654,7 +749,7 @@ class _MediaContextMenuSheetState
             libraryItems.add(
               ListTile(
                 leading: const Icon(Icons.playlist_remove_rounded),
-                title: const Text('Remove from playlist'),
+                title: Text(l10n.menuRemoveFromPlaylist),
                 onTap: () {
                   Navigator.pop(context);
                   widget.onRemoveFromPlaylist!();
@@ -662,7 +757,8 @@ class _MediaContextMenuSheetState
               ),
             );
           }
-          final isSmartDl = ref.read(downloadsProvider).items[tr.id]?.isSmart ?? false;
+          final isSmartDl =
+              ref.read(downloadsProvider).items[tr.id]?.isSmart ?? false;
           libraryItems.add(
             ListTile(
               leading: Icon(
@@ -675,12 +771,14 @@ class _MediaContextMenuSheetState
               ),
               title: Text(
                 isDownloaded
-                    ? (isSmartDl ? 'Keep permanently' : 'Remove download')
-                    : 'Download',
+                    ? (isSmartDl
+                          ? l10n.downloadKeepPermanently
+                          : l10n.downloadRemoveTooltip)
+                    : l10n.downloadAction,
               ),
               onTap: () {
                 Navigator.pop(context);
-                handleTrackDownloadTap(context, ref, tr);
+                unawaited(handleTrackDownloadTap(context, ref, tr));
               },
             ),
           );
@@ -691,7 +789,9 @@ class _MediaContextMenuSheetState
                 isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                 color: isFav ? scheme.primary : null,
               ),
-              title: Text(isFav ? 'Remove from Favorites' : 'Favorite'),
+              title: Text(
+                isFav ? l10n.menuRemoveFromFavorites : l10n.playerFavorite,
+              ),
               onTap: () async {
                 Navigator.pop(context);
                 ref.read(favoritesProvider.notifier).toggleOptimistic(tr);
@@ -702,7 +802,7 @@ class _MediaContextMenuSheetState
                   showAppToast(
                     widget.parentContext,
                     ref,
-                    'Saved offline — will sync when connected',
+                    l10n.menuSavedOfflineSyncWhenConnected,
                   );
                 }
               },
@@ -712,26 +812,24 @@ class _MediaContextMenuSheetState
           libraryItems.add(
             ListTile(
               leading: Icon(
-                isDisliked ? Icons.thumb_down_rounded : Icons.thumb_down_outlined,
+                isDisliked
+                    ? Icons.thumb_down_rounded
+                    : Icons.thumb_down_outlined,
                 color: isDisliked ? scheme.error : null,
               ),
-              title: Text(isDisliked ? 'Remove dislike' : 'Dislike'),
+              title: Text(
+                isDisliked ? l10n.menuRemoveDislike : l10n.menuDislike,
+              ),
               subtitle: Text(
                 isDisliked
-                    ? 'Restore in recommendations'
-                    : 'Hides from mixes & recommendations',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: scheme.onSurfaceVariant,
-                ),
+                    ? l10n.menuRestoreInRecommendations
+                    : l10n.menuHidesFromMixes,
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
               onTap: () async {
                 Navigator.pop(context);
                 await ref.read(dislikedTracksProvider.notifier).toggle(tr.id);
-                await exclusions.toggle(
-                  tr.id,
-                  exclude: !isDisliked,
-                );
+                await exclusions.toggle(tr.id, exclude: !isDisliked);
               },
             ),
           );
@@ -742,7 +840,7 @@ class _MediaContextMenuSheetState
         libraryItems.add(
           ListTile(
             leading: const Icon(Icons.playlist_add_rounded),
-            title: const Text('Add to playlist'),
+            title: Text(l10n.playerAddToPlaylist),
             onTap: () async {
               Navigator.pop(context);
               final tracks = await _resolveMusicTracks();
@@ -763,7 +861,9 @@ class _MediaContextMenuSheetState
                   ? Icons.download_done_rounded
                   : Icons.download_outlined,
             ),
-            title: Text(isDownloaded ? 'Remove download' : 'Download'),
+            title: Text(
+              isDownloaded ? l10n.downloadRemoveTooltip : l10n.downloadAction,
+            ),
             onTap: () async {
               Navigator.pop(context);
               final tracks = await _resolveMusicTracks();
@@ -785,7 +885,9 @@ class _MediaContextMenuSheetState
               isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
               color: isFav ? scheme.primary : null,
             ),
-            title: Text(isFav ? 'Remove from Favorites' : 'Favorite'),
+            title: Text(
+              isFav ? l10n.menuRemoveFromFavorites : l10n.playerFavorite,
+            ),
             onTap: () async {
               Navigator.pop(context);
               final synced = await ref
@@ -796,7 +898,7 @@ class _MediaContextMenuSheetState
                 showAppToast(
                   widget.parentContext,
                   ref,
-                  'Saved offline — will sync when connected',
+                  l10n.menuSavedOfflineSyncWhenConnected,
                 );
               }
             },
@@ -810,7 +912,9 @@ class _MediaContextMenuSheetState
                   ? Icons.download_done_rounded
                   : Icons.download_outlined,
             ),
-            title: Text(isDownloaded ? 'Remove download' : 'Download'),
+            title: Text(
+              isDownloaded ? l10n.downloadRemoveTooltip : l10n.downloadAction,
+            ),
             onTap: () async {
               Navigator.pop(context);
               final tracks = await _resolveMusicTracks();
@@ -829,7 +933,7 @@ class _MediaContextMenuSheetState
           libraryItems.add(
             ListTile(
               leading: const Icon(Icons.edit_outlined),
-              title: const Text('Edit playlist'),
+              title: Text(l10n.menuEditPlaylist),
               onTap: () {
                 Navigator.pop(context);
                 widget.onEditPlaylist!();
@@ -840,26 +944,33 @@ class _MediaContextMenuSheetState
       case MediaMenuKind.artist:
         final ar = t.artist!;
         final lower = ar.name.trim().toLowerCase();
-        final isFavArtist = followed.any((a) => a.trim().toLowerCase() == lower);
+        final isFavArtist = followed.any(
+          (a) => a.trim().toLowerCase() == lower,
+        );
         final isExternal = ar.id.startsWith('ext_') || ar.id.startsWith('mb_');
         libraryItems.add(
           ListTile(
             leading: Icon(
-              isFavArtist ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              isFavArtist
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
               color: isFavArtist ? scheme.primary : null,
             ),
-            title: Text(isFavArtist ? 'Favorited Artist' : 'Favorite Artist'),
+            title: Text(
+              isFavArtist ? l10n.menuFavoritedArtist : l10n.menuFavoriteArtist,
+            ),
             subtitle: Text(
               isExternal
-                  ? 'No music in library · feeds New Releases'
-                  : 'Synced with Jellyfin · feeds New Releases',
+                  ? l10n.menuArtistExternalSubtitle
+                  : l10n.menuArtistJellyfinSubtitle,
             ),
             onTap: () {
               Navigator.pop(context);
-              ref.read(followedArtistsProvider.notifier).toggle(
-                    ar.name,
-                    artistId: isExternal ? null : ar.id,
-                  );
+              unawaited(
+                ref
+                    .read(followedArtistsProvider.notifier)
+                    .toggle(ar.name, artistId: isExternal ? null : ar.id),
+              );
             },
           ),
         );
@@ -868,7 +979,7 @@ class _MediaContextMenuSheetState
         playbackItems.addAll([
           ListTile(
             leading: const Icon(Icons.refresh_rounded),
-            title: const Text('Refresh mix'),
+            title: Text(l10n.menuRefreshMix),
             onTap: () {
               Navigator.pop(context);
               _openAutoMix(refresh: true);
@@ -879,13 +990,15 @@ class _MediaContextMenuSheetState
           navItems.add(
             ListTile(
               leading: const Icon(Icons.query_stats_rounded),
-              title: const Text('Why this mix?'),
+              title: Text(l10n.menuWhyThisMix),
               onTap: () {
                 Navigator.pop(context);
-                showMixInspectorSheet(
-                  widget.parentContext,
-                  route: t.mixRoute!,
-                  mixTitle: t.title,
+                unawaited(
+                  showMixInspectorSheet(
+                    widget.parentContext,
+                    route: t.mixRoute!,
+                    mixTitle: t.title,
+                  ),
                 );
               },
             ),
@@ -900,7 +1013,7 @@ class _MediaContextMenuSheetState
               marked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
               color: marked ? scheme.primary : null,
             ),
-            title: Text(marked ? 'Remove bookmark' : 'Bookmark'),
+            title: Text(marked ? l10n.menuRemoveBookmark : l10n.menuBookmark),
             onTap: () async {
               Navigator.pop(context);
               await ref.read(libraryDbProvider).toggleWholeItemBookmark(t.id);
@@ -916,7 +1029,9 @@ class _MediaContextMenuSheetState
                   ? Icons.radio_button_unchecked_rounded
                   : Icons.check_circle_outline_rounded,
             ),
-            title: Text(played ? 'Mark as unplayed' : 'Mark as played'),
+            title: Text(
+              played ? l10n.menuMarkAsUnplayed : l10n.menuMarkAsPlayed,
+            ),
             onTap: () async {
               Navigator.pop(context);
               final dur = bookTrack?.duration ?? Duration.zero;
@@ -925,12 +1040,19 @@ class _MediaContextMenuSheetState
               if (!ref.read(settingsProvider).offlineMode &&
                   ref.read(authProvider) != null) {
                 try {
-                  await ref.read(jellyfinClientProvider).reportProgress(
+                  await ref
+                      .read(jellyfinClientProvider)
+                      .reportProgress(
                         itemId: t.id,
                         position: pos,
                         isPaused: true,
                       );
-                } catch (_) {}
+                } catch (e) {
+                  AppLogger.instance.log(
+                    'Report audiobook progress failed: $e',
+                    level: 'W',
+                  );
+                }
               }
               ref.invalidate(audiobooksProvider);
             },
@@ -944,13 +1066,19 @@ class _MediaContextMenuSheetState
                     ? Icons.download_done_rounded
                     : Icons.download_outlined,
               ),
-              title: Text(isDownloaded ? 'Remove download' : 'Download'),
+              title: Text(
+                isDownloaded ? l10n.downloadRemoveTooltip : l10n.downloadAction,
+              ),
               onTap: () {
                 Navigator.pop(context);
                 if (isDownloaded) {
-                  ref.read(downloadManagerProvider).deleteDownload(t.id);
+                  unawaited(
+                    ref.read(downloadManagerProvider).deleteDownload(t.id),
+                  );
                 } else {
-                  ref.read(downloadManagerProvider).downloadTrack(bookTrack);
+                  unawaited(
+                    ref.read(downloadManagerProvider).downloadTrack(bookTrack),
+                  );
                 }
               },
             ),
@@ -963,29 +1091,37 @@ class _MediaContextMenuSheetState
         libraryItems.addAll([
           ListTile(
             leading: const Icon(Icons.download_outlined),
-            title: const Text('Download latest episode'),
+            title: Text(l10n.menuDownloadLatestEpisode),
             onTap: () {
               Navigator.pop(context);
-              final eps = ref.read(allPodcastEpisodesProvider).value ??
+              final eps =
+                  ref.read(allPodcastEpisodesProvider).value ??
                   const <AudioTrack>[];
-              final latest = eps.cast<AudioTrack?>().firstWhere(
+              final latest = eps
+                  .where(
                     (e) =>
-                        e != null &&
                         (e.album ?? '').toLowerCase() ==
-                            show.title.toLowerCase(),
-                    orElse: () => null,
-                  );
+                        show.title.toLowerCase(),
+                  )
+                  .firstOrNull;
               if (latest != null) {
-                ref.read(downloadManagerProvider).downloadTrack(latest);
+                unawaited(
+                  ref.read(downloadManagerProvider).downloadTrack(latest),
+                );
               }
             },
           ),
           ListTile(
             leading: Icon(Icons.unsubscribe_outlined, color: scheme.error),
-            title: Text('Unsubscribe', style: TextStyle(color: scheme.error)),
+            title: Text(
+              l10n.menuUnsubscribe,
+              style: TextStyle(color: scheme.error),
+            ),
             onTap: () {
               Navigator.pop(context);
-              ref.read(podcastsProvider.notifier).unsubscribe(show.feedUrl);
+              unawaited(
+                ref.read(podcastsProvider.notifier).unsubscribe(show.feedUrl),
+              );
             },
           ),
         ]);
@@ -993,11 +1129,12 @@ class _MediaContextMenuSheetState
         final ep = t.track!;
         final st = epStates[ep.id];
         final isPlayed = st?.played ?? false;
-        final inboxIds = (ref.watch(podcastInboxProvider).value ??
-                const <AudioTrack>[])
-            .map((e) => e.id)
-            .toSet();
-        final inInbox = st?.inboxState == 1 ||
+        final inboxIds =
+            (ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[])
+                .map((e) => e.id)
+                .toSet();
+        final inInbox =
+            st?.inboxState == 1 ||
             ((st?.inboxState ?? 0) != -1 && inboxIds.contains(ep.id));
         final marked = _wholeBookmarked ?? false;
         libraryItems.addAll([
@@ -1006,7 +1143,7 @@ class _MediaContextMenuSheetState
               marked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
               color: marked ? scheme.primary : null,
             ),
-            title: Text(marked ? 'Remove bookmark' : 'Bookmark'),
+            title: Text(marked ? l10n.menuRemoveBookmark : l10n.menuBookmark),
             onTap: () async {
               Navigator.pop(context);
               await ref.read(libraryDbProvider).toggleWholeItemBookmark(ep.id);
@@ -1019,7 +1156,9 @@ class _MediaContextMenuSheetState
                   ? Icons.radio_button_unchecked_rounded
                   : Icons.check_circle_outline_rounded,
             ),
-            title: Text(isPlayed ? 'Mark as unplayed' : 'Mark as played'),
+            title: Text(
+              isPlayed ? l10n.menuMarkAsUnplayed : l10n.menuMarkAsPlayed,
+            ),
             onTap: () async {
               Navigator.pop(context);
               await ref
@@ -1029,11 +1168,11 @@ class _MediaContextMenuSheetState
           ),
           ListTile(
             leading: Icon(
-              inInbox
-                  ? Icons.inbox_rounded
-                  : Icons.move_to_inbox_rounded,
+              inInbox ? Icons.inbox_rounded : Icons.move_to_inbox_rounded,
             ),
-            title: Text(inInbox ? 'Remove from inbox' : 'Add to inbox'),
+            title: Text(
+              inInbox ? l10n.menuRemoveFromInbox : l10n.menuAddToInbox,
+            ),
             onTap: () async {
               Navigator.pop(context);
               await setPodcastEpisodeInInbox(ref, ep.id, !inInbox);
@@ -1043,24 +1182,27 @@ class _MediaContextMenuSheetState
             leading: Icon(
               downloadIconFor(
                 isDownloaded: isDownloaded,
-                isSmart: ref.read(downloadsProvider).items[ep.id]?.isSmart ?? false,
+                isSmart:
+                    ref.read(downloadsProvider).items[ep.id]?.isSmart ?? false,
               ),
               color: downloadIconColorFor(
                 context,
                 isDownloaded: isDownloaded,
-                isSmart: ref.read(downloadsProvider).items[ep.id]?.isSmart ?? false,
+                isSmart:
+                    ref.read(downloadsProvider).items[ep.id]?.isSmart ?? false,
               ),
             ),
             title: Text(
               isDownloaded
-                  ? ((ref.read(downloadsProvider).items[ep.id]?.isSmart ?? false)
-                      ? 'Keep permanently'
-                      : 'Remove download')
-                  : 'Download',
+                  ? ((ref.read(downloadsProvider).items[ep.id]?.isSmart ??
+                            false)
+                        ? l10n.downloadKeepPermanently
+                        : l10n.downloadRemoveTooltip)
+                  : l10n.downloadAction,
             ),
             onTap: () {
               Navigator.pop(context);
-              handleTrackDownloadTap(context, ref, ep);
+              unawaited(handleTrackDownloadTap(context, ref, ep));
             },
           ),
         ]);
@@ -1073,25 +1215,29 @@ class _MediaContextMenuSheetState
       navItems.add(
         ListTile(
           leading: const Icon(Icons.album_outlined),
-          title: const Text('Go to album'),
+          title: Text(l10n.menuGoToAlbum),
           onTap: () {
             Navigator.pop(context);
             if (widget.onOpenAlbum != null) {
               widget.onOpenAlbum!();
             } else {
-              final albums = ref.read(albumsProvider).value ?? const <AlbumItem>[];
-              final match = albums.cast<AlbumItem?>().firstWhere(
+              final albums =
+                  ref.read(albumsProvider).value ?? const <AlbumItem>[];
+              final match = albums
+                  .where(
                     (a) =>
-                        a != null &&
-                        (a.id == t.track?.albumId ||
-                            a.title.toLowerCase() ==
-                                (t.track?.album ?? '').toLowerCase()),
-                    orElse: () => null,
-                  );
+                        a.id == t.track?.albumId ||
+                        a.title.toLowerCase() ==
+                            (t.track?.album ?? '').toLowerCase(),
+                  )
+                  .firstOrNull;
               if (match != null) {
-                Navigator.of(widget.parentContext).push(
-                  MaterialPageRoute<void>(
-                      builder: (_) => AlbumDetailScreen(album: match)),
+                unawaited(
+                  Navigator.of(widget.parentContext).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => AlbumDetailScreen(album: match),
+                    ),
+                  ),
                 );
               }
             }
@@ -1104,7 +1250,7 @@ class _MediaContextMenuSheetState
       navItems.add(
         ListTile(
           leading: const Icon(Icons.person_outline_rounded),
-          title: const Text('Go to artist'),
+          title: Text(l10n.menuGoToArtist),
           onTap: () {
             Navigator.pop(context);
             _goToParentCreator();
@@ -1115,7 +1261,7 @@ class _MediaContextMenuSheetState
       navItems.add(
         ListTile(
           leading: const Icon(Icons.person_outline_rounded),
-          title: const Text('Go to author'),
+          title: Text(l10n.menuGoToAuthor),
           onTap: () {
             Navigator.pop(context);
             _goToParentCreator();
@@ -1126,7 +1272,7 @@ class _MediaContextMenuSheetState
       navItems.add(
         ListTile(
           leading: const Icon(Icons.podcasts_rounded),
-          title: const Text('Go to podcast'),
+          title: Text(l10n.menuGoToPodcast),
           onTap: () {
             Navigator.pop(context);
             _goToParentCreator();
@@ -1142,10 +1288,10 @@ class _MediaContextMenuSheetState
         navItems.add(
           ListTile(
             leading: const Icon(Icons.share_outlined),
-            title: const Text('Share RSS link'),
+            title: Text(l10n.menuShareRssLink),
             onTap: () {
               Navigator.pop(context);
-              SharePlus.instance.share(ShareParams(text: shareUrl));
+              unawaited(SharePlus.instance.share(ShareParams(text: shareUrl)));
             },
           ),
         );
@@ -1154,19 +1300,19 @@ class _MediaContextMenuSheetState
 
     final extKind = switch (t.kind) {
       MediaMenuKind.book || MediaMenuKind.author => MediaKind.audiobook,
-      MediaMenuKind.podcastShow || MediaMenuKind.podcastEpisode =>
-        MediaKind.podcast,
+      MediaMenuKind.podcastShow ||
+      MediaMenuKind.podcastEpisode => MediaKind.podcast,
       _ => MediaKind.music,
     };
     navItems.add(
       ListTile(
         leading: const Icon(Icons.open_in_new_rounded),
-        title: const Text('Open in...'),
+        title: Text(l10n.menuOpenInEllipsis),
         onTap: () {
           Navigator.pop(context);
           showOpenInAnotherAppSheet(
             widget.parentContext,
-            '${t.title} ${t.subtitle}',
+            '${t.title} ${t.localizedSubtitle(l10n)}',
             kind: extKind,
           );
         },
@@ -1175,7 +1321,7 @@ class _MediaContextMenuSheetState
     navItems.add(
       ListTile(
         leading: const Icon(Icons.info_outline_rounded),
-        title: const Text('View details'),
+        title: Text(l10n.menuViewDetails),
         onTap: () {
           Navigator.pop(context);
           _openDetails();
@@ -1210,75 +1356,81 @@ class _MediaContextMenuSheetState
                 ),
               ),
               Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
-              child: Row(
-                children: [
-                  _buildHeaderThumb(),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          t.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
+                padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
+                child: Row(
+                  children: [
+                    _buildHeaderThumb(),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            t.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          t.subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: scheme.onSurfaceVariant,
+                          const SizedBox(height: 2),
+                          Text(
+                            t.localizedSubtitle(l10n),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (pinCandidate != null)
-                    IconButton(
-                      tooltip: isPinned ? 'Unpin from For You' : 'Pin to For You',
-                      icon: Icon(
-                        isPinned
-                            ? Icons.push_pin_rounded
-                            : Icons.push_pin_outlined,
-                        color: isPinned ? scheme.primary : scheme.onSurfaceVariant,
+                        ],
                       ),
-                      onPressed: () {
-                        ref
-                            .read(pinnedItemsProvider.notifier)
-                            .togglePin(pinCandidate);
-                      },
                     ),
-                ],
+                    if (pinCandidate != null)
+                      IconButton(
+                        tooltip: isPinned
+                            ? l10n.menuUnpinFromForYou
+                            : l10n.menuPinToForYou,
+                        icon: Icon(
+                          isPinned
+                              ? Icons.push_pin_rounded
+                              : Icons.push_pin_outlined,
+                          color: isPinned
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                        ),
+                        onPressed: () {
+                          unawaited(
+                            ref
+                                .read(pinnedItemsProvider.notifier)
+                                .togglePin(pinCandidate),
+                          );
+                        },
+                      ),
+                  ],
+                ),
               ),
-            ),
-            const Divider(height: 1),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.only(bottom: 12),
-                children: [
-                  ...playbackItems,
-                  if (playbackItems.isNotEmpty && libraryItems.isNotEmpty)
-                    const Divider(height: 1, indent: 16, endIndent: 16),
-                  ...libraryItems,
-                  if ((playbackItems.isNotEmpty || libraryItems.isNotEmpty) &&
-                      navItems.isNotEmpty)
-                    const Divider(height: 1, indent: 16, endIndent: 16),
-                  ...navItems,
-                ],
+              const Divider(height: 1),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.only(bottom: 12),
+                  children: [
+                    ...playbackItems,
+                    if (playbackItems.isNotEmpty && libraryItems.isNotEmpty)
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                    ...libraryItems,
+                    if ((playbackItems.isNotEmpty || libraryItems.isNotEmpty) &&
+                        navItems.isNotEmpty)
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                    ...navItems,
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }

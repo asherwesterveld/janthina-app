@@ -1,8 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/logging/app_logger.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../l10n/l10n.dart';
 import '../../theme/adaptive_layout.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/artwork_image.dart';
@@ -32,7 +36,8 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
   @override
   void initState() {
     super.initState();
-    if (!(widget.album.kind == MediaKind.audiobook && !widget.album.isUnowned)) {
+    if (!(widget.album.kind == MediaKind.audiobook &&
+        !widget.album.isUnowned)) {
       unawaited(_loadTracks());
     }
   }
@@ -78,7 +83,8 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
           _loading = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Load album tracks failed: $e', level: 'W');
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -86,28 +92,31 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
   @override
   Widget build(BuildContext context) {
     if (widget.album.kind == MediaKind.audiobook && !widget.album.isUnowned) {
-      return AudiobookDetailView(
-        book: widget.album,
-        heroTag: widget.heroTag,
-      );
+      return AudiobookDetailView(book: widget.album, heroTag: widget.heroTag);
     }
-    final artScheme =
-        ref.watch(albumArtSchemeProvider(widget.album.artworkUrl)).value;
-    final currentTrackId =
-        ref.watch(playbackProvider.select((s) => s.currentTrack?.id));
+    final l10n = l10nOf(context);
+    final artScheme = ref
+        .watch(albumArtSchemeProvider(widget.album.artworkUrl))
+        .value;
+    final currentTrackId = ref.watch(
+      playbackProvider.select((s) => s.currentTrack?.id),
+    );
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
-    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+    final headerTint =
+        artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.35);
     final scheme = Theme.of(context).colorScheme;
     final tracks = _tracks ?? const <AudioTrack>[];
-    final allDownloaded = tracks.isNotEmpty &&
+    final allDownloaded =
+        tracks.isNotEmpty &&
         !_isUnowned &&
         ref.watch(
           downloadsProvider.select(
             (s) => tracks.every((t) => s.isDownloaded(t.id)),
           ),
         );
-    final anyDownloading = tracks.isNotEmpty &&
+    final anyDownloading =
+        tracks.isNotEmpty &&
         !_isUnowned &&
         ref.watch(
           downloadProgressProvider.select(
@@ -120,8 +129,8 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
     );
     final runtimeLabel = totalRuntime > Duration.zero
         ? (totalRuntime.inHours > 0
-            ? '${totalRuntime.inHours}h ${totalRuntime.inMinutes.remainder(60)}m'
-            : '${totalRuntime.inMinutes}m')
+              ? '${totalRuntime.inHours}h ${totalRuntime.inMinutes.remainder(60)}m'
+              : '${totalRuntime.inMinutes}m')
         : null;
 
     final layout = AdaptiveLayout.of(context);
@@ -129,87 +138,89 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
         layout.isLandscape && MediaQuery.sizeOf(context).width >= 700;
 
     Widget buildDownloadAction() => IconButton(
-          icon: anyDownloading
-              ? const Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    Icon(Icons.close_rounded, size: 12),
-                  ],
-                )
-              : Icon(
-                  allDownloaded
-                      ? Icons.download_done_rounded
-                      : Icons.download_for_offline_outlined,
-                  color: allDownloaded ? scheme.primary : null,
+      icon: anyDownloading
+          ? const Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-          style: allDownloaded
-              ? IconButton.styleFrom(
-                  backgroundColor: scheme.primary.withValues(alpha: 0.18),
-                )
-              : null,
-          tooltip: anyDownloading
-              ? 'Cancel download'
-              : (allDownloaded ? 'Downloaded' : 'Download all'),
-          onPressed: allDownloaded
-              ? null
-              : anyDownloading
-                  ? () {
-                      unawaited(
-                        ref
-                            .read(downloadManagerProvider)
-                            .cancelDownloads(tracks.map((t) => t.id)),
-                      );
-                      showAppToast(context, ref, 'Download cancelled');
-                    }
-                  : () {
-                      final cap = ref.read(settingsProvider).smartDownloadCapMb;
-                      unawaited(
-                        ref
-                            .read(downloadManagerProvider)
-                            .downloadTracks(tracks, maxCapMb: cap),
-                      );
-                      showAppToast(
-                        context,
-                        ref,
-                        'Downloading ${tracks.length} tracks...',
-                      );
-                    },
-        );
+                Icon(Icons.close_rounded, size: 12),
+              ],
+            )
+          : Icon(
+              allDownloaded
+                  ? Icons.download_done_rounded
+                  : Icons.download_for_offline_outlined,
+              color: allDownloaded ? scheme.primary : null,
+            ),
+      style: allDownloaded
+          ? IconButton.styleFrom(
+              backgroundColor: scheme.primary.withValues(alpha: 0.18),
+            )
+          : null,
+      tooltip: anyDownloading
+          ? l10n.downloadCancelTooltip
+          : (allDownloaded ? l10n.downloadedLabel : l10n.downloadAllTooltip),
+      onPressed: allDownloaded
+          ? null
+          : anyDownloading
+          ? () {
+              unawaited(
+                ref
+                    .read(downloadManagerProvider)
+                    .cancelDownloads(tracks.map((t) => t.id)),
+              );
+              showAppToast(context, ref, l10n.downloadCancelledToast);
+            }
+          : () {
+              final cap = ref.read(settingsProvider).smartDownloadCapMb;
+              unawaited(
+                ref
+                    .read(downloadManagerProvider)
+                    .downloadTracks(tracks, maxCapMb: cap),
+              );
+              showAppToast(
+                context,
+                ref,
+                l10n.downloadingTracksCount(tracks.length),
+              );
+            },
+    );
 
     Widget buildOpenAction() => IconButton(
-          icon: const Icon(Icons.open_in_new_rounded),
-          tooltip: 'Open in another app',
-          onPressed: () => showOpenInAnotherAppSheet(
-            context,
-            '${widget.album.title} ${widget.album.artist}',
-            kind: widget.album.kind,
-          ),
-        );
+      icon: const Icon(Icons.open_in_new_rounded),
+      tooltip: l10n.commonOpenInAnotherApp,
+      onPressed: () => showOpenInAnotherAppSheet(
+        context,
+        '${widget.album.title} ${widget.album.artist}',
+        kind: widget.album.kind,
+      ),
+    );
 
     VoidCallback? onArtistTap = widget.album.artistId != null
         ? () {
             final artistName = widget.album.artist.trim();
             final ownedArtists =
                 ref.read(artistsProvider).value ?? const <ArtistItem>[];
-            final ownedMatch = ownedArtists.cast<ArtistItem?>().firstWhere(
-                  (a) => a!.name.toLowerCase() == artistName.toLowerCase(),
-                  orElse: () => null,
-                );
-            Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => ArtistDetailScreen(
-                  artist: ownedMatch ??
-                      ArtistItem(
-                        id: widget.album.artistId!,
-                        name: widget.album.artist,
-                        source: widget.album.source,
-                      ),
+            final ownedMatch = ownedArtists
+                .where((a) => a.name.toLowerCase() == artistName.toLowerCase())
+                .firstOrNull;
+            unawaited(
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => ArtistDetailScreen(
+                    artist:
+                        ownedMatch ??
+                        ArtistItem(
+                          id: widget.album.artistId!,
+                          name: widget.album.artist,
+                          source: widget.album.source,
+                        ),
+                  ),
                 ),
               ),
             );
@@ -219,7 +230,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
     final metaLine = [
       widget.album.artist,
       if (widget.album.year != null) '${widget.album.year}',
-      if (tracks.isNotEmpty) '${tracks.length} tracks',
+      if (tracks.isNotEmpty) l10n.playlistTrackCount(tracks.length),
       ?runtimeLabel,
     ].join(' • ');
 
@@ -230,7 +241,8 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                 child: Builder(
                   builder: (context) {
                     ref.watch(mediaRequestsProvider);
-                    final isRequested = ref
+                    final isRequested =
+                        ref
                             .read(mediaRequestsProvider.notifier)
                             .findMatch(
                               externalId: widget.album.id,
@@ -238,26 +250,28 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                               artist: widget.album.artist,
                             ) !=
                         null;
-                    void onTap() => toggleMediaRequest(
-                          context,
-                          ref,
-                          title: widget.album.title,
-                          artist: widget.album.artist,
-                          album: widget.album.title,
-                          kind: 'album',
-                          externalId: widget.album.id,
-                        );
+                    void onTap() => unawaited(
+                      toggleMediaRequest(
+                        context,
+                        ref,
+                        title: widget.album.title,
+                        artist: widget.album.artist,
+                        album: widget.album.title,
+                        kind: 'album',
+                        externalId: widget.album.id,
+                      ),
+                    );
                     if (isRequested) {
                       return FilledButton.tonalIcon(
                         onPressed: onTap,
                         icon: const Icon(Icons.check_circle_rounded),
-                        label: const Text('Requested'),
+                        label: Text(l10n.commonRequested),
                       );
                     }
                     return FilledButton.icon(
                       onPressed: onTap,
                       icon: const Icon(Icons.add_circle_outline_rounded),
-                      label: const Text('Request'),
+                      label: Text(l10n.commonRequest),
                     );
                   },
                 ),
@@ -271,7 +285,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                     kind: widget.album.kind,
                   ),
                   icon: const Icon(Icons.open_in_new_rounded),
-                  label: const Text('Open in app'),
+                  label: Text(l10n.commonOpenInApp),
                 ),
               ),
             ],
@@ -282,13 +296,14 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                 child: FilledButton.icon(
                   onPressed: tracks.isEmpty
                       ? null
-                      : () =>
+                      : () => unawaited(
                           ref.read(audioHandlerProvider).playQueue(tracks),
+                        ),
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: Text(
                     widget.album.kind == MediaKind.audiobook
-                        ? 'Listen'
-                        : 'Play',
+                        ? l10n.commonListen
+                        : l10n.commonPlay,
                   ),
                 ),
               ),
@@ -308,7 +323,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                             );
                           },
                     icon: const Icon(Icons.shuffle_rounded),
-                    label: const Text('Shuffle'),
+                    label: Text(l10n.commonShuffle),
                   ),
                 ),
               ],
@@ -344,12 +359,14 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
           style: const TextStyle(fontSize: 12),
         ),
         trailing: IconButton(
+          tooltip: l10n.commonMoreOptions,
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           icon: const Icon(Icons.more_vert_rounded, size: 20),
           onPressed: () => showTrackOptionsSheet(context, ref, track),
         ),
-        onTap: () => ref
-            .read(audioHandlerProvider)
-            .playQueue(tracks, initialIndex: index),
+        onTap: () => unawaited(
+          ref.read(audioHandlerProvider).playQueue(tracks, initialIndex: index),
+        ),
       );
       if (_isUnowned) {
         return GrayscaleIf(enabled: true, child: tile);
@@ -366,7 +383,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
               Icon(Icons.queue_play_next_rounded, color: scheme.primary),
               const SizedBox(width: 8),
               Text(
-                'Play next',
+                l10n.playNextLabel,
                 style: TextStyle(
                   color: scheme.primary,
                   fontWeight: FontWeight.w600,
@@ -383,7 +400,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Add to queue',
+                l10n.addToQueueLabel,
                 style: TextStyle(
                   color: scheme.secondary,
                   fontWeight: FontWeight.w600,
@@ -398,12 +415,12 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
           if (direction == DismissDirection.startToEnd) {
             await ref.read(audioHandlerProvider).enqueueNext(track);
             if (context.mounted) {
-              showAppToast(context, ref, 'Playing "${track.title}" next');
+              showAppToast(context, ref, l10n.playingTrackNext(track.title));
             }
           } else {
             await ref.read(audioHandlerProvider).enqueueLast(track);
             if (context.mounted) {
-              showAppToast(context, ref, 'Added "${track.title}" to queue');
+              showAppToast(context, ref, l10n.addedTrackToQueue(track.title));
             }
           }
           return false;
@@ -438,7 +455,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                         children: [
                           IconButton(
                             icon: const Icon(Icons.arrow_back_rounded),
-                            tooltip: 'Back',
+                            tooltip: l10n.commonBack,
                             onPressed: () => Navigator.of(context).maybePop(),
                           ),
                           const Spacer(),
@@ -459,24 +476,29 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                         child: Column(
                           children: [
                             Hero(
-                              tag: widget.heroTag ??
+                              tag:
+                                  widget.heroTag ??
                                   'album_art_${widget.album.id}',
-                              child: GestureDetector(
-                                onTap: () => showFullScreenArtwork(
-                                  context,
-                                  url: widget.album.artworkUrl,
-                                  title: widget.album.title,
-                                  kind: widget.album.kind,
-                                ),
-                                child: GrayscaleIf(
-                                  enabled: _isUnowned,
-                                  child: ArtworkImage(
-                                    url: highResArtworkUrl(
-                                      widget.album.artworkUrl,
-                                    ),
-                                    size: artSize,
-                                    radius: 14,
+                              child: Semantics(
+                                button: true,
+                                label: l10n.albumViewArtworkSemantics,
+                                child: GestureDetector(
+                                  onTap: () => showFullScreenArtwork(
+                                    context,
+                                    url: widget.album.artworkUrl,
+                                    title: widget.album.title,
                                     kind: widget.album.kind,
+                                  ),
+                                  child: GrayscaleIf(
+                                    enabled: _isUnowned,
+                                    child: ArtworkImage(
+                                      url: highResArtworkUrl(
+                                        widget.album.artworkUrl,
+                                      ),
+                                      size: artSize,
+                                      radius: 14,
+                                      kind: widget.album.kind,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -493,23 +515,27 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                               ),
                             ),
                             const SizedBox(height: 6),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(6),
-                              onTap: onArtistTap,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                child: Text(
-                                  metaLine,
-                                  maxLines: 2,
-                                  textAlign: TextAlign.center,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: scheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w500,
-                                    fontSize: 13,
+                            Semantics(
+                              button: onArtistTap != null,
+                              label: metaLine,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(6),
+                                onTap: onArtistTap,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  child: Text(
+                                    metaLine,
+                                    maxLines: 2,
+                                    textAlign: TextAlign.center,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: scheme.onSurfaceVariant,
+                                      fontWeight: FontWeight.w500,
+                                      fontSize: 13,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -529,9 +555,9 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
-                                      'About this book',
-                                      style: TextStyle(
+                                    Text(
+                                      l10n.albumAboutBook,
+                                      style: const TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.w700,
                                       ),
@@ -574,11 +600,15 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
       );
     }
 
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 3.0);
+
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 340,
+            expandedHeight: 340 + 64 * (textScale - 1.0),
             pinned: true,
             actions: [
               if (tracks.isNotEmpty && !_isUnowned) buildDownloadAction(),
@@ -590,10 +620,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [
-                      headerTint,
-                      Theme.of(context).colorScheme.surface,
-                    ],
+                    colors: [headerTint, Theme.of(context).colorScheme.surface],
                   ),
                 ),
                 child: SafeArea(
@@ -606,20 +633,26 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                       children: [
                         Hero(
                           tag: widget.heroTag ?? 'album_art_${widget.album.id}',
-                          child: GestureDetector(
-                            onTap: () => showFullScreenArtwork(
-                              context,
-                              url: widget.album.artworkUrl,
-                              title: widget.album.title,
-                              kind: widget.album.kind,
-                            ),
-                            child: GrayscaleIf(
-                              enabled: _isUnowned,
-                              child: ArtworkImage(
-                                url: highResArtworkUrl(widget.album.artworkUrl),
-                                size: 164,
-                                radius: 12,
+                          child: Semantics(
+                            button: true,
+                            label: l10n.albumViewArtworkSemantics,
+                            child: GestureDetector(
+                              onTap: () => showFullScreenArtwork(
+                                context,
+                                url: widget.album.artworkUrl,
+                                title: widget.album.title,
                                 kind: widget.album.kind,
+                              ),
+                              child: GrayscaleIf(
+                                enabled: _isUnowned,
+                                child: ArtworkImage(
+                                  url: highResArtworkUrl(
+                                    widget.album.artworkUrl,
+                                  ),
+                                  size: 164,
+                                  radius: 12,
+                                  kind: widget.album.kind,
+                                ),
                               ),
                             ),
                           ),
@@ -635,56 +668,25 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(6),
-                          onTap: widget.album.artistId != null
-                              ? () {
-                                  final artistName = widget.album.artist.trim();
-                                  final ownedArtists =
-                                      ref.read(artistsProvider).value ??
-                                          const <ArtistItem>[];
-                                  final ownedMatch = ownedArtists
-                                      .cast<ArtistItem?>()
-                                      .firstWhere(
-                                        (a) =>
-                                            a!.name.toLowerCase() ==
-                                            artistName.toLowerCase(),
-                                        orElse: () => null,
-                                      );
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => ArtistDetailScreen(
-                                        artist: ownedMatch ??
-                                            ArtistItem(
-                                              id: widget.album.artistId!,
-                                              name: widget.album.artist,
-                                              source: widget.album.source,
-                                            ),
-                                      ),
-                                    ),
-                                  );
-                                }
-                              : null,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            child: Text(
-                              [
-                                widget.album.artist,
-                                if (widget.album.year != null)
-                                  '${widget.album.year}',
-                                if (tracks.isNotEmpty)
-                                  '${tracks.length} tracks',
-                                ?runtimeLabel,
-                              ].join(' • '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: scheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w500,
+                        Semantics(
+                          button: onArtistTap != null,
+                          label: metaLine,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: onArtistTap,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                metaLine,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: scheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
                           ),
@@ -706,7 +708,8 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                           child: Builder(
                             builder: (context) {
                               ref.watch(mediaRequestsProvider);
-                              final isRequested = ref
+                              final isRequested =
+                                  ref
                                       .read(mediaRequestsProvider.notifier)
                                       .findMatch(
                                         externalId: widget.album.id,
@@ -714,20 +717,22 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                         artist: widget.album.artist,
                                       ) !=
                                   null;
-                              void onTap() => toggleMediaRequest(
-                                    context,
-                                    ref,
-                                    title: widget.album.title,
-                                    artist: widget.album.artist,
-                                    album: widget.album.title,
-                                    kind: 'album',
-                                    externalId: widget.album.id,
-                                  );
+                              void onTap() => unawaited(
+                                toggleMediaRequest(
+                                  context,
+                                  ref,
+                                  title: widget.album.title,
+                                  artist: widget.album.artist,
+                                  album: widget.album.title,
+                                  kind: 'album',
+                                  externalId: widget.album.id,
+                                ),
+                              );
                               if (isRequested) {
                                 return FilledButton.tonalIcon(
                                   onPressed: onTap,
                                   icon: const Icon(Icons.check_circle_rounded),
-                                  label: const Text('Requested'),
+                                  label: Text(l10n.commonRequested),
                                 );
                               }
                               return FilledButton.icon(
@@ -735,7 +740,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                 icon: const Icon(
                                   Icons.add_circle_outline_rounded,
                                 ),
-                                label: const Text('Request'),
+                                label: Text(l10n.commonRequest),
                               );
                             },
                           ),
@@ -749,7 +754,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                               kind: widget.album.kind,
                             ),
                             icon: const Icon(Icons.open_in_new_rounded),
-                            label: const Text('Open in app'),
+                            label: Text(l10n.commonOpenInApp),
                           ),
                         ),
                       ],
@@ -760,14 +765,16 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                           child: FilledButton.icon(
                             onPressed: tracks.isEmpty
                                 ? null
-                                : () => ref
-                                    .read(audioHandlerProvider)
-                                    .playQueue(tracks),
+                                : () => unawaited(
+                                    ref
+                                        .read(audioHandlerProvider)
+                                        .playQueue(tracks),
+                                  ),
                             icon: const Icon(Icons.play_arrow_rounded),
                             label: Text(
                               widget.album.kind == MediaKind.audiobook
-                                  ? 'Listen'
-                                  : 'Play',
+                                  ? l10n.commonListen
+                                  : l10n.commonPlay,
                             ),
                           ),
                         ),
@@ -778,9 +785,9 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                               onPressed: tracks.isEmpty
                                   ? null
                                   : () {
-                                      final shuffled =
-                                          List<AudioTrack>.from(tracks)
-                                            ..shuffle();
+                                      final shuffled = List<AudioTrack>.from(
+                                        tracks,
+                                      )..shuffle();
                                       unawaited(
                                         ref
                                             .read(audioHandlerProvider)
@@ -788,7 +795,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                       );
                                     },
                               icon: const Icon(Icons.shuffle_rounded),
-                              label: const Text('Shuffle'),
+                              label: Text(l10n.commonShuffle),
                             ),
                           ),
                         ],
@@ -811,9 +818,9 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'About this book',
-                        style: TextStyle(
+                      Text(
+                        l10n.albumAboutBook,
+                        style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                         ),
@@ -847,10 +854,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                     width: 32,
                     child: Center(
                       child: isCurrent
-                          ? PlayingBarsIndicator(
-                              isPlaying: isPlaying,
-                              size: 16,
-                            )
+                          ? PlayingBarsIndicator(isPlaying: isPlaying, size: 16)
                           : Text(
                               '${track.trackNumber ?? index + 1}',
                               style: TextStyle(
@@ -877,12 +881,19 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                     style: const TextStyle(fontSize: 12),
                   ),
                   trailing: IconButton(
+                    tooltip: l10n.commonMoreOptions,
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
                     icon: const Icon(Icons.more_vert_rounded, size: 20),
                     onPressed: () => showTrackOptionsSheet(context, ref, track),
                   ),
-                  onTap: () => ref
-                      .read(audioHandlerProvider)
-                      .playQueue(tracks, initialIndex: index),
+                  onTap: () => unawaited(
+                    ref
+                        .read(audioHandlerProvider)
+                        .playQueue(tracks, initialIndex: index),
+                  ),
                 );
                 if (_isUnowned) {
                   return GrayscaleIf(enabled: true, child: tile);
@@ -902,7 +913,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          'Play next',
+                          l10n.playNextLabel,
                           style: TextStyle(
                             color: scheme.primary,
                             fontWeight: FontWeight.w600,
@@ -919,7 +930,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'Add to queue',
+                          l10n.addToQueueLabel,
                           style: TextStyle(
                             color: scheme.secondary,
                             fontWeight: FontWeight.w600,
@@ -940,7 +951,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                         showAppToast(
                           context,
                           ref,
-                          'Playing "${track.title}" next',
+                          l10n.playingTrackNext(track.title),
                         );
                       }
                     } else {
@@ -949,7 +960,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                         showAppToast(
                           context,
                           ref,
-                          'Added "${track.title}" to queue',
+                          l10n.addedTrackToQueue(track.title),
                         );
                       }
                     }

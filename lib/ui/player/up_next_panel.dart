@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/audio/app_audio_handler.dart';
 import '../../core/audio/radio_service.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 import 'now_playing_sheet.dart' show showSleepTimerSheet;
 import '../widgets/artwork_image.dart';
 import '../widgets/edge_safe_dismissible.dart';
@@ -51,21 +56,24 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
       }
       final max = _scrollCtrl.position.maxScrollExtent;
       final target = (currentIndex * 58.0 - 80.0).clamp(0.0, max);
-      _scrollCtrl.animateTo(
-        target,
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
+      unawaited(
+        _scrollCtrl.animateTo(
+          target,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        ),
       );
     });
   }
 
   Future<void> _saveQueueAsPlaylist(BuildContext context) async {
+    final l10n = l10nOf(context);
     final name = await showDialog<String>(
       context: context,
-      builder: (_) => const SimpleInputDialog(
-        title: 'Save Queue as Playlist',
-        hintText: 'Playlist name',
-        actionLabel: 'Save',
+      builder: (_) => SimpleInputDialog(
+        title: l10n.queueSaveAsPlaylistTitle,
+        hintText: l10n.playlistNameHint,
+        actionLabel: l10n.commonSave,
       ),
     );
     if (name == null || name.isEmpty || !context.mounted) return;
@@ -80,12 +88,13 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
           .createPlaylist(name: name, itemIds: ids);
       ref.invalidate(playlistsProvider);
       if (context.mounted) {
+        final cL10n = l10nOf(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               synced
-                  ? 'Saved playlist "$name"'
-                  : 'Saved offline — will create "$name" when connected',
+                  ? cL10n.queueSavedPlaylist(name)
+                  : cL10n.queueSavedPlaylistOffline(name),
             ),
           ),
         );
@@ -93,7 +102,9 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save playlist: $e')),
+          SnackBar(
+            content: Text(l10nOf(context).queueCouldNotSavePlaylist('$e')),
+          ),
         );
       }
     }
@@ -101,7 +112,9 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
 
   Future<void> _recreateRadioFromCurrent(BuildContext context) async {
     final current = widget.playback.currentTrack;
-    if (current == null || current.isUnowned || current.kind != MediaKind.music) {
+    if (current == null ||
+        current.isUnowned ||
+        current.kind != MediaKind.music) {
       return;
     }
     final handler = ref.read(audioHandlerProvider);
@@ -110,7 +123,7 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
     if (result == null) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No radio tracks available')),
+          SnackBar(content: Text(l10nOf(context).queueNoRadioTracks)),
         );
       }
       return;
@@ -121,20 +134,23 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text('Recreated queue from radio')),
+          SnackBar(content: Text(l10nOf(context).queueRecreatedRadio)),
         );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final playback = widget.playback;
     final accent = widget.accent;
     final fg = widget.fg;
     final fgMuted = widget.fgMuted;
     final handler = ref.read(audioHandlerProvider);
     if (playback.queue.isEmpty) {
-      return Center(child: Text('Queue is empty', style: TextStyle(color: fgMuted)));
+      return Center(
+        child: Text(l10n.queueEmpty, style: TextStyle(color: fgMuted)),
+      );
     }
     if (_autoScroll &&
         playback.currentIndex >= 0 &&
@@ -142,7 +158,8 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
       _syncToCurrent(playback.currentIndex);
     }
     final current = playback.currentTrack;
-    final canRadio = current != null &&
+    final canRadio =
+        current != null &&
         current.kind == MediaKind.music &&
         !current.isUnowned &&
         ref.read(jellyfinClientProvider).isAuthenticated;
@@ -151,10 +168,10 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
     final pillStyle = FilledButton.styleFrom(
       shape: const StadiumBorder(),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      minimumSize: const Size(0, 32),
-      visualDensity: VisualDensity.compact,
+      minimumSize: const Size(48, 48),
+      tapTargetSize: MaterialTapTargetSize.padded,
       textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-      backgroundColor: Colors.white.withValues(alpha: 0.12),
+      backgroundColor: AppTheme.mediaOverlaySurface,
       foregroundColor: fg,
     );
     final activePillStyle = pillStyle.copyWith(
@@ -173,15 +190,18 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
             children: [
               if (canRadio) ...[
                 FilledButton.tonalIcon(
-                  onPressed: () => _recreateRadioFromCurrent(context),
+                  onPressed: () {
+                    unawaited(_recreateRadioFromCurrent(context));
+                  },
                   icon: const Icon(Icons.radio_rounded, size: 16),
-                  label: const Text('Recreate'),
+                  label: Text(l10n.queueRecreateButton),
                   style: pillStyle,
                 ),
                 const SizedBox(width: 8),
               ],
               FilledButton.tonalIcon(
-                onPressed: () => showSleepTimerSheet(context, handler, playback),
+                onPressed: () =>
+                    showSleepTimerSheet(context, handler, playback),
                 icon: Icon(
                   playback.hasSleepTimer
                       ? Icons.bedtime_rounded
@@ -191,27 +211,37 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                 label: Text(
                   playback.hasSleepTimer
                       ? (playback.sleepAtEndOfTrack
-                          ? 'End'
-                          : '${(playback.sleepTimerEndsAt!.difference(DateTime.now()).inMinutes + 1).clamp(1, 999)}m')
-                      : 'Sleep',
+                            ? l10n.playerSleepEndShort
+                            : l10n.playerSleepMinutesShort(
+                                (playback.sleepTimerEndsAt!
+                                            .difference(DateTime.now())
+                                            .inMinutes +
+                                        1)
+                                    .clamp(1, 999),
+                              ))
+                      : l10n.playerSleepShort,
                 ),
                 style: playback.hasSleepTimer ? activePillStyle : pillStyle,
               ),
               if (playback.queue.length > 1) ...[
                 const SizedBox(width: 8),
                 FilledButton.tonalIcon(
-                  onPressed: handler.clearQueueKeepCurrent,
+                  onPressed: () {
+                    unawaited(handler.clearQueueKeepCurrent());
+                  },
                   icon: const Icon(Icons.clear_all_rounded, size: 16),
-                  label: const Text('Clear'),
+                  label: Text(l10n.commonClear),
                   style: pillStyle,
                 ),
               ],
               if (ref.read(jellyfinClientProvider).isAuthenticated) ...[
                 const SizedBox(width: 8),
                 FilledButton.tonalIcon(
-                  onPressed: () => _saveQueueAsPlaylist(context),
+                  onPressed: () {
+                    unawaited(_saveQueueAsPlaylist(context));
+                  },
                   icon: const Icon(Icons.playlist_add_rounded, size: 16),
-                  label: const Text('Save'),
+                  label: Text(l10n.commonSave),
                   style: pillStyle,
                 ),
               ],
@@ -239,7 +269,7 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                     final moved = await handler.reorderQueue(from, to);
                     if (!moved && context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Could not reorder queue')),
+                        SnackBar(content: Text(l10n.queueCouldNotReorder)),
                       );
                     }
                   },
@@ -261,7 +291,7 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                             Icon(Icons.queue_play_next_rounded, color: accent),
                             const SizedBox(width: 8),
                             Text(
-                              'Play next',
+                              l10n.playNextLabel,
                               style: TextStyle(
                                 color: accent,
                                 fontWeight: FontWeight.w600,
@@ -273,7 +303,7 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                       secondaryBackground: Container(
                         alignment: Alignment.centerRight,
                         padding: const EdgeInsets.only(right: 16),
-                        color: Colors.redAccent.withValues(alpha: 0.35),
+                        color: AppTheme.statusDanger.withValues(alpha: 0.35),
                         child: const Icon(Icons.delete_outline_rounded),
                       ),
                       confirmDismiss: (direction) async {
@@ -293,8 +323,8 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                                 SnackBar(
                                   content: Text(
                                     moved
-                                        ? 'Playing "${item.title}" next'
-                                        : 'Could not reorder queue',
+                                        ? l10n.playingTrackNext(item.title)
+                                        : l10n.queueCouldNotReorder,
                                   ),
                                   duration: const Duration(seconds: 2),
                                 ),
@@ -304,7 +334,8 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                         }
                         return true;
                       },
-                      onDismissed: (_) => handler.removeFromQueue(index),
+                      onDismissed: (_) =>
+                          unawaited(handler.removeFromQueue(index)),
                       child: ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
@@ -318,8 +349,9 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontWeight:
-                                isCurrent ? FontWeight.w700 : FontWeight.w500,
+                            fontWeight: isCurrent
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                             color: isCurrent ? accent : fg,
                           ),
                         ),
@@ -354,11 +386,13 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                             ),
                           ],
                         ),
-                        onTap: () => handler.jumpToQueueIndex(index),
-                        onLongPress: () => showMediaContextMenu(
-                          context,
-                          ref,
-                          MediaMenuTarget.track(item),
+                        onTap: () => unawaited(handler.jumpToQueueIndex(index)),
+                        onLongPress: () => unawaited(
+                          showMediaContextMenu(
+                            context,
+                            ref,
+                            MediaMenuTarget.track(item),
+                          ),
                         ),
                       ),
                     );
@@ -380,7 +414,7 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                         _syncToCurrent(playback.currentIndex);
                       },
                       icon: const Icon(Icons.my_location_rounded, size: 16),
-                      label: const Text('Sync'),
+                      label: Text(l10n.commonSync),
                     ),
                   ),
                 ),

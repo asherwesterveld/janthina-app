@@ -1,6 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+
 import '../../core/models/media_models.dart';
+import '../../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 
 String? highResArtworkUrl(String? url) {
   if (url == null || url.isEmpty) return url;
@@ -10,18 +13,30 @@ String? highResArtworkUrl(String? url) {
 }
 
 const List<double> grayscaleColorMatrix = <double>[
-  0.2126, 0.7152, 0.0722, 0, 0,
-  0.2126, 0.7152, 0.0722, 0, 0,
-  0.2126, 0.7152, 0.0722, 0, 0,
-  0,      0,      0,      1, 0,
+  0.2126,
+  0.7152,
+  0.0722,
+  0,
+  0,
+  0.2126,
+  0.7152,
+  0.0722,
+  0,
+  0,
+  0.2126,
+  0.7152,
+  0.0722,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
 ];
 
 class GrayscaleIf extends StatelessWidget {
-  const GrayscaleIf({
-    super.key,
-    required this.enabled,
-    required this.child,
-  });
+  const GrayscaleIf({super.key, required this.enabled, required this.child});
 
   final bool enabled;
   final Widget child;
@@ -57,10 +72,10 @@ class ArtworkImage extends StatelessWidget {
   final int? cacheWidth;
 
   IconData get _placeholderIcon => switch (kind) {
-        MediaKind.music => Icons.music_note_rounded,
-        MediaKind.audiobook => Icons.menu_book_rounded,
-        MediaKind.podcast => Icons.podcasts_rounded,
-      };
+    MediaKind.music => Icons.music_note_rounded,
+    MediaKind.audiobook => Icons.menu_book_rounded,
+    MediaKind.podcast => Icons.podcasts_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -84,14 +99,15 @@ class ArtworkImage extends StatelessWidget {
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final rawPx = (size * dpr).round();
-    final cachePx = cacheWidth ??
+    final cachePx =
+        cacheWidth ??
         (rawPx <= 192
             ? 192
             : rawPx <= 384
-                ? 384
-                : rawPx <= 768
-                    ? 768
-                    : 1200);
+            ? 384
+            : rawPx <= 768
+            ? 768
+            : 1200);
 
     final image = CachedNetworkImage(
       imageUrl: url!,
@@ -109,16 +125,12 @@ class ArtworkImage extends StatelessWidget {
     if (circular) {
       return ClipOval(child: image);
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: image,
-    );
+    return ClipRRect(borderRadius: BorderRadius.circular(radius), child: image);
   }
 }
 
-
 final ValueNotifier<({String url, String? title, MediaKind kind})?>
-    fullScreenArtworkNotifier = ValueNotifier(null);
+fullScreenArtworkNotifier = ValueNotifier(null);
 
 bool dismissFullScreenArtworkIfOpen() {
   if (fullScreenArtworkNotifier.value == null) return false;
@@ -163,36 +175,42 @@ class _FullScreenArtworkOverlayState extends State<FullScreenArtworkOverlay>
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<({String url, String? title, MediaKind kind})?>(
+    return ValueListenableBuilder<
+      ({String url, String? title, MediaKind kind})?
+    >(
       valueListenable: fullScreenArtworkNotifier,
       builder: (ctx, payload, _) {
         if (payload == null) return const SizedBox.shrink();
         final size = MediaQuery.sizeOf(ctx).shortestSide - 32;
         return SizedBox.expand(
           child: Material(
-            color: Colors.black.withValues(alpha: 0.94),
+            color: AppTheme.scrimBlack.withValues(alpha: 0.94),
             child: SafeArea(
               child: Stack(
                 children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => fullScreenArtworkNotifier.value = null,
-                    child: InteractiveViewer(
-                      minScale: 1.0,
-                      maxScale: 5.0,
-                      clipBehavior: Clip.none,
-                      child: SizedBox.expand(
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: GestureDetector(
-                              onTap: () {},
-                              child: ArtworkImage(
-                                url: highResArtworkUrl(payload.url),
-                                size: size,
-                                radius: 12,
-                                kind: payload.kind,
-                                cacheWidth: 1600,
+                  Semantics(
+                    button: true,
+                    label: l10nOf(ctx).artworkCloseFullScreenSemantics,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => fullScreenArtworkNotifier.value = null,
+                      child: InteractiveViewer(
+                        minScale: 1.0,
+                        maxScale: 5.0,
+                        clipBehavior: Clip.none,
+                        child: SizedBox.expand(
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: GestureDetector(
+                                onTap: () {},
+                                child: ArtworkImage(
+                                  url: highResArtworkUrl(payload.url),
+                                  size: size,
+                                  radius: 12,
+                                  kind: payload.kind,
+                                  cacheWidth: 1600,
+                                ),
                               ),
                             ),
                           ),
@@ -204,12 +222,16 @@ class _FullScreenArtworkOverlayState extends State<FullScreenArtworkOverlay>
                     top: 8,
                     right: 8,
                     child: IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
                       icon: const Icon(
                         Icons.close_rounded,
-                        color: Colors.white,
+                        color: AppTheme.mediaOverlayFg,
                         size: 28,
                       ),
-                      tooltip: 'Close',
+                      tooltip: l10nOf(ctx).commonClose,
                       onPressed: () => fullScreenArtworkNotifier.value = null,
                     ),
                   ),
@@ -225,7 +247,7 @@ class _FullScreenArtworkOverlayState extends State<FullScreenArtworkOverlay>
                           textAlign: TextAlign.center,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Colors.white70,
+                            color: AppTheme.mediaOverlayFgMuted,
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),

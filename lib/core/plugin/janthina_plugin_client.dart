@@ -1,7 +1,10 @@
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+
 import '../api/jellyfin_client.dart';
+import '../logging/app_logger.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
 import '../models/recommendation_exclusion.dart';
@@ -42,12 +45,12 @@ class PluginFeatures {
   }
 
   List<String> get activeLabels => [
-        if (podcastSync) 'Podcasts',
-        if (preferencesSync) 'Settings',
-        if (mediaRequests) 'Requests',
-        if (smartMixes) 'Smart Mixes',
-        if (audioMuse) 'AudioMuse-AI',
-      ];
+    if (podcastSync) 'Podcasts',
+    if (preferencesSync) 'Settings',
+    if (mediaRequests) 'Requests',
+    if (smartMixes) 'Smart Mixes',
+    if (audioMuse) 'AudioMuse-AI',
+  ];
 }
 
 class PluginCapabilities {
@@ -66,8 +69,7 @@ class PluginCapabilities {
   factory PluginCapabilities.fromJson(Map<String, dynamic> json) {
     return PluginCapabilities(
       version: _jsonVal<String>(json, 'version', 'Version') ?? '0.0.0',
-      apiVersion:
-          _jsonVal<num>(json, 'apiVersion', 'ApiVersion')?.toInt() ?? 1,
+      apiVersion: _jsonVal<num>(json, 'apiVersion', 'ApiVersion')?.toInt() ?? 1,
       serverTimeMs:
           _jsonVal<num>(json, 'serverTimeMs', 'ServerTimeMs')?.toInt() ?? 0,
       features: PluginFeatures.fromJson(
@@ -173,29 +175,29 @@ class MixCardItem {
   final List<String> previewArtworkUrls;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'endpoint': endpoint,
-        'title': title,
-        'subtitle': subtitle,
-        'category': category,
-        'accentHex': accentHex,
-        if (artworkUrl != null) 'artworkUrl': artworkUrl,
-        'previewArtworkUrls': previewArtworkUrls,
-      };
+    'id': id,
+    'endpoint': endpoint,
+    'title': title,
+    'subtitle': subtitle,
+    'category': category,
+    'accentHex': accentHex,
+    if (artworkUrl != null) 'artworkUrl': artworkUrl,
+    'previewArtworkUrls': previewArtworkUrls,
+  };
 
   factory MixCardItem.fromJson(Map<String, dynamic> json) => MixCardItem(
-        id: (json['id'] as String?) ?? '',
-        endpoint: (json['endpoint'] as String?) ?? '',
-        title: (json['title'] as String?) ?? '',
-        subtitle: (json['subtitle'] as String?) ?? '',
-        category: (json['category'] as String?) ?? 'core',
-        accentHex: (json['accentHex'] as String?) ?? '#5B4B8A',
-        artworkUrl: json['artworkUrl'] as String?,
-        previewArtworkUrls: ((json['previewArtworkUrls'] as List<dynamic>?) ??
-                const [])
+    id: (json['id'] as String?) ?? '',
+    endpoint: (json['endpoint'] as String?) ?? '',
+    title: (json['title'] as String?) ?? '',
+    subtitle: (json['subtitle'] as String?) ?? '',
+    category: (json['category'] as String?) ?? 'core',
+    accentHex: (json['accentHex'] as String?) ?? '#5B4B8A',
+    artworkUrl: json['artworkUrl'] as String?,
+    previewArtworkUrls:
+        ((json['previewArtworkUrls'] as List<dynamic>?) ?? const [])
             .whereType<String>()
             .toList(),
-      );
+  );
 }
 
 /// Client for the optional `Jellyfin.Plugin.Janthina` companion plugin.
@@ -234,8 +236,9 @@ class JanthinaPluginClient {
         options: _options(receiveTimeout: const Duration(seconds: 5)),
       );
       final data = res.data;
-      final pluginName =
-          data == null ? null : _jsonVal<String>(data, 'pluginName', 'PluginName');
+      final pluginName = data == null
+          ? null
+          : _jsonVal<String>(data, 'pluginName', 'PluginName');
       if (data == null || pluginName != 'Janthina') {
         debugPrint(
           'Janthina plugin detect unexpected payload from $url/Janthina/capabilities: $data',
@@ -344,19 +347,27 @@ class JanthinaPluginClient {
       final data = res.data;
       if (data == null) return false;
 
-      final remoteSubs =
-          _jsonVal<List<dynamic>>(data, 'subscriptions', 'Subscriptions');
-      final remoteStates =
-          _jsonVal<List<dynamic>>(data, 'episodeStates', 'EpisodeStates');
+      final remoteSubs = _jsonVal<List<dynamic>>(
+        data,
+        'subscriptions',
+        'Subscriptions',
+      );
+      final remoteStates = _jsonVal<List<dynamic>>(
+        data,
+        'episodeStates',
+        'EpisodeStates',
+      );
       final serverTime = _jsonVal<int>(data, 'serverTimeMs', 'ServerTimeMs');
-      if (remoteSubs == null || remoteStates == null ||
-          serverTime == null || serverTime < 0) {
+      if (remoteSubs == null ||
+          remoteStates == null ||
+          serverTime == null ||
+          serverTime < 0) {
         return false;
       }
       for (final raw in remoteSubs) {
         if (raw is! Map<String, dynamic>) return false;
-        final feedUrl =
-            (_jsonVal<String>(raw, 'feedUrl', 'FeedUrl') ?? '').trim();
+        final feedUrl = (_jsonVal<String>(raw, 'feedUrl', 'FeedUrl') ?? '')
+            .trim();
         if (feedUrl.isEmpty) return false;
         final isDeleted =
             _jsonVal<bool>(raw, 'isDeleted', 'IsDeleted') ?? false;
@@ -378,17 +389,23 @@ class JanthinaPluginClient {
                 title: _jsonVal<String>(raw, 'title', 'Title') ?? 'Podcast',
                 author: _jsonVal<String>(raw, 'author', 'Author') ?? '',
                 artworkUrl: _jsonVal<String>(raw, 'artworkUrl', 'ArtworkUrl'),
-                description:
-                    _jsonVal<String>(raw, 'description', 'Description'),
+                description: _jsonVal<String>(
+                  raw,
+                  'description',
+                  'Description',
+                ),
               ),
               autoDownload:
                   _jsonVal<bool>(raw, 'autoDownload', 'AutoDownload') ?? false,
               autoAddToInbox:
                   _jsonVal<bool>(raw, 'autoAddToInbox', 'AutoAddToInbox') ??
-                      true,
+                  true,
               defaultSpeed:
-                  (_jsonVal<num>(raw, 'defaultSpeed', 'DefaultSpeed')
-                              ?.toDouble() ??
+                  (_jsonVal<num>(
+                            raw,
+                            'defaultSpeed',
+                            'DefaultSpeed',
+                          )?.toDouble() ??
                           1.0)
                       .clamp(0.5, 3.0),
               updatedAt: remoteTs,
@@ -399,17 +416,25 @@ class JanthinaPluginClient {
 
       for (final raw in remoteStates) {
         if (raw is! Map<String, dynamic>) return false;
-        final epId =
-            (_jsonVal<String>(raw, 'episodeId', 'EpisodeId') ?? '').trim();
+        final epId = (_jsonVal<String>(raw, 'episodeId', 'EpisodeId') ?? '')
+            .trim();
         if (epId.isEmpty) return false;
         final remoteTs =
             _jsonVal<num>(raw, 'updatedAt', 'UpdatedAt')?.toInt() ?? 0;
         await db.upsertEpisodeStateFromSync(
           episodeId: epId,
           played: _jsonVal<bool>(raw, 'played', 'Played'),
-          playedUpdatedAt: _jsonVal<int>(raw, 'playedUpdatedAt', 'PlayedUpdatedAt'),
+          playedUpdatedAt: _jsonVal<int>(
+            raw,
+            'playedUpdatedAt',
+            'PlayedUpdatedAt',
+          ),
           inboxState: _jsonVal<int>(raw, 'inboxState', 'InboxState'),
-          inboxUpdatedAt: _jsonVal<int>(raw, 'inboxUpdatedAt', 'InboxUpdatedAt'),
+          inboxUpdatedAt: _jsonVal<int>(
+            raw,
+            'inboxUpdatedAt',
+            'InboxUpdatedAt',
+          ),
           updatedAt: remoteTs,
         );
         final posMs = _jsonVal<int>(raw, 'positionMs', 'PositionMs');
@@ -417,7 +442,8 @@ class JanthinaPluginClient {
           await db.saveResumePositionIfNewer(
             epId,
             Duration(milliseconds: posMs),
-            _jsonVal<int>(raw, 'positionUpdatedAt', 'PositionUpdatedAt') ?? remoteTs,
+            _jsonVal<int>(raw, 'positionUpdatedAt', 'PositionUpdatedAt') ??
+                remoteTs,
           );
         }
       }
@@ -467,8 +493,9 @@ class JanthinaPluginClient {
         }
       }
 
-      final pushTs =
-          localTs > 0 ? localTs : DateTime.now().millisecondsSinceEpoch;
+      final pushTs = localTs > 0
+          ? localTs
+          : DateTime.now().millisecondsSinceEpoch;
       await jellyfin.dio.put<Map<String, dynamic>>(
         '$url/Janthina/preferences',
         data: {
@@ -589,7 +616,8 @@ class JanthinaPluginClient {
     final list = res.data ?? const [];
     return list.whereType<Map<String, dynamic>>().map((raw) {
       final artId = _jsonVal<String>(raw, 'artworkItemId', 'ArtworkItemId');
-      final rawPreviews = _jsonVal<List<dynamic>>(
+      final rawPreviews =
+          _jsonVal<List<dynamic>>(
             raw,
             'previewArtworkIds',
             'PreviewArtworkIds',
@@ -628,23 +656,28 @@ class JanthinaPluginClient {
       final serverList = data == null
           ? const <String>[]
           : (_jsonVal<List<dynamic>>(data, 'artists', 'Artists') ?? const [])
-              .whereType<String>()
-              .toList();
+                .whereType<String>()
+                .toList();
 
       if (serverTs > localTs && serverList.isNotEmpty) {
         await storage.saveFollowedArtists(serverList, updatedAtMs: serverTs);
         return serverList;
       }
 
-      final pushTs =
-          localTs > 0 ? localTs : DateTime.now().millisecondsSinceEpoch;
+      final pushTs = localTs > 0
+          ? localTs
+          : DateTime.now().millisecondsSinceEpoch;
       await jellyfin.dio.put<Map<String, dynamic>>(
         '$url/Janthina/artists/followed',
         data: {'artists': localArtists, 'updatedAt': pushTs},
         options: _options(),
       );
       return null;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Plugin syncFollowedArtists failed: $e',
+        level: 'W',
+      );
       return null;
     }
   }
@@ -659,9 +692,14 @@ class JanthinaPluginClient {
       );
       final data = res.data;
       if (data == null) return const {};
-      final raw = _jsonVal<List<dynamic>>(data, 'itemIds', 'ItemIds') ?? const [];
+      final raw =
+          _jsonVal<List<dynamic>>(data, 'itemIds', 'ItemIds') ?? const [];
       return raw.whereType<String>().toSet();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Plugin getDislikedTrackIds failed: $e',
+        level: 'W',
+      );
       return const {};
     }
   }
@@ -681,7 +719,9 @@ class JanthinaPluginClient {
           options: _options(),
         );
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Plugin setTrackDisliked failed: $e', level: 'W');
+    }
   }
 
   Future<SmartMixResult?> getSmartMix(String endpoint, {int limit = 50}) async {
@@ -759,7 +799,8 @@ class JanthinaPluginClient {
       data: {
         'seedItemId': seedItemId,
         'limit': limit,
-        if (recentCompletedIds.isNotEmpty) 'recentCompletedIds': recentCompletedIds,
+        if (recentCompletedIds.isNotEmpty)
+          'recentCompletedIds': recentCompletedIds,
       },
       options: _options(),
     );
@@ -773,6 +814,7 @@ class JanthinaPluginClient {
       final value = _jsonVal<String>(raw, lower, upper);
       return value == null ? null : exclusionId(value) ?? value;
     }
+
     final rawItems =
         _jsonVal<List<dynamic>>(data, 'items', 'Items') ?? const [];
     final tracks = <AudioTrack>[];
@@ -800,12 +842,17 @@ class JanthinaPluginClient {
     return SmartMixResult(
       name: _jsonVal<String>(data, 'name', 'Name') ?? 'Mix',
       subtitle: _jsonVal<String>(data, 'subtitle', 'Subtitle'),
-      mixType: _jsonVal<String>(data, 'mixId', 'MixId') ??
-          _jsonVal<String>(data, 'mixType', 'MixType') ?? '',
+      mixType:
+          _jsonVal<String>(data, 'mixId', 'MixId') ??
+          _jsonVal<String>(data, 'mixType', 'MixType') ??
+          '',
       source: _jsonVal<String>(data, 'source', 'Source') ?? 'jellyfin',
       tracks: tracks,
-      generatedAtMs:
-          _jsonVal<num>(data, 'generatedAtMs', 'GeneratedAtMs')?.toInt(),
+      generatedAtMs: _jsonVal<num>(
+        data,
+        'generatedAtMs',
+        'GeneratedAtMs',
+      )?.toInt(),
     );
   }
 
@@ -838,7 +885,8 @@ class JanthinaPluginClient {
       final data = res.data;
       if (data == null) return null;
       return SpeedDialResponse.fromJson(data);
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Plugin getSpeedDial failed: $e', level: 'W');
       return null;
     }
   }
@@ -861,7 +909,8 @@ class JanthinaPluginClient {
         data,
         artworkFor: (id) => jellyfin.artworkUrl(id),
       );
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Plugin getMixHub failed: $e', level: 'W');
       return null;
     }
   }
@@ -882,11 +931,15 @@ class JanthinaPluginClient {
       if (explained.mixType != mixId ||
           explained.generatedAtMs != selection.generatedAtMs ||
           !_sameMixTracks(selection, explained.tracks.map((t) => t.id)) ||
-          !_sameMixTracks(selection, report.includedTracks.map((t) => t.itemId))) {
+          !_sameMixTracks(
+            selection,
+            report.includedTracks.map((t) => t.itemId),
+          )) {
         return null;
       }
       return report;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Plugin getMixDebugReport failed: $e', level: 'D');
       return null;
     }
   }
@@ -938,7 +991,8 @@ class JanthinaPluginClient {
         }
       }
       return result;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Plugin getExclusions failed: $e', level: 'W');
       return null;
     }
   }
@@ -946,7 +1000,11 @@ class JanthinaPluginClient {
   Future<Set<String>> getExcludedIds() async =>
       (await getExclusions())?.map((entry) => entry.id).toSet() ?? const {};
 
-  Future<bool> setExcluded(String itemId, bool excluded, {String itemKind = 'song'}) async {
+  Future<bool> setExcluded(
+    String itemId,
+    bool excluded, {
+    String itemKind = 'song',
+  }) async {
     final url = _baseUrl;
     final entry = parseExclusion(itemId, itemKind);
     if (!jellyfin.isAuthenticated || url == null || entry == null) return false;
@@ -955,26 +1013,34 @@ class JanthinaPluginClient {
     try {
       final res = excluded
           ? await jellyfin.dio.post<Map<String, dynamic>>(
-              path, data: kind, options: _options(),
+              path,
+              data: kind,
+              options: _options(),
             )
           : await jellyfin.dio.delete<Map<String, dynamic>>(
-              path, queryParameters: kind, options: _options(),
+              path,
+              queryParameters: kind,
+              options: _options(),
             );
       final data = res.data;
       if (res.statusCode != 200 || data == null) return false;
       final echoed = _jsonVal<String>(data, 'itemId', 'ItemId');
       final echoedKind = _jsonVal<String>(data, 'itemKind', 'ItemKind');
-      return echoed != null && exclusionId(echoed) == entry.id &&
+      return echoed != null &&
+          exclusionId(echoed) == entry.id &&
           (echoedKind == null || echoedKind.toLowerCase() == entry.kind) &&
           _jsonVal<bool>(data, 'excluded', 'Excluded') == excluded;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Plugin setExcluded failed: $e', level: 'W');
       return false;
     }
   }
 
   Future<bool> postTelemetryEvents(List<Map<String, dynamic>> events) async {
     final url = _baseUrl;
-    if (!jellyfin.isAuthenticated || url == null || events.isEmpty) return false;
+    if (!jellyfin.isAuthenticated || url == null || events.isEmpty) {
+      return false;
+    }
     try {
       await jellyfin.dio.post<void>(
         '$url/Janthina/Telemetry/Events',
@@ -982,7 +1048,11 @@ class JanthinaPluginClient {
         options: _options(),
       );
       return true;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Plugin postTelemetryEvents failed: $e',
+        level: 'D',
+      );
       return false;
     }
   }
@@ -996,7 +1066,8 @@ class JanthinaPluginClient {
         options: _options(),
       );
       return res.data;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Plugin getAdminConfig failed: $e', level: 'W');
       return null;
     }
   }
@@ -1013,7 +1084,8 @@ class JanthinaPluginClient {
         options: _options(),
       );
       return res.data;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Plugin updateAdminConfig failed: $e', level: 'W');
       return null;
     }
   }
@@ -1051,23 +1123,25 @@ class SpeedDialTile {
   bool get isMix => tileType == 'mix';
 
   factory SpeedDialTile.fromJson(Map<String, dynamic> j) => SpeedDialTile(
-        id: _jsonVal<String>(j, 'id', 'Id') ?? '',
-        tileType: _jsonVal<String>(j, 'tileType', 'TileType') ?? 'mix',
-        title: _jsonVal<String>(j, 'title', 'Title') ?? '',
-        subtitle: _jsonVal<String>(j, 'subtitle', 'Subtitle') ?? '',
-        badge: _jsonVal<String>(j, 'badge', 'Badge'),
-        lane: _jsonVal<String>(j, 'lane', 'Lane') ?? 'adult',
-        score: (_jsonVal<num>(j, 'score', 'Score') ?? 0).toDouble(),
-        endpoint: _jsonVal<String>(j, 'endpoint', 'Endpoint'),
-        mixId: _jsonVal<String>(j, 'mixId', 'MixId'),
-        artworkItemId: _jsonVal<String>(j, 'artworkItemId', 'ArtworkItemId'),
-        previewArtworkIds: (_jsonVal<List<dynamic>>(j, 'previewArtworkIds', 'PreviewArtworkIds') ?? const [])
+    id: _jsonVal<String>(j, 'id', 'Id') ?? '',
+    tileType: _jsonVal<String>(j, 'tileType', 'TileType') ?? 'mix',
+    title: _jsonVal<String>(j, 'title', 'Title') ?? '',
+    subtitle: _jsonVal<String>(j, 'subtitle', 'Subtitle') ?? '',
+    badge: _jsonVal<String>(j, 'badge', 'Badge'),
+    lane: _jsonVal<String>(j, 'lane', 'Lane') ?? 'adult',
+    score: (_jsonVal<num>(j, 'score', 'Score') ?? 0).toDouble(),
+    endpoint: _jsonVal<String>(j, 'endpoint', 'Endpoint'),
+    mixId: _jsonVal<String>(j, 'mixId', 'MixId'),
+    artworkItemId: _jsonVal<String>(j, 'artworkItemId', 'ArtworkItemId'),
+    previewArtworkIds:
+        (_jsonVal<List<dynamic>>(j, 'previewArtworkIds', 'PreviewArtworkIds') ??
+                const [])
             .whereType<String>()
             .toList(),
-        trackIds: (_jsonVal<List<dynamic>>(j, 'trackIds', 'TrackIds') ?? const [])
-            .whereType<String>()
-            .toList(),
-      );
+    trackIds: (_jsonVal<List<dynamic>>(j, 'trackIds', 'TrackIds') ?? const [])
+        .whereType<String>()
+        .toList(),
+  );
 }
 
 class SpeedDialResponse {
@@ -1088,7 +1162,10 @@ class SpeedDialResponse {
   final MixDebugReport? debug;
 
   /// Filters out mixes with fewer than [minOfflineTracks] downloaded tracks when offline.
-  List<SpeedDialTile> filterForOffline(Set<String> downloadedIds, {int minOfflineTracks = 5}) {
+  List<SpeedDialTile> filterForOffline(
+    Set<String> downloadedIds, {
+    int minOfflineTracks = 5,
+  }) {
     return tiles.where((t) {
       if (t.isMix) {
         final dlCount = t.trackIds.where(downloadedIds.contains).length;
@@ -1102,7 +1179,8 @@ class SpeedDialResponse {
     final debugRaw = _jsonVal<Map<String, dynamic>>(j, 'debug', 'Debug');
     return SpeedDialResponse(
       activeMood: _jsonVal<String>(j, 'activeMood', 'ActiveMood'),
-      christmasActive: _jsonVal<bool>(j, 'christmasActive', 'ChristmasActive') ?? false,
+      christmasActive:
+          _jsonVal<bool>(j, 'christmasActive', 'ChristmasActive') ?? false,
       kidsQuota: _jsonVal<num>(j, 'kidsQuota', 'KidsQuota')?.toInt() ?? 2,
       fromCache: _jsonVal<bool>(j, 'fromCache', 'FromCache') ?? false,
       tiles: (_jsonVal<List<dynamic>>(j, 'tiles', 'Tiles') ?? const [])
@@ -1128,32 +1206,40 @@ class MixHubSection {
   factory MixHubSection.fromJson(
     Map<String, dynamic> j, {
     String? Function(String id)? artworkFor,
-  }) =>
-      MixHubSection(
-        id: _jsonVal<String>(j, 'id', 'Id') ?? '',
-        title: _jsonVal<String>(j, 'title', 'Title') ?? '',
-        mixes: (_jsonVal<List<dynamic>>(j, 'mixes', 'Mixes') ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map((m) {
-              final artId = _jsonVal<String>(m, 'artworkItemId', 'ArtworkItemId');
-              final prevIds = (_jsonVal<List<dynamic>>(m, 'previewArtworkIds', 'PreviewArtworkIds') ?? const [])
+  }) => MixHubSection(
+    id: _jsonVal<String>(j, 'id', 'Id') ?? '',
+    title: _jsonVal<String>(j, 'title', 'Title') ?? '',
+    mixes: (_jsonVal<List<dynamic>>(j, 'mixes', 'Mixes') ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map((m) {
+          final artId = _jsonVal<String>(m, 'artworkItemId', 'ArtworkItemId');
+          final prevIds =
+              (_jsonVal<List<dynamic>>(
+                        m,
+                        'previewArtworkIds',
+                        'PreviewArtworkIds',
+                      ) ??
+                      const [])
                   .whereType<String>()
                   .toList();
-              return MixCardItem(
-                id: _jsonVal<String>(m, 'id', 'Id') ?? '',
-                endpoint: _jsonVal<String>(m, 'endpoint', 'Endpoint') ?? '',
-                title: _jsonVal<String>(m, 'title', 'Title') ?? '',
-                subtitle: _jsonVal<String>(m, 'subtitle', 'Subtitle') ?? '',
-                category: _jsonVal<String>(m, 'category', 'Category') ?? 'core',
-                accentHex: _jsonVal<String>(m, 'accentHex', 'AccentHex') ?? '#5B4B8A',
-                artworkUrl: artId != null && artworkFor != null ? artworkFor(artId) : null,
-                previewArtworkUrls: artworkFor != null
-                    ? prevIds.map(artworkFor).whereType<String>().toList()
-                    : const [],
-              );
-            })
-            .toList(),
-      );
+          return MixCardItem(
+            id: _jsonVal<String>(m, 'id', 'Id') ?? '',
+            endpoint: _jsonVal<String>(m, 'endpoint', 'Endpoint') ?? '',
+            title: _jsonVal<String>(m, 'title', 'Title') ?? '',
+            subtitle: _jsonVal<String>(m, 'subtitle', 'Subtitle') ?? '',
+            category: _jsonVal<String>(m, 'category', 'Category') ?? 'core',
+            accentHex:
+                _jsonVal<String>(m, 'accentHex', 'AccentHex') ?? '#5B4B8A',
+            artworkUrl: artId != null && artworkFor != null
+                ? artworkFor(artId)
+                : null,
+            previewArtworkUrls: artworkFor != null
+                ? prevIds.map(artworkFor).whereType<String>().toList()
+                : const [],
+          );
+        })
+        .toList(),
+  );
 }
 
 class MixHubResponse {
@@ -1168,14 +1254,14 @@ class MixHubResponse {
   factory MixHubResponse.fromJson(
     Map<String, dynamic> j, {
     String? Function(String id)? artworkFor,
-  }) =>
-      MixHubResponse(
-        christmasActive: _jsonVal<bool>(j, 'christmasActive', 'ChristmasActive') ?? false,
-        sections: (_jsonVal<List<dynamic>>(j, 'sections', 'Sections') ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map((s) => MixHubSection.fromJson(s, artworkFor: artworkFor))
-            .toList(),
-      );
+  }) => MixHubResponse(
+    christmasActive:
+        _jsonVal<bool>(j, 'christmasActive', 'ChristmasActive') ?? false,
+    sections: (_jsonVal<List<dynamic>>(j, 'sections', 'Sections') ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map((s) => MixHubSection.fromJson(s, artworkFor: artworkFor))
+        .toList(),
+  );
 }
 
 class DebugTrackScore {
@@ -1202,16 +1288,16 @@ class DebugTrackScore {
   final String slice;
 
   factory DebugTrackScore.fromJson(Map<String, dynamic> j) => DebugTrackScore(
-        itemId: _jsonVal<String>(j, 'itemId', 'ItemId') ?? '',
-        title: _jsonVal<String>(j, 'title', 'Title') ?? '',
-        artist: _jsonVal<String>(j, 'artist', 'Artist') ?? '',
-        score: _jsonVal<num>(j, 'score', 'Score')?.toDouble(),
-        clapSim: _jsonVal<num>(j, 'clapSim', 'ClapSim')?.toDouble(),
-        affinity: _jsonVal<num>(j, 'affinity', 'Affinity')?.toDouble(),
-        recency: _jsonVal<num>(j, 'recency', 'Recency')?.toDouble(),
-        context: _jsonVal<num>(j, 'context', 'Context')?.toDouble(),
-        slice: _jsonVal<String>(j, 'slice', 'Slice') ?? '',
-      );
+    itemId: _jsonVal<String>(j, 'itemId', 'ItemId') ?? '',
+    title: _jsonVal<String>(j, 'title', 'Title') ?? '',
+    artist: _jsonVal<String>(j, 'artist', 'Artist') ?? '',
+    score: _jsonVal<num>(j, 'score', 'Score')?.toDouble(),
+    clapSim: _jsonVal<num>(j, 'clapSim', 'ClapSim')?.toDouble(),
+    affinity: _jsonVal<num>(j, 'affinity', 'Affinity')?.toDouble(),
+    recency: _jsonVal<num>(j, 'recency', 'Recency')?.toDouble(),
+    context: _jsonVal<num>(j, 'context', 'Context')?.toDouble(),
+    slice: _jsonVal<String>(j, 'slice', 'Slice') ?? '',
+  );
 }
 
 class DebugDroppedCandidate {
@@ -1227,7 +1313,8 @@ class DebugDroppedCandidate {
   final String artist;
   final String reason;
 
-  factory DebugDroppedCandidate.fromJson(Map<String, dynamic> j) => DebugDroppedCandidate(
+  factory DebugDroppedCandidate.fromJson(Map<String, dynamic> j) =>
+      DebugDroppedCandidate(
         itemId: _jsonVal<String>(j, 'itemId', 'ItemId') ?? '',
         title: _jsonVal<String>(j, 'title', 'Title') ?? '',
         artist: _jsonVal<String>(j, 'artist', 'Artist') ?? '',
@@ -1261,23 +1348,32 @@ class MixDebugReport {
   final List<DebugDroppedCandidate> droppedCandidates;
 
   factory MixDebugReport.fromJson(Map<String, dynamic> j) => MixDebugReport(
-        recipe: _jsonVal<String>(j, 'recipe', 'Recipe') ?? '',
-        lane: _jsonVal<String>(j, 'lane', 'Lane') ?? '',
-        activeTags: (_jsonVal<List<dynamic>>(j, 'activeTags', 'ActiveTags') ?? const [])
+    recipe: _jsonVal<String>(j, 'recipe', 'Recipe') ?? '',
+    lane: _jsonVal<String>(j, 'lane', 'Lane') ?? '',
+    activeTags:
+        (_jsonVal<List<dynamic>>(j, 'activeTags', 'ActiveTags') ?? const [])
             .whereType<String>()
             .toList(),
-        audioMuseQuery: _jsonVal<String>(j, 'audioMuseQuery', 'AudioMuseQuery'),
-        generationTimeMs: _jsonVal<num>(j, 'generationTimeMs', 'GenerationTimeMs')?.toInt(),
-        fetchedCount: _jsonVal<num>(j, 'fetchedCount', 'FetchedCount')?.toInt(),
-        filteredCount: _jsonVal<num>(j, 'filteredCount', 'FilteredCount')?.toInt(),
-        selectedCount: _jsonVal<num>(j, 'selectedCount', 'SelectedCount')?.toInt(),
-        includedTracks: (_jsonVal<List<dynamic>>(j, 'includedTracks', 'IncludedTracks') ?? const [])
+    audioMuseQuery: _jsonVal<String>(j, 'audioMuseQuery', 'AudioMuseQuery'),
+    generationTimeMs: _jsonVal<num>(
+      j,
+      'generationTimeMs',
+      'GenerationTimeMs',
+    )?.toInt(),
+    fetchedCount: _jsonVal<num>(j, 'fetchedCount', 'FetchedCount')?.toInt(),
+    filteredCount: _jsonVal<num>(j, 'filteredCount', 'FilteredCount')?.toInt(),
+    selectedCount: _jsonVal<num>(j, 'selectedCount', 'SelectedCount')?.toInt(),
+    includedTracks:
+        (_jsonVal<List<dynamic>>(j, 'includedTracks', 'IncludedTracks') ??
+                const [])
             .whereType<Map<String, dynamic>>()
             .map(DebugTrackScore.fromJson)
             .toList(),
-        droppedCandidates: (_jsonVal<List<dynamic>>(j, 'droppedCandidates', 'DroppedCandidates') ?? const [])
+    droppedCandidates:
+        (_jsonVal<List<dynamic>>(j, 'droppedCandidates', 'DroppedCandidates') ??
+                const [])
             .whereType<Map<String, dynamic>>()
             .map(DebugDroppedCandidate.fromJson)
             .toList(),
-      );
+  );
 }

@@ -1,10 +1,14 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/library_db.dart' show EpisodeStateRecord;
+import '../../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 import 'artwork_image.dart';
 import 'edge_safe_dismissible.dart';
 import 'external_links.dart';
@@ -44,22 +48,19 @@ class MediaTrackTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
     final tile = ListTile(
       leading: Stack(
         alignment: Alignment.center,
         children: [
-          ArtworkImage(
-            url: track.artworkUrl,
-            size: 48,
-            kind: track.kind,
-          ),
+          ArtworkImage(url: track.artworkUrl, size: 48, kind: track.kind),
           if (isCurrent)
             Container(
               width: 48,
               height: 48,
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.55),
+                color: AppTheme.scrimBlack.withValues(alpha: 0.55),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Center(
@@ -72,7 +73,8 @@ class MediaTrackTile extends ConsumerWidget {
         track.title,
         maxLines: maxTitleLines,
         overflow: TextOverflow.ellipsis,
-        style: titleStyle ??
+        style:
+            titleStyle ??
             TextStyle(
               color: isCurrent ? scheme.primary : null,
               fontWeight: isCurrent ? FontWeight.w700 : null,
@@ -84,25 +86,35 @@ class MediaTrackTile extends ConsumerWidget {
         overflow: TextOverflow.ellipsis,
       ),
       trailing: IconButton(
+        tooltip: l10n.commonMoreOptions,
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
         icon: const Icon(Icons.more_vert_rounded, size: 20),
-        onPressed: () => showMediaContextMenu(
-          context,
-          ref,
-          MediaMenuTarget.track(track),
-          onOpenAlbum: onOpenAlbum,
-          onOpenArtist: onOpenArtist,
-          onRemoveFromPlaylist: onRemoveFromPlaylist,
-        ),
+        onPressed: () {
+          unawaited(
+            showMediaContextMenu(
+              context,
+              ref,
+              MediaMenuTarget.track(track),
+              onOpenAlbum: onOpenAlbum,
+              onOpenArtist: onOpenArtist,
+              onRemoveFromPlaylist: onRemoveFromPlaylist,
+            ),
+          );
+        },
       ),
       onTap: onTap,
-      onLongPress: () => showMediaContextMenu(
-        context,
-        ref,
-        MediaMenuTarget.track(track),
-        onOpenAlbum: onOpenAlbum,
-        onOpenArtist: onOpenArtist,
-        onRemoveFromPlaylist: onRemoveFromPlaylist,
-      ),
+      onLongPress: () {
+        unawaited(
+          showMediaContextMenu(
+            context,
+            ref,
+            MediaMenuTarget.track(track),
+            onOpenAlbum: onOpenAlbum,
+            onOpenArtist: onOpenArtist,
+            onRemoveFromPlaylist: onRemoveFromPlaylist,
+          ),
+        );
+      },
     );
 
     final wrapped = GrayscaleIf(enabled: track.isUnowned, child: tile);
@@ -110,24 +122,25 @@ class MediaTrackTile extends ConsumerWidget {
 
     if (track.kind == MediaKind.podcast) {
       final epStates =
-          ref.watch(episodeStatesProvider).value ?? const <String, EpisodeStateRecord>{};
+          ref.watch(episodeStatesProvider).value ??
+          const <String, EpisodeStateRecord>{};
       final isPlayed = epStates[track.id]?.played ?? false;
       final rightBg = Container(
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 16),
-        color: const Color(0xFF10B981).withValues(alpha: 0.22),
+        color: AppTheme.statusSuccess.withValues(alpha: 0.22),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(
               Icons.check_circle_outline_rounded,
-              color: Color(0xFF10B981),
+              color: AppTheme.statusSuccess,
             ),
             const SizedBox(width: 8),
             Text(
-              isPlayed ? 'Unplayed' : 'Played',
+              isPlayed ? l10n.tileUnplayed : l10n.tilePlayed,
               style: const TextStyle(
-                color: Color(0xFF10B981),
+                color: AppTheme.statusSuccess,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -137,7 +150,7 @@ class MediaTrackTile extends ConsumerWidget {
       if (isPodcastInbox) {
         return SwipeWithInlineUndo(
           key: ValueKey('mtt_pod_inbox_${track.id}'),
-          undoLabel: 'Removed from inbox',
+          undoLabel: l10n.tileRemovedFromInbox,
           swipeLeftIcon: Icons.inbox_outlined,
           rightBackground: rightBg,
           onSwipeRight: () {
@@ -168,7 +181,8 @@ class MediaTrackTile extends ConsumerWidget {
 
     if (track.kind == MediaKind.audiobook) {
       final dur = track.duration;
-      final isPlayed = dur > Duration.zero &&
+      final isPlayed =
+          dur > Duration.zero &&
           track.resumePosition.inMilliseconds >= (dur.inMilliseconds * 0.95);
       return EdgeSafeDismissible(
         key: ValueKey('mtt_book_${track.id}'),
@@ -176,19 +190,19 @@ class MediaTrackTile extends ConsumerWidget {
         background: Container(
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.only(left: 16),
-          color: const Color(0xFF10B981).withValues(alpha: 0.22),
+          color: AppTheme.statusSuccess.withValues(alpha: 0.22),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(
                 Icons.check_circle_outline_rounded,
-                color: Color(0xFF10B981),
+                color: AppTheme.statusSuccess,
               ),
               const SizedBox(width: 8),
               Text(
-                isPlayed ? 'Unplayed' : 'Played',
+                isPlayed ? l10n.tileUnplayed : l10n.tilePlayed,
                 style: const TextStyle(
-                  color: Color(0xFF10B981),
+                  color: AppTheme.statusSuccess,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -197,10 +211,9 @@ class MediaTrackTile extends ConsumerWidget {
         ),
         confirmDismiss: (_) async {
           unawaited(HapticFeedback.lightImpact());
-          await ref.read(libraryDbProvider).saveResumePosition(
-                track.id,
-                isPlayed ? Duration.zero : dur,
-              );
+          await ref
+              .read(libraryDbProvider)
+              .saveResumePosition(track.id, isPlayed ? Duration.zero : dur);
           ref.invalidate(audiobooksProvider);
           return false;
         },
@@ -220,7 +233,7 @@ class MediaTrackTile extends ConsumerWidget {
             Icon(Icons.queue_play_next_rounded, color: scheme.primary),
             const SizedBox(width: 8),
             Text(
-              'Play next',
+              l10n.playNextLabel,
               style: TextStyle(
                 color: scheme.primary,
                 fontWeight: FontWeight.w600,
@@ -237,7 +250,7 @@ class MediaTrackTile extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Add to queue',
+              l10n.addToQueueLabel,
               style: TextStyle(
                 color: scheme.secondary,
                 fontWeight: FontWeight.w600,
@@ -253,13 +266,13 @@ class MediaTrackTile extends ConsumerWidget {
         if (direction == DismissDirection.startToEnd) {
           await ref.read(audioHandlerProvider).enqueueNext(track);
           if (context.mounted) {
-            showAppToast(context, ref, 'Playing "${track.title}" next');
+            showAppToast(context, ref, l10n.playingTrackNext(track.title));
           }
           return false;
         }
         await ref.read(audioHandlerProvider).enqueueLast(track);
         if (context.mounted) {
-          showAppToast(context, ref, 'Added "${track.title}" to queue');
+          showAppToast(context, ref, l10n.addedTrackToQueue(track.title));
         }
         return false;
       },

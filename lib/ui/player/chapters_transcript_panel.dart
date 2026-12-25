@@ -1,12 +1,15 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/models/media_models.dart';
 import '../../core/podcasts/ad_skip_service.dart';
 import '../../core/podcasts/podcast_service.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/app_database.dart' show PodcastLocalTranscript;
 import '../../core/storage/library_db.dart';
+import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 
 class ChaptersTranscriptPanel extends ConsumerStatefulWidget {
@@ -64,13 +67,13 @@ class _ChaptersTranscriptPanelState
 
   @override
   void dispose() {
-    _localTranscriptSub?.cancel();
+    unawaited(_localTranscriptSub?.cancel());
     _scrollCtrl.dispose();
     super.dispose();
   }
 
   void _load() {
-    _localTranscriptSub?.cancel();
+    unawaited(_localTranscriptSub?.cancel());
     _localTranscriptSub = null;
     if (widget.track.kind == MediaKind.podcast) {
       _podcastFuture = _loadPodcastData();
@@ -78,23 +81,25 @@ class _ChaptersTranscriptPanelState
           .read(libraryDbProvider)
           .watchLocalTranscript(widget.track.id)
           .listen((local) {
-        if (!mounted) return;
-        final cues = local != null
-            ? LibraryDb.decodeTranscriptCues(local.cuesJson)
-            : const <TranscriptCue>[];
-        final anchors = (local != null && local.source == 'rss_remapped')
-            ? AdSkipService.decodeAnchors(local.offsetSummary)
-            : const <AnchorMatch>[];
-        setState(() {
-          _localCues = cues;
-          _localAnchors = anchors;
-          _lastSyncedCue = -1;
-          _lastSyncedChapter = -1;
-        });
-      });
+            if (!mounted) return;
+            final cues = local != null
+                ? LibraryDb.decodeTranscriptCues(local.cuesJson)
+                : const <TranscriptCue>[];
+            final anchors = (local != null && local.source == 'rss_remapped')
+                ? AdSkipService.decodeAnchors(local.offsetSummary)
+                : const <AnchorMatch>[];
+            setState(() {
+              _localCues = cues;
+              _localAnchors = anchors;
+              _lastSyncedCue = -1;
+              _lastSyncedChapter = -1;
+            });
+          });
     } else {
       final bookId = widget.track.albumId ?? widget.track.id;
-      _bookFuture = ref.read(jellyfinClientProvider).getAudiobookDetails(
+      _bookFuture = ref
+          .read(jellyfinClientProvider)
+          .getAudiobookDetails(
             AlbumItem(
               id: bookId,
               title: widget.track.album ?? widget.track.title,
@@ -110,10 +115,12 @@ class _ChaptersTranscriptPanelState
     final db = ref.read(libraryDbProvider);
     var extras = svc.extrasForEpisode(widget.track.id);
     if (extras == null) {
-      final show = ref.read(podcastsProvider).cast<PodcastShow?>().firstWhere(
-            (s) => s!.title.toLowerCase() == widget.track.artist.toLowerCase(),
-            orElse: () => null,
-          );
+      final show = ref
+          .read(podcastsProvider)
+          .where(
+            (s) => s.title.toLowerCase() == widget.track.artist.toLowerCase(),
+          )
+          .firstOrNull;
       if (show != null) {
         extras = await svc.fetchEpisodeExtras(show, widget.track.id);
       }
@@ -137,8 +144,9 @@ class _ChaptersTranscriptPanelState
   ) {
     if (allCues.isEmpty) return const [];
     final start = chapters[index].startTime;
-    final end =
-        index + 1 < chapters.length ? chapters[index + 1].startTime : null;
+    final end = index + 1 < chapters.length
+        ? chapters[index + 1].startTime
+        : null;
     return allCues.where((c) {
       if (c.startTime < start) return false;
       if (end != null && c.startTime >= end) return false;
@@ -148,48 +156,57 @@ class _ChaptersTranscriptPanelState
 
   Widget _buildCueTile(TranscriptCue cue, {bool isActive = false}) {
     final handler = ref.read(audioHandlerProvider);
-    return InkWell(
-      key: isActive ? _activeCueKey : null,
-      onTap:
-          cue.startTime > Duration.zero ? () => handler.seek(cue.startTime) : null,
-      child: Container(
-        decoration: BoxDecoration(
-          color: isActive
-              ? widget.accent.withValues(alpha: 0.24)
-              : Colors.transparent,
-          border: isActive
-              ? Border(left: BorderSide(color: widget.accent, width: 3))
-              : null,
-        ),
-        padding: EdgeInsets.fromLTRB(isActive ? 9 : 12, 6, 12, 6),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (cue.startTime > Duration.zero)
-              Container(
-                width: 68,
-                padding: const EdgeInsets.only(right: 8),
+    return Semantics(
+      button: cue.startTime > Duration.zero,
+      label: cue.startTime > Duration.zero
+          ? l10nOf(context).chaptersSeekTo(formatDuration(cue.startTime))
+          : null,
+      child: InkWell(
+        key: isActive ? _activeCueKey : null,
+        onTap: cue.startTime > Duration.zero
+            ? () => unawaited(handler.seek(cue.startTime))
+            : null,
+        child: Container(
+          decoration: BoxDecoration(
+            color: isActive
+                ? widget.accent.withValues(alpha: 0.24)
+                : AppTheme.transparent,
+            border: isActive
+                ? Border(left: BorderSide(color: widget.accent, width: 3))
+                : null,
+          ),
+          padding: EdgeInsets.fromLTRB(isActive ? 9 : 12, 6, 12, 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (cue.startTime > Duration.zero)
+                Container(
+                  width: 68,
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text(
+                    formatDuration(cue.startTime),
+                    style: TextStyle(
+                      color: widget.accent,
+                      fontSize: 12,
+                      fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
+                    ),
+                  ),
+                ),
+              Expanded(
                 child: Text(
-                  formatDuration(cue.startTime),
+                  cue.speaker != null
+                      ? '${cue.speaker}: ${cue.text}'
+                      : cue.text,
                   style: TextStyle(
-                    color: widget.accent,
-                    fontSize: 12,
-                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
+                    color: isActive ? widget.accent : widget.fg,
+                    fontSize: 13.5,
+                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
+                    height: 1.4,
                   ),
                 ),
               ),
-            Expanded(
-              child: Text(
-                cue.speaker != null ? '${cue.speaker}: ${cue.text}' : cue.text,
-                style: TextStyle(
-                  color: isActive ? widget.accent : widget.fg,
-                  fontSize: 13.5,
-                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-                  height: 1.4,
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -211,8 +228,10 @@ class _ChaptersTranscriptPanelState
         return;
       }
       if (!_scrollCtrl.hasClients) return;
-      final clamped =
-          fallbackOffset.clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+      final clamped = fallbackOffset.clamp(
+        0.0,
+        _scrollCtrl.position.maxScrollExtent,
+      );
       unawaited(
         _scrollCtrl.animateTo(
           clamped,
@@ -252,7 +271,7 @@ class _ChaptersTranscriptPanelState
           if (chapters.isEmpty) {
             return Center(
               child: Text(
-                'No embedded chapters found for this audiobook.',
+                l10nOf(context).chaptersNoneAudiobook,
                 style: TextStyle(color: widget.fgMuted),
               ),
             );
@@ -288,7 +307,7 @@ class _ChaptersTranscriptPanelState
                     fontSize: 14,
                   ),
                 ),
-                onTap: () => handler.seek(ch.start),
+                onTap: () => unawaited(handler.seek(ch.start)),
               );
             },
           );
@@ -323,7 +342,7 @@ class _ChaptersTranscriptPanelState
         if (chapters.isEmpty && cues.isEmpty) {
           return Center(
             child: Text(
-              'No chapters or transcript available for this episode.',
+              l10nOf(context).chaptersNonePodcast,
               style: TextStyle(color: widget.fgMuted),
             ),
           );
@@ -374,7 +393,7 @@ class _ChaptersTranscriptPanelState
                         });
                       },
                       icon: const Icon(Icons.my_location_rounded, size: 16),
-                      label: const Text('Sync'),
+                      label: Text(l10nOf(context).commonSync),
                     ),
                   ),
                 ),
@@ -394,13 +413,16 @@ class _ChaptersTranscriptPanelState
             _lastSyncedChapter = activeChapter;
             final chIdx = expandedChapter ?? 0;
             final chCues = _cuesForChapter(chapters, chIdx, cues);
-            final cueInChapter =
-                chCues.indexWhere((c) => identical(c, cues[activeCue]));
-            final approxOffset = (chIdx * 54.0) +
+            final cueInChapter = chCues.indexWhere(
+              (c) => identical(c, cues[activeCue]),
+            );
+            final approxOffset =
+                (chIdx * 54.0) +
                 (cueInChapter > 0 ? cueInChapter * 44.0 : 0.0) -
                 72.0;
             _scrollToActiveCue(approxOffset);
-          } else if (activeChapter >= 0 && activeChapter != _lastSyncedChapter) {
+          } else if (activeChapter >= 0 &&
+              activeChapter != _lastSyncedChapter) {
             _lastSyncedChapter = activeChapter;
             _scrollToOffset(activeChapter * 54.0);
           }
@@ -418,8 +440,9 @@ class _ChaptersTranscriptPanelState
                 if (n.direction.name != 'idle' && _syncToAudio) {
                   setState(() {
                     _syncToAudio = false;
-                    _manualExpandedChapter ??=
-                        activeChapter >= 0 ? activeChapter : 0;
+                    _manualExpandedChapter ??= activeChapter >= 0
+                        ? activeChapter
+                        : 0;
                   });
                 }
                 return false;
@@ -432,92 +455,112 @@ class _ChaptersTranscriptPanelState
                       builder: (context) {
                         final ch = chapters[i];
                         final chCues = _cuesForChapter(chapters, i, cues);
-                        final isExpanded = expandedChapter == i && chCues.isNotEmpty;
+                        final isExpanded =
+                            expandedChapter == i && chCues.isNotEmpty;
                         final isCurrentChapter = i == activeChapter;
                         final headerWidget = Material(
                           color: isExpanded
                               ? headerBg
                               : (isCurrentChapter
-                                  ? widget.accent.withValues(alpha: 0.10)
-                                  : Colors.transparent),
-                          child: InkWell(
-                            onTap: () {
-                              if (chCues.isEmpty) {
-                                handler.seek(ch.startTime);
-                                return;
-                              }
-                              setState(() {
-                                _syncToAudio = false;
-                                _manualExpandedChapter = isExpanded ? null : i;
-                              });
-                            },
-                            child: Container(
-                              height: 54,
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              decoration: isExpanded
-                                  ? BoxDecoration(
-                                      border: Border(
-                                        bottom: BorderSide(
-                                          color: widget.fgMuted
-                                              .withValues(alpha: 0.2),
-                                        ),
-                                      ),
-                                    )
-                                  : null,
-                              child: Row(
-                                children: [
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(6),
-                                    onTap: () => handler.seek(ch.startTime),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 4,
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.play_arrow_rounded,
-                                            size: 16,
-                                            color: widget.accent,
-                                          ),
-                                          const SizedBox(width: 2),
-                                          Text(
-                                            formatDuration(ch.startTime),
-                                            style: TextStyle(
-                                              color: widget.accent,
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 12,
+                                    ? widget.accent.withValues(alpha: 0.10)
+                                    : AppTheme.transparent),
+                          child: Semantics(
+                            button: true,
+                            label: ch.title,
+                            child: InkWell(
+                              onTap: () {
+                                if (chCues.isEmpty) {
+                                  unawaited(handler.seek(ch.startTime));
+                                  return;
+                                }
+                                setState(() {
+                                  _syncToAudio = false;
+                                  _manualExpandedChapter = isExpanded
+                                      ? null
+                                      : i;
+                                });
+                              },
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minHeight: 54,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                decoration: isExpanded
+                                    ? BoxDecoration(
+                                        border: Border(
+                                          bottom: BorderSide(
+                                            color: widget.fgMuted.withValues(
+                                              alpha: 0.2,
                                             ),
                                           ),
-                                        ],
+                                        ),
+                                      )
+                                    : null,
+                                child: Row(
+                                  children: [
+                                    Semantics(
+                                      button: true,
+                                      label: l10nOf(context).chaptersSeekTo(
+                                        formatDuration(ch.startTime),
+                                      ),
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(6),
+                                        onTap: () => unawaited(
+                                          handler.seek(ch.startTime),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 12,
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.play_arrow_rounded,
+                                                size: 16,
+                                                color: widget.accent,
+                                              ),
+                                              const SizedBox(width: 2),
+                                              Text(
+                                                formatDuration(ch.startTime),
+                                                style: TextStyle(
+                                                  color: widget.accent,
+                                                  fontWeight: FontWeight.w600,
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      ch.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: isCurrentChapter
-                                            ? widget.accent
-                                            : widget.fg,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        ch.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: isCurrentChapter
+                                              ? widget.accent
+                                              : widget.fg,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  if (chCues.isNotEmpty)
-                                    Icon(
-                                      isExpanded
-                                          ? Icons.expand_less_rounded
-                                          : Icons.expand_more_rounded,
-                                      color: widget.fgMuted,
-                                    ),
-                                ],
+                                    if (chCues.isNotEmpty)
+                                      Icon(
+                                        isExpanded
+                                            ? Icons.expand_less_rounded
+                                            : Icons.expand_more_rounded,
+                                        color: widget.fgMuted,
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -537,7 +580,8 @@ class _ChaptersTranscriptPanelState
                                 itemCount: chCues.length,
                                 itemBuilder: (_, ci) {
                                   final cue = chCues[ci];
-                                  final isActive = activeCue >= 0 &&
+                                  final isActive =
+                                      activeCue >= 0 &&
                                       identical(cue, cues[activeCue]);
                                   return _buildCueTile(cue, isActive: isActive);
                                 },
@@ -566,7 +610,7 @@ class _ChaptersTranscriptPanelState
                       });
                     },
                     icon: const Icon(Icons.my_location_rounded, size: 16),
-                    label: const Text('Sync'),
+                    label: Text(l10nOf(context).commonSync),
                   ),
                 ),
               ),
@@ -607,14 +651,13 @@ class _StickyChapterHeaderDelegate extends SliverPersistentHeaderDelegate {
   }
 }
 
-
-int _findActiveBookChapterIndex(List<dynamic> chapters, Duration pos) {
+int _findActiveBookChapterIndex(List<AudiobookChapter> chapters, Duration pos) {
   var lo = 0;
   var hi = chapters.length - 1;
   var ans = -1;
   while (lo <= hi) {
     final mid = (lo + hi) >> 1;
-    if (pos >= (chapters[mid].start as Duration)) {
+    if (pos >= chapters[mid].start) {
       ans = mid;
       lo = mid + 1;
     } else {
@@ -624,7 +667,10 @@ int _findActiveBookChapterIndex(List<dynamic> chapters, Duration pos) {
   return ans;
 }
 
-int _findActivePodcastChapterIndex(List<PodcastChapter> chapters, Duration pos) {
+int _findActivePodcastChapterIndex(
+  List<PodcastChapter> chapters,
+  Duration pos,
+) {
   var lo = 0;
   var hi = chapters.length - 1;
   var ans = -1;

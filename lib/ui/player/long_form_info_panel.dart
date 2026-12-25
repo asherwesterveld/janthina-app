@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+
 import '../../core/models/media_models.dart';
 import '../../core/podcasts/podcast_service.dart';
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 import '../widgets/linkified_text.dart';
 
@@ -64,10 +68,12 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
     final svc = ref.read(podcastServiceProvider);
     var extras = svc.extrasForEpisode(widget.track.id);
     if (extras == null) {
-      final show = ref.read(podcastsProvider).cast<PodcastShow?>().firstWhere(
-            (s) => s!.title.toLowerCase() == widget.track.artist.toLowerCase(),
-            orElse: () => null,
-          );
+      final show = ref
+          .read(podcastsProvider)
+          .where(
+            (s) => s.title.toLowerCase() == widget.track.artist.toLowerCase(),
+          )
+          .firstOrNull;
       if (show != null) {
         extras = await svc.fetchEpisodeExtras(show, widget.track.id);
       }
@@ -92,12 +98,13 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
     return FutureBuilder<Podcast20Extras?>(
       future: _podFuture,
       builder: (context, snap) {
+        final l10n = l10nOf(context);
         final extras = snap.data;
         final notes = (extras?.formattedDescription?.isNotEmpty == true)
             ? extras!.formattedDescription!
             : (ep.description != null && ep.description!.isNotEmpty)
-                ? ep.description!
-                : 'No show notes available for this episode.';
+            ? ep.description!
+            : l10n.infoNoShowNotes;
 
         return ListView(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -121,7 +128,7 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Show Notes',
+              l10n.infoShowNotesHeading,
               style: TextStyle(
                 color: widget.fg,
                 fontSize: 14,
@@ -134,7 +141,7 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
               style: TextStyle(color: widget.fg, fontSize: 13.5, height: 1.5),
               linkColor: widget.accent,
               onTimestampTap: (dur) =>
-                  ref.read(audioHandlerProvider).seek(dur),
+                  unawaited(ref.read(audioHandlerProvider).seek(dur)),
             ),
           ],
         );
@@ -149,20 +156,24 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
         if (snap.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
+        final l10n = l10nOf(context);
         final details = snap.data;
         final meta = <(String, String)>[
-          ('Book', widget.track.album ?? widget.track.title),
-          ('Author', widget.track.artist),
+          (l10n.infoBookLabel, widget.track.album ?? widget.track.title),
+          (l10n.infoAuthorLabel, widget.track.artist),
           if (details != null && details.narrators.isNotEmpty)
-            ('Narrators', details.narrators.join(', ')),
-          if (details?.publisher != null) ('Publisher', details!.publisher!),
-          if (details?.book.year != null) ('Year', '${details!.book.year}'),
-          if (details?.language != null) ('Language', details!.language!),
+            (l10n.infoNarratorsLabel, details.narrators.join(', ')),
+          if (details?.publisher != null)
+            (l10n.infoPublisherLabel, details!.publisher!),
+          if (details?.book.year != null)
+            (l10n.infoYearLabel, '${details!.book.year}'),
+          if (details?.language != null)
+            (l10n.infoLanguageLabel, details!.language!),
           if (widget.track.duration > Duration.zero)
-            ('Duration', formatDuration(widget.track.duration)),
+            (l10n.infoDurationLabel, formatDuration(widget.track.duration)),
           if (details != null && details.sizeBytes > 0)
             (
-              'Size',
+              l10n.infoSizeLabel,
               '${(details.sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB',
             ),
         ];
@@ -176,8 +187,8 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(
-                      width: 96,
+                    Expanded(
+                      flex: 2,
                       child: Text(
                         k,
                         style: TextStyle(
@@ -187,7 +198,9 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Expanded(
+                      flex: 3,
                       child: Text(
                         v,
                         style: TextStyle(
@@ -204,7 +217,7 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
                 details!.overview!.trim().isNotEmpty) ...[
               const SizedBox(height: 16),
               Text(
-                'Description',
+                l10n.infoDescriptionHeading,
                 style: TextStyle(
                   color: widget.fg,
                   fontSize: 14,
@@ -214,11 +227,7 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
               const SizedBox(height: 6),
               SelectableText(
                 details.overview!,
-                style: TextStyle(
-                  color: widget.fg,
-                  fontSize: 13.5,
-                  height: 1.5,
-                ),
+                style: TextStyle(color: widget.fg, fontSize: 13.5, height: 1.5),
               ),
             ],
           ],

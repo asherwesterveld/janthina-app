@@ -1,6 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/services.dart';
+
 import '../audio/app_audio_handler.dart';
+import '../logging/app_logger.dart';
 
 /// Bridges Android home-screen widget actions and state updates to [AppAudioHandler].
 class WidgetSyncService {
@@ -10,7 +13,8 @@ class WidgetSyncService {
   static const _channel = MethodChannel('app.janthina.player/widget');
 
   /// Optional callback invoked when the user taps a For You tile on the widget.
-  Future<void> Function(String kind, String itemId, String title)? onPlayForYouTile;
+  Future<void> Function(String kind, String itemId, String title)?
+  onPlayForYouTile;
 
   String? _lastTrackId;
   bool? _lastPlaying;
@@ -40,7 +44,12 @@ class WidgetSyncService {
       if (method != null) {
         await _dispatchMethod(method, raw['args']);
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log(
+        'Widget consumePendingCommand failed: $e',
+        level: 'D',
+      );
+    }
   }
 
   Future<void> _dispatchMethod(String method, dynamic args) async {
@@ -56,7 +65,7 @@ class WidgetSyncService {
       await audioHandler.rewind();
     } else if (method == 'skipNext') {
       await audioHandler.skipToNext();
-    } else if (method == 'playForYouTile' && args is Map) {
+    } else if (method == 'playForYouTile' && args is Map<dynamic, dynamic>) {
       final kind = (args['kind'] as String?) ?? '';
       final itemId = (args['itemId'] as String?) ?? '';
       final title = (args['title'] as String?) ?? '';
@@ -68,15 +77,18 @@ class WidgetSyncService {
 
   void updateForYouTiles(List<Map<String, dynamic>> tiles) {
     final trimmed = tiles.take(21).toList();
-    final key = trimmed
-        .map((t) => '${t['id']}:${t['artworkUrl']}')
-        .join('|');
+    final key = trimmed.map((t) => '${t['id']}:${t['artworkUrl']}').join('|');
     if (key == _lastTilesKey) return;
     _lastTilesKey = key;
     unawaited(
-      _channel.invokeMethod<void>('updateWidgetTiles', {
-        'tiles': trimmed,
-      }).catchError((_) {}),
+      _channel
+          .invokeMethod<void>('updateWidgetTiles', {'tiles': trimmed})
+          .catchError((Object e) {
+            AppLogger.instance.log(
+              'Widget updateWidgetTiles failed: $e',
+              level: 'D',
+            );
+          }),
     );
   }
 
@@ -95,14 +107,21 @@ class WidgetSyncService {
     _lastFavorite = t?.isFavorite ?? false;
     _lastLongForm = isLongForm;
     unawaited(
-      _channel.invokeMethod<void>('updateWidget', {
-        'title': t?.title ?? 'Janthina',
-        'artist': t?.artist ?? 'Nothing playing',
-        'artworkUrl': t?.artworkUrl ?? '',
-        'isPlaying': snap.isPlaying,
-        'isFavorite': t?.isFavorite ?? false,
-        'isLongForm': isLongForm,
-      }).catchError((_) {}),
+      _channel
+          .invokeMethod<void>('updateWidget', {
+            'title': t?.title ?? 'Janthina',
+            'artist': t?.artist ?? 'Nothing playing',
+            'artworkUrl': t?.artworkUrl ?? '',
+            'isPlaying': snap.isPlaying,
+            'isFavorite': t?.isFavorite ?? false,
+            'isLongForm': isLongForm,
+          })
+          .catchError((Object e) {
+            AppLogger.instance.log(
+              'Widget updateWidget failed: $e',
+              level: 'D',
+            );
+          }),
     );
   }
 

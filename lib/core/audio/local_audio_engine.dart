@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
+
 import '../api/stream_resolver.dart';
 import '../models/media_models.dart';
 import 'playback_engine.dart';
@@ -43,7 +45,8 @@ class LocalAudioEngine implements PlaybackEngine {
     _stateCtrl.add(
       EngineState(
         isPlaying: st.playing,
-        isBuffering: st.processingState == ProcessingState.loading ||
+        isBuffering:
+            st.processingState == ProcessingState.loading ||
             st.processingState == ProcessingState.buffering,
         position: _player.position,
         duration: _player.duration,
@@ -109,7 +112,9 @@ class LocalAudioEngine implements PlaybackEngine {
   AudioSource _buildAudioSource(AudioTrack t, {String? urlOverride}) {
     if (!_offline) _loadedOffline = false;
     final resolved = streamResolver.resolve(
-      t, target: StreamTarget.local, offlineOnly: _offline,
+      t,
+      target: StreamTarget.local,
+      offlineOnly: _offline,
     );
     if (_offline && (!resolved.isLocalFile || urlOverride != null)) {
       throw StateError('Offline mode requires a downloaded file');
@@ -209,8 +214,10 @@ class LocalAudioEngine implements PlaybackEngine {
     } catch (primaryErr) {
       if (generation != _loadGeneration) return;
       if (_offline) rethrow;
-      final resolved =
-          streamResolver.resolve(targetTrack, target: StreamTarget.local);
+      final resolved = streamResolver.resolve(
+        targetTrack,
+        target: StreamTarget.local,
+      );
       final fallbackUrl = resolved.fallbackUrl;
       if (fallbackUrl != null && fallbackUrl != resolved.url) {
         debugPrint(
@@ -276,7 +283,9 @@ class LocalAudioEngine implements PlaybackEngine {
     _isLoadingSource = true;
     try {
       await _player.seek(position, index: index);
-      if (!_detached && generation == _loadGeneration) unawaited(_player.play());
+      if (!_detached && generation == _loadGeneration) {
+        unawaited(_player.play());
+      }
     } finally {
       if (generation == _loadGeneration) {
         _isLoadingSource = false;

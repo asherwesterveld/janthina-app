@@ -1,8 +1,4 @@
-enum MediaSource {
-  jellyfin,
-  podcast,
-  discovery,
-}
+enum MediaSource { jellyfin, podcast, discovery }
 
 enum MediaKind {
   music,
@@ -12,10 +8,10 @@ enum MediaKind {
   bool get isLongForm => this == audiobook || this == podcast;
 
   String get label => switch (this) {
-        MediaKind.music => 'Music',
-        MediaKind.audiobook => 'Audiobook',
-        MediaKind.podcast => 'Podcast',
-      };
+    MediaKind.music => 'Music',
+    MediaKind.audiobook => 'Audiobook',
+    MediaKind.podcast => 'Podcast',
+  };
 }
 
 class JellyfinSession {
@@ -36,13 +32,13 @@ class JellyfinSession {
   final String? serverName;
 
   Map<String, dynamic> toJson() => {
-        'serverUrl': serverUrl,
-        'accessToken': accessToken,
-        'userId': userId,
-        'username': username,
-        'deviceId': deviceId,
-        'serverName': serverName,
-      };
+    'serverUrl': serverUrl,
+    'accessToken': accessToken,
+    'userId': userId,
+    'username': username,
+    'deviceId': deviceId,
+    'serverName': serverName,
+  };
 
   factory JellyfinSession.fromJson(Map<String, dynamic> json) {
     return JellyfinSession(
@@ -68,13 +64,13 @@ class JellyfinSession {
 
   @override
   int get hashCode => Object.hash(
-        serverUrl,
-        accessToken,
-        userId,
-        username,
-        deviceId,
-        serverName,
-      );
+    serverUrl,
+    accessToken,
+    userId,
+    username,
+    deviceId,
+    serverName,
+  );
 }
 
 class PublicUser {
@@ -92,10 +88,7 @@ class PublicUser {
 }
 
 class QuickConnectSession {
-  const QuickConnectSession({
-    required this.code,
-    required this.secret,
-  });
+  const QuickConnectSession({required this.code, required this.secret});
 
   final String code;
   final String secret;
@@ -170,24 +163,24 @@ class AudioTrack {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'artist': artist,
-        'album': album,
-        'albumId': albumId,
-        'artistId': artistId,
-        'source': source.name,
-        'externalUrl': externalUrl,
-        'artworkUrl': artworkUrl,
-        'durationMs': duration.inMilliseconds,
-        'resumeMs': resumePosition.inMilliseconds,
-        'kind': kind.name,
-        'isFavorite': isFavorite,
-        'description': description,
-        'publishedAt': publishedAt?.toIso8601String(),
-        'trackNumber': trackNumber,
-        'normalizationGain': normalizationGain,
-      };
+    'id': id,
+    'title': title,
+    'artist': artist,
+    'album': album,
+    'albumId': albumId,
+    'artistId': artistId,
+    'source': source.name,
+    'externalUrl': externalUrl,
+    'artworkUrl': artworkUrl,
+    'durationMs': duration.inMilliseconds,
+    'resumeMs': resumePosition.inMilliseconds,
+    'kind': kind.name,
+    'isFavorite': isFavorite,
+    'description': description,
+    'publishedAt': publishedAt?.toIso8601String(),
+    'trackNumber': trackNumber,
+    'normalizationGain': normalizationGain,
+  };
 
   factory AudioTrack.fromJson(Map<String, dynamic> json) {
     return AudioTrack(
@@ -203,9 +196,12 @@ class AudioTrack {
       ),
       externalUrl: json['externalUrl'] as String?,
       artworkUrl: json['artworkUrl'] as String?,
-      duration: Duration(milliseconds: (json['durationMs'] as num?)?.toInt() ?? 0),
-      resumePosition:
-          Duration(milliseconds: (json['resumeMs'] as num?)?.toInt() ?? 0),
+      duration: Duration(
+        milliseconds: (json['durationMs'] as num?)?.toInt() ?? 0,
+      ),
+      resumePosition: Duration(
+        milliseconds: (json['resumeMs'] as num?)?.toInt() ?? 0,
+      ),
       kind: MediaKind.values.firstWhere(
         (k) => k.name == json['kind'],
         orElse: () => MediaKind.music,
@@ -235,15 +231,15 @@ class AudioTrack {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        source,
-        title,
-        artist,
-        albumId,
-        duration,
-        isFavorite,
-        kind,
-      );
+    id,
+    source,
+    title,
+    artist,
+    albumId,
+    duration,
+    isFavorite,
+    kind,
+  );
 }
 
 class AlbumItem {
@@ -283,20 +279,20 @@ class AlbumItem {
   bool get isOwned => !isUnowned;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'artist': artist,
-        'source': source.name,
-        'artistId': artistId,
-        'artworkUrl': artworkUrl,
-        'year': year,
-        'kind': kind.name,
-        'trackCount': trackCount,
-        'durationMs': duration.inMilliseconds,
-        'resumeMs': resumePosition.inMilliseconds,
-        'recordType': recordType,
-        'overview': overview,
-      };
+    'id': id,
+    'title': title,
+    'artist': artist,
+    'source': source.name,
+    'artistId': artistId,
+    'artworkUrl': artworkUrl,
+    'year': year,
+    'kind': kind.name,
+    'trackCount': trackCount,
+    'durationMs': duration.inMilliseconds,
+    'resumeMs': resumePosition.inMilliseconds,
+    'recordType': recordType,
+    'overview': overview,
+  };
 
   factory AlbumItem.fromJson(Map<String, dynamic> json) {
     return AlbumItem(
@@ -315,25 +311,25 @@ class AlbumItem {
         orElse: () => MediaKind.music,
       ),
       trackCount: (json['trackCount'] as num?)?.toInt(),
-      duration: Duration(milliseconds: (json['durationMs'] as num?)?.toInt() ?? 0),
-      resumePosition:
-          Duration(milliseconds: (json['resumeMs'] as num?)?.toInt() ?? 0),
+      duration: Duration(
+        milliseconds: (json['durationMs'] as num?)?.toInt() ?? 0,
+      ),
+      resumePosition: Duration(
+        milliseconds: (json['resumeMs'] as num?)?.toInt() ?? 0,
+      ),
       recordType: json['recordType'] as String?,
       overview: json['overview'] as String?,
     );
   }
   bool get isSingleOrEp => recordType == 'single' || recordType == 'ep';
   String? get releaseTypeLabel => switch (recordType) {
-        'single' => 'Single',
-        'ep' => 'EP',
-        'album' => 'Album',
-        _ => null,
-      };
+    'single' => 'Single',
+    'ep' => 'EP',
+    'album' => 'Album',
+    _ => null,
+  };
 
-  AlbumItem copyWith({
-    String? recordType,
-    String? overview,
-  }) {
+  AlbumItem copyWith({String? recordType, String? overview}) {
     return AlbumItem(
       id: id,
       title: title,
@@ -443,12 +439,12 @@ class PodcastShow {
   final String? description;
 
   Map<String, dynamic> toJson() => {
-        'feedUrl': feedUrl,
-        'title': title,
-        'author': author,
-        'artworkUrl': artworkUrl,
-        'description': description,
-      };
+    'feedUrl': feedUrl,
+    'title': title,
+    'author': author,
+    'artworkUrl': artworkUrl,
+    'description': description,
+  };
 
   factory PodcastShow.fromJson(Map<String, dynamic> json) {
     return PodcastShow(
@@ -503,12 +499,12 @@ class HomeFeedData {
       favorites.isEmpty;
 
   Map<String, dynamic> toJson() => {
-        'quickPicks': quickPicks.map((t) => t.toJson()).toList(),
-        'latestAlbums': latestAlbums.map((a) => a.toJson()).toList(),
-        'continueListening': continueListening.map((t) => t.toJson()).toList(),
-        'audiobooks': audiobooks.map((a) => a.toJson()).toList(),
-        'favorites': favorites.map((t) => t.toJson()).toList(),
-      };
+    'quickPicks': quickPicks.map((t) => t.toJson()).toList(),
+    'latestAlbums': latestAlbums.map((a) => a.toJson()).toList(),
+    'continueListening': continueListening.map((t) => t.toJson()).toList(),
+    'audiobooks': audiobooks.map((a) => a.toJson()).toList(),
+    'favorites': favorites.map((t) => t.toJson()).toList(),
+  };
 
   factory HomeFeedData.fromJson(Map<String, dynamic> json) {
     List<AudioTrack> parseTracks(String key) =>
@@ -652,14 +648,14 @@ class RecentSearchSelection {
   final Map<String, dynamic> payload;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'kind': kind.name,
-        'title': title,
-        'subtitle': subtitle,
-        'artworkUrl': artworkUrl,
-        'isUnowned': isUnowned,
-        'payload': payload,
-      };
+    'id': id,
+    'kind': kind.name,
+    'title': title,
+    'subtitle': subtitle,
+    'artworkUrl': artworkUrl,
+    'isUnowned': isUnowned,
+    'payload': payload,
+  };
 
   factory RecentSearchSelection.fromJson(Map<String, dynamic> json) {
     final kindStr = (json['kind'] as String?) ?? 'song';
@@ -675,7 +671,7 @@ class RecentSearchSelection {
       subtitle: (json['subtitle'] as String?) ?? '',
       artworkUrl: json['artworkUrl'] as String?,
       isUnowned: json['isUnowned'] == true,
-      payload: rawPayload is Map
+      payload: rawPayload is Map<dynamic, dynamic>
           ? Map<String, dynamic>.from(rawPayload)
           : const {},
     );
@@ -714,15 +710,15 @@ class PinnedItem {
   final String? feedUrl;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'kind': kind.name,
-        'title': title,
-        'subtitle': subtitle,
-        'artworkUrl': artworkUrl,
-        'artistId': artistId,
-        'albumId': albumId,
-        'feedUrl': feedUrl,
-      };
+    'id': id,
+    'kind': kind.name,
+    'title': title,
+    'subtitle': subtitle,
+    'artworkUrl': artworkUrl,
+    'artistId': artistId,
+    'albumId': albumId,
+    'feedUrl': feedUrl,
+  };
 
   factory PinnedItem.fromJson(Map<String, dynamic> json) {
     final kindStr = (json['kind'] as String?) ?? 'song';

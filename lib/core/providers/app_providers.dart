@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../api/jellyfin_client.dart';
 import '../api/stream_resolver.dart';
 import '../audio/app_audio_handler.dart';
@@ -84,16 +86,18 @@ class FollowedArtistsNotifier extends Notifier<List<String>> {
     final storage = ref.watch(appStorageProvider);
     final db = ref.watch(libraryDbProvider);
     final legacy = storage.loadFollowedArtists();
-    Future.microtask(() async {
-      final rows = await db.getFollowedArtists(includeDeleted: true);
-      if (rows.isEmpty && legacy.isNotEmpty) {
-        await db.replaceFollowedArtists(legacy);
-        state = legacy;
-      } else {
-        final active = await db.getFollowedArtists();
-        state = active;
-      }
-    });
+    unawaited(
+      Future.microtask(() async {
+        final rows = await db.getFollowedArtists(includeDeleted: true);
+        if (rows.isEmpty && legacy.isNotEmpty) {
+          await db.replaceFollowedArtists(legacy);
+          state = legacy;
+        } else {
+          final active = await db.getFollowedArtists();
+          state = active;
+        }
+      }),
+    );
     return legacy;
   }
 
@@ -124,7 +128,13 @@ class FollowedArtistsNotifier extends Notifier<List<String>> {
         ref
             .read(offlineMutationServiceProvider)
             .toggleFavorite(artistId, willFollow)
-            .catchError((_) => false),
+            .catchError((Object e) {
+              AppLogger.instance.log(
+                'Followed artist favorite toggle sync failed: $e',
+                level: 'D',
+              );
+              return false;
+            }),
       );
     }
     if (!ref.read(settingsProvider).offlineMode &&
@@ -133,7 +143,13 @@ class FollowedArtistsNotifier extends Notifier<List<String>> {
         ref
             .read(janthinaPluginClientProvider)
             .syncFollowedArtists(next)
-            .catchError((_) => null),
+            .catchError((Object e) {
+              AppLogger.instance.log(
+                'Followed artists plugin sync failed: $e',
+                level: 'D',
+              );
+              return null;
+            }),
       );
     }
   }
@@ -155,8 +171,8 @@ class FollowedArtistsNotifier extends Notifier<List<String>> {
 
 final followedArtistsProvider =
     NotifierProvider<FollowedArtistsNotifier, List<String>>(
-  FollowedArtistsNotifier.new,
-);
+      FollowedArtistsNotifier.new,
+    );
 
 class DislikedTracksNotifier extends Notifier<Set<String>> {
   @override
@@ -164,25 +180,28 @@ class DislikedTracksNotifier extends Notifier<Set<String>> {
     final storage = ref.watch(appStorageProvider);
     final db = ref.watch(libraryDbProvider);
     final legacy = storage.loadDislikedTrackIds();
-    Future.microtask(() async {
-      final existingAll = await db.getDislikedTrackIds(includeDeleted: true);
-      if (existingAll.isEmpty && legacy.isNotEmpty) {
-        await db.upsertDislikedTrackIds(legacy);
-      }
-      var current = await db.getDislikedTrackIds();
-      state = current;
-      final caps = ref.read(pluginCapabilitiesProvider).value;
-      if (caps != null) {
-        final remote =
-            await ref.read(janthinaPluginClientProvider).getDislikedTrackIds();
-        if (remote.isNotEmpty) {
-          final merged = {...current, ...remote};
-          await db.upsertDislikedTrackIds(remote);
-          state = merged;
-          await storage.saveDislikedTrackIds(merged);
+    unawaited(
+      Future.microtask(() async {
+        final existingAll = await db.getDislikedTrackIds(includeDeleted: true);
+        if (existingAll.isEmpty && legacy.isNotEmpty) {
+          await db.upsertDislikedTrackIds(legacy);
         }
-      }
-    });
+        var current = await db.getDislikedTrackIds();
+        state = current;
+        final caps = ref.read(pluginCapabilitiesProvider).value;
+        if (caps != null) {
+          final remote = await ref
+              .read(janthinaPluginClientProvider)
+              .getDislikedTrackIds();
+          if (remote.isNotEmpty) {
+            final merged = {...current, ...remote};
+            await db.upsertDislikedTrackIds(remote);
+            state = merged;
+            await storage.saveDislikedTrackIds(merged);
+          }
+        }
+      }),
+    );
     return legacy;
   }
 
@@ -199,24 +218,23 @@ class DislikedTracksNotifier extends Notifier<Set<String>> {
     state = next;
     await db.setTrackDisliked(itemId, disliked);
     await storage.saveDislikedTrackIds(next);
-    await ref.read(janthinaPluginClientProvider).setTrackDisliked(
-          itemId,
-          disliked,
-        );
+    await ref
+        .read(janthinaPluginClientProvider)
+        .setTrackDisliked(itemId, disliked);
   }
 }
 
 final dislikedTracksProvider =
     NotifierProvider<DislikedTracksNotifier, Set<String>>(
-  DislikedTracksNotifier.new,
-);
+      DislikedTracksNotifier.new,
+    );
 
 class MediaRequestsNotifier extends Notifier<List<MediaRequestItem>> {
   @override
   List<MediaRequestItem> build() {
     final caps = ref.watch(pluginCapabilitiesProvider).value;
     if (caps?.features.mediaRequests == true) {
-      Future.microtask(refresh);
+      unawaited(Future.microtask(refresh));
     }
     return const [];
   }
@@ -225,10 +243,13 @@ class MediaRequestsNotifier extends Notifier<List<MediaRequestItem>> {
     final caps = ref.read(pluginCapabilitiesProvider).value;
     if (caps?.features.mediaRequests != true) return;
     try {
-      final list =
-          await ref.read(janthinaPluginClientProvider).getMediaRequests();
+      final list = await ref
+          .read(janthinaPluginClientProvider)
+          .getMediaRequests();
       state = list;
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('MediaRequests refresh failed: $e', level: 'W');
+    }
   }
 
   Future<void> deleteRequest(String id) async {
@@ -323,8 +344,8 @@ class MediaRequestsNotifier extends Notifier<List<MediaRequestItem>> {
 
 final mediaRequestsProvider =
     NotifierProvider<MediaRequestsNotifier, List<MediaRequestItem>>(
-  MediaRequestsNotifier.new,
-);
+      MediaRequestsNotifier.new,
+    );
 
 class PinnedItemsNotifier extends Notifier<List<PinnedItem>> {
   @override
@@ -332,17 +353,19 @@ class PinnedItemsNotifier extends Notifier<List<PinnedItem>> {
     final storage = ref.watch(appStorageProvider);
     final db = ref.watch(libraryDbProvider);
     final legacy = storage.loadPinnedItems();
-    Future.microtask(() async {
-      final current = await db.getPinnedItems();
-      if (current.isEmpty && legacy.isNotEmpty) {
-        for (final item in legacy.reversed) {
-          await db.setPinnedItem(item, true);
+    unawaited(
+      Future.microtask(() async {
+        final current = await db.getPinnedItems();
+        if (current.isEmpty && legacy.isNotEmpty) {
+          for (final item in legacy.reversed) {
+            await db.setPinnedItem(item, true);
+          }
+          state = await db.getPinnedItems();
+        } else {
+          state = current;
         }
-        state = await db.getPinnedItems();
-      } else {
-        state = current;
-      }
-    });
+      }),
+    );
     return legacy;
   }
 
@@ -364,17 +387,20 @@ class PinnedItemsNotifier extends Notifier<List<PinnedItem>> {
 
 final pinnedItemsProvider =
     NotifierProvider<PinnedItemsNotifier, List<PinnedItem>>(
-  PinnedItemsNotifier.new,
-);
+      PinnedItemsNotifier.new,
+    );
 
 final authorPhotoProvider =
-    FutureProvider.family<String?, ({String name, String? id})>((ref, key) async {
-  if (ref.watch(settingsProvider.select((s) => s.offlineMode))) return null;
-  if (ref.watch(authProvider) == null) return null;
-  return ref
-      .read(jellyfinClientProvider)
-      .getAuthorPhotoUrl(key.name, authorId: key.id);
-});
+    FutureProvider.family<String?, ({String name, String? id})>((
+      ref,
+      key,
+    ) async {
+      if (ref.watch(settingsProvider.select((s) => s.offlineMode))) return null;
+      if (ref.watch(authProvider) == null) return null;
+      return ref
+          .read(jellyfinClientProvider)
+          .getAuthorPhotoUrl(key.name, authorId: key.id);
+    });
 
 final newReleasesProvider = StreamProvider<List<NewReleaseItem>>((ref) async* {
   final storage = ref.watch(appStorageProvider);
@@ -394,14 +420,15 @@ final newReleasesProvider = StreamProvider<List<NewReleaseItem>>((ref) async* {
   if (cached != null && cached.isNotEmpty) {
     try {
       yield cached.map(NewReleaseItem.fromJson).toList();
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('newReleases cache parse failed: $e', level: 'D');
+    }
   }
   if (offlineMode) return;
   try {
-    final fresh = await ref.read(discoveryServiceProvider).fetchNewReleases(
-          artistNames: seedNames,
-          ownedAlbums: ownedAlbums,
-        );
+    final fresh = await ref
+        .read(discoveryServiceProvider)
+        .fetchNewReleases(artistNames: seedNames, ownedAlbums: ownedAlbums);
     yield fresh;
     unawaited(
       storage.saveCachedNewReleases(
@@ -409,7 +436,8 @@ final newReleasesProvider = StreamProvider<List<NewReleaseItem>>((ref) async* {
         fresh.map((e) => e.toJson()).toList(),
       ),
     );
-  } catch (_) {
+  } catch (e) {
+    AppLogger.instance.log('newReleases fetch failed: $e', level: 'W');
     if (cached == null) yield const [];
   }
 });
@@ -425,8 +453,9 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
   }
 }
 
-final downloadsProvider =
-    NotifierProvider<DownloadsNotifier, DownloadsState>(DownloadsNotifier.new);
+final downloadsProvider = NotifierProvider<DownloadsNotifier, DownloadsState>(
+  DownloadsNotifier.new,
+);
 
 class DownloadProgressNotifier extends Notifier<Map<String, double>> {
   @override
@@ -441,8 +470,8 @@ class DownloadProgressNotifier extends Notifier<Map<String, double>> {
 
 final downloadProgressProvider =
     NotifierProvider<DownloadProgressNotifier, Map<String, double>>(
-  DownloadProgressNotifier.new,
-);
+      DownloadProgressNotifier.new,
+    );
 
 class CastStateNotifier extends Notifier<CastState> {
   @override
@@ -455,8 +484,9 @@ class CastStateNotifier extends Notifier<CastState> {
   }
 }
 
-final castStateProvider =
-    NotifierProvider<CastStateNotifier, CastState>(CastStateNotifier.new);
+final castStateProvider = NotifierProvider<CastStateNotifier, CastState>(
+  CastStateNotifier.new,
+);
 
 final jellyfinClientProvider = Provider<JellyfinClient>((ref) {
   throw UnimplementedError('Must be overridden in main()');
@@ -476,19 +506,23 @@ final janthinaPluginClientProvider = Provider<JanthinaPluginClient>((ref) {
 
 final pluginCapabilitiesCacheProvider =
     Provider<ValueNotifier<PluginCapabilities?>>((ref) {
-  final notifier = ValueNotifier<PluginCapabilities?>(null);
-  ref.onDispose(notifier.dispose);
-  return notifier;
-});
+      final notifier = ValueNotifier<PluginCapabilities?>(null);
+      ref.onDispose(notifier.dispose);
+      return notifier;
+    });
 
-final pluginCapabilitiesProvider = FutureProvider<PluginCapabilities?>((ref) async {
+final pluginCapabilitiesProvider = FutureProvider<PluginCapabilities?>((
+  ref,
+) async {
   final session = ref.watch(authProvider);
   final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
   if (session == null || offlineMode) {
     ref.read(pluginCapabilitiesCacheProvider).value = null;
     return null;
   }
-  final caps = await ref.read(janthinaPluginClientProvider).detectCapabilities();
+  final caps = await ref
+      .read(janthinaPluginClientProvider)
+      .detectCapabilities();
   if (ref.mounted) {
     ref.read(pluginCapabilitiesCacheProvider).value = caps;
   }
@@ -501,32 +535,39 @@ final recommendationSeasonProvider = Provider.autoDispose((ref) {
   final settings = ref.watch(settingsProvider);
   final now = DateTime.now();
   final midnight = DateTime(now.year, now.month, now.day + 1);
-  Timer schedule() => Timer(midnight.difference(DateTime.now()), ref.invalidateSelf);
+  Timer schedule() =>
+      Timer(midnight.difference(DateTime.now()), ref.invalidateSelf);
   var timer = schedule();
   ref.onCancel(() => timer.cancel());
   ref.onResume(() => timer = schedule());
   ref.onDispose(() => timer.cancel());
-  return (window: settings.christmasWindowParam, active: settings.isChristmasWindowActive(now));
+  return (
+    window: settings.christmasWindowParam,
+    active: settings.isChristmasWindowActive(now),
+  );
 });
 
-final smartMixProvider =
-    FutureProvider.autoDispose.family<SmartMixResult?, ({MixRoute route, bool refresh})>(
-  (ref, request) async {
-    final session = ref.watch(authProvider);
-    final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
-    if (session == null || offlineMode) return null;
-    final client = ref.watch(janthinaPluginClientProvider);
-    final route = request.route;
-    if (route.recommendation) {
-      final season = ref.watch(recommendationSeasonProvider);
-      if (!season.active && isChristmasMix(route.id)) return null;
-      return client.getRecommendationMix(route.id, refresh: request.refresh);
-    }
-    final caps = await ref.watch(pluginCapabilitiesProvider.future);
-    if (!ref.mounted || caps?.features.smartMixes != true) return null;
-    return client.getSmartMix(route.id);
-  },
-);
+final smartMixProvider = FutureProvider.autoDispose
+    .family<SmartMixResult?, ({MixRoute route, bool refresh})>((
+      ref,
+      request,
+    ) async {
+      final session = ref.watch(authProvider);
+      final offlineMode = ref.watch(
+        settingsProvider.select((s) => s.offlineMode),
+      );
+      if (session == null || offlineMode) return null;
+      final client = ref.watch(janthinaPluginClientProvider);
+      final route = request.route;
+      if (route.recommendation) {
+        final season = ref.watch(recommendationSeasonProvider);
+        if (!season.active && isChristmasMix(route.id)) return null;
+        return client.getRecommendationMix(route.id, refresh: request.refresh);
+      }
+      final caps = await ref.watch(pluginCapabilitiesProvider.future);
+      if (!ref.mounted || caps?.features.smartMixes != true) return null;
+      return client.getSmartMix(route.id);
+    });
 
 final mixCatalogProvider = StreamProvider<List<MixCardItem>>((ref) async* {
   final storage = ref.watch(appStorageProvider);
@@ -535,7 +576,9 @@ final mixCatalogProvider = StreamProvider<List<MixCardItem>>((ref) async* {
   if (cached != null && cached.isNotEmpty) {
     try {
       yield cached.map(MixCardItem.fromJson).toList();
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('mixCatalog cache parse failed: $e', level: 'D');
+    }
   }
   final caps = ref.watch(pluginCapabilitiesProvider).value;
   if (caps?.features.smartMixes != true || offlineMode) {
@@ -559,9 +602,7 @@ final mixCatalogProvider = StreamProvider<List<MixCardItem>>((ref) async* {
       return;
     }
   } catch (e) {
-    AppLogger.instance.log(
-      '[plugin] mixCatalogProvider failed: $e',
-    );
+    AppLogger.instance.log('[plugin] mixCatalogProvider failed: $e');
   }
   if (cached != null && cached.isNotEmpty) return;
   yield const [
@@ -638,8 +679,9 @@ class PlaybackNotifier extends Notifier<PlaybackSnapshot> {
   }
 }
 
-final playbackProvider =
-    NotifierProvider<PlaybackNotifier, PlaybackSnapshot>(PlaybackNotifier.new);
+final playbackProvider = NotifierProvider<PlaybackNotifier, PlaybackSnapshot>(
+  PlaybackNotifier.new,
+);
 
 class PlaybackPositionNotifier extends Notifier<Duration> {
   @override
@@ -657,8 +699,8 @@ class PlaybackPositionNotifier extends Notifier<Duration> {
 
 final playbackPositionProvider =
     NotifierProvider<PlaybackPositionNotifier, Duration>(
-  PlaybackPositionNotifier.new,
-);
+      PlaybackPositionNotifier.new,
+    );
 
 class SettingsNotifier extends Notifier<AppSettings> {
   @override
@@ -670,7 +712,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
     final prev = state;
     state = merged;
     if (merged.streamingQuality != prev.streamingQuality) {
-      ref.read(jellyfinClientProvider).setStreamingQuality(merged.streamingQuality);
+      ref
+          .read(jellyfinClientProvider)
+          .setStreamingQuality(merged.streamingQuality);
     }
     if (merged.replayGainEnabled != prev.replayGainEnabled) {
       ref.read(audioHandlerProvider).refreshReplayGain();
@@ -687,26 +731,38 @@ class SettingsNotifier extends Notifier<AppSettings> {
       if (!ref.mounted || state != next) return;
     }
     if (next.streamingQuality != prev.streamingQuality) {
-      ref.read(jellyfinClientProvider).setStreamingQuality(next.streamingQuality);
+      ref
+          .read(jellyfinClientProvider)
+          .setStreamingQuality(next.streamingQuality);
     }
     if (next.replayGainEnabled != prev.replayGainEnabled) {
       ref.read(audioHandlerProvider).refreshReplayGain();
     }
     if (!next.offlineMode &&
-        ref.read(pluginCapabilitiesCacheProvider).value?.features.preferencesSync ==
+        ref
+                .read(pluginCapabilitiesCacheProvider)
+                .value
+                ?.features
+                .preferencesSync ==
             true) {
       unawaited(
-        ref
-            .read(janthinaPluginClientProvider)
-            .syncPreferences(next)
-            .catchError((_) => null),
+        ref.read(janthinaPluginClientProvider).syncPreferences(next).catchError(
+          (Object e) {
+            AppLogger.instance.log(
+              'Preferences plugin sync failed: $e',
+              level: 'D',
+            );
+            return null;
+          },
+        ),
       );
     }
   }
 }
 
-final settingsProvider =
-    NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
+final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(
+  SettingsNotifier.new,
+);
 
 class SessionExpiredNotifier extends Notifier<bool> {
   @override
@@ -716,13 +772,16 @@ class SessionExpiredNotifier extends Notifier<bool> {
   void clear() => state = false;
 }
 
-final sessionExpiredProvider =
-    NotifierProvider<SessionExpiredNotifier, bool>(SessionExpiredNotifier.new);
+final sessionExpiredProvider = NotifierProvider<SessionExpiredNotifier, bool>(
+  SessionExpiredNotifier.new,
+);
 
 // The host destroys the entire old provider tree, including any pushed routes.
 // Never publish a new identity into providers that own another profile's DB.
 typedef ReplaceRuntime = Future<void> Function(AppStorage next, bool expired);
-final replaceRuntimeProvider = Provider<ReplaceRuntime>((ref) => (_, _) async {});
+final replaceRuntimeProvider = Provider<ReplaceRuntime>(
+  (ref) => (_, _) async {},
+);
 
 class AuthNotifier extends Notifier<JellyfinSession?> {
   bool _changing = false;
@@ -768,7 +827,8 @@ class AuthNotifier extends Notifier<JellyfinSession?> {
       await next.saveSession(session);
       client.detach();
       await replace(next, false);
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Auth login failed: $e', level: 'W');
       _changing = false;
       rethrow;
     }
@@ -779,25 +839,29 @@ class AuthNotifier extends Notifier<JellyfinSession?> {
     required String username,
     required String password,
     String? serverName,
-  }) => _login((client) => client.authenticate(
-    serverUrl: serverUrl,
-    username: username,
-    password: password,
-    deviceId: ref.read(appStorageProvider).getOrCreateDeviceId(),
-    serverName: serverName,
-  ));
+  }) => _login(
+    (client) => client.authenticate(
+      serverUrl: serverUrl,
+      username: username,
+      password: password,
+      deviceId: ref.read(appStorageProvider).getOrCreateDeviceId(),
+      serverName: serverName,
+    ),
+  );
 
   Future<void> loginWithQuickConnect({
     required String serverUrl,
     required String secret,
     required String deviceId,
     String? serverName,
-  }) => _login((client) => client.authenticateWithQuickConnect(
-    serverUrl: serverUrl,
-    secret: secret,
-    deviceId: deviceId,
-    serverName: serverName,
-  ));
+  }) => _login(
+    (client) => client.authenticateWithQuickConnect(
+      serverUrl: serverUrl,
+      secret: secret,
+      deviceId: deviceId,
+      serverName: serverName,
+    ),
+  );
 }
 
 final authProvider = NotifierProvider<AuthNotifier, JellyfinSession?>(
@@ -823,10 +887,12 @@ class PodcastsNotifier extends Notifier<List<PodcastShow>> {
     if (ref.read(pluginCapabilitiesProvider).value?.features.podcastSync ==
         true) {
       unawaited(
-        ref
-            .read(janthinaPluginClientProvider)
-            .syncPodcasts()
-            .catchError((_) => false),
+        ref.read(janthinaPluginClientProvider).syncPodcasts().catchError((
+          Object e,
+        ) {
+          AppLogger.instance.log('Podcasts plugin sync failed: $e', level: 'D');
+          return false;
+        }),
       );
     }
   }
@@ -853,7 +919,13 @@ class PodcastsNotifier extends Notifier<List<PodcastShow>> {
               ref.invalidate(podcastInboxProvider);
               _triggerPodcastSyncIfAvailable();
             })
-            .catchError((_) => null),
+            .catchError((Object e) {
+              AppLogger.instance.log(
+                'Podcast initial feed refresh failed (${show.feedUrl}): $e',
+                level: 'W',
+              );
+              return null;
+            }),
       );
     }
     ref.invalidate(podcastInboxProvider);
@@ -877,10 +949,9 @@ class PodcastsNotifier extends Notifier<List<PodcastShow>> {
 
   Future<void> unsubscribe(String feedUrl) async {
     state = state.where((s) => s.feedUrl != feedUrl).toList();
-    await ref.read(appStorageProvider).recordDeletedPodcast(
-          feedUrl,
-          DateTime.now().millisecondsSinceEpoch,
-        );
+    await ref
+        .read(appStorageProvider)
+        .recordDeletedPodcast(feedUrl, DateTime.now().millisecondsSinceEpoch);
     await ref.read(libraryDbProvider).deletePodcast(feedUrl);
     _triggerPodcastSyncIfAvailable();
   }
@@ -911,6 +982,7 @@ final homeFeedProvider = StreamProvider<HomeFeedData>((ref) async* {
     unawaited(db.upsertTracks(data.quickPicks));
     yield data;
   } catch (e) {
+    AppLogger.instance.log('homeFeedProvider refresh failed: $e', level: 'D');
     if (cached == null) rethrow;
   }
 });
@@ -918,35 +990,66 @@ final homeFeedProvider = StreamProvider<HomeFeedData>((ref) async* {
 final albumsProvider = StreamProvider<List<AlbumItem>>((ref) {
   if (ref.watch(authProvider) == null) return Stream.value(const []);
   final repo = ref.read(libraryRepositoryProvider);
-  unawaited(repo.getAlbums().catchError((_) => const <AlbumItem>[]));
+  unawaited(
+    repo.getAlbums().catchError((Object e) {
+      AppLogger.instance.log('albumsProvider refresh failed: $e', level: 'D');
+      return const <AlbumItem>[];
+    }),
+  );
   return repo.watchAlbums();
 });
 
 final artistsProvider = StreamProvider<List<ArtistItem>>((ref) {
   if (ref.watch(authProvider) == null) return Stream.value(const []);
   final repo = ref.read(libraryRepositoryProvider);
-  unawaited(repo.getArtists().catchError((_) => const <ArtistItem>[]));
+  unawaited(
+    repo.getArtists().catchError((Object e) {
+      AppLogger.instance.log('artistsProvider refresh failed: $e', level: 'D');
+      return const <ArtistItem>[];
+    }),
+  );
   return repo.watchArtists();
 });
 
 final songsProvider = StreamProvider<List<AudioTrack>>((ref) {
   if (ref.watch(authProvider) == null) return Stream.value(const []);
   final repo = ref.read(libraryRepositoryProvider);
-  unawaited(repo.getSongs().catchError((_) => const <AudioTrack>[]));
+  unawaited(
+    repo.getSongs().catchError((Object e) {
+      AppLogger.instance.log('songsProvider refresh failed: $e', level: 'D');
+      return const <AudioTrack>[];
+    }),
+  );
   return repo.watchSongs();
 });
 
 final playlistsProvider = StreamProvider<List<PlaylistItem>>((ref) {
   if (ref.watch(authProvider) == null) return Stream.value(const []);
   final repo = ref.read(libraryRepositoryProvider);
-  unawaited(repo.getPlaylists().catchError((_) => const <PlaylistItem>[]));
+  unawaited(
+    repo.getPlaylists().catchError((Object e) {
+      AppLogger.instance.log(
+        'playlistsProvider refresh failed: $e',
+        level: 'D',
+      );
+      return const <PlaylistItem>[];
+    }),
+  );
   return repo.watchPlaylists();
 });
 
 final audiobooksProvider = StreamProvider<List<AlbumItem>>((ref) {
   if (ref.watch(authProvider) == null) return Stream.value(const []);
   final repo = ref.read(libraryRepositoryProvider);
-  unawaited(repo.getAudiobooks().catchError((_) => const <AlbumItem>[]));
+  unawaited(
+    repo.getAudiobooks().catchError((Object e) {
+      AppLogger.instance.log(
+        'audiobooksProvider refresh failed: $e',
+        level: 'D',
+      );
+      return const <AlbumItem>[];
+    }),
+  );
   return repo.watchAudiobooks();
 });
 
@@ -970,15 +1073,21 @@ class FavoritesNotifier extends Notifier<List<AudioTrack>> {
       _pendingAdds.removeWhere((_, v) => now.difference(v.at) > _grace);
       _pendingRemoves.removeWhere((_, at) => now.difference(at) > _grace);
 
-      final filtered =
-          list.where((t) => !_pendingRemoves.containsKey(t.id)).toList();
+      final filtered = list
+          .where((t) => !_pendingRemoves.containsKey(t.id))
+          .toList();
       final existingIds = filtered.map((t) => t.id).toSet();
       final missingAdds = _pendingAdds.values
           .where((v) => !existingIds.contains(v.track.id))
           .map((v) => v.track)
           .toList();
       state = [...missingAdds, ...filtered];
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log(
+        'FavoritesNotifier refresh failed: $e',
+        level: 'W',
+      );
+    }
   }
 
   Future<void> refresh() => _refresh();
@@ -999,13 +1108,14 @@ class FavoritesNotifier extends Notifier<List<AudioTrack>> {
   }
 }
 
-final favoritesProvider =
-    NotifierProvider<FavoritesNotifier, List<AudioTrack>>(FavoritesNotifier.new);
+final favoritesProvider = NotifierProvider<FavoritesNotifier, List<AudioTrack>>(
+  FavoritesNotifier.new,
+);
 
 final resumePositionsProvider =
     StreamProvider<Map<String, ResumePositionRecord>>((ref) {
-  return ref.watch(libraryDbProvider).watchAllResumePositionRecords();
-});
+      return ref.watch(libraryDbProvider).watchAllResumePositionRecords();
+    });
 
 final episodeStatesProvider = StreamProvider<Map<String, EpisodeStateRecord>>(
   (ref) => ref.read(libraryDbProvider).watchEpisodeStates(),
@@ -1024,7 +1134,13 @@ final podcastInboxRefreshProvider = FutureProvider<void>((ref) async {
   if (enabledShows.isEmpty) return;
   await Future.wait(
     enabledShows.map(
-      (s) => svc.refreshFeedIntoDb(s.feedUrl, db).catchError((_) => null),
+      (s) => svc.refreshFeedIntoDb(s.feedUrl, db).catchError((Object e) {
+        AppLogger.instance.log(
+          'Podcast inbox refresh failed (${s.feedUrl}): $e',
+          level: 'D',
+        );
+        return null;
+      }),
     ),
   );
 });
@@ -1050,7 +1166,8 @@ final podcastInboxProvider = StreamProvider<List<AudioTrack>>((ref) async* {
   // Trigger network feed refresh independently of episodeStatesProvider.
   ref.watch(podcastInboxRefreshProvider);
   final episodeStates =
-      ref.watch(episodeStatesProvider).value ?? const <String, EpisodeStateRecord>{};
+      ref.watch(episodeStatesProvider).value ??
+      const <String, EpisodeStateRecord>{};
   final db = ref.read(libraryDbProvider);
 
   final showSettings = await db.getAllShowSettings();
@@ -1082,47 +1199,49 @@ typedef LyricsRequest = ({
   MediaKind kind,
 });
 
-final lyricsProvider =
-    FutureProvider.autoDispose.family<LyricsResult?, LyricsRequest>(
-  (ref, req) async {
-    final svc = ref.read(lyricsServiceProvider);
-    final jf = ref.read(jellyfinClientProvider);
-    final allowExternal = ref.watch(
-      settingsProvider.select((s) => s.enableExternalLyrics),
-    );
-    final track = AudioTrack(
-      id: req.id,
-      title: req.title,
-      artist: req.artist,
-      album: req.album,
-      duration: Duration(milliseconds: req.durationMs),
-      kind: req.kind,
-    );
-    return svc.getLyrics(track, jf, allowExternalFallback: allowExternal);
-  },
-);
-
-final albumArtSchemeProvider =
-    FutureProvider.autoDispose.family<ColorScheme?, String?>(
-  (ref, artworkUrl) async {
-    if (artworkUrl == null || artworkUrl.isEmpty) return null;
-    try {
-      return await ColorScheme.fromImageProvider(
-        provider: CachedNetworkImageProvider(artworkUrl),
-        brightness: Brightness.dark,
+final lyricsProvider = FutureProvider.autoDispose
+    .family<LyricsResult?, LyricsRequest>((ref, req) async {
+      final svc = ref.read(lyricsServiceProvider);
+      final jf = ref.read(jellyfinClientProvider);
+      final allowExternal = ref.watch(
+        settingsProvider.select((s) => s.enableExternalLyrics),
       );
-    } catch (_) {
-      return null;
-    }
-  },
-);
+      final track = AudioTrack(
+        id: req.id,
+        title: req.title,
+        artist: req.artist,
+        album: req.album,
+        duration: Duration(milliseconds: req.durationMs),
+        kind: req.kind,
+      );
+      return svc.getLyrics(track, jf, allowExternalFallback: allowExternal);
+    });
+
+final albumArtSchemeProvider = FutureProvider.autoDispose
+    .family<ColorScheme?, String?>((ref, artworkUrl) async {
+      if (artworkUrl == null || artworkUrl.isEmpty) return null;
+      try {
+        return await ColorScheme.fromImageProvider(
+          provider: CachedNetworkImageProvider(artworkUrl),
+          brightness: Brightness.dark,
+        );
+      } catch (e) {
+        AppLogger.instance.log(
+          'albumArtSchemeProvider failed ($artworkUrl): $e',
+          level: 'D',
+        );
+        return null;
+      }
+    });
 
 /// All bookmarks (both whole-item `positionMs == -1` and timestamped `positionMs >= 0`).
 final allBookmarksProvider = FutureProvider<List<Bookmark>>((ref) async {
   return ref.read(libraryDbProvider).getAllBookmarks();
 });
 
-final allPodcastEpisodesProvider = FutureProvider<List<AudioTrack>>((ref) async {
+final allPodcastEpisodesProvider = FutureProvider<List<AudioTrack>>((
+  ref,
+) async {
   ref.watch(podcastsProvider);
   return ref.read(libraryDbProvider).getAllCachedPodcastEpisodes();
 });
@@ -1147,9 +1266,11 @@ class ExcludedRecommendationsNotifier extends Notifier<Set<String>> {
     _writing = false;
     _entries = session == null ? {} : storage.loadRecommendationExclusions();
     if (session != null && !offline) {
-      Future.microtask(() {
-        if (ref.mounted && revision == _revision) unawaited(refresh());
-      });
+      unawaited(
+        Future.microtask(() {
+          if (ref.mounted && revision == _revision) unawaited(refresh());
+        }),
+      );
     }
     return _ids;
   }
@@ -1158,12 +1279,13 @@ class ExcludedRecommendationsNotifier extends Notifier<Set<String>> {
 
   bool contains(String itemId, String kind) {
     final entry = parseExclusion(itemId, kind);
-    return entry != null && (_entries.contains(entry) ||
-        _entries.contains((kind: null, id: entry.id)));
+    return entry != null &&
+        (_entries.contains(entry) ||
+            _entries.contains((kind: null, id: entry.id)));
   }
 
-  bool get _online => ref.read(authProvider) != null &&
-      !ref.read(settingsProvider).offlineMode;
+  bool get _online =>
+      ref.read(authProvider) != null && !ref.read(settingsProvider).offlineMode;
 
   Future<void> refresh() {
     if (!_online || _writing) return Future.value();
@@ -1176,7 +1298,9 @@ class ExcludedRecommendationsNotifier extends Notifier<Set<String>> {
   Future<void> _refresh(int revision) async {
     final remote = await ref.read(janthinaPluginClientProvider).getExclusions();
     if (!ref.mounted || revision != _revision || remote == null) return;
-    if (remote.length == _entries.length && remote.containsAll(_entries)) return;
+    if (remote.length == _entries.length && remote.containsAll(_entries)) {
+      return;
+    }
     await _publish(remote);
   }
 
@@ -1189,24 +1313,32 @@ class ExcludedRecommendationsNotifier extends Notifier<Set<String>> {
     ref.invalidate(smartMixProvider);
     try {
       await storage.saveRecommendationExclusions(entries);
-    } catch (_) {
+    } catch (e) {
       // The server already confirmed the action. Don't invite a second toggle.
-      AppLogger.instance.log('[plugin] Could not cache recommendation exclusions');
+      AppLogger.instance.log(
+        '[plugin] Could not cache recommendation exclusions: $e',
+        level: 'W',
+      );
     }
   }
 
   // Apply the action shown in the menu, even if a refresh finished mid-tap.
-  Future<bool> toggle(String itemId, {String itemKind = 'song', bool? exclude}) async {
+  Future<bool> toggle(
+    String itemId, {
+    String itemKind = 'song',
+    bool? exclude,
+  }) async {
     final entry = parseExclusion(itemId, itemKind);
     if (entry == null || !_online || _writing) return false;
     final desired = exclude ?? !contains(itemId, itemKind);
     final revision = ++_revision;
-    _loading = null; // A GET issued before this write cannot replace its result.
+    _loading =
+        null; // A GET issued before this write cannot replace its result.
     _writing = true;
     try {
-      final confirmed = await ref.read(janthinaPluginClientProvider).setExcluded(
-        entry.id, desired, itemKind: entry.kind!,
-      );
+      final confirmed = await ref
+          .read(janthinaPluginClientProvider)
+          .setExcluded(entry.id, desired, itemKind: entry.kind!);
       if (!confirmed || !ref.mounted || revision != _revision) return false;
       final next = {..._entries}..remove((kind: null, id: entry.id));
       if (desired) {
@@ -1224,8 +1356,8 @@ class ExcludedRecommendationsNotifier extends Notifier<Set<String>> {
 
 final excludedRecommendationsProvider =
     NotifierProvider<ExcludedRecommendationsNotifier, Set<String>>(
-  ExcludedRecommendationsNotifier.new,
-);
+      ExcludedRecommendationsNotifier.new,
+    );
 
 class SpeedDialRefreshEpochNotifier extends Notifier<int> {
   @override
@@ -1235,99 +1367,106 @@ class SpeedDialRefreshEpochNotifier extends Notifier<int> {
 
 final speedDialRefreshEpochProvider =
     NotifierProvider<SpeedDialRefreshEpochNotifier, int>(
-  SpeedDialRefreshEpochNotifier.new,
-);
-
-final speedDialProvider =
-    FutureProvider.autoDispose.family<SpeedDialResponse?, String?>((ref, mood) async {
-  final refreshEpoch = ref.watch(speedDialRefreshEpochProvider);
-  final settings = ref.watch(settingsProvider.select((s) => (
-    offline: s.offlineMode,
-    quota: s.kidsSpeedDialQuota,
-  )));
-  final season = ref.watch(recommendationSeasonProvider);
-  if (mood == 'christmas' && !season.active) return null;
-  final session = ref.watch(authProvider);
-  if (session == null) return null;
-  final storage = ref.watch(appStorageProvider);
-  final options = '${settings.quota}:${season.window}:${season.active}';
-  SpeedDialResponse? scoped(SpeedDialResponse? response) {
-    if (response == null || response.activeMood != mood) return null;
-    if (response.christmasActive && !season.active) return null;
-    if (mood == 'christmas' && !response.christmasActive) return null;
-    return SpeedDialResponse(
-      activeMood: mood,
-      christmasActive: response.christmasActive,
-      kidsQuota: response.kidsQuota,
-      fromCache: response.fromCache,
-      tiles: response.tiles.where((tile) {
-        final holiday = isChristmasMix(tile.mixId ?? '');
-        if (holiday && !response.christmasActive) return false;
-        if (mood == 'christmas' && tile.isMix && !holiday) return false;
-        final kids = tile.lane == 'kids';
-        if (mood != null && kids != (mood == 'kids')) return false;
-        return !tile.isMix || (tile.mixId?.startsWith('kids-') == kids);
-      }).toList(),
+      SpeedDialRefreshEpochNotifier.new,
     );
-  }
 
-  if (settings.offline) {
-    final cached = storage.loadCachedSpeedDial(mood, options);
-    if (cached == null) return null;
-    final response = SpeedDialResponse.fromJson(cached);
-    return scoped(response);
-  }
+final speedDialProvider = FutureProvider.autoDispose
+    .family<SpeedDialResponse?, String?>((ref, mood) async {
+      final refreshEpoch = ref.watch(speedDialRefreshEpochProvider);
+      final settings = ref.watch(
+        settingsProvider.select(
+          (s) => (offline: s.offlineMode, quota: s.kidsSpeedDialQuota),
+        ),
+      );
+      final season = ref.watch(recommendationSeasonProvider);
+      if (mood == 'christmas' && !season.active) return null;
+      final session = ref.watch(authProvider);
+      if (session == null) return null;
+      final storage = ref.watch(appStorageProvider);
+      final options = '${settings.quota}:${season.window}:${season.active}';
+      SpeedDialResponse? scoped(SpeedDialResponse? response) {
+        if (response == null || response.activeMood != mood) return null;
+        if (response.christmasActive && !season.active) return null;
+        if (mood == 'christmas' && !response.christmasActive) return null;
+        return SpeedDialResponse(
+          activeMood: mood,
+          christmasActive: response.christmasActive,
+          kidsQuota: response.kidsQuota,
+          fromCache: response.fromCache,
+          tiles: response.tiles.where((tile) {
+            final holiday = isChristmasMix(tile.mixId ?? '');
+            if (holiday && !response.christmasActive) return false;
+            if (mood == 'christmas' && tile.isMix && !holiday) return false;
+            final kids = tile.lane == 'kids';
+            if (mood != null && kids != (mood == 'kids')) return false;
+            return !tile.isMix || (tile.mixId?.startsWith('kids-') == kids);
+          }).toList(),
+        );
+      }
 
-  final client = ref.watch(janthinaPluginClientProvider);
-  var current = true;
-  ref.onDispose(() => current = false);
-  final response = scoped(await client.getSpeedDial(
-    mood: mood,
-    kidsQuota: settings.quota,
-    christmasWindow: season.window,
-    refresh: refreshEpoch > 0,
-  ));
-  if (response == null) return null;
-  if (current) {
-    try {
-      await storage.saveCachedSpeedDial(mood, options, {
-        'activeMood': response.activeMood,
-        'christmasActive': response.christmasActive,
-        'kidsQuota': response.kidsQuota,
-        'fromCache': true,
-        'tiles': [
-          for (final tile in response.tiles)
-            {
-              'id': tile.id,
-              'tileType': tile.tileType,
-              'title': tile.title,
-              'subtitle': tile.subtitle,
-              'badge': tile.badge,
-              'lane': tile.lane,
-              'score': tile.score,
-              'endpoint': tile.endpoint,
-              'mixId': tile.mixId,
-              'artworkItemId': tile.artworkItemId,
-              'previewArtworkIds': tile.previewArtworkIds,
-              'trackIds': tile.trackIds,
-            },
-        ],
-      });
-    } catch (_) {
-      // Persistence is optional; it must not discard a valid online result.
-    }
-  }
-  return response;
-});
+      if (settings.offline) {
+        final cached = storage.loadCachedSpeedDial(mood, options);
+        if (cached == null) return null;
+        final response = SpeedDialResponse.fromJson(cached);
+        return scoped(response);
+      }
+
+      final client = ref.watch(janthinaPluginClientProvider);
+      var current = true;
+      ref.onDispose(() => current = false);
+      final response = scoped(
+        await client.getSpeedDial(
+          mood: mood,
+          kidsQuota: settings.quota,
+          christmasWindow: season.window,
+          refresh: refreshEpoch > 0,
+        ),
+      );
+      if (response == null) return null;
+      if (current) {
+        try {
+          await storage.saveCachedSpeedDial(mood, options, {
+            'activeMood': response.activeMood,
+            'christmasActive': response.christmasActive,
+            'kidsQuota': response.kidsQuota,
+            'fromCache': true,
+            'tiles': [
+              for (final tile in response.tiles)
+                {
+                  'id': tile.id,
+                  'tileType': tile.tileType,
+                  'title': tile.title,
+                  'subtitle': tile.subtitle,
+                  'badge': tile.badge,
+                  'lane': tile.lane,
+                  'score': tile.score,
+                  'endpoint': tile.endpoint,
+                  'mixId': tile.mixId,
+                  'artworkItemId': tile.artworkItemId,
+                  'previewArtworkIds': tile.previewArtworkIds,
+                  'trackIds': tile.trackIds,
+                },
+            ],
+          });
+        } catch (e) {
+          // Persistence is optional; it must not discard a valid online result.
+          AppLogger.instance.log(
+            'SpeedDial cache write failed: $e',
+            level: 'D',
+          );
+        }
+      }
+      return response;
+    });
 
 final mixHubProvider = FutureProvider.autoDispose<MixHubResponse?>((ref) async {
   final session = ref.watch(authProvider);
   final offlineMode = ref.watch(settingsProvider.select((s) => s.offlineMode));
   if (session == null || offlineMode) return null;
   final season = ref.watch(recommendationSeasonProvider);
-  final hub = await ref.watch(janthinaPluginClientProvider).getMixHub(
-    christmasWindow: season.window,
-  );
+  final hub = await ref
+      .watch(janthinaPluginClientProvider)
+      .getMixHub(christmasWindow: season.window);
   if (hub == null) return null;
   final active = season.active && hub.christmasActive;
   final sections = <MixHubSection>[];
@@ -1339,7 +1478,9 @@ final mixHubProvider = FutureProvider.autoDispose<MixHubResponse?>((ref) async {
       return !mix.id.startsWith('kids-');
     }).toList();
     if (mixes.isNotEmpty) {
-      sections.add(MixHubSection(id: section.id, title: section.title, mixes: mixes));
+      sections.add(
+        MixHubSection(id: section.id, title: section.title, mixes: mixes),
+      );
     }
   }
   return MixHubResponse(christmasActive: active, sections: sections);

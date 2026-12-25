@@ -1,8 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/logging/app_logger.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../l10n/l10n.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/external_links.dart';
@@ -39,7 +43,9 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
           .read(discoveryServiceProvider)
           .searchAudiobooksForAuthor(widget.authorName);
       if (mounted) setState(() => _discoveredBooks = found);
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Author discovery load failed: $e', level: 'D');
+    }
   }
 
   bool _matchesAuthor(AlbumItem book) {
@@ -62,6 +68,7 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final booksAsync = ref.watch(audiobooksProvider);
     final allBooks = booksAsync.value ?? const <AlbumItem>[];
     final authorBooks = allBooks.where(_matchesAuthor).toList();
@@ -71,19 +78,24 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
         .toList();
 
     final jfPhoto = ref
-        .watch(authorPhotoProvider((name: widget.authorName, id: widget.authorId)))
+        .watch(
+          authorPhotoProvider((name: widget.authorName, id: widget.authorId)),
+        )
         .value;
     final effectiveArt = (jfPhoto != null && jfPhoto.isNotEmpty)
         ? jfPhoto
         : (widget.artworkUrl ??
-            authorBooks.cast<AlbumItem?>().firstWhere(
-                  (b) => b!.artworkUrl != null && b.artworkUrl!.isNotEmpty,
-                  orElse: () => null,
-                )?.artworkUrl);
+              authorBooks
+                  .where(
+                    (b) => b.artworkUrl != null && b.artworkUrl!.isNotEmpty,
+                  )
+                  .firstOrNull
+                  ?.artworkUrl);
 
     final artScheme = ref.watch(albumArtSchemeProvider(effectiveArt)).value;
     final scheme = Theme.of(context).colorScheme;
-    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+    final headerTint =
+        artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         scheme.primaryContainer.withValues(alpha: 0.35);
 
     final initials = widget.authorName
@@ -94,16 +106,20 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
         .map((s) => s[0].toUpperCase())
         .join();
 
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 3.0);
+
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 256,
+            expandedHeight: 256 + 140 * (textScale - 1.0),
             pinned: true,
             actions: [
               IconButton(
                 icon: const Icon(Icons.open_in_new_rounded),
-                tooltip: 'Open in another app',
+                tooltip: l10n.commonOpenInAnotherApp,
                 onPressed: () => showOpenInAnotherAppSheet(
                   context,
                   widget.authorName,
@@ -129,18 +145,22 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (effectiveArt != null && effectiveArt.isNotEmpty)
-                          GestureDetector(
-                            onTap: () => showFullScreenArtwork(
-                              context,
-                              url: effectiveArt,
-                              title: widget.authorName,
-                              kind: MediaKind.audiobook,
-                            ),
-                            child: ArtworkImage(
-                              url: highResArtworkUrl(effectiveArt),
-                              size: 112,
-                              circular: true,
-                              kind: MediaKind.audiobook,
+                          Semantics(
+                            button: true,
+                            label: l10n.authorViewImageSemantics,
+                            child: GestureDetector(
+                              onTap: () => showFullScreenArtwork(
+                                context,
+                                url: effectiveArt,
+                                title: widget.authorName,
+                                kind: MediaKind.audiobook,
+                              ),
+                              child: ArtworkImage(
+                                url: highResArtworkUrl(effectiveArt),
+                                size: 112,
+                                circular: true,
+                                kind: MediaKind.audiobook,
+                              ),
                             ),
                           )
                         else
@@ -169,7 +189,10 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${authorBooks.length} ${authorBooks.length == 1 ? 'book' : 'books'} in library',
+                          l10n.authorBooksInLibrary(authorBooks.length),
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 13,
                             color: scheme.onSurfaceVariant,
@@ -183,16 +206,15 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
               ),
             ),
           ),
-          if (booksAsync.isLoading &&
-              authorBooks.isEmpty &&
-              otherBooks.isEmpty)
+          if (booksAsync.isLoading && authorBooks.isEmpty && otherBooks.isEmpty)
             const SliverFillRemaining(
               child: Center(child: CircularProgressIndicator()),
             )
           else if (authorBooks.isEmpty && otherBooks.isEmpty)
             SliverFillRemaining(
+              hasScrollBody: false,
               child: Center(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -204,7 +226,7 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'No audiobooks by ${widget.authorName} found in your library.',
+                        l10n.authorNoBooksInLibrary(widget.authorName),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
@@ -216,7 +238,7 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
                           kind: MediaKind.audiobook,
                         ),
                         icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                        label: const Text('Find in another app'),
+                        label: Text(l10n.authorFindInAnotherApp),
                       ),
                     ],
                   ),
@@ -248,7 +270,7 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
                         10,
                       ),
                       child: Text(
-                        'More by ${widget.authorName}',
+                        l10n.authorMoreBy(widget.authorName),
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
@@ -264,7 +286,7 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
                           subtitleOverride: [
                             if (otherBooks[i].year != null)
                               '${otherBooks[i].year}',
-                            'Not in library',
+                            l10n.artistNotInLibrary,
                           ].join(' • '),
                         ),
                       ),
@@ -294,7 +316,8 @@ class _AuthorBookTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final isOwned = !book.isUnowned;
-    final isDownloaded = isOwned &&
+    final isDownloaded =
+        isOwned &&
         ref.watch(
           downloadsProvider.select(
             (s) => s.items.values.any(
@@ -307,8 +330,9 @@ class _AuthorBookTile extends ConsumerWidget {
     final savedPos = isOwned
         ? ref.read(audioHandlerProvider).getSavedResumePosition(book.id)
         : Duration.zero;
-    final effectivePos =
-        savedPos > Duration.zero ? savedPos : book.resumePosition;
+    final effectivePos = savedPos > Duration.zero
+        ? savedPos
+        : book.resumePosition;
     final totalMs = book.duration.inMilliseconds;
     final progress = (isOwned && totalMs > 0 && effectivePos.inMilliseconds > 0)
         ? (effectivePos.inMilliseconds / totalMs).clamp(0.0, 1.0)
@@ -317,104 +341,113 @@ class _AuthorBookTile extends ConsumerWidget {
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => Navigator.push(
-          context,
-          buildZoomFadeRoute(
-            AlbumDetailScreen(album: book, heroTag: 'author_book_${book.id}'),
+      child: Semantics(
+        button: true,
+        label: book.title,
+        child: InkWell(
+          onTap: () => unawaited(
+            Navigator.push(
+              context,
+              buildZoomFadeRoute(
+                AlbumDetailScreen(
+                  album: book,
+                  heroTag: 'author_book_${book.id}',
+                ),
+              ),
+            ),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Hero(
-                tag: 'author_book_${book.id}',
-                child: ArtworkImage(
-                  url: book.artworkUrl,
-                  size: 72,
-                  kind: MediaKind.audiobook,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Hero(
+                  tag: 'author_book_${book.id}',
+                  child: ArtworkImage(
+                    url: book.artworkUrl,
+                    size: 72,
+                    kind: MediaKind.audiobook,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      book.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    if (subtitleOverride != null)
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        subtitleOverride!,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: scheme.onSurfaceVariant,
+                        book.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
                         ),
-                      )
-                    else
-                      Row(
-                        children: [
-                          if (book.year != null)
-                            Text(
-                              '${book.year}',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: 4),
+                      if (subtitleOverride != null)
+                        Text(
+                          subtitleOverride!,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        )
+                      else
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 4,
+                          children: [
+                            if (book.year != null)
+                              Text(
+                                '${book.year}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: scheme.onSurfaceVariant,
+                                ),
                               ),
-                            ),
-                          if (book.year != null && durationLabel != null)
-                            Text(
-                              ' • ',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: scheme.onSurfaceVariant,
+                            if (book.year != null && durationLabel != null)
+                              Text(
+                                '•',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: scheme.onSurfaceVariant,
+                                ),
                               ),
-                            ),
-                          if (durationLabel != null)
-                            Text(
-                              durationLabel!,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: scheme.onSurfaceVariant,
+                            if (durationLabel != null)
+                              Text(
+                                durationLabel!,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: scheme.onSurfaceVariant,
+                                ),
                               ),
-                            ),
-                          if (isDownloaded) ...[
-                            const SizedBox(width: 8),
-                            Icon(
-                              Icons.download_done_rounded,
-                              size: 15,
-                              color: scheme.primary,
-                            ),
+                            if (isDownloaded)
+                              Icon(
+                                Icons.download_done_rounded,
+                                size: 15,
+                                color: scheme.primary,
+                              ),
                           ],
-                        ],
-                      ),
-                    if (progress > 0) ...[
-                      const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 4,
                         ),
-                      ),
+                      if (progress > 0) ...[
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(3),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 4,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: scheme.onSurfaceVariant,
-              ),
-            ],
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            ),
           ),
         ),
       ),

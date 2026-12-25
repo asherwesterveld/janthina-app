@@ -1,10 +1,15 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/api/jellyfin_client.dart';
+import '../../../core/logging/app_logger.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/services/offline_mutation_service.dart';
+import '../../../l10n/l10n.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/edge_safe_dismissible.dart';
 import '../../widgets/external_links.dart';
@@ -36,8 +41,8 @@ class PlaylistDetailScreen extends ConsumerStatefulWidget {
   });
 
   const PlaylistDetailScreen.favorites({super.key})
-      : playlist = const PlaylistItem(id: '__favorites__', name: 'Liked Music'),
-        isFavorites = true;
+    : playlist = const PlaylistItem(id: '__favorites__', name: 'Liked Music'),
+      isFavorites = true;
 
   final PlaylistItem playlist;
   final bool isFavorites;
@@ -64,8 +69,10 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
   final _writing = <String>{};
   final _ambiguous = <String>{};
 
-  bool get _sameSession => !widget.isFavorites &&
-      widget.playlist.id == _playlistId && identical(_client.session, _session);
+  bool get _sameSession =>
+      !widget.isFavorites &&
+      widget.playlist.id == _playlistId &&
+      identical(_client.session, _session);
   bool get _canEdit => _editable && _sameSession;
 
   @override
@@ -78,7 +85,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
       _client = ref.read(jellyfinClientProvider);
       try {
         _mutations = ref.read(offlineMutationServiceProvider);
-      } catch (_) {
+      } catch (e) {
+        AppLogger.instance.log(
+          'OfflineMutationService unavailable in playlist view: $e',
+          level: 'D',
+        );
         _mutations = null;
       }
       _session = _client.session;
@@ -104,7 +115,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
     final users = '${session.serverUrl}/Playlists/$_playlistId/Users';
     try {
       final result = await _client.dio.get<Map<String, dynamic>>(
-        '$users/${session.userId}', options: _client.authedOptions(),
+        '$users/${session.userId}',
+        options: _client.authedOptions(),
       );
       if (!mounted || !_sameSession) return;
       final data = result.data;
@@ -121,14 +133,16 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
       // Only the owner can enumerate shares.
       if (!owner) {
         final shares = await _client.dio.get<dynamic>(
-          users, options: _client.authedOptions(),
+          users,
+          options: _client.authedOptions(),
         );
         if (mounted && _sameSession && shares.data is List) {
           setState(() => _owner = true);
         }
       }
-    } catch (_) {
+    } catch (e) {
       // Unknown permissions never grant a destructive action.
+      AppLogger.instance.log('Load playlist rights failed: $e', level: 'D');
     }
   }
 
@@ -140,8 +154,10 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
         for (final row in loaded) {
           // The client falls back to the track ID for missing PlaylistItemId.
           final id = row.entryId;
-          if (!seen.add(id) || id.trim().isEmpty ||
-              id == row.track.id || id.contains(',')) {
+          if (!seen.add(id) ||
+              id.trim().isEmpty ||
+              id == row.track.id ||
+              id.contains(',')) {
             _ambiguous.add(id);
           }
         }
@@ -159,7 +175,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
           _loading = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Load playlist entries failed: $e', level: 'W');
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -168,20 +185,23 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
     if (!_owner || !_canEdit) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dCtx) => AlertDialog(
-        title: const Text('Delete playlist?'),
-        content: Text('Delete "${widget.playlist.name}" from Jellyfin?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dCtx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dCtx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      builder: (dCtx) {
+        final dL10n = l10nOf(dCtx);
+        return AlertDialog(
+          title: Text(dL10n.playlistDeleteDialogTitle),
+          content: Text(dL10n.playlistDeleteDialogBody(widget.playlist.name)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dCtx, false),
+              child: Text(dL10n.commonCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dCtx, true),
+              child: Text(dL10n.commonDelete),
+            ),
+          ],
+        );
+      },
     );
     if (confirmed != true || !mounted || !_canEdit) return;
     try {
@@ -194,14 +214,21 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
       }
     } catch (e) {
       if (mounted) {
-        showAppToast(context, ref, 'Could not delete: $e');
+        showAppToast(
+          context,
+          ref,
+          l10nOf(context).playlistCouldNotDelete('$e'),
+        );
       }
     }
   }
 
   void _removeEntry(String id) {
-    if (!mounted || !_canEdit || _ambiguous.contains(id) ||
-        _pending.containsKey(id) || _writing.contains(id) ||
+    if (!mounted ||
+        !_canEdit ||
+        _ambiguous.contains(id) ||
+        _pending.containsKey(id) ||
+        _writing.contains(id) ||
         !_entries.any((e) => e.entryId == id)) {
       return;
     }
@@ -238,20 +265,26 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
       } else {
         await _client.removeItemsFromPlaylist(_playlistId, [id]);
       }
-    } catch (_) {
-      const message = 'Could not remove track from playlist.';
+    } catch (e) {
+      AppLogger.instance.log('Remove playlist entry failed: $e', level: 'W');
+      final message = _navigator.mounted
+          ? l10nOf(_navigator.context).playlistCouldNotRemoveTrack
+          : 'Could not remove track from playlist.';
       if (mounted && _sameSession) {
         setState(() => _writing.remove(id));
-        showAppToast(context, ref, message);
+        showAppToast(context, ref, l10nOf(context).playlistCouldNotRemoveTrack);
       } else if (_navigator.mounted && identical(_client.session, _session)) {
-        ScaffoldMessenger.maybeOf(_navigator.context)?.showSnackBar(
-          const SnackBar(content: Text(message)),
-        );
+        ScaffoldMessenger.maybeOf(_navigator.context)
+            ?.showSnackBar(SnackBar(content: Text(message)));
       }
       return;
     }
     if (!synced && mounted && _sameSession) {
-      showAppToast(context, ref, 'Saved offline — will sync when connected');
+      showAppToast(
+        context,
+        ref,
+        l10nOf(context).menuSavedOfflineSyncWhenConnected,
+      );
     }
     if (!identical(_client.session, _session)) return;
     if (mounted && _sameSession) {
@@ -281,33 +314,33 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
       case _PlaylistSort.nameAsc:
         copy.sort(
           (a, b) => a.track.title.toLowerCase().compareTo(
-                b.track.title.toLowerCase(),
-              ),
+            b.track.title.toLowerCase(),
+          ),
         );
       case _PlaylistSort.artistAsc:
         copy.sort(
           (a, b) => a.track.artist.toLowerCase().compareTo(
-                b.track.artist.toLowerCase(),
-              ),
+            b.track.artist.toLowerCase(),
+          ),
         );
       case _PlaylistSort.albumAsc:
         copy.sort(
           (a, b) => (a.track.album ?? '').toLowerCase().compareTo(
-                (b.track.album ?? '').toLowerCase(),
-              ),
+            (b.track.album ?? '').toLowerCase(),
+          ),
         );
     }
     return copy;
   }
 
-  String get _sortLabel => switch (_sort) {
-        _PlaylistSort.playlistOrder => 'Default order',
-        _PlaylistSort.dateAddedDesc => 'Date added',
-        _PlaylistSort.releaseDateDesc => 'Date released',
-        _PlaylistSort.nameAsc => 'Name',
-        _PlaylistSort.artistAsc => 'Artist',
-        _PlaylistSort.albumAsc => 'Album',
-      };
+  String _sortLabel(AppLocalizations l10n) => switch (_sort) {
+    _PlaylistSort.playlistOrder => l10n.playlistSortDefaultOrder,
+    _PlaylistSort.dateAddedDesc => l10n.playlistSortDateAdded,
+    _PlaylistSort.releaseDateDesc => l10n.playlistSortDateReleased,
+    _PlaylistSort.nameAsc => l10n.playlistSortName,
+    _PlaylistSort.artistAsc => l10n.detailsArtistLabel,
+    _PlaylistSort.albumAsc => l10n.detailsAlbumLabel,
+  };
 
   List<String> _collageUrls(List<AudioTrack> tracks) {
     final seenAlbums = <String>{};
@@ -338,8 +371,10 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
 
   @override
   Widget build(BuildContext context) {
-    final currentTrackId =
-        ref.watch(playbackProvider.select((s) => s.currentTrack?.id));
+    final l10n = l10nOf(context);
+    final currentTrackId = ref.watch(
+      playbackProvider.select((s) => s.currentTrack?.id),
+    );
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
     final scheme = Theme.of(context).colorScheme;
 
@@ -363,16 +398,19 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
         ? widget.playlist.artworkUrl
         : (collage.isNotEmpty ? collage.first : null);
     final artScheme = ref.watch(albumArtSchemeProvider(tintSource)).value;
-    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+    final headerTint =
+        artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         scheme.primaryContainer.withValues(alpha: 0.35);
 
-    final allDownloaded = tracks.isNotEmpty &&
+    final allDownloaded =
+        tracks.isNotEmpty &&
         ref.watch(
           downloadsProvider.select(
             (s) => tracks.every((t) => s.isDownloaded(t.id)),
           ),
         );
-    final anyDownloading = tracks.isNotEmpty &&
+    final anyDownloading =
+        tracks.isNotEmpty &&
         ref.watch(
           downloadProgressProvider.select(
             (m) => tracks.any((t) => m.containsKey(t.id)),
@@ -382,19 +420,23 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
     final runtime = _formatRuntime(tracks);
     final count = isLoading ? (widget.playlist.trackCount ?? 0) : tracks.length;
     final subtitle = [
-      if (count > 0) '$count ${count == 1 ? 'track' : 'tracks'}',
+      if (count > 0) l10n.playlistTrackCountSubtitle(count),
       if (runtime.isNotEmpty) runtime,
     ].join(' • ');
+
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 3.0);
 
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 310,
+            expandedHeight: 310 + 64 * (textScale - 1.0),
             pinned: true,
             actions: [
               PopupMenuButton<_PlaylistSort>(
-                tooltip: 'Sort playlist',
+                tooltip: l10n.playlistSortTooltip,
                 icon: Icon(
                   Icons.sort_rounded,
                   color: _sort != _PlaylistSort.playlistOrder
@@ -403,30 +445,30 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                 ),
                 initialValue: _sort,
                 onSelected: (v) => setState(() => _sort = v),
-                itemBuilder: (_) => const [
+                itemBuilder: (_) => [
                   PopupMenuItem(
                     value: _PlaylistSort.playlistOrder,
-                    child: Text('Playlist order'),
+                    child: Text(l10n.playlistSortPlaylistOrder),
                   ),
                   PopupMenuItem(
                     value: _PlaylistSort.dateAddedDesc,
-                    child: Text('Date added'),
+                    child: Text(l10n.playlistSortDateAdded),
                   ),
                   PopupMenuItem(
                     value: _PlaylistSort.releaseDateDesc,
-                    child: Text('Date released'),
+                    child: Text(l10n.playlistSortDateReleased),
                   ),
                   PopupMenuItem(
                     value: _PlaylistSort.nameAsc,
-                    child: Text('Name'),
+                    child: Text(l10n.playlistSortName),
                   ),
                   PopupMenuItem(
                     value: _PlaylistSort.artistAsc,
-                    child: Text('Artist'),
+                    child: Text(l10n.detailsArtistLabel),
                   ),
                   PopupMenuItem(
                     value: _PlaylistSort.albumAsc,
-                    child: Text('Album'),
+                    child: Text(l10n.detailsAlbumLabel),
                   ),
                 ],
               ),
@@ -452,43 +494,51 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                         ),
                   style: allDownloaded
                       ? IconButton.styleFrom(
-                          backgroundColor:
-                              scheme.primary.withValues(alpha: 0.18),
+                          backgroundColor: scheme.primary.withValues(
+                            alpha: 0.18,
+                          ),
                         )
                       : null,
                   tooltip: anyDownloading
-                      ? 'Cancel download'
-                      : (allDownloaded ? 'Downloaded' : 'Download playlist'),
+                      ? l10n.downloadCancelTooltip
+                      : (allDownloaded
+                            ? l10n.downloadedLabel
+                            : l10n.downloadPlaylistTooltip),
                   onPressed: allDownloaded
                       ? null
                       : anyDownloading
-                          ? () {
-                              unawaited(
-                                ref
-                                    .read(downloadManagerProvider)
-                                    .cancelDownloads(tracks.map((t) => t.id)),
-                              );
-                              showAppToast(context, ref, 'Download cancelled');
-                            }
-                          : () {
-                              final cap =
-                                  ref.read(settingsProvider).smartDownloadCapMb;
-                              unawaited(
-                                ref
-                                    .read(downloadManagerProvider)
-                                    .downloadTracks(tracks, maxCapMb: cap),
-                              );
-                              showAppToast(
-                                context,
-                                ref,
-                                'Downloading ${tracks.length} tracks...',
-                              );
-                            },
+                      ? () {
+                          unawaited(
+                            ref
+                                .read(downloadManagerProvider)
+                                .cancelDownloads(tracks.map((t) => t.id)),
+                          );
+                          showAppToast(
+                            context,
+                            ref,
+                            l10n.downloadCancelledToast,
+                          );
+                        }
+                      : () {
+                          final cap = ref
+                              .read(settingsProvider)
+                              .smartDownloadCapMb;
+                          unawaited(
+                            ref
+                                .read(downloadManagerProvider)
+                                .downloadTracks(tracks, maxCapMb: cap),
+                          );
+                          showAppToast(
+                            context,
+                            ref,
+                            l10n.downloadingTracksCount(tracks.length),
+                          );
+                        },
                 ),
               if (_owner && _canEdit)
                 IconButton(
                   icon: const Icon(Icons.delete_outline_rounded),
-                  tooltip: 'Delete playlist',
+                  tooltip: l10n.playlistDeleteTooltip,
                   onPressed: _deletePlaylist,
                 ),
             ],
@@ -521,24 +571,28 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                             ),
                             child: const Icon(
                               Icons.favorite_rounded,
-                              color: Colors.white,
+                              color: AppTheme.mediaOverlayFg,
                               size: 56,
                             ),
                           )
                         else if (widget.playlist.artworkUrl != null &&
                             widget.playlist.artworkUrl!.isNotEmpty)
-                          GestureDetector(
-                            onTap: () => showFullScreenArtwork(
-                              context,
-                              url: widget.playlist.artworkUrl,
-                              title: widget.playlist.name,
-                            ),
-                            child: ArtworkImage(
-                              url: highResArtworkUrl(
-                                widget.playlist.artworkUrl,
+                          Semantics(
+                            button: true,
+                            label: l10n.playlistViewArtworkSemantics,
+                            child: GestureDetector(
+                              onTap: () => showFullScreenArtwork(
+                                context,
+                                url: widget.playlist.artworkUrl,
+                                title: widget.playlist.name,
                               ),
-                              size: 152,
-                              radius: 12,
+                              child: ArtworkImage(
+                                url: highResArtworkUrl(
+                                  widget.playlist.artworkUrl,
+                                ),
+                                size: 152,
+                                radius: 12,
+                              ),
                             ),
                           )
                         else if (collage.length >= 4)
@@ -549,16 +603,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                               height: 152,
                               child: GridView.count(
                                 crossAxisCount: 2,
-                                physics:
-                                    const NeverScrollableScrollPhysics(),
+                                physics: const NeverScrollableScrollPhysics(),
                                 padding: EdgeInsets.zero,
                                 children: [
                                   for (final u in collage.take(4))
-                                    ArtworkImage(
-                                      url: u,
-                                      size: 76,
-                                      radius: 0,
-                                    ),
+                                    ArtworkImage(url: u, size: 76, radius: 0),
                                 ],
                               ),
                             ),
@@ -583,6 +632,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                           const SizedBox(height: 2),
                           Text(
                             subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 13,
                               color: scheme.onSurfaceVariant,
@@ -609,11 +660,13 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                         child: FilledButton.icon(
                           onPressed: tracks.isEmpty
                               ? null
-                              : () => ref
-                                  .read(audioHandlerProvider)
-                                  .playQueue(tracks),
+                              : () => unawaited(
+                                  ref
+                                      .read(audioHandlerProvider)
+                                      .playQueue(tracks),
+                                ),
                           icon: const Icon(Icons.play_arrow_rounded),
-                          label: const Text('Play'),
+                          label: Text(l10n.commonPlay),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -624,12 +677,14 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                               : () {
                                   final shuffled = List<AudioTrack>.from(tracks)
                                     ..shuffle();
-                                  ref
-                                      .read(audioHandlerProvider)
-                                      .playQueue(shuffled);
+                                  unawaited(
+                                    ref
+                                        .read(audioHandlerProvider)
+                                        .playQueue(shuffled),
+                                  );
                                 },
                           icon: const Icon(Icons.shuffle_rounded),
-                          label: const Text('Shuffle'),
+                          label: Text(l10n.commonShuffle),
                         ),
                       ),
                     ],
@@ -643,13 +698,12 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                         color: scheme.primary,
                       ),
                       label: Text(
-                        'Sort: $_sortLabel',
+                        l10n.playlistSortChip(_sortLabel(l10n)),
                         style: const TextStyle(fontSize: 12),
                       ),
-                      visualDensity: VisualDensity.compact,
-                      onDeleted: () => setState(
-                        () => _sort = _PlaylistSort.playlistOrder,
-                      ),
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      onDeleted: () =>
+                          setState(() => _sort = _PlaylistSort.playlistOrder),
                     ),
                   ],
                 ],
@@ -662,12 +716,17 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
             )
           else if (tracks.isEmpty)
             SliverFillRemaining(
+              hasScrollBody: false,
               child: Center(
-                child: Text(
-                  widget.isFavorites
-                      ? 'Tap the heart on any song to add it to Liked Music.'
-                      : 'This playlist is empty.',
-                  style: TextStyle(color: scheme.onSurfaceVariant),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    widget.isFavorites
+                        ? l10n.playlistFavoritesEmpty
+                        : l10n.playlistEmpty,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
                 ),
               ),
             )
@@ -686,11 +745,14 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                     isCurrent: currentTrackId == track.id,
                     isPlaying: isPlaying,
                     enableSwipeActions: false,
-                    onRemoveFromPlaylist:
-                        removable ? () => _removeEntry(id) : null,
-                    onTap: () => ref
-                        .read(audioHandlerProvider)
-                        .playQueue(tracks, initialIndex: i),
+                    onRemoveFromPlaylist: removable
+                        ? () => _removeEntry(id)
+                        : null,
+                    onTap: () => unawaited(
+                      ref
+                          .read(audioHandlerProvider)
+                          .playQueue(tracks, initialIndex: i),
+                    ),
                   );
                   final playNextBg = Container(
                     alignment: Alignment.centerLeft,
@@ -699,10 +761,13 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.queue_play_next_rounded, color: scheme.primary),
+                        Icon(
+                          Icons.queue_play_next_rounded,
+                          color: scheme.primary,
+                        ),
                         const SizedBox(width: 8),
                         Text(
-                          'Play next',
+                          l10n.playNextLabel,
                           style: TextStyle(
                             color: scheme.primary,
                             fontWeight: FontWeight.w600,
@@ -726,27 +791,42 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              'Add to queue',
+                              l10n.addToQueueLabel,
                               style: TextStyle(
                                 color: scheme.secondary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Icon(Icons.add_to_queue_rounded, color: scheme.secondary),
+                            Icon(
+                              Icons.add_to_queue_rounded,
+                              color: scheme.secondary,
+                            ),
                           ],
                         ),
                       ),
                       confirmDismiss: (direction) async {
                         if (direction == DismissDirection.startToEnd) {
-                          await ref.read(audioHandlerProvider).enqueueNext(track);
+                          await ref
+                              .read(audioHandlerProvider)
+                              .enqueueNext(track);
                           if (context.mounted) {
-                            showAppToast(context, ref, 'Playing "${track.title}" next');
+                            showAppToast(
+                              context,
+                              ref,
+                              l10n.playingTrackNext(track.title),
+                            );
                           }
                         } else {
-                          await ref.read(audioHandlerProvider).enqueueLast(track);
+                          await ref
+                              .read(audioHandlerProvider)
+                              .enqueueLast(track);
                           if (context.mounted) {
-                            showAppToast(context, ref, 'Added "${track.title}" to queue');
+                            showAppToast(
+                              context,
+                              ref,
+                              l10n.addedTrackToQueue(track.title),
+                            );
                           }
                         }
                         return false;
@@ -756,19 +836,25 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                   }
                   return SwipeWithInlineUndo(
                     key: ValueKey('pl_$id'),
-                    undoLabel: 'Removed “${track.title}” from playlist',
+                    undoLabel: l10n.playlistRemovedUndo(track.title),
                     rightBackground: playNextBg,
                     onSwipeRight: () async {
                       await ref.read(audioHandlerProvider).enqueueNext(track);
                       if (context.mounted) {
-                        showAppToast(context, ref, 'Playing "${track.title}" next');
+                        showAppToast(
+                          context,
+                          ref,
+                          l10n.playingTrackNext(track.title),
+                        );
                       }
                     },
                     onRequestRemoval: () => _removeEntry(id),
                     countdown: _pending[id]?.progress,
-                    onUndo: !_pending.containsKey(id) ? null : () {
-                      if (mounted) setState(() => _endWindow(id));
-                    },
+                    onUndo: !_pending.containsKey(id)
+                        ? null
+                        : () {
+                            if (mounted) setState(() => _endWindow(id));
+                          },
                     child: trackTile,
                   );
                 },

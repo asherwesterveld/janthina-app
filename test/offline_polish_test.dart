@@ -32,11 +32,13 @@ class _Player extends Fake implements AudioPlayer {
   @override
   int? currentIndex;
   @override
-  bool get hasNext => currentIndex != null && currentIndex! + 1 < sources.length;
+  bool get hasNext =>
+      currentIndex != null && currentIndex! + 1 < sources.length;
   @override
   Future<void> seekToNext() async {
     if (hasNext) currentIndex = currentIndex! + 1;
   }
+
   @override
   Stream<PlayerState> get playerStateStream => const Stream.empty();
   @override
@@ -172,22 +174,31 @@ void main() {
 
   test('offline episode selection loads only the second download', () async {
     final audio = handler();
-    await audio.playQueue([
-      track('a', kind: MediaKind.podcast),
-      track('b', kind: MediaKind.podcast),
-    ], initialIndex: 1, startPosition: const Duration(seconds: 35));
+    await audio.playQueue(
+      [
+        track('a', kind: MediaKind.podcast),
+        track('b', kind: MediaKind.podcast),
+      ],
+      initialIndex: 1,
+      startPosition: const Duration(seconds: 35),
+    );
     expect(audio.snapshot.currentTrack?.id, 'b');
     expect(player.loadedAt, const Duration(seconds: 35));
     expect(player.sources, [file('b').uri]);
   });
 
-  test('a substitute download does not inherit missing song progress', () async {
-    final audio = handler();
-    await audio.playQueue([track('remote'), track('a')],
-        startPosition: const Duration(seconds: 35));
-    expect(player.sources, [file('a').uri]);
-    expect(player.loadedAt, Duration.zero);
-  });
+  test(
+    'a substitute download does not inherit missing song progress',
+    () async {
+      final audio = handler();
+      await audio.playQueue([
+        track('remote'),
+        track('a'),
+      ], startPosition: const Duration(seconds: 35));
+      expect(player.sources, [file('a').uri]);
+      expect(player.loadedAt, Duration.zero);
+    },
+  );
 
   test(
     'restored Play refuses a missing episode without network fallback',

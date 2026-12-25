@@ -16,12 +16,16 @@ class _Requests extends Fake implements JanthinaPluginClient {
 }
 
 void main() {
-  testWidgets('refresh reads my requests without invoking admin sync', (tester) async {
+  testWidgets('refresh reads my requests without invoking admin sync', (
+    tester,
+  ) async {
     final client = _Requests();
-    await tester.pumpWidget(ProviderScope(
-      overrides: [janthinaPluginClientProvider.overrideWithValue(client)],
-      child: const MaterialApp(home: MediaRequestsScreen()),
-    ));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [janthinaPluginClientProvider.overrideWithValue(client)],
+        child: const MaterialApp(home: MediaRequestsScreen()),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(client.reads, 1);
     expect(find.byTooltip('Sync with Google Sheet'), findsNothing);

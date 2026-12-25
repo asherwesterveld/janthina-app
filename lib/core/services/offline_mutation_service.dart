@@ -29,8 +29,7 @@ class OfflineMutationService {
         DioExceptionType.connectionError ||
         DioExceptionType.connectionTimeout ||
         DioExceptionType.sendTimeout ||
-        DioExceptionType.receiveTimeout =>
-          true,
+        DioExceptionType.receiveTimeout => true,
         DioExceptionType.unknown => error.response == null,
         _ => false,
       };
@@ -171,7 +170,11 @@ class OfflineMutationService {
             continue;
           }
           payload = decoded;
-        } catch (_) {
+        } catch (e) {
+          AppLogger.instance.log(
+            '[sync] Dropping malformed pending mutation #${row.id}: $e',
+            level: 'W',
+          );
           await db.deletePendingMutation(row.id);
           continue;
         }
@@ -186,7 +189,8 @@ class OfflineMutationService {
               }
             case 'add_to_playlist':
               final playlistId = payload['playlistId'] as String?;
-              final itemIds = (payload['itemIds'] as List<dynamic>?)
+              final itemIds =
+                  (payload['itemIds'] as List<dynamic>?)
                       ?.whereType<String>()
                       .toList() ??
                   const <String>[];
@@ -197,7 +201,8 @@ class OfflineMutationService {
               }
             case 'remove_from_playlist':
               final playlistId = payload['playlistId'] as String?;
-              final entryIds = (payload['entryIds'] as List<dynamic>?)
+              final entryIds =
+                  (payload['entryIds'] as List<dynamic>?)
                       ?.whereType<String>()
                       .toList() ??
                   const <String>[];
@@ -208,7 +213,8 @@ class OfflineMutationService {
               }
             case 'create_playlist':
               final name = payload['name'] as String?;
-              final itemIds = (payload['itemIds'] as List<dynamic>?)
+              final itemIds =
+                  (payload['itemIds'] as List<dynamic>?)
                       ?.whereType<String>()
                       .toList() ??
                   const <String>[];

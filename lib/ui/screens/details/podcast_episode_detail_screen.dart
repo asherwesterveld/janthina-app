@@ -1,14 +1,18 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+
+import '../../../core/logging/app_logger.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/podcasts/ad_skip_service.dart';
 import '../../../core/podcasts/podcast_service.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/storage/app_database.dart' show PodcastAdSegment;
 import '../../../core/storage/library_db.dart';
+import '../../../l10n/l10n.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/download_helpers.dart';
@@ -40,6 +44,7 @@ class _PodcastEpisodeDetailScreenState
   List<PodcastChapter> _chapters = const [];
   List<TranscriptCue> _transcriptCues = const [];
   List<Map<String, dynamic>> _bookmarks = const [];
+  List<PodcastAdSegment> _adSegments = const [];
   final Set<String> _expandedAdIds = {};
   bool _loadingExtras = true;
   bool _analyzingAds = false;
@@ -50,15 +55,17 @@ class _PodcastEpisodeDetailScreenState
     super.initState();
     unawaited(_loadExtras());
     unawaited(_loadBookmarks());
+    unawaited(_loadAdSegments());
   }
 
   PodcastShow? _resolveShow() {
     if (widget.show != null) return widget.show;
     final shows = ref.read(podcastsProvider);
-    return shows.cast<PodcastShow?>().firstWhere(
-          (s) => s!.title.toLowerCase() == widget.episode.artist.toLowerCase(),
-          orElse: () => null,
-        );
+    return shows
+        .where(
+          (s) => s.title.toLowerCase() == widget.episode.artist.toLowerCase(),
+        )
+        .firstOrNull;
   }
 
   Future<void> _loadExtras() async {
@@ -95,10 +102,24 @@ class _PodcastEpisodeDetailScreenState
 
   Future<void> _loadBookmarks() async {
     try {
-      final rows =
-          await ref.read(libraryDbProvider).getBookmarks(widget.episode.id);
+      final rows = await ref
+          .read(libraryDbProvider)
+          .getBookmarks(widget.episode.id);
       if (mounted) setState(() => _bookmarks = rows);
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Load episode bookmarks failed: $e', level: 'D');
+    }
+  }
+
+  Future<void> _loadAdSegments() async {
+    try {
+      final segs = await ref
+          .read(libraryDbProvider)
+          .getAdSegments(widget.episode.id);
+      if (mounted) setState(() => _adSegments = segs);
+    } catch (e) {
+      AppLogger.instance.log('Load episode ad segments failed: $e', level: 'D');
+    }
   }
 
   Future<void> _playEpisode({Duration? seekTo, bool fromStart = false}) async {
@@ -120,10 +141,16 @@ class _PodcastEpisodeDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(
+      adAnalyzedEpisodesProvider,
+      (_, _) => unawaited(_loadAdSegments()),
+    );
+    final l10n = l10nOf(context);
     final ep = widget.episode;
     final scheme = Theme.of(context).colorScheme;
     final artScheme = ref.watch(albumArtSchemeProvider(ep.artworkUrl)).value;
-    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+    final headerTint =
+        artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         scheme.primaryContainer.withValues(alpha: 0.35);
 
     final isDownloaded = ref.watch(
@@ -142,11 +169,13 @@ class _PodcastEpisodeDetailScreenState
       ),
     );
     final isPlayed = epState?.played ?? false;
-    final inInbox = epState?.inboxState == 1 ||
+    final inInbox =
+        epState?.inboxState == 1 ||
         ((epState?.inboxState ?? 0) != -1 && inInboxList);
 
-    final savedPos =
-        ref.read(audioHandlerProvider).getSavedResumePosition(ep.id);
+    final savedPos = ref
+        .read(audioHandlerProvider)
+        .getSavedResumePosition(ep.id);
     final totalMs = ep.duration.inMilliseconds;
     final resumeMs = savedPos.inMilliseconds;
     final hasProgress = totalMs > 0 && resumeMs > 5000 && !isPlayed;
@@ -160,14 +189,18 @@ class _PodcastEpisodeDetailScreenState
     final notes = (_extras?.formattedDescription?.isNotEmpty == true)
         ? _extras!.formattedDescription!
         : (ep.description != null && ep.description!.isNotEmpty)
-            ? ep.description!
-            : 'No show notes available for this episode.';
+        ? ep.description!
+        : l10n.infoNoShowNotes;
+
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 3.0);
 
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 280,
+            expandedHeight: 280 + 92 * (textScale - 1.0),
             pinned: true,
             actions: [
               IconButton(
@@ -198,44 +231,50 @@ class _PodcastEpisodeDetailScreenState
                         ),
                         color: isDownloaded
                             ? ((adCount ?? 0) > 0
-                                ? const Color(0xFFFFCA28)
-                                : downloadIconColorFor(
-                                    context,
-                                    isDownloaded: isDownloaded,
+                                  ? AppTheme.statusAdSkip
+                                  : downloadIconColorFor(
+                                      context,
+                                      isDownloaded: isDownloaded,
+                                      isSmart: ref.watch(
+                                        downloadsProvider.select(
+                                          (s) =>
+                                              s.items[ep.id]?.isSmart ?? false,
+                                        ),
+                                      ),
+                                    ))
+                            : null,
+                      ),
+                style: isDownloaded
+                    ? IconButton.styleFrom(
+                        backgroundColor:
+                            ((adCount ?? 0) > 0
+                                    ? AppTheme.statusAdSkip
+                                    : scheme.primary)
+                                .withValues(alpha: 0.18),
+                      )
+                    : null,
+                tooltip: dlProgress != null
+                    ? l10n.downloadCancelTooltip
+                    : (isDownloaded
+                          ? (adCount != null
+                                ? (adCount > 0
+                                      ? l10n.episodeDownloadedAdsBlocked(
+                                          adCount,
+                                        )
+                                      : l10n.episodeDownloadedCheckedAds)
+                                : downloadTooltipFor(
+                                    isDownloaded: true,
                                     isSmart: ref.watch(
                                       downloadsProvider.select(
                                         (s) => s.items[ep.id]?.isSmart ?? false,
                                       ),
                                     ),
+                                    isDownloading: false,
+                                    l10n: l10n,
                                   ))
-                            : null,
-                      ),
-                style: isDownloaded
-                    ? IconButton.styleFrom(
-                        backgroundColor: ((adCount ?? 0) > 0
-                                ? const Color(0xFFFFCA28)
-                                : scheme.primary)
-                            .withValues(alpha: 0.18),
-                      )
-                    : null,
-                tooltip: dlProgress != null
-                    ? 'Cancel download'
-                    : (isDownloaded
-                        ? (adCount != null
-                            ? (adCount > 0
-                                ? 'Downloaded • $adCount ad${adCount == 1 ? '' : 's'} blocked'
-                                : 'Downloaded • Checked for ads')
-                            : downloadTooltipFor(
-                                isDownloaded: true,
-                                isSmart: ref.watch(
-                                  downloadsProvider.select(
-                                    (s) => s.items[ep.id]?.isSmart ?? false,
-                                  ),
-                                ),
-                                isDownloading: false,
-                              ))
-                        : 'Download episode'),
-                onPressed: () => handleTrackDownloadTap(context, ref, ep),
+                          : l10n.downloadEpisodeTooltip),
+                onPressed: () =>
+                    unawaited(handleTrackDownloadTap(context, ref, ep)),
               ),
               IconButton(
                 icon: Icon(
@@ -247,14 +286,16 @@ class _PodcastEpisodeDetailScreenState
                         backgroundColor: scheme.primary.withValues(alpha: 0.18),
                       )
                     : null,
-                tooltip: inInbox ? 'Remove from Inbox' : 'Add to Inbox',
+                tooltip: inInbox
+                    ? l10n.playerRemoveFromInbox
+                    : l10n.playerAddToInbox,
                 onPressed: () async {
                   await setPodcastEpisodeInInbox(ref, ep.id, !inInbox);
                 },
               ),
               IconButton(
                 icon: const Icon(Icons.open_in_new_rounded),
-                tooltip: 'Open in another app',
+                tooltip: l10n.commonOpenInAnotherApp,
                 onPressed: () => showOpenInAnotherAppSheet(
                   context,
                   '${ep.title} ${ep.artist}',
@@ -279,18 +320,22 @@ class _PodcastEpisodeDetailScreenState
                       mainAxisAlignment: MainAxisAlignment.end,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        GestureDetector(
-                          onTap: () => showFullScreenArtwork(
-                            context,
-                            url: ep.artworkUrl,
-                            title: ep.title,
-                            kind: MediaKind.podcast,
-                          ),
-                          child: ArtworkImage(
-                            url: highResArtworkUrl(ep.artworkUrl),
-                            size: 120,
-                            radius: 14,
-                            kind: MediaKind.podcast,
+                        Semantics(
+                          button: true,
+                          label: l10n.episodeViewArtworkSemantics,
+                          child: GestureDetector(
+                            onTap: () => showFullScreenArtwork(
+                              context,
+                              url: ep.artworkUrl,
+                              title: ep.title,
+                              kind: MediaKind.podcast,
+                            ),
+                            child: ArtworkImage(
+                              url: highResArtworkUrl(ep.artworkUrl),
+                              size: 120,
+                              radius: 14,
+                              kind: MediaKind.podcast,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -305,36 +350,42 @@ class _PodcastEpisodeDetailScreenState
                           ),
                         ),
                         const SizedBox(height: 4),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(6),
-                          onTap: show != null
-                              ? () => Navigator.push(
-                                    context,
-                                    buildZoomFadeRoute(
-                                      PodcastDetailScreen(show: show),
+                        Semantics(
+                          button: show != null,
+                          label: ep.artist,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: show != null
+                                ? () => unawaited(
+                                    Navigator.push(
+                                      context,
+                                      buildZoomFadeRoute(
+                                        PodcastDetailScreen(show: show),
+                                      ),
                                     ),
                                   )
-                              : null,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            child: Text(
-                              [
-                                ep.artist,
-                                ?dateText,
-                                if (ep.duration > Duration.zero)
-                                  formatDuration(ep.duration),
-                              ].join(' • '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: show != null
-                                    ? scheme.primary
-                                    : scheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w500,
+                                : null,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                [
+                                  ep.artist,
+                                  ?dateText,
+                                  if (ep.duration > Duration.zero)
+                                    formatDuration(ep.duration),
+                                ].join(' • '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: show != null
+                                      ? scheme.primary
+                                      : scheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
                           ),
@@ -368,15 +419,16 @@ class _PodcastEpisodeDetailScreenState
                           style: FilledButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 6),
                           ),
-                          onPressed: () => unawaited(_playEpisode(fromStart: true)),
-                          child: const FittedBox(
+                          onPressed: () =>
+                              unawaited(_playEpisode(fromStart: true)),
+                          child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.replay_rounded, size: 17),
-                                SizedBox(width: 4),
-                                Text('Start'),
+                                const Icon(Icons.replay_rounded, size: 17),
+                                const SizedBox(width: 4),
+                                Text(l10n.bookStartFromBeginning),
                               ],
                             ),
                           ),
@@ -394,8 +446,12 @@ class _PodcastEpisodeDetailScreenState
                         icon: const Icon(Icons.play_arrow_rounded),
                         label: Text(
                           hasProgress && remaining > Duration.zero
-                              ? 'Resume • ${formatDuration(remaining)}'
-                              : (hasProgress ? 'Resume' : 'Play Episode'),
+                              ? l10n.bookResumeWithRemaining(
+                                  formatDuration(remaining),
+                                )
+                              : (hasProgress
+                                    ? l10n.bookResume
+                                    : l10n.episodePlay),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -425,7 +481,11 @@ class _PodcastEpisodeDetailScreenState
                                 size: 17,
                               ),
                               const SizedBox(width: 4),
-                              Text(isPlayed ? 'Played' : 'Mark'),
+                              Text(
+                                isPlayed
+                                    ? l10n.tilePlayed
+                                    : l10n.bookMarkButton,
+                              ),
                             ],
                           ),
                         ),
@@ -445,8 +505,8 @@ class _PodcastEpisodeDetailScreenState
                                 setState(() => _analyzingAds = true);
                                 try {
                                   final svc = ref.read(podcastServiceProvider);
-                                  var extras = _extras ??
-                                      svc.extrasForEpisode(ep.id);
+                                  var extras =
+                                      _extras ?? svc.extrasForEpisode(ep.id);
                                   if (extras == null) {
                                     final show = _resolveShow();
                                     if (show != null) {
@@ -456,18 +516,20 @@ class _PodcastEpisodeDetailScreenState
                                       );
                                     }
                                   }
-                                  final cues = await svc.fetchTranscript(extras);
+                                  final cues = await svc.fetchTranscript(
+                                    extras,
+                                  );
                                   final localPath = ref
                                       .read(downloadManagerProvider)
                                       .getLocalPath(ep.id);
-                                  final report =
-                                      await adSkip.analyzeEpisodeDetailed(
-                                    ep,
-                                    localFilePath: localPath,
-                                    cues: cues,
-                                    description: notes,
-                                    forceImmediate: true,
-                                  );
+                                  final report = await adSkip
+                                      .analyzeEpisodeDetailed(
+                                        ep,
+                                        localFilePath: localPath,
+                                        cues: cues,
+                                        description: notes,
+                                        forceImmediate: true,
+                                      );
                                   final localAfter = await ref
                                       .read(libraryDbProvider)
                                       .getLocalTranscript(ep.id);
@@ -476,6 +538,7 @@ class _PodcastEpisodeDetailScreenState
                                           localAfter.cuesJson,
                                         )
                                       : const <TranscriptCue>[];
+                                  await _loadAdSegments();
                                   if (mounted) {
                                     setState(() {
                                       _lastAdReport = report;
@@ -496,291 +559,297 @@ class _PodcastEpisodeDetailScreenState
                             ? const SizedBox(
                                 width: 16,
                                 height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : const Icon(Icons.auto_awesome_rounded, size: 18),
                         label: Text(
-                          _analyzingAds ? 'Analyzing for Ads...' : 'Analyze for Ads',
+                          _analyzingAds
+                              ? l10n.playerAnalyzingForAds
+                              : l10n.playerAnalyzeForAds,
                         ),
                       ),
                     ),
                   ],
                 ),
-                StreamBuilder<List<PodcastAdSegment>>(
-                  stream: ref.read(libraryDbProvider).watchAdSegments(ep.id),
-                  builder: (context, snap) {
-                    final segs = snap.data ?? const <PodcastAdSegment>[];
-                    if (segs.isEmpty && _lastAdReport == null) {
-                      return const SizedBox.shrink();
-                    }
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Card(
-                        margin: EdgeInsets.zero,
-                        clipBehavior: Clip.antiAlias,
-                        child: ExpansionTile(
-                          initiallyExpanded: _lastAdReport != null,
-                          leading: Icon(
-                            Icons.fast_forward_rounded,
-                            color: scheme.primary,
-                          ),
-                          title: Text(
-                            segs.isEmpty
-                                ? 'Smart Ad Check'
-                                : 'Detected Ads (${segs.length})',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                            ),
-                          ),
-                          subtitle: _lastAdReport != null
-                              ? Text(
-                                  _lastAdReport!.shortSummary,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                )
-                              : null,
-                          childrenPadding:
-                              const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                          expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (final s in segs) ...[
-                              () {
-                                final isExpanded = _expandedAdIds.contains(s.id);
-                                final overlapping = _transcriptCues
-                                    .where(
-                                      (c) =>
-                                          c.startTime.inMilliseconds >=
-                                              s.startMs - 2000 &&
-                                          c.startTime.inMilliseconds <=
-                                              s.endMs + 2000,
-                                    )
-                                    .toList();
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    ListTile(
-                                      dense: true,
-                                      contentPadding: EdgeInsets.zero,
-                                      title: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              '${formatDuration(Duration(milliseconds: s.startMs))} – '
-                                              '${formatDuration(Duration(milliseconds: s.endMs))} • ${s.source}',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: 13,
-                                              ),
-                                            ),
-                                          ),
-                                          Icon(
-                                            isExpanded
-                                                ? Icons.expand_less_rounded
-                                                : Icons.expand_more_rounded,
-                                            size: 18,
-                                            color: scheme.onSurfaceVariant,
-                                          ),
-                                        ],
-                                      ),
-                                      subtitle: !isExpanded &&
-                                              s.snippet.isNotEmpty
-                                          ? Text(
-                                              s.snippet,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                              ),
-                                            )
-                                          : null,
-                                      trailing: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            s.status == 'undone'
-                                                ? 'Undone'
-                                                : 'Active',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                              color: s.status == 'undone'
-                                                  ? scheme.onSurfaceVariant
-                                                  : scheme.primary,
-                                            ),
-                                          ),
-                                          if (s.status != 'undone')
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.close_rounded,
-                                                size: 18,
-                                              ),
-                                              tooltip: 'Not an ad',
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              onPressed: () async {
-                                                final adSkip = ref.read(
-                                                  adSkipServiceProvider,
-                                                );
-                                                if (adSkip == null) return;
-                                                await adSkip.recordUndoSkip(
-                                                  segmentId: s.id,
-                                                  episode: ep,
-                                                  startMs: s.startMs,
-                                                  endMs: s.endMs,
-                                                  snippet: s.snippet,
-                                                );
-                                              },
-                                            ),
-                                        ],
-                                      ),
-                                      onTap: () => setState(() {
-                                        if (isExpanded) {
-                                          _expandedAdIds.remove(s.id);
-                                        } else {
-                                          _expandedAdIds.add(s.id);
-                                        }
-                                      }),
-                                    ),
-                                    if (isExpanded)
-                                      Container(
-                                        width: double.infinity,
-                                        margin: const EdgeInsets.only(bottom: 8),
-                                        padding: const EdgeInsets.all(10),
-                                        decoration: BoxDecoration(
-                                          color: scheme.surfaceContainerHighest
-                                              .withValues(alpha: 0.55),
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            if (s.source == 'dai_transcript_diff') ...[
-                                              Text(
-                                                'Dynamic Ad (heard in audio, not in RSS transcript):',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: scheme.primary,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 4),
-                                              Text(
-                                                s.snippet.isNotEmpty
-                                                    ? s.snippet
-                                                    : 'Spoken audio absent from RSS transcript.',
-                                                style: const TextStyle(
-                                                  fontSize: 12,
-                                                  height: 1.35,
-                                                ),
-                                              ),
-                                            ] else if (overlapping.isNotEmpty)
-                                              for (final c in overlapping)
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                    bottom: 4,
-                                                  ),
-                                                  child: Text(
-                                                    '[${formatDuration(c.startTime)}] ${c.text}',
-                                                    style: const TextStyle(
-                                                      fontSize: 12,
-                                                      height: 1.35,
-                                                    ),
-                                                  ),
-                                                )
-                                            else
-                                              Text(
-                                                s.snippet.isNotEmpty
-                                                    ? s.snippet
-                                                    : 'No transcript text available for this segment.',
-                                                style: const TextStyle(
-                                                  fontSize: 12,
-                                                  height: 1.35,
-                                                ),
-                                              ),
-                                            const SizedBox(height: 6),
-                                            Align(
-                                              alignment: Alignment.centerRight,
-                                              child: TextButton.icon(
-                                                style: TextButton.styleFrom(
-                                                  visualDensity:
-                                                      VisualDensity.compact,
-                                                ),
-                                                onPressed: () => unawaited(
-                                                  _playEpisode(
-                                                    seekTo: Duration(
-                                                      milliseconds: s.startMs,
-                                                    ),
-                                                  ),
-                                                ),
-                                                icon: const Icon(
-                                                  Icons.play_arrow_rounded,
-                                                  size: 16,
-                                                ),
-                                                label: const Text('Jump to ad'),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                  ],
-                                );
-                              }(),
-                            ],
-                            if (_lastAdReport != null) ...[
-                              const Divider(height: 16),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: TextButton.icon(
-                                  style: TextButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                  ),
-                                  onPressed: () async {
-                                    await Clipboard.setData(
-                                      ClipboardData(
-                                        text: _lastAdReport!.toDiagnosticText(),
-                                      ),
-                                    );
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Ad analysis report copied (also saved in Logs)',
-                                          ),
-                                          duration: Duration(seconds: 2),
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  icon: const Icon(Icons.copy_rounded, size: 16),
-                                  label: const Text('Copy Report'),
+                if (_adSegments.isNotEmpty || _lastAdReport != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Card(
+                      margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      child: ExpansionTile(
+                        initiallyExpanded: _lastAdReport != null,
+                        leading: Icon(
+                          Icons.fast_forward_rounded,
+                          color: scheme.primary,
+                        ),
+                        title: Text(
+                          _adSegments.isEmpty
+                              ? l10n.episodeSmartAdCheck
+                              : l10n.episodeDetectedAdsCount(
+                                  _adSegments.length,
                                 ),
-                              ),
-                              SelectableText(
-                                _lastAdReport!.toDiagnosticText(),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: _lastAdReport != null
+                            ? Text(
+                                _lastAdReport!.shortSummary,
                                 style: TextStyle(
-                                  fontSize: 11,
-                                  height: 1.4,
-                                  fontFamily: 'monospace',
+                                  fontSize: 12,
                                   color: scheme.onSurfaceVariant,
                                 ),
-                              ),
-                            ],
-                          ],
+                              )
+                            : null,
+                        childrenPadding: const EdgeInsets.fromLTRB(
+                          16,
+                          0,
+                          16,
+                          12,
                         ),
+                        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final s in _adSegments) ...[
+                            () {
+                              final isExpanded = _expandedAdIds.contains(s.id);
+                              final overlapping = _transcriptCues
+                                  .where(
+                                    (c) =>
+                                        c.startTime.inMilliseconds >=
+                                            s.startMs - 2000 &&
+                                        c.startTime.inMilliseconds <=
+                                            s.endMs + 2000,
+                                  )
+                                  .toList();
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '${formatDuration(Duration(milliseconds: s.startMs))} – '
+                                            '${formatDuration(Duration(milliseconds: s.endMs))} • ${s.source}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          isExpanded
+                                              ? Icons.expand_less_rounded
+                                              : Icons.expand_more_rounded,
+                                          size: 18,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ],
+                                    ),
+                                    subtitle:
+                                        !isExpanded && s.snippet.isNotEmpty
+                                        ? Text(
+                                            s.snippet,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                            ),
+                                          )
+                                        : null,
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          s.status == 'undone'
+                                              ? l10n.episodeAdStatusUndone
+                                              : l10n.commonActive,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: s.status == 'undone'
+                                                ? scheme.onSurfaceVariant
+                                                : scheme.primary,
+                                          ),
+                                        ),
+                                        if (s.status != 'undone')
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.close_rounded,
+                                              size: 18,
+                                            ),
+                                            tooltip: l10n.episodeNotAnAdTooltip,
+                                            constraints: const BoxConstraints(
+                                              minWidth: 48,
+                                              minHeight: 48,
+                                            ),
+                                            onPressed: () async {
+                                              final adSkip = ref.read(
+                                                adSkipServiceProvider,
+                                              );
+                                              if (adSkip == null) return;
+                                              await adSkip.recordUndoSkip(
+                                                segmentId: s.id,
+                                                episode: ep,
+                                                startMs: s.startMs,
+                                                endMs: s.endMs,
+                                                snippet: s.snippet,
+                                              );
+                                              await _loadAdSegments();
+                                            },
+                                          ),
+                                      ],
+                                    ),
+                                    onTap: () => setState(() {
+                                      if (isExpanded) {
+                                        _expandedAdIds.remove(s.id);
+                                      } else {
+                                        _expandedAdIds.add(s.id);
+                                      }
+                                    }),
+                                  ),
+                                  if (isExpanded)
+                                    Container(
+                                      width: double.infinity,
+                                      margin: const EdgeInsets.only(bottom: 8),
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: scheme.surfaceContainerHighest
+                                            .withValues(alpha: 0.55),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          if (s.source ==
+                                              'dai_transcript_diff') ...[
+                                            Text(
+                                              l10n.episodeDynamicAdHeader,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: scheme.primary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              s.snippet.isNotEmpty
+                                                  ? s.snippet
+                                                  : l10n.episodeDynamicAdFallback,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                height: 1.35,
+                                              ),
+                                            ),
+                                          ] else if (overlapping.isNotEmpty)
+                                            for (final c in overlapping)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  bottom: 4,
+                                                ),
+                                                child: Text(
+                                                  '[${formatDuration(c.startTime)}] ${c.text}',
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    height: 1.35,
+                                                  ),
+                                                ),
+                                              )
+                                          else
+                                            Text(
+                                              s.snippet.isNotEmpty
+                                                  ? s.snippet
+                                                  : l10n.episodeNoAdTranscript,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                height: 1.35,
+                                              ),
+                                            ),
+                                          const SizedBox(height: 6),
+                                          Align(
+                                            alignment: Alignment.centerRight,
+                                            child: TextButton.icon(
+                                              style: TextButton.styleFrom(
+                                                minimumSize: const Size(48, 48),
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .padded,
+                                              ),
+                                              onPressed: () => unawaited(
+                                                _playEpisode(
+                                                  seekTo: Duration(
+                                                    milliseconds: s.startMs,
+                                                  ),
+                                                ),
+                                              ),
+                                              icon: const Icon(
+                                                Icons.play_arrow_rounded,
+                                                size: 16,
+                                              ),
+                                              label: Text(l10n.episodeJumpToAd),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              );
+                            }(),
+                          ],
+                          if (_lastAdReport != null) ...[
+                            const Divider(height: 16),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                  tapTargetSize: MaterialTapTargetSize.padded,
+                                ),
+                                onPressed: () async {
+                                  await Clipboard.setData(
+                                    ClipboardData(
+                                      text: _lastAdReport!.toDiagnosticText(),
+                                    ),
+                                  );
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          l10nOf(context).episodeReportCopied,
+                                        ),
+                                        duration: const Duration(seconds: 2),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.copy_rounded, size: 16),
+                                label: Text(l10n.episodeCopyReport),
+                              ),
+                            ),
+                            SelectableText(
+                              _lastAdReport!.toDiagnosticText(),
+                              style: TextStyle(
+                                fontSize: 11,
+                                height: 1.4,
+                                fontFamily: 'monospace',
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  ),
                 const SizedBox(height: 20),
                 Text(
-                  'Show Notes',
+                  l10n.infoShowNotesHeading,
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -812,9 +881,9 @@ class _PodcastEpisodeDetailScreenState
                       initiallyExpanded: true,
                       title: Row(
                         children: [
-                          const Text(
-                            'Chapters',
-                            style: TextStyle(
+                          Text(
+                            l10n.bookChaptersHeading,
+                            style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 15,
                             ),
@@ -861,9 +930,8 @@ class _PodcastEpisodeDetailScreenState
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),
-                            onTap: () => unawaited(
-                              _playEpisode(seekTo: ch.startTime),
-                            ),
+                            onTap: () =>
+                                unawaited(_playEpisode(seekTo: ch.startTime)),
                           ),
                       ],
                     ),
@@ -877,9 +945,9 @@ class _PodcastEpisodeDetailScreenState
                     child: ExpansionTile(
                       title: Row(
                         children: [
-                          const Text(
-                            'Bookmarks',
-                            style: TextStyle(
+                          Text(
+                            l10n.bookBookmarksHeading,
+                            style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 15,
                             ),
@@ -917,7 +985,7 @@ class _PodcastEpisodeDetailScreenState
                             title: Text(
                               (bm['note'] as String?)?.isNotEmpty == true
                                   ? bm['note'] as String
-                                  : 'Bookmark',
+                                  : l10n.bookmarkDefaultNote,
                             ),
                             trailing: Text(
                               formatDuration(

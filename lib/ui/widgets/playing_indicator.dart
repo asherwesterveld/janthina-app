@@ -64,11 +64,7 @@ class _PlayingBarsIndicatorState extends State<PlayingBarsIndicator>
           return Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _bar(h1, c),
-              _bar(h2, c),
-              _bar(h3, c),
-            ],
+            children: [_bar(h1, c), _bar(h2, c), _bar(h3, c)],
           );
         },
       ),

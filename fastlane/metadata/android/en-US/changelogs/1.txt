@@ -1,0 +1,6 @@
+Initial public release of Janthina (1.0.0):
+• Jellyfin music & audiobook streaming with gapless playback, ReplayGain, and synced lyrics
+• Direct-RSS podcast player with New Episodes inbox, OPML import/export, and on-device ad skipping
+• Smart Downloads on unmetered Wi-Fi, Offline Mode, and offline mutation queue
+• Google Cast support, Android Auto browse tree, and Material You adaptive home widget
+• Optional Jellyfin companion plugin sync and privacy controls

@@ -4,10 +4,10 @@ enum AppThemeMode {
   dark;
 
   String get label => switch (this) {
-        AppThemeMode.system => 'System',
-        AppThemeMode.light => 'Light',
-        AppThemeMode.dark => 'Dark',
-      };
+    AppThemeMode.system => 'System',
+    AppThemeMode.light => 'Light',
+    AppThemeMode.dark => 'Dark',
+  };
 }
 
 enum StreamingQuality {
@@ -17,18 +17,18 @@ enum StreamingQuality {
   low128;
 
   String get label => switch (this) {
-        StreamingQuality.original => 'Original (Direct Play)',
-        StreamingQuality.high320 => 'High (320 kbps)',
-        StreamingQuality.medium192 => 'Balanced (192 kbps)',
-        StreamingQuality.low128 => 'Data Saver (128 kbps)',
-      };
+    StreamingQuality.original => 'Original (Direct Play)',
+    StreamingQuality.high320 => 'High (320 kbps)',
+    StreamingQuality.medium192 => 'Balanced (192 kbps)',
+    StreamingQuality.low128 => 'Data Saver (128 kbps)',
+  };
 
   int get maxBitrate => switch (this) {
-        StreamingQuality.original => 140000000,
-        StreamingQuality.high320 => 320000,
-        StreamingQuality.medium192 => 192000,
-        StreamingQuality.low128 => 128000,
-      };
+    StreamingQuality.original => 140000000,
+    StreamingQuality.high320 => 320000,
+    StreamingQuality.medium192 => 192000,
+    StreamingQuality.low128 => 128000,
+  };
 }
 
 class AppSettings {
@@ -146,8 +146,10 @@ class AppSettings {
       smartAdSkipEnabled: smartAdSkipEnabled ?? this.smartAdSkipEnabled,
       adSkipChargingOnly: adSkipChargingOnly ?? this.adSkipChargingOnly,
       showLyricsOnCast: showLyricsOnCast ?? this.showLyricsOnCast,
-      kidsSpeedDialQuota:
-          (kidsSpeedDialQuota ?? this.kidsSpeedDialQuota).clamp(0, 4),
+      kidsSpeedDialQuota: (kidsSpeedDialQuota ?? this.kidsSpeedDialQuota).clamp(
+        0,
+        4,
+      ),
       christmasStartMonth: christmasStartMonth ?? this.christmasStartMonth,
       christmasStartDay: christmasStartDay ?? this.christmasStartDay,
       christmasEndMonth: christmasEndMonth ?? this.christmasEndMonth,
@@ -156,27 +158,26 @@ class AppSettings {
       showMusic: showMusic ?? this.showMusic,
       showAudiobooks: showAudiobooks ?? this.showAudiobooks,
       showPodcasts: showPodcasts ?? this.showPodcasts,
-      enableExternalLyrics:
-          enableExternalLyrics ?? this.enableExternalLyrics,
+      enableExternalLyrics: enableExternalLyrics ?? this.enableExternalLyrics,
       enableExternalDiscovery:
           enableExternalDiscovery ?? this.enableExternalDiscovery,
     );
   }
 
   Map<String, dynamic> toSyncedJson() => {
-        'autoRewindSeconds': autoRewindSeconds,
-        'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
-        'kidsSpeedDialQuota': kidsSpeedDialQuota,
-        'christmasStartMonth': christmasStartMonth,
-        'christmasStartDay': christmasStartDay,
-        'christmasEndMonth': christmasEndMonth,
-        'christmasEndDay': christmasEndDay,
-        'showMusic': showMusic,
-        'showAudiobooks': showAudiobooks,
-        'showPodcasts': showPodcasts,
-        'enableExternalLyrics': enableExternalLyrics,
-        'enableExternalDiscovery': enableExternalDiscovery,
-      };
+    'autoRewindSeconds': autoRewindSeconds,
+    'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
+    'kidsSpeedDialQuota': kidsSpeedDialQuota,
+    'christmasStartMonth': christmasStartMonth,
+    'christmasStartDay': christmasStartDay,
+    'christmasEndMonth': christmasEndMonth,
+    'christmasEndDay': christmasEndDay,
+    'showMusic': showMusic,
+    'showAudiobooks': showAudiobooks,
+    'showPodcasts': showPodcasts,
+    'enableExternalLyrics': enableExternalLyrics,
+    'enableExternalDiscovery': enableExternalDiscovery,
+  };
 
   AppSettings mergeSyncedJson(Map<String, dynamic> json) {
     final nextShowMusic = (json['showMusic'] as bool?) ?? showMusic;
@@ -197,8 +198,11 @@ class AppSettings {
     )._withWindow(json);
   }
 
-  static bool validMonthDay(int month, int day) => month >= 1 && month <= 12 &&
-      day >= 1 && day <= DateTime.utc(2000, month + 1, 0).day;
+  static bool validMonthDay(int month, int day) =>
+      month >= 1 &&
+      month <= 12 &&
+      day >= 1 &&
+      day <= DateTime.utc(2000, month + 1, 0).day;
 
   AppSettings _withWindow(Map<String, dynamic> json) {
     final sm = json['christmasStartMonth'] ?? christmasStartMonth;
@@ -206,42 +210,48 @@ class AppSettings {
     final em = json['christmasEndMonth'] ?? christmasEndMonth;
     final ed = json['christmasEndDay'] ?? christmasEndDay;
     // Annual windows can include leap day. Reject malformed pairs together.
-    if (sm is! int || sd is! int || em is! int || ed is! int ||
-        !validMonthDay(sm, sd) || !validMonthDay(em, ed)) {
+    if (sm is! int ||
+        sd is! int ||
+        em is! int ||
+        ed is! int ||
+        !validMonthDay(sm, sd) ||
+        !validMonthDay(em, ed)) {
       return this;
     }
     return copyWith(
-      christmasStartMonth: sm, christmasStartDay: sd,
-      christmasEndMonth: em, christmasEndDay: ed,
+      christmasStartMonth: sm,
+      christmasStartDay: sd,
+      christmasEndMonth: em,
+      christmasEndDay: ed,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'themeMode': themeMode.name,
-        'useMaterialYou': useMaterialYou,
-        'streamingQuality': streamingQuality.name,
-        'replayGainEnabled': replayGainEnabled,
-        'autoRewindSeconds': autoRewindSeconds,
-        'offlineMode': offlineMode,
-        'smartDownloadsEnabled': smartDownloadsEnabled,
-        'smartDownloadCapMb': smartDownloadCapMb,
-        'autoDownloadPodcastInbox': autoDownloadPodcastInbox,
-        'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
-        'smartAdSkipEnabled': smartAdSkipEnabled,
-        'adSkipChargingOnly': adSkipChargingOnly,
-        'showLyricsOnCast': showLyricsOnCast,
-        'kidsSpeedDialQuota': kidsSpeedDialQuota,
-        'christmasStartMonth': christmasStartMonth,
-        'christmasStartDay': christmasStartDay,
-        'christmasEndMonth': christmasEndMonth,
-        'christmasEndDay': christmasEndDay,
-        'liquidGlassUi': liquidGlassUi,
-        'showMusic': showMusic,
-        'showAudiobooks': showAudiobooks,
-        'showPodcasts': showPodcasts,
-        'enableExternalLyrics': enableExternalLyrics,
-        'enableExternalDiscovery': enableExternalDiscovery,
-      };
+    'themeMode': themeMode.name,
+    'useMaterialYou': useMaterialYou,
+    'streamingQuality': streamingQuality.name,
+    'replayGainEnabled': replayGainEnabled,
+    'autoRewindSeconds': autoRewindSeconds,
+    'offlineMode': offlineMode,
+    'smartDownloadsEnabled': smartDownloadsEnabled,
+    'smartDownloadCapMb': smartDownloadCapMb,
+    'autoDownloadPodcastInbox': autoDownloadPodcastInbox,
+    'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
+    'smartAdSkipEnabled': smartAdSkipEnabled,
+    'adSkipChargingOnly': adSkipChargingOnly,
+    'showLyricsOnCast': showLyricsOnCast,
+    'kidsSpeedDialQuota': kidsSpeedDialQuota,
+    'christmasStartMonth': christmasStartMonth,
+    'christmasStartDay': christmasStartDay,
+    'christmasEndMonth': christmasEndMonth,
+    'christmasEndDay': christmasEndDay,
+    'liquidGlassUi': liquidGlassUi,
+    'showMusic': showMusic,
+    'showAudiobooks': showAudiobooks,
+    'showPodcasts': showPodcasts,
+    'enableExternalLyrics': enableExternalLyrics,
+    'enableExternalDiscovery': enableExternalDiscovery,
+  };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     final legacyPreset = json['themePreset'] as String?;
@@ -252,11 +262,12 @@ class AppSettings {
             orElse: () => AppThemeMode.system,
           )
         : (legacyPreset != null
-            ? (legacyPreset.toLowerCase().endsWith('light')
-                ? AppThemeMode.light
-                : AppThemeMode.dark)
-            : AppThemeMode.system);
-    final materialYou = (json['useMaterialYou'] as bool?) ??
+              ? (legacyPreset.toLowerCase().endsWith('light')
+                    ? AppThemeMode.light
+                    : AppThemeMode.dark)
+              : AppThemeMode.system);
+    final materialYou =
+        (json['useMaterialYou'] as bool?) ??
         (legacyPreset == 'materialYou' || legacyPreset == 'materialYouLight');
     return AppSettings(
       themeMode: mode,
@@ -268,8 +279,7 @@ class AppSettings {
       replayGainEnabled: (json['replayGainEnabled'] as bool?) ?? true,
       autoRewindSeconds: (json['autoRewindSeconds'] as int?) ?? 5,
       offlineMode: (json['offlineMode'] as bool?) ?? false,
-      smartDownloadsEnabled:
-          (json['smartDownloadsEnabled'] as bool?) ?? true,
+      smartDownloadsEnabled: (json['smartDownloadsEnabled'] as bool?) ?? true,
       smartDownloadCapMb: (json['smartDownloadCapMb'] as int?) ?? 2048,
       autoDownloadPodcastInbox:
           (json['autoDownloadPodcastInbox'] as bool?) ?? false,
@@ -278,8 +288,10 @@ class AppSettings {
       smartAdSkipEnabled: (json['smartAdSkipEnabled'] as bool?) ?? true,
       adSkipChargingOnly: (json['adSkipChargingOnly'] as bool?) ?? true,
       showLyricsOnCast: (json['showLyricsOnCast'] as bool?) ?? true,
-      kidsSpeedDialQuota:
-          ((json['kidsSpeedDialQuota'] as int?) ?? 2).clamp(0, 4),
+      kidsSpeedDialQuota: ((json['kidsSpeedDialQuota'] as int?) ?? 2).clamp(
+        0,
+        4,
+      ),
       liquidGlassUi: (json['liquidGlassUi'] as bool?) ?? false,
       showMusic: (json['showMusic'] as bool?) ?? true,
       showAudiobooks: (json['showAudiobooks'] as bool?) ?? true,
@@ -321,29 +333,29 @@ class AppSettings {
 
   @override
   int get hashCode => Object.hashAll([
-        themeMode,
-        useMaterialYou,
-        streamingQuality,
-        replayGainEnabled,
-        autoRewindSeconds,
-        offlineMode,
-        smartDownloadsEnabled,
-        smartDownloadCapMb,
-        autoDownloadPodcastInbox,
-        autoDeletePlayedPodcasts,
-        smartAdSkipEnabled,
-        adSkipChargingOnly,
-        showLyricsOnCast,
-        kidsSpeedDialQuota,
-        christmasStartMonth,
-        christmasStartDay,
-        christmasEndMonth,
-        christmasEndDay,
-        liquidGlassUi,
-        showMusic,
-        showAudiobooks,
-        showPodcasts,
-        enableExternalLyrics,
-        enableExternalDiscovery,
-      ]);
+    themeMode,
+    useMaterialYou,
+    streamingQuality,
+    replayGainEnabled,
+    autoRewindSeconds,
+    offlineMode,
+    smartDownloadsEnabled,
+    smartDownloadCapMb,
+    autoDownloadPodcastInbox,
+    autoDeletePlayedPodcasts,
+    smartAdSkipEnabled,
+    adSkipChargingOnly,
+    showLyricsOnCast,
+    kidsSpeedDialQuota,
+    christmasStartMonth,
+    christmasStartDay,
+    christmasEndMonth,
+    christmasEndDay,
+    liquidGlassUi,
+    showMusic,
+    showAudiobooks,
+    showPodcasts,
+    enableExternalLyrics,
+    enableExternalDiscovery,
+  ]);
 }

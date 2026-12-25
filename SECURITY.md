@@ -7,7 +7,7 @@ If you discover a security issue, please report it privately via GitHub Security
 ## Data Storage & Network Security
 
 - **Access tokens:** Stored in platform secure storage (`flutter_secure_storage` — Android Keystore / iOS Keychain), never in SQLite or URLs persisted on disk.
-- **Cleartext traffic:** Global cleartext traffic is disabled via Android `network_security_config.xml`; only local/private network addresses are permitted for self-hosted HTTP Jellyfin servers.
+- **Cleartext traffic & TLS:** Android `network_security_config.xml` trusts both system and user-installed certificates for homelab TLS and permits cleartext HTTP (`cleartextTrafficPermitted="true"`) so self-hosted/LAN/Tailscale Jellyfin servers and `http://` podcast RSS feeds work. HTTPS is recommended for remote connections.
 - **External links & OPML:** All external URLs and imported OPML feed URLs are validated with `isSafeHttpUrl()` (`http`/`https` with a non-empty host) before launching or subscribing.
 
 ## Optional Third-Party Services

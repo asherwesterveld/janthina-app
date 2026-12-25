@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/downloads/download_manager.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 
 const _losslessCodecs = <String>{
@@ -78,8 +80,9 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
     if (widget.track.isUnowned || widget.track.source != MediaSource.jellyfin) {
       _future = Future.value();
     } else {
-      _future =
-          ref.read(jellyfinClientProvider).getTrackFileDetails(widget.track.id);
+      _future = ref
+          .read(jellyfinClientProvider)
+          .getTrackFileDetails(widget.track.id);
     }
   }
 
@@ -90,56 +93,68 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
     return '${(bytes / 1024).round()} KB';
   }
 
-  String _deliveryBadgeLabel({
+  String _deliveryBadgeLabel(
+    AppLocalizations l10n, {
     required bool castConnected,
     required bool isDownloaded,
     required bool isTranscoding,
   }) {
     if (castConnected) {
       return widget.track.kind == MediaKind.audiobook
-          ? 'Cast • Transcode'
-          : 'Cast • Direct Play';
+          ? l10n.detailsDeliveryCastTranscode
+          : l10n.detailsDeliveryCastDirectPlay;
     }
-    if (isDownloaded) return 'Local File';
+    if (isDownloaded) return l10n.detailsDeliveryLocalFile;
     if (widget.track.source == MediaSource.jellyfin) {
-      return isTranscoding ? 'Transcode' : 'Direct Play';
+      return isTranscoding
+          ? l10n.detailsDeliveryTranscode
+          : l10n.detailsDeliveryDirectPlay;
     }
-    if (widget.track.source == MediaSource.podcast) return 'RSS Stream';
-    return '30s Preview';
+    if (widget.track.source == MediaSource.podcast) {
+      return l10n.detailsDeliveryRssStream;
+    }
+    return l10n.detailsDeliveryPreview30s;
   }
 
-  String _playbackMode({
+  String _playbackMode(
+    AppLocalizations l10n, {
     required bool castConnected,
     required DownloadedItem? dl,
     required StreamingQuality quality,
   }) {
     if (castConnected) {
       return widget.track.kind == MediaKind.audiobook
-          ? 'Cast (Transcode)'
-          : 'Cast (Direct Play)';
+          ? l10n.detailsPlaybackCastTranscode
+          : l10n.detailsPlaybackCastDirectPlay;
     }
     if (dl != null) {
       return dl.isSmart
-          ? 'Local File (Smart Download)'
-          : 'Local File (Downloaded)';
+          ? l10n.detailsPlaybackLocalSmart
+          : l10n.detailsPlaybackLocalDownloaded;
     }
     if (widget.track.source == MediaSource.jellyfin) {
       return quality == StreamingQuality.original
-          ? 'Direct Play (Original)'
-          : 'Transcode (${quality.label})';
+          ? l10n.detailsPlaybackDirectOriginal
+          : l10n.detailsPlaybackTranscodeQuality(quality.label);
     }
     if (widget.track.source == MediaSource.podcast) {
-      return 'Direct Stream (RSS)';
+      return l10n.detailsPlaybackDirectRss;
     }
-    return '30s Preview';
+    return l10n.detailsDeliveryPreview30s;
   }
 
   String? _buildQualitySummary(
+    AppLocalizations l10n,
     TrackFileDetails? d, {
     required bool isTranscoding,
   }) {
     final tier = classifyAudioQuality(d);
     if (tier == null) return null;
+    final tierLabel = switch (tier) {
+      'Hi-Res Lossless' => l10n.detailsQualityHiResLossless,
+      'Lossless' => l10n.detailsQualityLossless,
+      _ => l10n.detailsQualityLossy,
+    };
     final parts = <String>[];
     if (d?.bitDepth != null && d?.sampleRateHz != null) {
       parts.add(
@@ -150,8 +165,10 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
     } else if (d?.bitrateKbps != null) {
       parts.add('${d!.bitrateKbps} kbps');
     }
-    final detail = parts.isEmpty ? tier : '$tier • ${parts.join(' • ')}';
-    return isTranscoding ? '$detail (Transcoding)' : detail;
+    final detail = parts.isEmpty
+        ? tierLabel
+        : '$tierLabel • ${parts.join(' • ')}';
+    return isTranscoding ? l10n.detailsQualityTranscoding(detail) : detail;
   }
 
   Widget _badgePill(String label, {required bool highlight}) {
@@ -178,35 +195,45 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final dl = ref.watch(
       downloadsProvider.select((s) => s.items[widget.track.id]),
     );
     final settings = ref.watch(settingsProvider);
-    final castConnected = ref.watch(castStateProvider.select((s) => s.isConnected));
-    final isTranscoding = (castConnected &&
-            widget.track.kind == MediaKind.audiobook) ||
+    final castConnected = ref.watch(
+      castStateProvider.select((s) => s.isConnected),
+    );
+    final isTranscoding =
+        (castConnected && widget.track.kind == MediaKind.audiobook) ||
         (!castConnected &&
             dl == null &&
             widget.track.source == MediaSource.jellyfin &&
             settings.streamingQuality != StreamingQuality.original);
 
     final playbackMode = _playbackMode(
+      l10n,
       castConnected: castConnected,
       dl: dl,
       quality: settings.streamingQuality,
     );
 
     final rows = <(String, String)>[
-      ('Title', widget.track.title),
-      ('Artist', widget.track.artist),
-      if (widget.track.album != null) ('Album', widget.track.album!),
+      (l10n.detailsTitleLabel, widget.track.title),
+      (l10n.detailsArtistLabel, widget.track.artist),
+      if (widget.track.album != null)
+        (l10n.detailsAlbumLabel, widget.track.album!),
       if (widget.track.duration > Duration.zero)
-        ('Duration', formatDuration(widget.track.duration)),
-      ('Playback', playbackMode),
+        (l10n.infoDurationLabel, formatDuration(widget.track.duration)),
+      (l10n.detailsPlaybackLabel, playbackMode),
       if (widget.track.normalizationGain != null)
         (
-          'ReplayGain',
-          '${widget.track.normalizationGain! >= 0 ? '+' : ''}${widget.track.normalizationGain!.toStringAsFixed(1)} dB (${settings.replayGainEnabled ? 'Active' : 'Off'})',
+          l10n.detailsReplayGainLabel,
+          l10n.detailsReplayGainValue(
+            '${widget.track.normalizationGain! >= 0 ? '+' : ''}${widget.track.normalizationGain!.toStringAsFixed(1)}',
+            settings.replayGainEnabled
+                ? l10n.detailsActiveState
+                : l10n.detailsOffState,
+          ),
         ),
     ];
 
@@ -215,24 +242,32 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
       builder: (context, snap) {
         final d = snap.data;
         final qualityTier = classifyAudioQuality(d);
+        final qualityLabel = switch (qualityTier) {
+          'Hi-Res Lossless' => l10n.detailsQualityHiResLossless,
+          'Lossless' => l10n.detailsQualityLossless,
+          'Lossy' => l10n.detailsQualityLossy,
+          _ => null,
+        };
         final qualitySummary = _buildQualitySummary(
+          l10n,
           d,
           isTranscoding: isTranscoding,
         );
         final badges = <(String, bool)>[
           (
             _deliveryBadgeLabel(
+              l10n,
               castConnected: castConnected,
               isDownloaded: dl != null,
               isTranscoding: isTranscoding,
             ),
             !isTranscoding,
           ),
-          if (qualityTier != null)
+          if (qualityLabel != null)
             (
               d?.codec != null
-                  ? '$qualityTier • ${d!.codec!.toUpperCase()}'
-                  : qualityTier,
+                  ? '$qualityLabel • ${d!.codec!.toUpperCase()}'
+                  : qualityLabel,
               qualityTier != 'Lossy',
             ),
           if (d?.bitrateKbps != null && qualityTier == 'Lossy')
@@ -240,35 +275,43 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
         ];
 
         final extraRows = <(String, String)>[
-          if (qualitySummary != null) ('Quality', qualitySummary),
-          if (d?.year != null) ('Year', '${d!.year}'),
+          if (qualitySummary != null)
+            (l10n.detailsQualityLabel, qualitySummary),
+          if (d?.year != null) (l10n.infoYearLabel, '${d!.year}'),
           if (d != null && d.genres.isNotEmpty)
-            ('Genres', d.genres.join(', ')),
+            (l10n.detailsGenresLabel, d.genres.join(', ')),
           if (d?.trackNumber != null)
             (
-              'Track',
+              l10n.detailsTrackLabel,
               d!.discNumber != null
-                  ? 'Disc ${d.discNumber} • #${d.trackNumber}'
+                  ? l10n.detailsDiscTrack(d.discNumber!, d.trackNumber!)
                   : '#${d.trackNumber}',
             ),
-          if (d?.codec != null) ('Codec', d!.codec!.toUpperCase()),
-          if (d?.container != null) ('Container', d!.container!.toUpperCase()),
-          if (d?.bitrateKbps != null) ('Bitrate', '${d!.bitrateKbps} kbps'),
+          if (d?.codec != null)
+            (l10n.detailsCodecLabel, d!.codec!.toUpperCase()),
+          if (d?.container != null)
+            (l10n.detailsContainerLabel, d!.container!.toUpperCase()),
+          if (d?.bitrateKbps != null)
+            (l10n.detailsBitrateLabel, '${d!.bitrateKbps} kbps'),
           if (d?.sampleRateHz != null)
             (
-              'Sample Rate',
+              l10n.detailsSampleRateLabel,
               '${(d!.sampleRateHz! / 1000).toStringAsFixed(1)} kHz',
             ),
-          if (d?.bitDepth != null) ('Bit Depth', '${d!.bitDepth}-bit'),
-          if (d?.channels != null) ('Channels', '${d!.channels}'),
+          if (d?.bitDepth != null)
+            (l10n.detailsBitDepthLabel, '${d!.bitDepth}-bit'),
+          if (d?.channels != null)
+            (l10n.detailsChannelsLabel, '${d!.channels}'),
           if (d?.fileSizeBytes != null)
-            ('File Size', _formatBytes(d!.fileSizeBytes!)),
-          if (d != null && d.playCount > 0) ('Plays', '${d.playCount}'),
+            (l10n.detailsFileSizeLabel, _formatBytes(d!.fileSizeBytes!)),
+          if (d != null && d.playCount > 0)
+            (l10n.detailsPlaysLabel, '${d.playCount}'),
         ];
 
         final allRows = [...rows, ...extraRows];
         final showBadgeStrip = badges.isNotEmpty;
-        final itemCount = allRows.length +
+        final itemCount =
+            allRows.length +
             (showBadgeStrip ? 1 : 0) +
             (snap.connectionState == ConnectionState.waiting ? 1 : 0);
 
@@ -321,20 +364,32 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
                     ),
                   ),
                   Expanded(
-                    child: (label == 'Artist' && widget.onOpenArtist != null) ||
-                            (label == 'Album' && widget.onOpenAlbum != null)
-                        ? InkWell(
-                            borderRadius: BorderRadius.circular(4),
-                            onTap: label == 'Artist'
-                                ? widget.onOpenArtist
-                                : widget.onOpenAlbum,
-                            child: Text(
-                              value,
-                              style: TextStyle(
-                                color: widget.accent ?? widget.fg,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                decoration: TextDecoration.underline,
+                    child:
+                        (label == l10n.detailsArtistLabel &&
+                                widget.onOpenArtist != null) ||
+                            (label == l10n.detailsAlbumLabel &&
+                                widget.onOpenAlbum != null)
+                        ? Semantics(
+                            button: true,
+                            label: l10n.detailsOpenFieldSemantics(label, value),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(4),
+                              onTap: label == l10n.detailsArtistLabel
+                                  ? widget.onOpenArtist
+                                  : widget.onOpenAlbum,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                ),
+                                child: Text(
+                                  value,
+                                  style: TextStyle(
+                                    color: widget.accent ?? widget.fg,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    decoration: TextDecoration.underline,
+                                  ),
+                                ),
                               ),
                             ),
                           )

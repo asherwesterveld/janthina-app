@@ -56,22 +56,22 @@ class StreamResolver {
 
     return switch (target) {
       StreamTarget.local => ResolvedStream(
-          url: jellyfin.streamUrl(
-            track.id,
-            quality: qualityOverride ?? qualityProvider(),
-          ),
-          fallbackUrl: jellyfin.directStreamUrl(track.id),
-          headers: jellyfin.streamHeaders,
+        url: jellyfin.streamUrl(
+          track.id,
+          quality: qualityOverride ?? qualityProvider(),
         ),
+        fallbackUrl: jellyfin.directStreamUrl(track.id),
+        headers: jellyfin.streamHeaders,
+      ),
       StreamTarget.cast => ResolvedStream(
-          url: track.kind == MediaKind.audiobook
-              ? jellyfin.castAudiobookUrl(track.id)
-              : jellyfin.directStreamUrl(track.id, includeApiKey: true),
-        ),
+        url: track.kind == MediaKind.audiobook
+            ? jellyfin.castAudiobookUrl(track.id)
+            : jellyfin.directStreamUrl(track.id, includeApiKey: true),
+      ),
       StreamTarget.download => ResolvedStream(
-          url: jellyfin.directStreamUrl(track.id),
-          headers: jellyfin.streamHeaders,
-        ),
+        url: jellyfin.directStreamUrl(track.id),
+        headers: jellyfin.streamHeaders,
+      ),
     };
   }
 }

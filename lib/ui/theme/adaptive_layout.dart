@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 /// Shared maximum width for modal bottom sheets on tablets & landscape screens.
@@ -56,7 +57,7 @@ class AdaptiveLayout {
 
   /// Responsive Speed Dial / For You grid layout.
   static ({int columns, int rows, double tileSize, bool singleRowScroll})
-      speedDialLayout(
+  speedDialLayout(
     double maxWidth,
     AdaptiveLayout layout, {
     double gap = 8,
@@ -96,7 +97,7 @@ class AdaptiveLayout {
   /// Responsive Library / Requests grid metrics with explicit `mainAxisExtent`
   /// so 2-line titles + subtitles never overflow on any screen size.
   static ({int crossAxisCount, double tileWidth, double mainAxisExtent})
-      libraryGridMetrics(
+  libraryGridMetrics(
     double maxWidth, {
     double spacing = 12,
     bool bookAspect = false,

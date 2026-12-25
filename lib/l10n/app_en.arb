@@ -1,0 +1,3644 @@
+{
+  "@@locale": "en",
+  "appTitle": "Janthina",
+  "@appTitle": {
+    "description": "Application title"
+  },
+
+  "navHome": "Home",
+  "@navHome": {
+    "description": "Home navigation tab label"
+  },
+  "navSearch": "Search",
+  "@navSearch": {
+    "description": "Search navigation tab label"
+  },
+  "navLibrary": "Library",
+  "@navLibrary": {
+    "description": "Library navigation tab label"
+  },
+
+  "commonCancel": "Cancel",
+  "@commonCancel": {
+    "description": "Cancel action"
+  },
+  "commonSave": "Save",
+  "@commonSave": {
+    "description": "Save action"
+  },
+  "commonSaving": "Saving...",
+  "@commonSaving": {
+    "description": "Saving in-progress label"
+  },
+  "commonCreate": "Create",
+  "@commonCreate": {
+    "description": "Create action"
+  },
+  "commonAdd": "Add",
+  "@commonAdd": {
+    "description": "Add action"
+  },
+  "commonClose": "Close",
+  "@commonClose": {
+    "description": "Close action"
+  },
+  "commonRetry": "Retry",
+  "@commonRetry": {
+    "description": "Retry action"
+  },
+  "commonDelete": "Delete",
+  "@commonDelete": {
+    "description": "Delete action"
+  },
+  "commonEdit": "Edit",
+  "@commonEdit": {
+    "description": "Edit action"
+  },
+  "commonClear": "Clear",
+  "@commonClear": {
+    "description": "Clear action"
+  },
+  "commonUndo": "Undo",
+  "@commonUndo": {
+    "description": "Undo action"
+  },
+  "commonUndoCaps": "UNDO",
+  "@commonUndoCaps": {
+    "description": "Uppercase undo button label in inline swipe bar"
+  },
+  "commonRemove": "Remove",
+  "@commonRemove": {
+    "description": "Remove action"
+  },
+  "commonReset": "Reset",
+  "@commonReset": {
+    "description": "Reset action"
+  },
+  "commonSubmit": "Submit",
+  "@commonSubmit": {
+    "description": "Submit action"
+  },
+  "commonBack": "Back",
+  "@commonBack": {
+    "description": "Back navigation tooltip"
+  },
+  "commonCopy": "Copy",
+  "@commonCopy": {
+    "description": "Copy tooltip"
+  },
+  "commonShare": "Share",
+  "@commonShare": {
+    "description": "Share tooltip"
+  },
+  "commonMoreOptions": "More options",
+  "@commonMoreOptions": {
+    "description": "More options menu button tooltip"
+  },
+  "commonPlay": "Play",
+  "@commonPlay": {
+    "description": "Play action"
+  },
+  "commonPause": "Pause",
+  "@commonPause": {
+    "description": "Pause action"
+  },
+  "commonListen": "Listen",
+  "@commonListen": {
+    "description": "Listen action for audiobooks"
+  },
+  "commonShuffle": "Shuffle",
+  "@commonShuffle": {
+    "description": "Shuffle action"
+  },
+  "commonRequest": "Request",
+  "@commonRequest": {
+    "description": "Request media action"
+  },
+  "commonRequested": "Requested",
+  "@commonRequested": {
+    "description": "Already requested status label"
+  },
+  "commonOpen": "Open",
+  "@commonOpen": {
+    "description": "Open action"
+  },
+  "commonOpenInApp": "Open in app",
+  "@commonOpenInApp": {
+    "description": "Open in external app button label"
+  },
+  "commonOpenInAnotherApp": "Open in another app",
+  "@commonOpenInAnotherApp": {
+    "description": "Open in another app sheet/tooltip label"
+  },
+  "commonSync": "Sync",
+  "@commonSync": {
+    "description": "Re-sync scroll position button label"
+  },
+  "commonDetails": "Details",
+  "@commonDetails": {
+    "description": "Details action label"
+  },
+  "commonView": "View",
+  "@commonView": {
+    "description": "View action label"
+  },
+  "commonRefresh": "Refresh",
+  "@commonRefresh": {
+    "description": "Refresh action"
+  },
+  "commonUnavailable": "Unavailable",
+  "@commonUnavailable": {
+    "description": "Unavailable value placeholder"
+  },
+  "commonOff": "Off",
+  "@commonOff": {
+    "description": "Off state label"
+  },
+  "commonActive": "Active",
+  "@commonActive": {
+    "description": "Active state label"
+  },
+  "commonInactive": "Inactive",
+  "@commonInactive": {
+    "description": "Inactive state label"
+  },
+  "commonAll": "All",
+  "@commonAll": {
+    "description": "All filter label"
+  },
+  "commonMusic": "Music",
+  "@commonMusic": {
+    "description": "Music category label"
+  },
+  "commonBooks": "Books",
+  "@commonBooks": {
+    "description": "Books category label"
+  },
+  "commonPodcasts": "Podcasts",
+  "@commonPodcasts": {
+    "description": "Podcasts category label"
+  },
+  "commonSongs": "Songs",
+  "@commonSongs": {
+    "description": "Songs category label"
+  },
+  "commonAlbums": "Albums",
+  "@commonAlbums": {
+    "description": "Albums category label"
+  },
+  "commonArtists": "Artists",
+  "@commonArtists": {
+    "description": "Artists category label"
+  },
+  "commonPlaylists": "Playlists",
+  "@commonPlaylists": {
+    "description": "Playlists category label"
+  },
+  "commonAuthors": "Authors",
+  "@commonAuthors": {
+    "description": "Authors category label"
+  },
+  "commonEpisodes": "Episodes",
+  "@commonEpisodes": {
+    "description": "Episodes category label"
+  },
+  "commonAudiobooks": "Audiobooks",
+  "@commonAudiobooks": {
+    "description": "Audiobooks label"
+  },
+
+  "sessionExpiredMessage": "Session expired — please sign in again",
+  "@sessionExpiredMessage": {
+    "description": "Snackbar shown when Jellyfin session expires"
+  },
+  "appTagline": "Music, audiobooks & podcasts • Offline-first • Cast & car ready",
+  "@appTagline": {
+    "description": "Login screen tagline"
+  },
+
+  "accountAndSettings": "Account and settings",
+  "@accountAndSettings": {
+    "description": "Semantics label for account avatar button"
+  },
+  "accountTitleAtServer": "{username} @ {serverName}",
+  "@accountTitleAtServer": {
+    "description": "Account sheet header title",
+    "placeholders": {
+      "username": { "type": "String" },
+      "serverName": { "type": "String" }
+    }
+  },
+  "accountNotConnected": "Not connected",
+  "@accountNotConnected": {
+    "description": "Account sheet title when signed out"
+  },
+  "accountOfflineActive": "Offline mode active",
+  "@accountOfflineActive": {
+    "description": "Account sheet subtitle when offline mode is on"
+  },
+  "accountConnected": "Connected",
+  "@accountConnected": {
+    "description": "Account sheet / cast connected status"
+  },
+  "accountLocalPodcastsOnly": "Local podcasts only",
+  "@accountLocalPodcastsOnly": {
+    "description": "Account sheet subtitle when signed out"
+  },
+  "accountOfflineMode": "Offline mode",
+  "@accountOfflineMode": {
+    "description": "Offline mode toggle title in account sheet"
+  },
+  "accountOfflineModeSubtitle": "Show downloaded items only",
+  "@accountOfflineModeSubtitle": {
+    "description": "Offline mode toggle subtitle in account sheet"
+  },
+  "accountSignOut": "Sign out",
+  "@accountSignOut": {
+    "description": "Sign out tile label"
+  },
+  "accountConnectServer": "Connect Jellyfin server",
+  "@accountConnectServer": {
+    "description": "Connect Jellyfin server tile label"
+  },
+  "accountHistory": "History",
+  "@accountHistory": {
+    "description": "History menu item"
+  },
+  "accountSettings": "Settings",
+  "@accountSettings": {
+    "description": "Settings menu item"
+  },
+  "accountAppLogs": "App logs",
+  "@accountAppLogs": {
+    "description": "App logs menu item"
+  },
+
+  "loginServerAddressLabel": "Server address",
+  "@loginServerAddressLabel": {
+    "description": "Server URL field label"
+  },
+  "loginServerAddressHint": "jellyfin.example.com or 192.168.1.10:8096",
+  "@loginServerAddressHint": {
+    "description": "Server URL field hint"
+  },
+  "loginEnterServerError": "Enter your Jellyfin server address.",
+  "@loginEnterServerError": {
+    "description": "Validation message when server field is empty"
+  },
+  "loginConnect": "Connect",
+  "@loginConnect": {
+    "description": "Connect button label"
+  },
+  "loginContinuePodcastsOnly": "Continue with Podcasts only",
+  "@loginContinuePodcastsOnly": {
+    "description": "Skip Jellyfin login button"
+  },
+  "loginSelectUser": "Select a user",
+  "@loginSelectUser": {
+    "description": "Public users section label"
+  },
+  "loginSelectUserSemantics": "Select user {username}",
+  "@loginSelectUserSemantics": {
+    "description": "Semantics label for public user tile",
+    "placeholders": {
+      "username": { "type": "String" }
+    }
+  },
+  "loginUsernameLabel": "Username",
+  "@loginUsernameLabel": {
+    "description": "Username field label"
+  },
+  "loginPasswordLabel": "Password",
+  "@loginPasswordLabel": {
+    "description": "Password field label"
+  },
+  "loginShowPassword": "Show password",
+  "@loginShowPassword": {
+    "description": "Tooltip for showing password"
+  },
+  "loginHidePassword": "Hide password",
+  "@loginHidePassword": {
+    "description": "Tooltip for hiding password"
+  },
+  "loginEnterUsernameError": "Select or enter a username.",
+  "@loginEnterUsernameError": {
+    "description": "Validation message when username is empty"
+  },
+  "loginSignInFailed": "Sign in failed: {error}",
+  "@loginSignInFailed": {
+    "description": "Sign in error message",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "loginSignIn": "Sign In",
+  "@loginSignIn": {
+    "description": "Sign in button label"
+  },
+  "loginQuickConnectButton": "Sign in with Quick Connect",
+  "@loginQuickConnectButton": {
+    "description": "Quick Connect sign in button"
+  },
+  "loginQuickConnectTitle": "Quick Connect",
+  "@loginQuickConnectTitle": {
+    "description": "Quick Connect step heading"
+  },
+  "loginQuickConnectInstructions": "Open Jellyfin on another device, go to Profile → Quick Connect, and enter this code:",
+  "@loginQuickConnectInstructions": {
+    "description": "Quick Connect instructions"
+  },
+  "loginQuickConnectCopySemantics": "Copy Quick Connect code",
+  "@loginQuickConnectCopySemantics": {
+    "description": "Semantics label for Quick Connect code card"
+  },
+  "loginQuickConnectCopied": "Quick Connect code copied",
+  "@loginQuickConnectCopied": {
+    "description": "Snackbar when Quick Connect code is copied"
+  },
+  "loginQuickConnectTapToCopy": "Tap to copy • Waiting for approval...",
+  "@loginQuickConnectTapToCopy": {
+    "description": "Quick Connect card helper text"
+  },
+  "loginQuickConnectLost": "Quick Connect connection lost. Please try again.",
+  "@loginQuickConnectLost": {
+    "description": "Quick Connect polling failure message"
+  },
+  "loginQuickConnectStartFailed": "Could not start Quick Connect: {error}",
+  "@loginQuickConnectStartFailed": {
+    "description": "Quick Connect initiation failure",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "loginUsePasswordInstead": "Use password instead",
+  "@loginUsePasswordInstead": {
+    "description": "Button to return from Quick Connect to password login"
+  },
+
+  "castToDevice": "Cast to device",
+  "@castToDevice": {
+    "description": "Cast picker sheet title"
+  },
+  "castLyricsToggle": "Lyrics",
+  "@castLyricsToggle": {
+    "description": "Cast sheet lyrics toggle button"
+  },
+  "castScanTooltip": "Scan for devices",
+  "@castScanTooltip": {
+    "description": "Cast sheet refresh/scan tooltip"
+  },
+  "castConnectedModel": "{model} • Connected",
+  "@castConnectedModel": {
+    "description": "Cast connected device subtitle with model",
+    "placeholders": {
+      "model": { "type": "String" }
+    }
+  },
+  "castDisconnect": "Disconnect",
+  "@castDisconnect": {
+    "description": "Cast disconnect button"
+  },
+  "castSearching": "Searching for Cast devices...",
+  "@castSearching": {
+    "description": "Empty state while scanning for Cast devices"
+  },
+  "castNoOtherDevices": "No other Cast devices found.",
+  "@castNoOtherDevices": {
+    "description": "Empty state when connected and no other Cast devices found"
+  },
+  "castNoDevicesFound": "No Cast devices found on this Wi-Fi network.",
+  "@castNoDevicesFound": {
+    "description": "Empty state when no Cast devices found"
+  },
+  "castAirPlayTitle": "AirPlay / Audio Output",
+  "@castAirPlayTitle": {
+    "description": "iOS AirPlay option title"
+  },
+  "castAirPlaySubtitle": "Stream to AirPlay or Bluetooth devices",
+  "@castAirPlaySubtitle": {
+    "description": "iOS AirPlay option subtitle"
+  },
+  "castTooltip": "Cast",
+  "@castTooltip": {
+    "description": "Cast button tooltip in player"
+  },
+
+  "playerMinimize": "Minimize",
+  "@playerMinimize": {
+    "description": "Minimize player tooltip"
+  },
+  "playerExpand": "Expand player",
+  "@playerExpand": {
+    "description": "Expand mini-player semantics label"
+  },
+  "playerNowPlayingSemantics": "Now playing: {title} by {artist}",
+  "@playerNowPlayingSemantics": {
+    "description": "Mini-player semantics label",
+    "placeholders": {
+      "title": { "type": "String" },
+      "artist": { "type": "String" }
+    }
+  },
+  "playerAddToPlaylist": "Add to playlist",
+  "@playerAddToPlaylist": {
+    "description": "Add to playlist action/tooltip"
+  },
+  "playerDislikeTooltip": "Dislike (exclude from auto-mixes)",
+  "@playerDislikeTooltip": {
+    "description": "Dislike icon button tooltip in player"
+  },
+  "playerExcludedFromAutoMixes": "Excluded from auto-mixes",
+  "@playerExcludedFromAutoMixes": {
+    "description": "Toast when track is disliked"
+  },
+  "playerRemovedDislike": "Removed dislike",
+  "@playerRemovedDislike": {
+    "description": "Toast when track dislike is removed"
+  },
+  "playerDislikesLabel": "Dislikes",
+  "@playerDislikesLabel": {
+    "description": "Dislikes action/scope label"
+  },
+  "playerFavorite": "Favorite",
+  "@playerFavorite": {
+    "description": "Favorite icon tooltip / menu label"
+  },
+  "playerAddedToFavorites": "Added to Favorites",
+  "@playerAddedToFavorites": {
+    "description": "Toast when favorited"
+  },
+  "playerRemovedFromFavorites": "Removed from Favorites",
+  "@playerRemovedFromFavorites": {
+    "description": "Toast when unfavorited"
+  },
+  "playerSkipAd": "Skip Ad",
+  "@playerSkipAd": {
+    "description": "Manual skip ad pill label"
+  },
+  "playerSkippedAd": "Skipped ad",
+  "@playerSkippedAd": {
+    "description": "Toast when ad was auto-skipped"
+  },
+  "playerRemoveFromInbox": "Remove from Inbox",
+  "@playerRemoveFromInbox": {
+    "description": "Remove episode from Inbox"
+  },
+  "playerAddToInbox": "Add to Inbox",
+  "@playerAddToInbox": {
+    "description": "Add episode to Inbox"
+  },
+  "playerShuffleOn": "Shuffle on",
+  "@playerShuffleOn": {
+    "description": "Shuffle enabled tooltip"
+  },
+  "playerShuffleOff": "Shuffle off",
+  "@playerShuffleOff": {
+    "description": "Shuffle disabled tooltip"
+  },
+  "playerPreviousTrack": "Previous track",
+  "@playerPreviousTrack": {
+    "description": "Previous track tooltip"
+  },
+  "playerNextTrack": "Next track",
+  "@playerNextTrack": {
+    "description": "Next track tooltip"
+  },
+  "playerRepeatOne": "Repeat one",
+  "@playerRepeatOne": {
+    "description": "Repeat one tooltip"
+  },
+  "playerRepeatAll": "Repeat all",
+  "@playerRepeatAll": {
+    "description": "Repeat all tooltip"
+  },
+  "playerRepeatOff": "Repeat off",
+  "@playerRepeatOff": {
+    "description": "Repeat off tooltip"
+  },
+  "playerBack10Seconds": "Back 10 seconds",
+  "@playerBack10Seconds": {
+    "description": "Rewind 10 seconds tooltip"
+  },
+  "playerForward30Seconds": "Forward 30 seconds",
+  "@playerForward30Seconds": {
+    "description": "Forward 30 seconds tooltip"
+  },
+  "playerSleepTimer": "Sleep Timer",
+  "@playerSleepTimer": {
+    "description": "Sleep timer tooltip and sheet title"
+  },
+  "playerSleepEndOfTrack": "End of current track / chapter",
+  "@playerSleepEndOfTrack": {
+    "description": "Sleep timer end of track option"
+  },
+  "playerSleepMinutes": "{minutes} minutes",
+  "@playerSleepMinutes": {
+    "description": "Sleep timer duration option",
+    "placeholders": {
+      "minutes": { "type": "int" }
+    }
+  },
+  "playerSleepCancelTimer": "Cancel timer",
+  "@playerSleepCancelTimer": {
+    "description": "Cancel sleep timer option"
+  },
+  "playerSleepShort": "Sleep",
+  "@playerSleepShort": {
+    "description": "Short sleep pill button label"
+  },
+  "playerSleepEndShort": "End",
+  "@playerSleepEndShort": {
+    "description": "Short label when sleep timer is set to end of track"
+  },
+  "playerSleepMinutesShort": "{minutes}m",
+  "@playerSleepMinutesShort": {
+    "description": "Short remaining minutes label for sleep timer",
+    "placeholders": {
+      "minutes": { "type": "int" }
+    }
+  },
+  "playerPlaybackSpeed": "Playback Speed",
+  "@playerPlaybackSpeed": {
+    "description": "Playback speed sheet title"
+  },
+  "playerSpeedPresetSemantics": "{speed}x speed",
+  "@playerSpeedPresetSemantics": {
+    "description": "Semantics label for speed preset",
+    "placeholders": {
+      "speed": { "type": "String" }
+    }
+  },
+  "playerTabInfo": "INFO",
+  "@playerTabInfo": {
+    "description": "Long-form player INFO tab"
+  },
+  "playerTabChapters": "CHAPTERS",
+  "@playerTabChapters": {
+    "description": "Long-form player CHAPTERS tab"
+  },
+  "playerTabMarks": "MARKS",
+  "@playerTabMarks": {
+    "description": "Long-form player MARKS tab"
+  },
+  "playerTabDetails": "DETAILS",
+  "@playerTabDetails": {
+    "description": "Music player DETAILS tab"
+  },
+  "playerTabQueue": "QUEUE",
+  "@playerTabQueue": {
+    "description": "Music player QUEUE tab"
+  },
+  "playerTabLyrics": "LYRICS",
+  "@playerTabLyrics": {
+    "description": "Music player LYRICS tab"
+  },
+  "playerExpandDrawer": "Expand drawer",
+  "@playerExpandDrawer": {
+    "description": "Expand player drawer semantics label"
+  },
+  "playerCollapseDrawer": "Collapse drawer",
+  "@playerCollapseDrawer": {
+    "description": "Collapse player drawer semantics label"
+  },
+  "playerAnalyzeForAds": "Analyze for Ads",
+  "@playerAnalyzeForAds": {
+    "description": "Analyze podcast episode for ads button"
+  },
+  "playerAnalyzingForAds": "Analyzing for Ads...",
+  "@playerAnalyzingForAds": {
+    "description": "Analyzing podcast episode in-progress button label"
+  },
+  "playerAnalyzingEpisodeToast": "Analyzing episode for ads...",
+  "@playerAnalyzingEpisodeToast": {
+    "description": "Toast while analyzing episode"
+  },
+  "playerAdAnalysisDiagnostics": "Ad Analysis Diagnostics",
+  "@playerAdAnalysisDiagnostics": {
+    "description": "Dialog title for ad analysis diagnostic text"
+  },
+  "playerMarkAsAd": "Mark as Ad (-45s)",
+  "@playerMarkAsAd": {
+    "description": "Button to mark last 45s as ad"
+  },
+  "playerMarkedAsAdToast": "Marked last 45s as ad",
+  "@playerMarkedAsAdToast": {
+    "description": "Toast after marking ad window"
+  },
+  "playerUpNextBadge": "UP NEXT",
+  "@playerUpNextBadge": {
+    "description": "Suggested next long-form badge"
+  },
+  "playerFinishedBadge": "FINISHED",
+  "@playerFinishedBadge": {
+    "description": "Finished long-form badge"
+  },
+  "playerDismiss": "Dismiss",
+  "@playerDismiss": {
+    "description": "Dismiss suggested next overlay"
+  },
+  "playerPlayNext": "Play Next",
+  "@playerPlayNext": {
+    "description": "Play next button label"
+  },
+
+  "bookmarksCountHeader": "Bookmarks ({count})",
+  "@bookmarksCountHeader": {
+    "description": "Bookmarks panel header with count",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "bookmarkAtTimestamp": "At {timestamp}",
+  "@bookmarkAtTimestamp": {
+    "description": "Default note for timestamped bookmark",
+    "placeholders": {
+      "timestamp": { "type": "String" }
+    }
+  },
+  "bookmarksEmpty": "No bookmarks yet. Tap Add to save your spot.",
+  "@bookmarksEmpty": {
+    "description": "Empty bookmarks panel message"
+  },
+  "bookmarkDefaultNote": "Bookmark",
+  "@bookmarkDefaultNote": {
+    "description": "Fallback bookmark note"
+  },
+  "bookmarkDeleteTooltip": "Delete bookmark",
+  "@bookmarkDeleteTooltip": {
+    "description": "Delete bookmark tooltip"
+  },
+
+  "chaptersSeekTo": "Seek to {timestamp}",
+  "@chaptersSeekTo": {
+    "description": "Semantics label for chapter or transcript cue seek",
+    "placeholders": {
+      "timestamp": { "type": "String" }
+    }
+  },
+  "chaptersNoneAudiobook": "No embedded chapters found for this audiobook.",
+  "@chaptersNoneAudiobook": {
+    "description": "Empty chapters state for audiobook"
+  },
+  "chaptersNonePodcast": "No chapters or transcript available for this episode.",
+  "@chaptersNonePodcast": {
+    "description": "Empty chapters/transcript state for podcast"
+  },
+
+  "infoNoShowNotes": "No show notes available for this episode.",
+  "@infoNoShowNotes": {
+    "description": "Fallback when podcast episode has no show notes"
+  },
+  "infoShowNotesHeading": "Show Notes",
+  "@infoShowNotesHeading": {
+    "description": "Show notes heading"
+  },
+  "infoBookLabel": "Book",
+  "@infoBookLabel": {
+    "description": "Book metadata row label"
+  },
+  "infoAuthorLabel": "Author",
+  "@infoAuthorLabel": {
+    "description": "Author metadata row label"
+  },
+  "infoNarratorsLabel": "Narrators",
+  "@infoNarratorsLabel": {
+    "description": "Narrators metadata row label"
+  },
+  "infoPublisherLabel": "Publisher",
+  "@infoPublisherLabel": {
+    "description": "Publisher metadata row label"
+  },
+  "infoYearLabel": "Year",
+  "@infoYearLabel": {
+    "description": "Year metadata row label"
+  },
+  "infoLanguageLabel": "Language",
+  "@infoLanguageLabel": {
+    "description": "Language metadata row label"
+  },
+  "infoDurationLabel": "Duration",
+  "@infoDurationLabel": {
+    "description": "Duration metadata row label"
+  },
+  "infoSizeLabel": "Size",
+  "@infoSizeLabel": {
+    "description": "Size metadata row label"
+  },
+  "infoDescriptionHeading": "Description",
+  "@infoDescriptionHeading": {
+    "description": "Description heading"
+  },
+
+  "lyricsUnavailable": "Lyrics unavailable",
+  "@lyricsUnavailable": {
+    "description": "Error state in lyrics panel"
+  },
+  "lyricsNoneFound": "No lyrics found for this track",
+  "@lyricsNoneFound": {
+    "description": "Empty lyrics state"
+  },
+  "lyricsSource": "Source: {source}",
+  "@lyricsSource": {
+    "description": "Lyrics source caption",
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "lyricsSourceSynced": "Source: {source} • Tap line to seek",
+  "@lyricsSourceSynced": {
+    "description": "Lyrics source caption when synced",
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "lyricsSeekSemantics": "Seek to lyric: {line}",
+  "@lyricsSeekSemantics": {
+    "description": "Semantics label for tappable lyric line",
+    "placeholders": {
+      "line": { "type": "String" }
+    }
+  },
+
+  "detailsQualityHiResLossless": "Hi-Res Lossless",
+  "@detailsQualityHiResLossless": {
+    "description": "Hi-Res Lossless quality tier"
+  },
+  "detailsQualityLossless": "Lossless",
+  "@detailsQualityLossless": {
+    "description": "Lossless quality tier"
+  },
+  "detailsQualityLossy": "Lossy",
+  "@detailsQualityLossy": {
+    "description": "Lossy quality tier"
+  },
+  "detailsDeliveryCastTranscode": "Cast • Transcode",
+  "@detailsDeliveryCastTranscode": {
+    "description": "Delivery badge for transcoded cast"
+  },
+  "detailsDeliveryCastDirectPlay": "Cast • Direct Play",
+  "@detailsDeliveryCastDirectPlay": {
+    "description": "Delivery badge for direct play cast"
+  },
+  "detailsDeliveryLocalFile": "Local File",
+  "@detailsDeliveryLocalFile": {
+    "description": "Delivery badge for downloaded track"
+  },
+  "detailsDeliveryTranscode": "Transcode",
+  "@detailsDeliveryTranscode": {
+    "description": "Delivery badge for transcoded stream"
+  },
+  "detailsDeliveryDirectPlay": "Direct Play",
+  "@detailsDeliveryDirectPlay": {
+    "description": "Delivery badge for direct play stream"
+  },
+  "detailsDeliveryRssStream": "RSS Stream",
+  "@detailsDeliveryRssStream": {
+    "description": "Delivery badge for podcast RSS stream"
+  },
+  "detailsDeliveryPreview30s": "30s Preview",
+  "@detailsDeliveryPreview30s": {
+    "description": "Delivery badge for 30s preview"
+  },
+  "detailsPlaybackCastTranscode": "Cast (Transcode)",
+  "@detailsPlaybackCastTranscode": {
+    "description": "Playback mode for transcoded cast"
+  },
+  "detailsPlaybackCastDirectPlay": "Cast (Direct Play)",
+  "@detailsPlaybackCastDirectPlay": {
+    "description": "Playback mode for direct play cast"
+  },
+  "detailsPlaybackLocalSmart": "Local File (Smart Download)",
+  "@detailsPlaybackLocalSmart": {
+    "description": "Playback mode for smart download"
+  },
+  "detailsPlaybackLocalDownloaded": "Local File (Downloaded)",
+  "@detailsPlaybackLocalDownloaded": {
+    "description": "Playback mode for manual download"
+  },
+  "detailsPlaybackDirectOriginal": "Direct Play (Original)",
+  "@detailsPlaybackDirectOriginal": {
+    "description": "Playback mode for original direct play"
+  },
+  "detailsPlaybackTranscodeQuality": "Transcode ({quality})",
+  "@detailsPlaybackTranscodeQuality": {
+    "description": "Playback mode for transcoded stream",
+    "placeholders": {
+      "quality": { "type": "String" }
+    }
+  },
+  "detailsPlaybackDirectRss": "Direct Stream (RSS)",
+  "@detailsPlaybackDirectRss": {
+    "description": "Playback mode for podcast RSS stream"
+  },
+  "detailsQualityTranscoding": "{detail} (Transcoding)",
+  "@detailsQualityTranscoding": {
+    "description": "Quality summary suffix when transcoding",
+    "placeholders": {
+      "detail": { "type": "String" }
+    }
+  },
+  "detailsTitleLabel": "Title",
+  "@detailsTitleLabel": {
+    "description": "Track title metadata label"
+  },
+  "detailsArtistLabel": "Artist",
+  "@detailsArtistLabel": {
+    "description": "Track artist metadata label"
+  },
+  "detailsAlbumLabel": "Album",
+  "@detailsAlbumLabel": {
+    "description": "Track album metadata label"
+  },
+  "detailsPlaybackLabel": "Playback",
+  "@detailsPlaybackLabel": {
+    "description": "Playback mode metadata label"
+  },
+  "detailsReplayGainLabel": "ReplayGain",
+  "@detailsReplayGainLabel": {
+    "description": "ReplayGain metadata label"
+  },
+  "detailsQualityLabel": "Quality",
+  "@detailsQualityLabel": {
+    "description": "Quality metadata label"
+  },
+  "detailsGenresLabel": "Genres",
+  "@detailsGenresLabel": {
+    "description": "Genres metadata label"
+  },
+  "detailsTrackLabel": "Track",
+  "@detailsTrackLabel": {
+    "description": "Track number metadata label"
+  },
+  "detailsDiscTrack": "Disc {disc} • #{track}",
+  "@detailsDiscTrack": {
+    "description": "Disc and track number value",
+    "placeholders": {
+      "disc": { "type": "int" },
+      "track": { "type": "int" }
+    }
+  },
+  "detailsCodecLabel": "Codec",
+  "@detailsCodecLabel": {
+    "description": "Codec metadata label"
+  },
+  "detailsContainerLabel": "Container",
+  "@detailsContainerLabel": {
+    "description": "Container metadata label"
+  },
+  "detailsBitrateLabel": "Bitrate",
+  "@detailsBitrateLabel": {
+    "description": "Bitrate metadata label"
+  },
+  "detailsSampleRateLabel": "Sample Rate",
+  "@detailsSampleRateLabel": {
+    "description": "Sample rate metadata label"
+  },
+  "detailsBitDepthLabel": "Bit Depth",
+  "@detailsBitDepthLabel": {
+    "description": "Bit depth metadata label"
+  },
+  "detailsChannelsLabel": "Channels",
+  "@detailsChannelsLabel": {
+    "description": "Audio channels metadata label"
+  },
+  "detailsFileSizeLabel": "File Size",
+  "@detailsFileSizeLabel": {
+    "description": "File size metadata label"
+  },
+  "detailsPlaysLabel": "Plays",
+  "@detailsPlaysLabel": {
+    "description": "Play count metadata label"
+  },
+  "detailsOpenFieldSemantics": "Open {label}: {value}",
+  "@detailsOpenFieldSemantics": {
+    "description": "Semantics label for tappable artist/album field in details panel",
+    "placeholders": {
+      "label": { "type": "String" },
+      "value": { "type": "String" }
+    }
+  },
+  "detailsReplayGainValue": "{gain} dB ({state})",
+  "@detailsReplayGainValue": {
+    "description": "ReplayGain formatted value",
+    "placeholders": {
+      "gain": { "type": "String" },
+      "state": { "type": "String" }
+    }
+  },
+  "detailsActiveState": "Active",
+  "@detailsActiveState": {
+    "description": "ReplayGain active state"
+  },
+  "detailsOffState": "Off",
+  "@detailsOffState": {
+    "description": "ReplayGain off state"
+  },
+
+  "queueSaveAsPlaylistTitle": "Save Queue as Playlist",
+  "@queueSaveAsPlaylistTitle": {
+    "description": "Dialog title for saving queue as playlist"
+  },
+  "playlistNameHint": "Playlist name",
+  "@playlistNameHint": {
+    "description": "Playlist name input hint/label"
+  },
+  "queueSavedPlaylist": "Saved playlist \"{name}\"",
+  "@queueSavedPlaylist": {
+    "description": "Snackbar after saving queue as playlist",
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueSavedPlaylistOffline": "Saved offline — will create \"{name}\" when connected",
+  "@queueSavedPlaylistOffline": {
+    "description": "Snackbar after queuing playlist creation offline",
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueCouldNotSavePlaylist": "Could not save playlist: {error}",
+  "@queueCouldNotSavePlaylist": {
+    "description": "Error snackbar when saving queue as playlist fails",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "queueNoRadioTracks": "No radio tracks available",
+  "@queueNoRadioTracks": {
+    "description": "Snackbar when recreating radio returns empty"
+  },
+  "queueRecreatedRadio": "Recreated queue from radio",
+  "@queueRecreatedRadio": {
+    "description": "Snackbar when queue is recreated from radio"
+  },
+  "queueEmpty": "Queue is empty",
+  "@queueEmpty": {
+    "description": "Empty queue message"
+  },
+  "queueRecreateButton": "Recreate",
+  "@queueRecreateButton": {
+    "description": "Recreate radio pill label"
+  },
+  "queueCouldNotReorder": "Could not reorder queue",
+  "@queueCouldNotReorder": {
+    "description": "Snackbar when queue reorder fails"
+  },
+  "playNextLabel": "Play next",
+  "@playNextLabel": {
+    "description": "Play next action / swipe label"
+  },
+  "playingTrackNext": "Playing \"{title}\" next",
+  "@playingTrackNext": {
+    "description": "Toast when track is queued next",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "addToQueueLabel": "Add to queue",
+  "@addToQueueLabel": {
+    "description": "Add to queue action / swipe label"
+  },
+  "addedTrackToQueue": "Added \"{title}\" to queue",
+  "@addedTrackToQueue": {
+    "description": "Toast when track is added to queue",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+
+  "downloadCancelTooltip": "Cancel download",
+  "@downloadCancelTooltip": {
+    "description": "Cancel download tooltip"
+  },
+  "downloadSmartKeepTooltip": "Smart download · tap to keep permanently",
+  "@downloadSmartKeepTooltip": {
+    "description": "Tooltip for smart-downloaded item"
+  },
+  "downloadRemoveTooltip": "Remove download",
+  "@downloadRemoveTooltip": {
+    "description": "Remove download tooltip/label"
+  },
+  "downloadAction": "Download",
+  "@downloadAction": {
+    "description": "Download action/tooltip"
+  },
+  "downloadAllTooltip": "Download all",
+  "@downloadAllTooltip": {
+    "description": "Download all tracks tooltip"
+  },
+  "downloadBookTooltip": "Download book",
+  "@downloadBookTooltip": {
+    "description": "Download audiobook tooltip"
+  },
+  "downloadPlaylistTooltip": "Download playlist",
+  "@downloadPlaylistTooltip": {
+    "description": "Download playlist tooltip"
+  },
+  "downloadEpisodeTooltip": "Download episode",
+  "@downloadEpisodeTooltip": {
+    "description": "Download podcast episode tooltip"
+  },
+  "downloadedLabel": "Downloaded",
+  "@downloadedLabel": {
+    "description": "Downloaded state label/tooltip"
+  },
+  "downloadCancelledToast": "Download cancelled",
+  "@downloadCancelledToast": {
+    "description": "Toast when download is cancelled"
+  },
+  "downloadKeptPermanentToast": "Kept as permanent download",
+  "@downloadKeptPermanentToast": {
+    "description": "Toast when smart download is promoted to manual"
+  },
+  "downloadKeepPermanently": "Keep permanently",
+  "@downloadKeepPermanently": {
+    "description": "Menu label to promote smart download"
+  },
+  "downloadingTracksCount": "Downloading {count} tracks...",
+  "@downloadingTracksCount": {
+    "description": "Toast when batch downloading tracks",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "downloadingBookToast": "Downloading \"{title}\"...",
+  "@downloadingBookToast": {
+    "description": "Snackbar when downloading audiobook",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+
+  "artworkCloseFullScreenSemantics": "Close full-screen artwork",
+  "@artworkCloseFullScreenSemantics": {
+    "description": "Semantics label for full-screen artwork backdrop"
+  },
+
+  "playlistNew": "New playlist",
+  "@playlistNew": {
+    "description": "New playlist title"
+  },
+  "playlistNewTitleCase": "New Playlist",
+  "@playlistNewTitleCase": {
+    "description": "New Playlist dialog/sheet title"
+  },
+  "playlistAddedTo": "Added to \"{name}\"",
+  "@playlistAddedTo": {
+    "description": "Snackbar after adding track to playlist",
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "playlistSavedOfflineSync": "Saved offline — will sync \"{name}\" when connected",
+  "@playlistSavedOfflineSync": {
+    "description": "Snackbar after creating playlist offline",
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "playlistSavedOfflineAdd": "Saved offline — will add to \"{name}\" when connected",
+  "@playlistSavedOfflineAdd": {
+    "description": "Snackbar after adding to playlist offline",
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "playlistCouldNotCreate": "Could not create playlist: {error}",
+  "@playlistCouldNotCreate": {
+    "description": "Error snackbar when playlist creation fails",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "playlistCouldNotLoad": "Could not load playlists: {error}",
+  "@playlistCouldNotLoad": {
+    "description": "Error text when loading playlists fails",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "playlistCouldNotAdd": "Could not add to playlist: {error}",
+  "@playlistCouldNotAdd": {
+    "description": "Error snackbar when adding track to playlist fails",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "playlistTrackCount": "{count} tracks",
+  "@playlistTrackCount": {
+    "description": "Track count subtitle for playlist",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "playlistCreatedToast": "Created playlist \"{name}\"",
+  "@playlistCreatedToast": {
+    "description": "Toast when playlist created",
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+
+  "requestDialogTitle": "Request \"{title}\"",
+  "@requestDialogTitle": {
+    "description": "Media request dialog title",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "requestNoteHint": "Optional note (edition, narrator, format...)",
+  "@requestNoteHint": {
+    "description": "Media request note input hint"
+  },
+  "requestAddedToast": "Requested \"{title}\"",
+  "@requestAddedToast": {
+    "description": "Toast when request is submitted",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "requestRemovedToast": "Removed request for \"{title}\"",
+  "@requestRemovedToast": {
+    "description": "Toast when request is removed",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "requestFailedToast": "Request failed: {error}",
+  "@requestFailedToast": {
+    "description": "Toast when request fails",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "radioStartedAudioMuse": "Started radio • AudioMuse-AI",
+  "@radioStartedAudioMuse": {
+    "description": "Snackbar when AudioMuse radio starts"
+  },
+  "radioStarted": "Started radio",
+  "@radioStarted": {
+    "description": "Snackbar when radio starts"
+  },
+  "episodePlay": "Play Episode",
+  "@episodePlay": {
+    "description": "Play podcast episode button"
+  },
+
+  "menuAllowInSuggestions": "Allow in suggestions",
+  "@menuAllowInSuggestions": {
+    "description": "Remove recommendation exclusion"
+  },
+  "menuDontSuggest": "Don't suggest",
+  "@menuDontSuggest": {
+    "description": "Exclude item from suggestions"
+  },
+  "menuCouldNotUpdateRecommendations": "Could not update recommendations. Check your connection and try again.",
+  "@menuCouldNotUpdateRecommendations": {
+    "description": "Snackbar when updating recommendation exclusions fails"
+  },
+  "menuQueueNoTracksAdded": "No tracks added to queue",
+  "@menuQueueNoTracksAdded": {
+    "description": "Toast when no tracks were added to queue"
+  },
+  "menuQueueUnavailableSpokenWord": "Queue actions are unavailable during spoken-word playback",
+  "@menuQueueUnavailableSpokenWord": {
+    "description": "Toast when trying to queue music during audiobook/podcast playback"
+  },
+  "menuAddedToPlayNext": "Added to Play next",
+  "@menuAddedToPlayNext": {
+    "description": "Toast when added to play next"
+  },
+  "menuAddedToQueue": "Added to queue",
+  "@menuAddedToQueue": {
+    "description": "Toast when added to queue"
+  },
+  "menuQueueCouldNotAdd": "Could not add tracks to queue",
+  "@menuQueueCouldNotAdd": {
+    "description": "Toast when adding tracks to queue fails"
+  },
+  "menuCouldNotStartRadio": "Could not start radio",
+  "@menuCouldNotStartRadio": {
+    "description": "Toast when starting radio fails"
+  },
+  "menuStartRadio": "Start radio",
+  "@menuStartRadio": {
+    "description": "Context menu Start radio item"
+  },
+  "menuRemoveFromPlaylist": "Remove from playlist",
+  "@menuRemoveFromPlaylist": {
+    "description": "Context menu Remove from playlist item"
+  },
+  "menuRemoveFromFavorites": "Remove from Favorites",
+  "@menuRemoveFromFavorites": {
+    "description": "Context menu Remove from Favorites item"
+  },
+  "menuSavedOfflineSyncWhenConnected": "Saved offline — will sync when connected",
+  "@menuSavedOfflineSyncWhenConnected": {
+    "description": "Toast when mutation queued offline"
+  },
+  "menuRemoveDislike": "Remove dislike",
+  "@menuRemoveDislike": {
+    "description": "Remove dislike action/tooltip"
+  },
+  "menuDislike": "Dislike",
+  "@menuDislike": {
+    "description": "Dislike menu title"
+  },
+  "menuRestoreInRecommendations": "Restore in recommendations",
+  "@menuRestoreInRecommendations": {
+    "description": "Subtitle for removing dislike"
+  },
+  "menuHidesFromMixes": "Hides from mixes & recommendations",
+  "@menuHidesFromMixes": {
+    "description": "Subtitle for disliking track"
+  },
+  "menuEditPlaylist": "Edit playlist",
+  "@menuEditPlaylist": {
+    "description": "Context menu Edit playlist"
+  },
+  "menuFavoritedArtist": "Favorited Artist",
+  "@menuFavoritedArtist": {
+    "description": "Menu label when artist is favorited"
+  },
+  "menuFavoriteArtist": "Favorite Artist",
+  "@menuFavoriteArtist": {
+    "description": "Menu label to favorite artist"
+  },
+  "menuArtistExternalSubtitle": "No music in library · feeds New Releases",
+  "@menuArtistExternalSubtitle": {
+    "description": "Subtitle for external artist favorite toggle"
+  },
+  "menuArtistJellyfinSubtitle": "Synced with Jellyfin · feeds New Releases",
+  "@menuArtistJellyfinSubtitle": {
+    "description": "Subtitle for Jellyfin artist favorite toggle"
+  },
+  "menuRefreshMix": "Refresh mix",
+  "@menuRefreshMix": {
+    "description": "Refresh mix menu/tooltip label"
+  },
+  "menuWhyThisMix": "Why this mix?",
+  "@menuWhyThisMix": {
+    "description": "Why this mix menu/tooltip label"
+  },
+  "menuRemoveBookmark": "Remove bookmark",
+  "@menuRemoveBookmark": {
+    "description": "Remove whole-item bookmark"
+  },
+  "menuBookmark": "Bookmark",
+  "@menuBookmark": {
+    "description": "Add whole-item bookmark"
+  },
+  "menuMarkAsUnplayed": "Mark as unplayed",
+  "@menuMarkAsUnplayed": {
+    "description": "Mark item as unplayed"
+  },
+  "menuMarkAsPlayed": "Mark as played",
+  "@menuMarkAsPlayed": {
+    "description": "Mark item as played"
+  },
+  "menuDownloadLatestEpisode": "Download latest episode",
+  "@menuDownloadLatestEpisode": {
+    "description": "Download latest podcast episode menu item"
+  },
+  "menuUnsubscribe": "Unsubscribe",
+  "@menuUnsubscribe": {
+    "description": "Unsubscribe from podcast"
+  },
+  "menuSubscribe": "Subscribe",
+  "@menuSubscribe": {
+    "description": "Subscribe to podcast"
+  },
+  "menuSubscribed": "Subscribed",
+  "@menuSubscribed": {
+    "description": "Subscribed button label"
+  },
+  "menuRemoveFromInbox": "Remove from inbox",
+  "@menuRemoveFromInbox": {
+    "description": "Remove episode from inbox (lowercase)"
+  },
+  "menuAddToInbox": "Add to inbox",
+  "@menuAddToInbox": {
+    "description": "Add episode to inbox (lowercase)"
+  },
+  "menuGoToAlbum": "Go to album",
+  "@menuGoToAlbum": {
+    "description": "Navigate to album"
+  },
+  "menuGoToArtist": "Go to artist",
+  "@menuGoToArtist": {
+    "description": "Navigate to artist"
+  },
+  "menuGoToAuthor": "Go to author",
+  "@menuGoToAuthor": {
+    "description": "Navigate to author"
+  },
+  "menuGoToPodcast": "Go to podcast",
+  "@menuGoToPodcast": {
+    "description": "Navigate to podcast"
+  },
+  "menuShareRssLink": "Share RSS link",
+  "@menuShareRssLink": {
+    "description": "Share podcast RSS link"
+  },
+  "menuOpenInEllipsis": "Open in...",
+  "@menuOpenInEllipsis": {
+    "description": "Open in external app menu item"
+  },
+  "menuViewDetails": "View details",
+  "@menuViewDetails": {
+    "description": "View details menu item"
+  },
+  "menuUnpinFromForYou": "Unpin from For You",
+  "@menuUnpinFromForYou": {
+    "description": "Unpin tooltip"
+  },
+  "menuPinToForYou": "Pin to For You",
+  "@menuPinToForYou": {
+    "description": "Pin tooltip"
+  },
+
+  "tileRemovedFromInbox": "Removed from inbox",
+  "@tileRemovedFromInbox": {
+    "description": "Undo label when removing episode from inbox"
+  },
+  "tilePlayed": "Played",
+  "@tilePlayed": {
+    "description": "Played state / swipe label"
+  },
+  "tileUnplayed": "Unplayed",
+  "@tileUnplayed": {
+    "description": "Unplayed state / swipe label"
+  },
+  "tileAdsBlocked": "{count, plural, =1{1 ad blocked} other{{count} ads blocked}}",
+  "@tileAdsBlocked": {
+    "description": "Tooltip showing number of ads blocked in podcast episode",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "tileCheckedForAds": "Checked for ads",
+  "@tileCheckedForAds": {
+    "description": "Tooltip when episode was analyzed and 0 ads found"
+  },
+
+  "dislikesScreenTitle": "My dislikes",
+  "@dislikesScreenTitle": {
+    "description": "Dislikes screen title"
+  },
+  "dislikesEmptyScreen": "No disliked songs yet.\nTap thumbs down on any song in the player to exclude it from auto-generated mixes.",
+  "@dislikesEmptyScreen": {
+    "description": "Empty state on Dislikes screen"
+  },
+  "trackFallbackTitle": "Track ({id})",
+  "@trackFallbackTitle": {
+    "description": "Fallback track title when track metadata isn't resolved",
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+
+  "historyRefreshTooltip": "Refresh history",
+  "@historyRefreshTooltip": {
+    "description": "Refresh history tooltip"
+  },
+  "historyLoadError": "Could not load history: {error}",
+  "@historyLoadError": {
+    "description": "History load error",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "historyEmpty": "No playback history yet.",
+  "@historyEmpty": {
+    "description": "Empty history state"
+  },
+
+  "logsTitle": "App Logs",
+  "@logsTitle": {
+    "description": "App Logs screen title"
+  },
+  "logsCopied": "Copied logs to clipboard",
+  "@logsCopied": {
+    "description": "Snackbar when logs copied"
+  },
+  "logsSavedTo": "Saved logs to {path}",
+  "@logsSavedTo": {
+    "description": "Snackbar when logs saved to file",
+    "placeholders": {
+      "path": { "type": "String" }
+    }
+  },
+  "logsSaveFailed": "Failed to save logs: {error}",
+  "@logsSaveFailed": {
+    "description": "Snackbar when saving logs fails",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "logsShareSubject": "Janthina App Logs",
+  "@logsShareSubject": {
+    "description": "Share sheet subject for logs"
+  },
+  "logsShareFailed": "Failed to share logs: {error}",
+  "@logsShareFailed": {
+    "description": "Snackbar when sharing logs fails",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "logsCleared": "Logs cleared",
+  "@logsCleared": {
+    "description": "Snackbar when logs cleared"
+  },
+  "logsSaveTooltip": "Save log file",
+  "@logsSaveTooltip": {
+    "description": "Save log file tooltip"
+  },
+  "logsClearTooltip": "Clear logs",
+  "@logsClearTooltip": {
+    "description": "Clear logs tooltip"
+  },
+  "logsJumpToBottomTooltip": "Jump to bottom",
+  "@logsJumpToBottomTooltip": {
+    "description": "Jump to bottom FAB tooltip"
+  },
+  "logsFilterHint": "Filter logs…",
+  "@logsFilterHint": {
+    "description": "Logs filter search hint"
+  },
+  "logsClearFilterTooltip": "Clear filter",
+  "@logsClearFilterTooltip": {
+    "description": "Clear filter icon tooltip"
+  },
+  "logsCategoryErrors": "Errors",
+  "@logsCategoryErrors": {
+    "description": "Logs errors chip"
+  },
+  "logsCategoryCast": "Cast",
+  "@logsCategoryCast": {
+    "description": "Logs cast chip"
+  },
+  "logsCategoryPlayback": "Playback",
+  "@logsCategoryPlayback": {
+    "description": "Logs playback chip"
+  },
+  "logsEmpty": "No log entries",
+  "@logsEmpty": {
+    "description": "Empty logs state"
+  },
+
+  "requestsTitle": "Media Requests",
+  "@requestsTitle": {
+    "description": "Media Requests screen title"
+  },
+  "requestsNew": "New Request",
+  "@requestsNew": {
+    "description": "New Request dialog title"
+  },
+  "requestsEdit": "Edit Request",
+  "@requestsEdit": {
+    "description": "Edit Request dialog title"
+  },
+  "requestsTitleRequired": "Title *",
+  "@requestsTitleRequired": {
+    "description": "Required title field label"
+  },
+  "requestsArtistLabel": "Artist",
+  "@requestsArtistLabel": {
+    "description": "Artist field label"
+  },
+  "requestsAlbumLabel": "Album",
+  "@requestsAlbumLabel": {
+    "description": "Album field label"
+  },
+  "requestsNotesLabel": "Notes (edition, quality, etc.)",
+  "@requestsNotesLabel": {
+    "description": "Notes field label"
+  },
+  "requestsRefreshTooltip": "Refresh requests",
+  "@requestsRefreshTooltip": {
+    "description": "Refresh requests tooltip"
+  },
+  "requestsPending": "Pending",
+  "@requestsPending": {
+    "description": "Pending request status"
+  },
+  "requestsFulfilled": "Fulfilled",
+  "@requestsFulfilled": {
+    "description": "Fulfilled request status"
+  },
+  "requestsApproved": "Approved",
+  "@requestsApproved": {
+    "description": "Approved request status"
+  },
+  "requestsAvailable": "Available",
+  "@requestsAvailable": {
+    "description": "Available request status"
+  },
+  "requestsLoadError": "Error loading requests: {error}",
+  "@requestsLoadError": {
+    "description": "Error loading requests",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "requestsEmptyAll": "No requests yet.\nTap + Request or request unowned music in Search.",
+  "@requestsEmptyAll": {
+    "description": "Empty requests screen message"
+  },
+  "requestsEmptyFiltered": "No {filter} requests.",
+  "@requestsEmptyFiltered": {
+    "description": "Empty filtered requests message",
+    "placeholders": {
+      "filter": { "type": "String" }
+    }
+  },
+
+  "settingsLibraryCacheSynced": "Library cache synced!",
+  "@settingsLibraryCacheSynced": {
+    "description": "Snackbar after syncing local library cache"
+  },
+  "settingsSyncFailed": "Sync failed: {error}",
+  "@settingsSyncFailed": {
+    "description": "Snackbar when library cache sync fails",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "settingsBadgeThisDevice": "This device",
+  "@settingsBadgeThisDevice": {
+    "description": "Device-local settings badge"
+  },
+  "settingsBadgeSynced": "Synced",
+  "@settingsBadgeSynced": {
+    "description": "Synced settings badge"
+  },
+  "settingsBadgeMixed": "Mixed",
+  "@settingsBadgeMixed": {
+    "description": "Mixed device-local and synced settings badge"
+  },
+  "settingsAppearance": "Appearance",
+  "@settingsAppearance": {
+    "description": "Appearance settings title"
+  },
+  "settingsMaterialYouSuffix": " • Material You",
+  "@settingsMaterialYouSuffix": {
+    "description": "Appearance subtitle suffix when Material You is on"
+  },
+  "settingsBrandThemeSuffix": " • Janthina Brand",
+  "@settingsBrandThemeSuffix": {
+    "description": "Appearance subtitle suffix when using Janthina Brand theme"
+  },
+  "settingsContentLibraries": "Content & Libraries",
+  "@settingsContentLibraries": {
+    "description": "Content & Libraries settings title"
+  },
+  "settingsAudioStreaming": "Audio & Streaming",
+  "@settingsAudioStreaming": {
+    "description": "Audio & Streaming settings title"
+  },
+  "settingsAudioSubtitle": "{quality} • ReplayGain {replayGainState}",
+  "@settingsAudioSubtitle": {
+    "description": "Audio & Streaming summary subtitle",
+    "placeholders": {
+      "quality": { "type": "String" },
+      "replayGainState": { "type": "String" }
+    }
+  },
+  "settingsStateOn": "on",
+  "@settingsStateOn": {
+    "description": "Lowercase on state"
+  },
+  "settingsStateOff": "off",
+  "@settingsStateOff": {
+    "description": "Lowercase off state"
+  },
+  "settingsDownloadsOffline": "Downloads & Offline",
+  "@settingsDownloadsOffline": {
+    "description": "Downloads & Offline settings title"
+  },
+  "settingsDownloadsSummary": "{offlinePrefix}{count, plural, =1{1 file} other{{count} files}} ({size})",
+  "@settingsDownloadsSummary": {
+    "description": "Downloads & Offline summary subtitle",
+    "placeholders": {
+      "offlinePrefix": { "type": "String" },
+      "count": { "type": "int" },
+      "size": { "type": "String" }
+    }
+  },
+  "settingsOfflineModePrefix": "Offline Mode • ",
+  "@settingsOfflineModePrefix": {
+    "description": "Offline mode prefix in Downloads summary"
+  },
+  "settingsPodcastsAdSkipping": "Podcasts & Ad Skipping",
+  "@settingsPodcastsAdSkipping": {
+    "description": "Podcasts & Ad Skipping settings title"
+  },
+  "settingsHiddenInContent": "Hidden in Content & Libraries",
+  "@settingsHiddenInContent": {
+    "description": "Subtitle when podcasts are hidden"
+  },
+  "settingsPodcastsSummaryAndroid": "{count, plural, =1{1 show} other{{count} shows}} • Ad Skip {adSkipState}",
+  "@settingsPodcastsSummaryAndroid": {
+    "description": "Podcasts summary on Android",
+    "placeholders": {
+      "count": { "type": "int" },
+      "adSkipState": { "type": "String" }
+    }
+  },
+  "settingsShowsCount": "{count, plural, =1{1 show} other{{count} shows}}",
+  "@settingsShowsCount": {
+    "description": "Podcast show count",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "settingsPrivacyLookups": "Privacy & External Lookups",
+  "@settingsPrivacyLookups": {
+    "description": "Privacy & External Lookups settings title"
+  },
+  "settingsPrivacyBoth": "Lyrics & discovery enabled",
+  "@settingsPrivacyBoth": {
+    "description": "Privacy summary when both external lookups are enabled"
+  },
+  "settingsPrivacySelfHosted": "Self-hosted only",
+  "@settingsPrivacySelfHosted": {
+    "description": "Privacy summary when all external lookups are disabled"
+  },
+  "settingsPrivacyLyricsOnly": "Online lyrics only",
+  "@settingsPrivacyLyricsOnly": {
+    "description": "Privacy summary when only online lyrics are enabled"
+  },
+  "settingsPrivacyDiscoveryOnly": "Music discovery only",
+  "@settingsPrivacyDiscoveryOnly": {
+    "description": "Privacy summary when only music discovery is enabled"
+  },
+  "settingsCompanionPluginTitle": "Companion Plugin & Recommendations",
+  "@settingsCompanionPluginTitle": {
+    "description": "Companion plugin settings hub title"
+  },
+  "settingsPluginConnected": "v{version} connected",
+  "@settingsPluginConnected": {
+    "description": "Companion plugin connected subtitle",
+    "placeholders": {
+      "version": { "type": "String" }
+    }
+  },
+  "settingsPluginNotDetected": "Not detected (optional)",
+  "@settingsPluginNotDetected": {
+    "description": "Companion plugin not detected label"
+  },
+  "settingsSectionLibraryCache": "Library Cache",
+  "@settingsSectionLibraryCache": {
+    "description": "Library Cache settings section"
+  },
+  "settingsRefreshSqliteCache": "Refresh local SQLite cache",
+  "@settingsRefreshSqliteCache": {
+    "description": "Refresh SQLite cache title"
+  },
+  "settingsRefreshSqliteCacheSubtitle": "Rebuild local library mirror from Jellyfin",
+  "@settingsRefreshSqliteCacheSubtitle": {
+    "description": "Refresh SQLite cache subtitle"
+  },
+  "settingsSectionAboutSupport": "About & Support",
+  "@settingsSectionAboutSupport": {
+    "description": "About & Support settings section"
+  },
+  "settingsAboutSubtitle": "Open-source Jellyfin music, books & podcasts",
+  "@settingsAboutSubtitle": {
+    "description": "About Janthina subtitle"
+  },
+  "settingsCopyPluginRepoUrl": "Copy Companion Plugin Repo URL",
+  "@settingsCopyPluginRepoUrl": {
+    "description": "Copy companion plugin repo URL title"
+  },
+  "settingsPluginRepoCopied": "Plugin repository URL copied",
+  "@settingsPluginRepoCopied": {
+    "description": "Snackbar when plugin repo URL is copied"
+  },
+  "settingsSourceCodeGitHub": "Source code on GitHub",
+  "@settingsSourceCodeGitHub": {
+    "description": "GitHub source code title"
+  },
+  "settingsReportIssue": "Report an issue",
+  "@settingsReportIssue": {
+    "description": "Report issue title"
+  },
+  "settingsOpenGitHubIssues": "Open GitHub Issues",
+  "@settingsOpenGitHubIssues": {
+    "description": "Report issue subtitle"
+  },
+  "settingsAppLogsSubtitle": "View, copy, or share diagnostic logs",
+  "@settingsAppLogsSubtitle": {
+    "description": "App logs settings subtitle"
+  },
+
+  "settingsThemeModeSection": "Theme Mode • This device",
+  "@settingsThemeModeSection": {
+    "description": "Theme Mode section header"
+  },
+  "settingsThemeSystem": "System",
+  "@settingsThemeSystem": {
+    "description": "System theme segment"
+  },
+  "settingsThemeLight": "Light",
+  "@settingsThemeLight": {
+    "description": "Light theme segment"
+  },
+  "settingsThemeDark": "Dark",
+  "@settingsThemeDark": {
+    "description": "Dark theme segment"
+  },
+  "settingsMaterialYouTitle": "Material You dynamic colors",
+  "@settingsMaterialYouTitle": {
+    "description": "Material You toggle title"
+  },
+  "settingsMaterialYouSubtitle": "Use Android wallpaper colors instead of Janthina violet & blue",
+  "@settingsMaterialYouSubtitle": {
+    "description": "Material You toggle subtitle"
+  },
+  "settingsLiquidGlassTitle": "Liquid Glass chrome (experimental)",
+  "@settingsLiquidGlassTitle": {
+    "description": "Liquid Glass toggle title"
+  },
+  "settingsLiquidGlassSubtitle": "Frosted translucent mini-player, nav bar, and filter pills",
+  "@settingsLiquidGlassSubtitle": {
+    "description": "Liquid Glass toggle subtitle"
+  },
+
+  "settingsSectionPlayback": "Playback",
+  "@settingsSectionPlayback": {
+    "description": "Playback settings section"
+  },
+  "settingsStreamingQuality": "Streaming Quality",
+  "@settingsStreamingQuality": {
+    "description": "Streaming Quality title"
+  },
+  "settingsStreamingQualitySubtitle": "{quality} • This device",
+  "@settingsStreamingQualitySubtitle": {
+    "description": "Streaming quality subtitle",
+    "placeholders": {
+      "quality": { "type": "String" }
+    }
+  },
+  "settingsReplayGainTitle": "ReplayGain Normalization",
+  "@settingsReplayGainTitle": {
+    "description": "ReplayGain toggle title"
+  },
+  "settingsReplayGainSubtitle": "Balance volume across tracks using Jellyfin gain tags • This device",
+  "@settingsReplayGainSubtitle": {
+    "description": "ReplayGain toggle subtitle"
+  },
+  "settingsAutoRewindTitle": "Auto-rewind on resume",
+  "@settingsAutoRewindTitle": {
+    "description": "Auto-rewind setting title"
+  },
+  "settingsAutoRewindOffSynced": "Off • Synced",
+  "@settingsAutoRewindOffSynced": {
+    "description": "Auto-rewind subtitle when off"
+  },
+  "settingsAutoRewindSecondsSynced": "Rewind {seconds}s for Audiobooks & Podcasts • Synced",
+  "@settingsAutoRewindSecondsSynced": {
+    "description": "Auto-rewind subtitle when enabled",
+    "placeholders": {
+      "seconds": { "type": "int" }
+    }
+  },
+  "settingsSecondsCount": "{count, plural, =1{1 second} other{{count} seconds}}",
+  "@settingsSecondsCount": {
+    "description": "Seconds option label",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
+  "settingsOfflineModeTitle": "Offline Mode",
+  "@settingsOfflineModeTitle": {
+    "description": "Offline Mode title"
+  },
+  "settingsOfflineModeSubtitle": "Prioritize downloaded media and reduce network calls",
+  "@settingsOfflineModeSubtitle": {
+    "description": "Offline Mode subtitle"
+  },
+  "settingsSmartDownloadsTitle": "Smart Downloads",
+  "@settingsSmartDownloadsTitle": {
+    "description": "Smart Downloads toggle title"
+  },
+  "settingsSmartDownloadsSubtitle": "Auto-download favorites & quick picks",
+  "@settingsSmartDownloadsSubtitle": {
+    "description": "Smart Downloads toggle subtitle"
+  },
+  "settingsAutoDownloadInboxTitle": "Auto-download inbox podcast episodes",
+  "@settingsAutoDownloadInboxTitle": {
+    "description": "Auto-download inbox episodes title"
+  },
+  "settingsAutoDownloadInboxSubtitle": "Automatically download all episodes in your podcast inbox",
+  "@settingsAutoDownloadInboxSubtitle": {
+    "description": "Auto-download inbox episodes subtitle"
+  },
+  "settingsRunSmartDownloads": "Run smart downloads now",
+  "@settingsRunSmartDownloads": {
+    "description": "Run smart downloads button title"
+  },
+  "settingsRunSmartDownloadsRunning": "Downloading recommended tracks & podcasts...",
+  "@settingsRunSmartDownloadsRunning": {
+    "description": "Run smart downloads active subtitle"
+  },
+  "settingsRunSmartDownloadsIdle": "Cache favorites, quick picks & subscribed podcasts",
+  "@settingsRunSmartDownloadsIdle": {
+    "description": "Run smart downloads idle subtitle"
+  },
+  "settingsSmartDownloadsCached": "Smart downloads cached {count, plural, =1{1 item} other{{count} items}}",
+  "@settingsSmartDownloadsCached": {
+    "description": "Snackbar after smart downloads complete",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "settingsSmartDownloadsUpToDate": "Smart downloads up to date",
+  "@settingsSmartDownloadsUpToDate": {
+    "description": "Snackbar when smart downloads added 0 items"
+  },
+  "settingsStorageCapTitle": "Smart Download Storage Cap",
+  "@settingsStorageCapTitle": {
+    "description": "Storage cap title"
+  },
+  "settingsStorageCapUnlimited": "Unlimited",
+  "@settingsStorageCapUnlimited": {
+    "description": "Unlimited storage cap"
+  },
+  "settingsStorageCapUsed": "{gb} GB ({used} used)",
+  "@settingsStorageCapUsed": {
+    "description": "Storage cap subtitle with used size",
+    "placeholders": {
+      "gb": { "type": "String" },
+      "used": { "type": "String" }
+    }
+  },
+  "settingsStorageCapGb": "{gb} GB",
+  "@settingsStorageCapGb": {
+    "description": "Storage cap option label",
+    "placeholders": {
+      "gb": { "type": "int" }
+    }
+  },
+  "settingsAutoDeletePlayedTitle": "Auto-delete played podcasts",
+  "@settingsAutoDeletePlayedTitle": {
+    "description": "Auto-delete played podcasts title"
+  },
+  "settingsAutoDeletePlayedSubtitle": "Free space after finishing a downloaded episode • Synced",
+  "@settingsAutoDeletePlayedSubtitle": {
+    "description": "Auto-delete played podcasts subtitle"
+  },
+  "settingsClearAllDownloads": "Clear all downloads",
+  "@settingsClearAllDownloads": {
+    "description": "Clear all downloads title"
+  },
+  "settingsClearAllDownloadsSubtitle": "{count, plural, =1{1 file} other{{count} files}} • {size}",
+  "@settingsClearAllDownloadsSubtitle": {
+    "description": "Clear all downloads subtitle",
+    "placeholders": {
+      "count": { "type": "int" },
+      "size": { "type": "String" }
+    }
+  },
+  "settingsNoDownloadsToClear": "No downloaded files to clear",
+  "@settingsNoDownloadsToClear": {
+    "description": "Snackbar when no downloaded files exist"
+  },
+  "settingsClearDownloadsDialogTitle": "Clear all downloads?",
+  "@settingsClearDownloadsDialogTitle": {
+    "description": "Confirmation dialog title"
+  },
+  "settingsClearDownloadsDialogBody": "This will remove {count, plural, =1{1 downloaded file} other{{count} downloaded files}} ({size}) from this device.",
+  "@settingsClearDownloadsDialogBody": {
+    "description": "Confirmation dialog body",
+    "placeholders": {
+      "count": { "type": "int" },
+      "size": { "type": "String" }
+    }
+  },
+  "settingsClearedDownloads": "Cleared downloaded files",
+  "@settingsClearedDownloads": {
+    "description": "Snackbar after clearing downloads"
+  },
+
+  "settingsSmartAdSkipSection": "Smart Podcast Ad Skipping",
+  "@settingsSmartAdSkipSection": {
+    "description": "Smart Podcast Ad Skipping section"
+  },
+  "settingsSmartAdSkipSectionPixel": "Smart Podcast Ad Skipping (Pixel AI)",
+  "@settingsSmartAdSkipSectionPixel": {
+    "description": "Smart Podcast Ad Skipping Android section"
+  },
+  "settingsAndroidOnlyTitle": "Android only for now",
+  "@settingsAndroidOnlyTitle": {
+    "description": "iOS ad skip notice title"
+  },
+  "settingsAndroidOnlyBody": "On-device podcast ad skipping currently uses Android AICore and local audio fingerprints. iOS support is on the roadmap.",
+  "@settingsAndroidOnlyBody": {
+    "description": "iOS ad skip notice subtitle"
+  },
+  "settingsSmartAdSkipSubtitle": "Non-destructively skip intros, recycled ads, and sponsor reads on-device",
+  "@settingsSmartAdSkipSubtitle": {
+    "description": "Smart ad skip toggle subtitle"
+  },
+  "settingsAnalyzeChargingOnlyTitle": "Analyze only while charging",
+  "@settingsAnalyzeChargingOnlyTitle": {
+    "description": "Charging only toggle title"
+  },
+  "settingsAnalyzeChargingOnlySubtitle": "Run background WorkManager audio analysis when plugged in",
+  "@settingsAnalyzeChargingOnlySubtitle": {
+    "description": "Charging only toggle subtitle"
+  },
+  "settingsAiCoreTitle": "Gemini Nano (Android AICore)",
+  "@settingsAiCoreTitle": {
+    "description": "Gemini Nano tile title"
+  },
+  "settingsAiCoreAvailable": "Ready on Tensor NPU — tap to run a quick test",
+  "@settingsAiCoreAvailable": {
+    "description": "AICore available status"
+  },
+  "settingsAiCoreDownloadable": "Downloadable — tap to download via AICore",
+  "@settingsAiCoreDownloadable": {
+    "description": "AICore downloadable status"
+  },
+  "settingsAiCoreDownloading": "Downloading Gemini Nano model...",
+  "@settingsAiCoreDownloading": {
+    "description": "AICore downloading status"
+  },
+  "settingsAiCoreChecking": "Checking Android AICore...",
+  "@settingsAiCoreChecking": {
+    "description": "AICore checking status"
+  },
+  "settingsAiCoreError": "AICore error: {detail}",
+  "@settingsAiCoreError": {
+    "description": "AICore error status",
+    "placeholders": {
+      "detail": { "type": "String" }
+    }
+  },
+  "settingsAiCoreUnavailable": "Unavailable — using local fingerprints & heuristics",
+  "@settingsAiCoreUnavailable": {
+    "description": "AICore unavailable status"
+  },
+  "settingsAiCoreTestOk": "Gemini Nano OK ({result})",
+  "@settingsAiCoreTestOk": {
+    "description": "Gemini Nano test success snackbar",
+    "placeholders": {
+      "result": { "type": "String" }
+    }
+  },
+  "settingsAiCoreTestFailed": "Gemini Nano test failed: {error}",
+  "@settingsAiCoreTestFailed": {
+    "description": "Gemini Nano test failure snackbar",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "settingsAiCoreDownloaded": "Gemini Nano downloaded",
+  "@settingsAiCoreDownloaded": {
+    "description": "AICore download success snackbar"
+  },
+  "settingsAiCoreDownloadFailed": "AICore download failed",
+  "@settingsAiCoreDownloadFailed": {
+    "description": "AICore download failure snackbar"
+  },
+  "settingsResetAdDataTitle": "Reset learned ad data",
+  "@settingsResetAdDataTitle": {
+    "description": "Reset ad data title"
+  },
+  "settingsResetAdDataSubtitle": "Clear detected ad segments, few-shot examples, fingerprints, and show priors",
+  "@settingsResetAdDataSubtitle": {
+    "description": "Reset ad data subtitle"
+  },
+  "settingsResetAdDataDialogTitle": "Reset learned ad data?",
+  "@settingsResetAdDataDialogTitle": {
+    "description": "Reset ad data confirmation title"
+  },
+  "settingsResetAdDataDialogBody": "This removes all locally learned ad fingerprints and per-show examples.",
+  "@settingsResetAdDataDialogBody": {
+    "description": "Reset ad data confirmation body"
+  },
+  "settingsResetAdDataCleared": "Learned ad data cleared",
+  "@settingsResetAdDataCleared": {
+    "description": "Snackbar after clearing learned ad data"
+  },
+  "settingsOpmlSection": "OPML Import / Export",
+  "@settingsOpmlSection": {
+    "description": "OPML section header"
+  },
+  "settingsExportOpmlTitle": "Export OPML to clipboard",
+  "@settingsExportOpmlTitle": {
+    "description": "Export OPML title"
+  },
+  "settingsExportOpmlSubtitle": "{count, plural, =1{1 subscribed podcast} other{{count} subscribed podcasts}}",
+  "@settingsExportOpmlSubtitle": {
+    "description": "Export OPML subtitle",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "settingsOpmlCopied": "OPML copied to clipboard",
+  "@settingsOpmlCopied": {
+    "description": "Snackbar when OPML copied"
+  },
+  "settingsImportOpmlTitle": "Import OPML from clipboard",
+  "@settingsImportOpmlTitle": {
+    "description": "Import OPML title"
+  },
+  "settingsImportOpmlSubtitle": "Subscribe to all RSS feeds in copied OPML XML",
+  "@settingsImportOpmlSubtitle": {
+    "description": "Import OPML subtitle"
+  },
+  "settingsOpmlImported": "Imported {count, plural, =1{1 podcast} other{{count} podcasts}}",
+  "@settingsOpmlImported": {
+    "description": "Snackbar after importing OPML",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "settingsOpmlImportFailed": "OPML import failed: {error}",
+  "@settingsOpmlImportFailed": {
+    "description": "Snackbar when OPML import fails",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+
+  "settingsCompanionPageTitle": "Companion Plugin & Mixes",
+  "@settingsCompanionPageTitle": {
+    "description": "Companion plugin settings page title"
+  },
+  "settingsChristmasWindowTitle": "Christmas Mix Window",
+  "@settingsChristmasWindowTitle": {
+    "description": "Christmas Mix Window dialog & tile title"
+  },
+  "settingsChristmasWindowNote": "Both dates are included. The window can cross New Year.",
+  "@settingsChristmasWindowNote": {
+    "description": "Christmas Mix Window helper note"
+  },
+  "settingsMonthDayField": "{label} (MM/DD)",
+  "@settingsMonthDayField": {
+    "description": "Month/day input label",
+    "placeholders": {
+      "label": { "type": "String" }
+    }
+  },
+  "settingsMonthDayStart": "Start",
+  "@settingsMonthDayStart": {
+    "description": "Start date label"
+  },
+  "settingsMonthDayEnd": "End",
+  "@settingsMonthDayEnd": {
+    "description": "End date label"
+  },
+  "settingsInvalidMonthDay": "Enter a valid month/day",
+  "@settingsInvalidMonthDay": {
+    "description": "Validation message for MM/DD field"
+  },
+  "settingsPluginNotDetectedToast": "Janthina plugin not detected",
+  "@settingsPluginNotDetectedToast": {
+    "description": "Snackbar when plugin capabilities probe returns null"
+  },
+  "settingsPluginSyncedToast": "Companion plugin synced!",
+  "@settingsPluginSyncedToast": {
+    "description": "Snackbar after manual plugin sync"
+  },
+  "settingsPluginSyncFailed": "Plugin sync failed: {error}",
+  "@settingsPluginSyncFailed": {
+    "description": "Snackbar when manual plugin sync fails",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "settingsRecommendationsSection": "Recommendations & Seasonality • Synced",
+  "@settingsRecommendationsSection": {
+    "description": "Recommendations & Seasonality section"
+  },
+  "settingsKidsQuotaTitle": "Kids Speed Dial Quota",
+  "@settingsKidsQuotaTitle": {
+    "description": "Kids Speed Dial quota tile title"
+  },
+  "settingsKidsQuotaSubtitle": "{count, plural, =1{1 tile max on Speed Dial} other{{count} tiles max on Speed Dial}}",
+  "@settingsKidsQuotaSubtitle": {
+    "description": "Kids Speed Dial quota subtitle",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "settingsCompanionSection": "Companion Plugin",
+  "@settingsCompanionSection": {
+    "description": "Companion Plugin section header"
+  },
+  "settingsPluginVersionConnected": "Janthina Plugin v{version} connected",
+  "@settingsPluginVersionConnected": {
+    "description": "Connected plugin title with version",
+    "placeholders": {
+      "version": { "type": "String" }
+    }
+  },
+  "settingsInstallPluginHint": "Install Jellyfin.Plugin.Janthina on your server for sync & mixes",
+  "@settingsInstallPluginHint": {
+    "description": "Subtitle when plugin is not detected"
+  },
+  "settingsRecheckPluginTooltip": "Re-check plugin",
+  "@settingsRecheckPluginTooltip": {
+    "description": "Re-check plugin tooltip"
+  },
+  "settingsUnlockPluginTitle": "Unlock optional server features",
+  "@settingsUnlockPluginTitle": {
+    "description": "Plugin promo card title"
+  },
+  "settingsUnlockPluginBody": "Add the Janthina plugin repository in Jellyfin Dashboard → Plugins → Repositories to enable cross-device podcast & preference sync, smart mixes, AudioMuse-AI, and media requests.",
+  "@settingsUnlockPluginBody": {
+    "description": "Plugin promo card body"
+  },
+  "settingsCopyPluginRepoButton": "Copy Plugin Repository URL",
+  "@settingsCopyPluginRepoButton": {
+    "description": "Button to copy plugin repository URL"
+  },
+  "settingsSyncPodcastsPrefsNow": "Sync podcasts & preferences now",
+  "@settingsSyncPodcastsPrefsNow": {
+    "description": "Manual plugin sync tile"
+  },
+  "settingsMediaRequestsTile": "Media requests",
+  "@settingsMediaRequestsTile": {
+    "description": "Media requests tile in companion plugin settings"
+  },
+  "settingsMediaRequestsSubtitle": "View, edit, or sync requested items",
+  "@settingsMediaRequestsSubtitle": {
+    "description": "Media requests tile subtitle"
+  },
+  "settingsServerPluginSettingsTile": "Server plugin settings",
+  "@settingsServerPluginSettingsTile": {
+    "description": "Admin plugin settings tile"
+  },
+  "settingsServerPluginSettingsSubtitle": "Admin only • Feature flags, genres & AudioMuse URL",
+  "@settingsServerPluginSettingsSubtitle": {
+    "description": "Admin plugin settings tile subtitle"
+  },
+
+  "settingsContentMinOneError": "At least one media type must stay enabled",
+  "@settingsContentMinOneError": {
+    "description": "Snackbar when user tries to disable the last media type"
+  },
+  "settingsVisibleMediaTypes": "Visible Media Types • Synced",
+  "@settingsVisibleMediaTypes": {
+    "description": "Visible Media Types section header"
+  },
+  "settingsVisibleMediaTypesNote": "Hide Home carousels, filter chips, and Library tabs you do not use.",
+  "@settingsVisibleMediaTypesNote": {
+    "description": "Visible Media Types helper text"
+  },
+  "settingsMusicSubtitle": "Songs, albums, artists, playlists & mixes",
+  "@settingsMusicSubtitle": {
+    "description": "Music toggle subtitle"
+  },
+  "settingsAudiobooksSubtitle": "Books, authors, chapters & bookmarks",
+  "@settingsAudiobooksSubtitle": {
+    "description": "Audiobooks toggle subtitle"
+  },
+  "settingsPodcastsSubtitle": "RSS subscriptions, inbox & episodes",
+  "@settingsPodcastsSubtitle": {
+    "description": "Podcasts toggle subtitle"
+  },
+
+  "settingsZeroAnalytics": "Zero Analytics",
+  "@settingsZeroAnalytics": {
+    "description": "Zero Analytics section"
+  },
+  "settingsNoTrackingTitle": "No tracking or telemetry",
+  "@settingsNoTrackingTitle": {
+    "description": "Zero tracking card title"
+  },
+  "settingsNoTrackingBody": "Janthina never collects analytics, crash telemetry, or listening history outside your own Jellyfin server.",
+  "@settingsNoTrackingBody": {
+    "description": "Zero tracking card subtitle"
+  },
+  "settingsThirdPartyLookups": "Optional Third-Party Lookups • Synced",
+  "@settingsThirdPartyLookups": {
+    "description": "Optional Third-Party Lookups section"
+  },
+  "settingsOnlineLyricsTitle": "Online lyrics fallback (LRCLIB)",
+  "@settingsOnlineLyricsTitle": {
+    "description": "Online lyrics toggle title"
+  },
+  "settingsOnlineLyricsSubtitle": "When off, only lyrics embedded or provided by Jellyfin are used",
+  "@settingsOnlineLyricsSubtitle": {
+    "description": "Online lyrics toggle subtitle"
+  },
+  "settingsDiscoveryTitle": "Music discovery & previews",
+  "@settingsDiscoveryTitle": {
+    "description": "Music discovery toggle title"
+  },
+  "settingsDiscoverySubtitle": "Uses Deezer, iTunes, and MusicBrainz for 30s previews, new releases, related artists, and concerts",
+  "@settingsDiscoverySubtitle": {
+    "description": "Music discovery toggle subtitle"
+  },
+  "settingsRestoreLookupsTitle": "Restore default lookups",
+  "@settingsRestoreLookupsTitle": {
+    "description": "Restore lookups tile title"
+  },
+  "settingsStrictSelfHostedTitle": "Enable Strict Self-Hosted Mode",
+  "@settingsStrictSelfHostedTitle": {
+    "description": "Strict self-hosted mode tile title"
+  },
+  "settingsRestoreLookupsSubtitle": "Re-enable optional LRCLIB lyrics and discovery previews",
+  "@settingsRestoreLookupsSubtitle": {
+    "description": "Restore lookups tile subtitle"
+  },
+  "settingsStrictSelfHostedSubtitle": "Disable all external lyrics and music discovery API calls",
+  "@settingsStrictSelfHostedSubtitle": {
+    "description": "Strict self-hosted mode tile subtitle"
+  },
+
+  "settingsAdminTitle": "Server Plugin Settings",
+  "@settingsAdminTitle": {
+    "description": "Admin plugin config screen title"
+  },
+  "settingsAdminAccessRequired": "Admin access required (or plugin needs updating to latest build).",
+  "@settingsAdminAccessRequired": {
+    "description": "Admin config error message"
+  },
+  "settingsAdminSaved": "Server plugin settings saved!",
+  "@settingsAdminSaved": {
+    "description": "Admin config saved snackbar"
+  },
+  "settingsAdminSaveFailed": "Failed to save plugin settings",
+  "@settingsAdminSaveFailed": {
+    "description": "Admin config save failure snackbar"
+  },
+  "settingsAdminPodcastSync": "Podcast sync",
+  "@settingsAdminPodcastSync": {
+    "description": "Admin podcast sync switch"
+  },
+  "settingsAdminSmartMixes": "Smart mixes & recommendations",
+  "@settingsAdminSmartMixes": {
+    "description": "Admin smart mixes switch"
+  },
+  "settingsAdminPrefsSync": "Preferences sync",
+  "@settingsAdminPrefsSync": {
+    "description": "Admin preferences sync switch"
+  },
+  "settingsAdminMediaRequests": "Media requests",
+  "@settingsAdminMediaRequests": {
+    "description": "Admin media requests switch"
+  },
+  "settingsAdminAudioMuseUrl": "AudioMuse-AI URL (optional)",
+  "@settingsAdminAudioMuseUrl": {
+    "description": "Admin AudioMuse URL field"
+  },
+  "settingsAdminChristmasGenres": "Christmas genres (comma-separated)",
+  "@settingsAdminChristmasGenres": {
+    "description": "Admin Christmas genres field"
+  },
+  "settingsAdminKidsGenres": "Kids genres (comma-separated)",
+  "@settingsAdminKidsGenres": {
+    "description": "Admin Kids genres field"
+  },
+  "settingsAdminSoundtrackGenres": "Soundtrack genres (comma-separated)",
+  "@settingsAdminSoundtrackGenres": {
+    "description": "Admin Soundtrack genres field"
+  },
+
+  "homeNoMusicYet": "No music tracks available yet",
+  "@homeNoMusicYet": {
+    "description": "Toast when Shuffle All has no music tracks"
+  },
+  "homeNoAlbumsYet": "No albums available yet",
+  "@homeNoAlbumsYet": {
+    "description": "Toast when Random Album has no albums"
+  },
+  "homeCouldNotLoadAlbumTracks": "Could not load tracks for \"{title}\"",
+  "@homeCouldNotLoadAlbumTracks": {
+    "description": "Toast when Random Album fails to load tracks",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "homePlayingAlbum": "Playing \"{title}\"",
+  "@homePlayingAlbum": {
+    "description": "Toast when Random Album starts playing",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "homeCouldNotLoadFeed": "Could not load home feed: {error}",
+  "@homeCouldNotLoadFeed": {
+    "description": "Home feed error message",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "homeMoodEnergize": "Energize",
+  "@homeMoodEnergize": {
+    "description": "Energize mood chip"
+  },
+  "homeMoodChill": "Chill",
+  "@homeMoodChill": {
+    "description": "Chill mood chip"
+  },
+  "homeMoodFocus": "Focus",
+  "@homeMoodFocus": {
+    "description": "Focus mood chip"
+  },
+  "homeMoodWorkout": "Workout",
+  "@homeMoodWorkout": {
+    "description": "Workout mood chip"
+  },
+  "homeMoodSad": "Sad",
+  "@homeMoodSad": {
+    "description": "Sad mood chip"
+  },
+  "homeMoodKids": "Kids",
+  "@homeMoodKids": {
+    "description": "Kids mood chip"
+  },
+  "homeMoodChristmas": "Christmas",
+  "@homeMoodChristmas": {
+    "description": "Christmas mood chip"
+  },
+  "homeShuffleAll": "Shuffle All",
+  "@homeShuffleAll": {
+    "description": "Shuffle All quick launch card"
+  },
+  "homeRandomAlbum": "Random Album",
+  "@homeRandomAlbum": {
+    "description": "Random Album quick launch card"
+  },
+  "homeClearMoodTooltip": "Clear mood",
+  "@homeClearMoodTooltip": {
+    "description": "Clear mood button tooltip"
+  },
+  "homeForYou": "For You",
+  "@homeForYou": {
+    "description": "For You section title"
+  },
+  "homeWhyThese": "Why these?",
+  "@homeWhyThese": {
+    "description": "For You inspector button label"
+  },
+  "homeRecentMusicAdditions": "Recent music additions",
+  "@homeRecentMusicAdditions": {
+    "description": "Recent music additions carousel title"
+  },
+  "homeContinueListening": "Continue listening",
+  "@homeContinueListening": {
+    "description": "Continue listening section title"
+  },
+  "homeBrowseAudiobooks": "Browse audiobooks",
+  "@homeBrowseAudiobooks": {
+    "description": "Browse audiobooks carousel title"
+  },
+  "homeYourShows": "Your shows",
+  "@homeYourShows": {
+    "description": "Your shows carousel title"
+  },
+  "homePodcastInbox": "Podcast inbox",
+  "@homePodcastInbox": {
+    "description": "Podcast inbox section title"
+  },
+  "homeDownloadingAnalyzingInbox": "Downloading & analyzing inbox episodes...",
+  "@homeDownloadingAnalyzingInbox": {
+    "description": "Toast when manual inbox download & analyze starts"
+  },
+  "homeAnalyzingButton": "Analyzing...",
+  "@homeAnalyzingButton": {
+    "description": "Inbox analyze button active label"
+  },
+  "homeDownloadAnalyzeButton": "Download & Analyze",
+  "@homeDownloadAnalyzeButton": {
+    "description": "Inbox analyze button idle label"
+  },
+  "homeSubscribeInSearchHint": "Subscribe to podcasts in Search to see episodes here.",
+  "@homeSubscribeInSearchHint": {
+    "description": "Empty podcast inbox when no shows subscribed"
+  },
+  "homeInboxEmpty": "Your podcast inbox is empty.",
+  "@homeInboxEmpty": {
+    "description": "Empty podcast inbox when shows are subscribed"
+  },
+  "homeNewReleases": "New releases",
+  "@homeNewReleases": {
+    "description": "New releases section title"
+  },
+  "homeDownloadedCount": "{count} downloaded",
+  "@homeDownloadedCount": {
+    "description": "Offline mix downloaded track count subtitle",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "homeNotEnoughDownloaded": "Not enough downloaded tracks.",
+  "@homeNotEnoughDownloaded": {
+    "description": "Toast when offline mix lacks tracks"
+  },
+  "homeMyMix": "My Mix",
+  "@homeMyMix": {
+    "description": "Display title for supermix"
+  },
+  "homeLoadingRecommendations": "Loading recommendations…",
+  "@homeLoadingRecommendations": {
+    "description": "Status while loading speed dial"
+  },
+  "homeNoDownloadedRecs": "No downloaded recommendations for {label}.",
+  "@homeNoDownloadedRecs": {
+    "description": "Offline empty recommendations status",
+    "placeholders": {
+      "label": { "type": "String" }
+    }
+  },
+  "homeRecsUnavailable": "Recommendations unavailable for {label}.",
+  "@homeRecsUnavailable": {
+    "description": "Unavailable recommendations status",
+    "placeholders": {
+      "label": { "type": "String" }
+    }
+  },
+  "homeNoRecsFor": "No recommendations for {label}.",
+  "@homeNoRecsFor": {
+    "description": "Empty recommendations status",
+    "placeholders": {
+      "label": { "type": "String" }
+    }
+  },
+  "homeLegacyPicks": "Legacy picks",
+  "@homeLegacyPicks": {
+    "description": "Fallback section title when speed dial is unavailable"
+  },
+  "homeCouldNotLoadTrack": "Could not load \"{title}\"",
+  "@homeCouldNotLoadTrack": {
+    "description": "Toast when recommendation song fails to load",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "homeUnpinnedToast": "Unpinned \"{title}\"",
+  "@homeUnpinnedToast": {
+    "description": "Toast when unpinning missing podcast",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "homeNoDownloadedItems": "No downloaded items yet.",
+  "@homeNoDownloadedItems": {
+    "description": "Offline empty state title"
+  },
+  "homeOfflineEmptyHint": "Turn off offline mode in Account to stream or download music, books, and podcasts.",
+  "@homeOfflineEmptyHint": {
+    "description": "Offline empty state body"
+  },
+  "homeTurnOffOfflineMode": "Turn off offline mode",
+  "@homeTurnOffOfflineMode": {
+    "description": "Button to turn off offline mode"
+  },
+  "homeDownloadedMusic": "Downloaded music",
+  "@homeDownloadedMusic": {
+    "description": "Offline downloaded music section"
+  },
+  "homeDownloadedAlbums": "Downloaded albums",
+  "@homeDownloadedAlbums": {
+    "description": "Offline downloaded albums section"
+  },
+  "homeDownloadedBooks": "Downloaded books",
+  "@homeDownloadedBooks": {
+    "description": "Offline downloaded books section"
+  },
+  "homeDownloadedEpisodes": "Downloaded episodes",
+  "@homeDownloadedEpisodes": {
+    "description": "Offline downloaded episodes section"
+  },
+  "homeWelcomeTitle": "Welcome!",
+  "@homeWelcomeTitle": {
+    "description": "Welcome banner title"
+  },
+  "homeWelcomeBody": "Connect your Jellyfin server for Music & Books, or head to Search to discover and subscribe to Podcasts.",
+  "@homeWelcomeBody": {
+    "description": "Welcome banner body"
+  },
+  "homeConnectJellyfin": "Connect Jellyfin",
+  "@homeConnectJellyfin": {
+    "description": "Welcome banner Connect Jellyfin button"
+  },
+
+  "libraryNewFabTooltip": "New Playlist or Podcast RSS",
+  "@libraryNewFabTooltip": {
+    "description": "Library FAB tooltip"
+  },
+  "libraryScopeDownloads": "Downloads",
+  "@libraryScopeDownloads": {
+    "description": "Downloads scope pill"
+  },
+  "libraryScopeFavorites": "Favorites",
+  "@libraryScopeFavorites": {
+    "description": "Favorites scope pill"
+  },
+  "libraryScopeBookmarks": "Bookmarks",
+  "@libraryScopeBookmarks": {
+    "description": "Bookmarks scope pill"
+  },
+  "libraryScopeRequests": "Requests",
+  "@libraryScopeRequests": {
+    "description": "Requests scope pill"
+  },
+  "libraryClearCategoryTooltip": "Clear category",
+  "@libraryClearCategoryTooltip": {
+    "description": "Clear category filter tooltip"
+  },
+  "librarySortBySemantics": "Sort by {sortLabel}",
+  "@librarySortBySemantics": {
+    "description": "Semantics label for library sort button",
+    "placeholders": {
+      "sortLabel": { "type": "String" }
+    }
+  },
+  "librarySongsOnly": "Songs only",
+  "@librarySongsOnly": {
+    "description": "Dislikes scope count fallback"
+  },
+  "libraryListViewTooltip": "List view",
+  "@libraryListViewTooltip": {
+    "description": "Switch to list view tooltip"
+  },
+  "libraryGridViewTooltip": "Grid view",
+  "@libraryGridViewTooltip": {
+    "description": "Switch to grid view tooltip"
+  },
+  "librarySortRecentActivity": "Recent activity",
+  "@librarySortRecentActivity": {
+    "description": "Sort option: Recent activity"
+  },
+  "librarySortRecentlyAdded": "Recently added",
+  "@librarySortRecentlyAdded": {
+    "description": "Sort option: Recently added"
+  },
+  "librarySortRecentlyPlayed": "Recently played",
+  "@librarySortRecentlyPlayed": {
+    "description": "Sort option: Recently played"
+  },
+  "librarySortAToZ": "A–Z",
+  "@librarySortAToZ": {
+    "description": "Sort option: A-Z"
+  },
+  "librarySortZToA": "Z–A",
+  "@librarySortZToA": {
+    "description": "Sort option: Z-A"
+  },
+  "librarySortOldestFirst": "Oldest first",
+  "@librarySortOldestFirst": {
+    "description": "Sort option: Oldest first"
+  },
+  "librarySortNewestFirst": "Newest first",
+  "@librarySortNewestFirst": {
+    "description": "Sort option: Newest first"
+  },
+  "librarySortReleaseYearNewest": "Release year (newest)",
+  "@librarySortReleaseYearNewest": {
+    "description": "Sort option: Release year newest"
+  },
+  "librarySortReleaseYearOldest": "Release year (oldest)",
+  "@librarySortReleaseYearOldest": {
+    "description": "Sort option: Release year oldest"
+  },
+  "librarySortAuthorAToZ": "Author A–Z",
+  "@librarySortAuthorAToZ": {
+    "description": "Sort option: Author A-Z"
+  },
+  "librarySortArtistAToZ": "Artist A–Z",
+  "@librarySortArtistAToZ": {
+    "description": "Sort option: Artist A-Z"
+  },
+  "librarySortAlbumAToZ": "Album A–Z",
+  "@librarySortAlbumAToZ": {
+    "description": "Sort option: Album A-Z"
+  },
+  "librarySortDurationLongest": "Duration (longest)",
+  "@librarySortDurationLongest": {
+    "description": "Sort option: Duration longest"
+  },
+  "librarySortDurationShortest": "Duration (shortest)",
+  "@librarySortDurationShortest": {
+    "description": "Sort option: Duration shortest"
+  },
+  "librarySortMostAlbums": "Most albums",
+  "@librarySortMostAlbums": {
+    "description": "Sort option: Most albums"
+  },
+  "librarySortMostBooks": "Most books",
+  "@librarySortMostBooks": {
+    "description": "Sort option: Most books"
+  },
+  "librarySortMostSongs": "Most songs",
+  "@librarySortMostSongs": {
+    "description": "Sort option: Most songs"
+  },
+  "libraryUnknownAuthor": "Unknown Author",
+  "@libraryUnknownAuthor": {
+    "description": "Fallback author name"
+  },
+  "libraryCountFavorites": "{formattedCount} {count, plural, =1{favorite} other{favorites}}",
+  "@libraryCountFavorites": {
+    "description": "Count label for favorites",
+    "placeholders": {
+      "formattedCount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "libraryCountBookmarks": "{formattedCount} {count, plural, =1{bookmark} other{bookmarks}}",
+  "@libraryCountBookmarks": {
+    "description": "Count label for bookmarks",
+    "placeholders": {
+      "formattedCount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "libraryCountRequests": "{formattedCount} {count, plural, =1{request} other{requests}}",
+  "@libraryCountRequests": {
+    "description": "Count label for requests",
+    "placeholders": {
+      "formattedCount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "libraryCountDislikes": "{formattedCount} {count, plural, =1{dislike} other{dislikes}}",
+  "@libraryCountDislikes": {
+    "description": "Count label for dislikes",
+    "placeholders": {
+      "formattedCount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "libraryCountSongs": "{formattedCount} {count, plural, =1{song} other{songs}}",
+  "@libraryCountSongs": {
+    "description": "Count label for songs",
+    "placeholders": {
+      "formattedCount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "libraryCountAlbums": "{formattedCount} {count, plural, =1{album} other{albums}}",
+  "@libraryCountAlbums": {
+    "description": "Count label for albums",
+    "placeholders": {
+      "formattedCount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "libraryCountArtists": "{formattedCount} {count, plural, =1{artist} other{artists}}",
+  "@libraryCountArtists": {
+    "description": "Count label for artists",
+    "placeholders": {
+      "formattedCount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "libraryCountPlaylists": "{formattedCount} {count, plural, =1{playlist} other{playlists}}",
+  "@libraryCountPlaylists": {
+    "description": "Count label for playlists",
+    "placeholders": {
+      "formattedCount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "libraryCountBooks": "{formattedCount} {count, plural, =1{book} other{books}}",
+  "@libraryCountBooks": {
+    "description": "Count label for books",
+    "placeholders": {
+      "formattedCount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "libraryCountAuthors": "{formattedCount} {count, plural, =1{author} other{authors}}",
+  "@libraryCountAuthors": {
+    "description": "Count label for authors",
+    "placeholders": {
+      "formattedCount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "libraryCountShows": "{formattedCount} {count, plural, =1{show} other{shows}}",
+  "@libraryCountShows": {
+    "description": "Count label for podcast shows",
+    "placeholders": {
+      "formattedCount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "libraryCountEpisodes": "{formattedCount} {count, plural, =1{episode} other{episodes}}",
+  "@libraryCountEpisodes": {
+    "description": "Count label for episodes",
+    "placeholders": {
+      "formattedCount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "libraryFavoritesAutoSubtitle": "{count} songs · Auto",
+  "@libraryFavoritesAutoSubtitle": {
+    "description": "Virtual favorites playlist subtitle",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "libraryAutoPlaylist": "Auto playlist",
+  "@libraryAutoPlaylist": {
+    "description": "Empty virtual favorites playlist subtitle"
+  },
+  "libraryPlaylistFallback": "Playlist",
+  "@libraryPlaylistFallback": {
+    "description": "Playlist subtitle fallback"
+  },
+  "libraryArtistFallback": "Artist",
+  "@libraryArtistFallback": {
+    "description": "Artist subtitle fallback"
+  },
+  "libraryPodcastFallback": "Podcast",
+  "@libraryPodcastFallback": {
+    "description": "Podcast subtitle fallback"
+  },
+  "libraryNothingYet": "Nothing in your library yet.",
+  "@libraryNothingYet": {
+    "description": "Empty library message"
+  },
+  "libraryNoSongsFound": "No songs found.",
+  "@libraryNoSongsFound": {
+    "description": "Empty songs tab message"
+  },
+  "librarySongDownloadedSubtitle": "{artist} · Downloaded",
+  "@librarySongDownloadedSubtitle": {
+    "description": "Downloaded song subtitle in library",
+    "placeholders": {
+      "artist": { "type": "String" }
+    }
+  },
+  "libraryNoEpisodesInbox": "No episodes in inbox.",
+  "@libraryNoEpisodesInbox": {
+    "description": "Empty episodes tab message"
+  },
+  "libraryOfflineDialogTitle": "Offline Mode Active",
+  "@libraryOfflineDialogTitle": {
+    "description": "Dialog title when tapping online-only scope in offline mode"
+  },
+  "libraryOfflineDialogBody": "You're in Offline Mode — Disable Offline Mode to {targetDescription}",
+  "@libraryOfflineDialogBody": {
+    "description": "Dialog body prompting to go online",
+    "placeholders": {
+      "targetDescription": { "type": "String" }
+    }
+  },
+  "libraryOfflineDescRequests": "view and manage media requests?",
+  "@libraryOfflineDescRequests": {
+    "description": "Clause for requests scope"
+  },
+  "libraryOfflineDescFullLibrary": "browse your full library?",
+  "@libraryOfflineDescFullLibrary": {
+    "description": "Clause for full library scope"
+  },
+  "libraryGoOnline": "Go Online",
+  "@libraryGoOnline": {
+    "description": "Go Online button label"
+  },
+  "librarySortByTitle": "Sort by",
+  "@librarySortByTitle": {
+    "description": "Sort bottom sheet title"
+  },
+  "libraryNewPlaylistSubtitle": "Create a playlist on your Jellyfin server",
+  "@libraryNewPlaylistSubtitle": {
+    "description": "New Playlist sheet item subtitle"
+  },
+  "libraryAddPodcastRss": "Add Podcast RSS",
+  "@libraryAddPodcastRss": {
+    "description": "Add Podcast RSS sheet item title"
+  },
+  "libraryAddPodcastRssSubtitle": "Subscribe by RSS feed URL",
+  "@libraryAddPodcastRssSubtitle": {
+    "description": "Add Podcast RSS sheet item subtitle"
+  },
+  "libraryAddRssDialogTitle": "Add Podcast RSS Feed",
+  "@libraryAddRssDialogTitle": {
+    "description": "Add RSS feed dialog title"
+  },
+  "libraryAddRssDialogHint": "https://feeds.example.com/podcast.xml",
+  "@libraryAddRssDialogHint": {
+    "description": "Add RSS feed dialog hint"
+  },
+  "librarySubscribedPodcastToast": "Subscribed to podcast!",
+  "@librarySubscribedPodcastToast": {
+    "description": "Toast after RSS subscription"
+  },
+  "libraryRssParseFailed": "Failed to parse RSS: {error}",
+  "@libraryRssParseFailed": {
+    "description": "Toast when RSS parse fails",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "libraryRequestSong": "Song",
+  "@libraryRequestSong": {
+    "description": "Song segment in new request dialog"
+  },
+  "libraryRequestAlbum": "Album",
+  "@libraryRequestAlbum": {
+    "description": "Album segment in new request dialog"
+  },
+  "libraryRequestBook": "Book",
+  "@libraryRequestBook": {
+    "description": "Book segment in new request dialog"
+  },
+  "libraryNotesOptional": "Notes (optional)",
+  "@libraryNotesOptional": {
+    "description": "Notes optional field label"
+  },
+  "libraryRequestSubmitted": "Request submitted",
+  "@libraryRequestSubmitted": {
+    "description": "Toast when request submitted"
+  },
+  "libraryArtistNoMusic": "No music in library",
+  "@libraryArtistNoMusic": {
+    "description": "Subtitle for followed artist without library music"
+  },
+  "libraryNoFavoritesYet": "No favorites yet.",
+  "@libraryNoFavoritesYet": {
+    "description": "Empty favorites scope message"
+  },
+  "libraryBookmarksLoadError": "Could not load bookmarks: {error}",
+  "@libraryBookmarksLoadError": {
+    "description": "Error loading bookmarks",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "libraryNoBookmarksYet": "No bookmarks yet.\nBookmark Books or Podcast episodes from the player or menu.",
+  "@libraryNoBookmarksYet": {
+    "description": "Empty bookmarks scope message"
+  },
+  "libraryBookmarkRemovedUndo": "Bookmark removed",
+  "@libraryBookmarkRemovedUndo": {
+    "description": "Undo label when removing bookmark"
+  },
+  "libraryBookmarkSavedBadge": "Saved",
+  "@libraryBookmarkSavedBadge": {
+    "description": "Badge for whole-item bookmark"
+  },
+  "libraryNoRequestsYet": "No requests yet.",
+  "@libraryNoRequestsYet": {
+    "description": "Empty requests scope message"
+  },
+  "libraryRequestCancelledUndo": "Request cancelled",
+  "@libraryRequestCancelledUndo": {
+    "description": "Undo label when cancelling request"
+  },
+  "libraryNoDislikesYet": "No disliked songs yet.\nTap thumbs down on any song to exclude it from mixes.",
+  "@libraryNoDislikesYet": {
+    "description": "Empty dislikes scope message"
+  },
+  "libraryDislikeRemovedUndo": "Dislike removed",
+  "@libraryDislikeRemovedUndo": {
+    "description": "Undo label when removing dislike"
+  },
+  "libraryDislikedSongFallback": "Disliked song",
+  "@libraryDislikedSongFallback": {
+    "description": "Fallback subtitle for disliked song"
+  },
+
+  "searchHintLibraryOnly": "Search your library...",
+  "@searchHintLibraryOnly": {
+    "description": "Search bar hint when library-only toggle is active"
+  },
+  "searchHintAll": "Search library, podcasts, or RSS...",
+  "@searchHintAll": {
+    "description": "Search bar hint in normal mode"
+  },
+  "searchClearTooltip": "Clear search",
+  "@searchClearTooltip": {
+    "description": "Clear search tooltip"
+  },
+  "searchLibraryOnlyActiveTooltip": "Searching library only",
+  "@searchLibraryOnlyActiveTooltip": {
+    "description": "Tooltip when library-only search is enabled"
+  },
+  "searchLibraryOnlyTooltip": "Search library only",
+  "@searchLibraryOnlyTooltip": {
+    "description": "Tooltip when library-only search is disabled"
+  },
+  "searchSubscribeRssTitle": "Subscribe to Podcast RSS",
+  "@searchSubscribeRssTitle": {
+    "description": "Direct RSS URL card title in Search"
+  },
+  "searchSubscribedTo": "Subscribed to {title}",
+  "@searchSubscribedTo": {
+    "description": "Snackbar after subscribing to podcast from Search",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "searchCouldNotParseRss": "Could not parse RSS: {error}",
+  "@searchCouldNotParseRss": {
+    "description": "Snackbar when RSS parse fails in Search",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "searchClearFilterTooltip": "Clear filter",
+  "@searchClearFilterTooltip": {
+    "description": "Clear category filter tooltip in Search"
+  },
+  "searchNoOfflineMatches": "No downloaded matches for \"{query}\".",
+  "@searchNoOfflineMatches": {
+    "description": "Empty offline search results",
+    "placeholders": {
+      "query": { "type": "String" }
+    }
+  },
+  "searchNoMatches": "No matches for \"{query}\".",
+  "@searchNoMatches": {
+    "description": "Empty online search results",
+    "placeholders": {
+      "query": { "type": "String" }
+    }
+  },
+  "searchEmptyPrompt": "Search your Jellyfin library or discover podcasts",
+  "@searchEmptyPrompt": {
+    "description": "Search screen empty recent searches prompt"
+  },
+  "searchRecentSearches": "Recent searches",
+  "@searchRecentSearches": {
+    "description": "Recent searches heading"
+  },
+  "searchFillTooltip": "Fill search",
+  "@searchFillTooltip": {
+    "description": "Fill search query from history tooltip"
+  },
+  "searchRequestedToggleTooltip": "Requested (tap to remove)",
+  "@searchRequestedToggleTooltip": {
+    "description": "Tooltip for already-requested item button"
+  },
+  "searchNoCategoryMatches": "No {category} matched \"{query}\".",
+  "@searchNoCategoryMatches": {
+    "description": "Empty filtered category results in Search",
+    "placeholders": {
+      "category": { "type": "String" },
+      "query": { "type": "String" }
+    }
+  },
+  "searchSeeAllSemantics": "See all {category}",
+  "@searchSeeAllSemantics": {
+    "description": "Semantics label for Search category header",
+    "placeholders": {
+      "category": { "type": "String" }
+    }
+  },
+
+  "albumAboutBook": "About this book",
+  "@albumAboutBook": {
+    "description": "Unowned book overview heading"
+  },
+  "albumViewArtworkSemantics": "View artwork",
+  "@albumViewArtworkSemantics": {
+    "description": "View artwork semantics label"
+  },
+  "artistViewImageSemantics": "View artist image",
+  "@artistViewImageSemantics": {
+    "description": "View artist image semantics label"
+  },
+  "artistPlayTopSongs": "Play Top Songs",
+  "@artistPlayTopSongs": {
+    "description": "Play Top Songs button label"
+  },
+  "artistSinglesAndEps": "Singles & EPs",
+  "@artistSinglesAndEps": {
+    "description": "Singles & EPs carousel heading"
+  },
+  "artistSimilarArtists": "Similar Artists",
+  "@artistSimilarArtists": {
+    "description": "Similar Artists carousel heading"
+  },
+  "artistNotInLibrary": "Not in library",
+  "@artistNotInLibrary": {
+    "description": "Badge/text for unowned release"
+  },
+  "artistFavorited": "Favorited",
+  "@artistFavorited": {
+    "description": "Favorited artist button label"
+  },
+  "artistUpcomingConcerts": "Upcoming Concerts",
+  "@artistUpcomingConcerts": {
+    "description": "Upcoming Concerts section heading"
+  },
+  "artistCheckTourDates": "Check tour dates for {artist}:",
+  "@artistCheckTourDates": {
+    "description": "Prompt above Bandsintown/Songkick chips",
+    "placeholders": {
+      "artist": { "type": "String" }
+    }
+  },
+
+  "bookViewCoverSemantics": "View cover",
+  "@bookViewCoverSemantics": {
+    "description": "View cover semantics label"
+  },
+  "bookPublishYear": "Publish Year",
+  "@bookPublishYear": {
+    "description": "Publish Year metadata label"
+  },
+  "bookTagsLabel": "Tags",
+  "@bookTagsLabel": {
+    "description": "Tags metadata label"
+  },
+  "bookYourProgress": "Your Progress: {percent}%",
+  "@bookYourProgress": {
+    "description": "Audiobook progress percent label",
+    "placeholders": {
+      "percent": { "type": "int" }
+    }
+  },
+  "bookRemainingDuration": "{duration} remaining",
+  "@bookRemainingDuration": {
+    "description": "Audiobook remaining time label",
+    "placeholders": {
+      "duration": { "type": "String" }
+    }
+  },
+  "bookStartFromBeginning": "Start",
+  "@bookStartFromBeginning": {
+    "description": "Start from beginning button"
+  },
+  "bookResume": "Resume",
+  "@bookResume": {
+    "description": "Resume button"
+  },
+  "bookResumeWithRemaining": "Resume • {remaining}",
+  "@bookResumeWithRemaining": {
+    "description": "Resume button with remaining duration",
+    "placeholders": {
+      "remaining": { "type": "String" }
+    }
+  },
+  "bookMarkButton": "Mark",
+  "@bookMarkButton": {
+    "description": "Mark as played button"
+  },
+  "bookShowLess": "Show less",
+  "@bookShowLess": {
+    "description": "Collapse overview button"
+  },
+  "bookReadMore": "Read more",
+  "@bookReadMore": {
+    "description": "Expand overview button"
+  },
+  "bookChaptersHeading": "Chapters",
+  "@bookChaptersHeading": {
+    "description": "Chapters section heading"
+  },
+  "bookBookmarksHeading": "Bookmarks",
+  "@bookBookmarksHeading": {
+    "description": "Bookmarks section heading"
+  },
+
+  "authorViewImageSemantics": "View author image",
+  "@authorViewImageSemantics": {
+    "description": "View author image semantics label"
+  },
+  "authorBooksInLibrary": "{count, plural, =1{1 book in library} other{{count} books in library}}",
+  "@authorBooksInLibrary": {
+    "description": "Author header book count",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "authorNoBooksInLibrary": "No audiobooks by {author} found in your library.",
+  "@authorNoBooksInLibrary": {
+    "description": "Empty author screen message",
+    "placeholders": {
+      "author": { "type": "String" }
+    }
+  },
+  "authorFindInAnotherApp": "Find in another app",
+  "@authorFindInAnotherApp": {
+    "description": "Find in another app button"
+  },
+  "authorMoreBy": "More by {author}",
+  "@authorMoreBy": {
+    "description": "Other discovered books by author heading",
+    "placeholders": {
+      "author": { "type": "String" }
+    }
+  },
+
+  "mixesHubKidsTitle": "Kids mixes",
+  "@mixesHubKidsTitle": {
+    "description": "Kids mixes hub title"
+  },
+  "mixesHubTitle": "Mixes for You",
+  "@mixesHubTitle": {
+    "description": "Mixes hub title"
+  },
+  "mixesHubRefreshTooltip": "Refresh mixes",
+  "@mixesHubRefreshTooltip": {
+    "description": "Refresh mixes tooltip"
+  },
+  "mixesHubLoadError": "Could not load mixes: {error}",
+  "@mixesHubLoadError": {
+    "description": "Mixes hub error",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "mixesHubPluginRequired": "Mixes require an active connection to the Janthina Jellyfin plugin.",
+  "@mixesHubPluginRequired": {
+    "description": "Mixes hub empty message when plugin missing"
+  },
+  "mixesHubNoKidsMixes": "No Kids mixes available.",
+  "@mixesHubNoKidsMixes": {
+    "description": "Empty Kids mixes message"
+  },
+
+  "playlistDeleteDialogTitle": "Delete playlist?",
+  "@playlistDeleteDialogTitle": {
+    "description": "Delete playlist dialog title"
+  },
+  "playlistDeleteDialogBody": "Delete \"{name}\" from Jellyfin?",
+  "@playlistDeleteDialogBody": {
+    "description": "Delete playlist dialog body",
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "playlistCouldNotDelete": "Could not delete: {error}",
+  "@playlistCouldNotDelete": {
+    "description": "Delete playlist failure toast",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "playlistCouldNotRemoveTrack": "Could not remove track from playlist.",
+  "@playlistCouldNotRemoveTrack": {
+    "description": "Playlist track removal error"
+  },
+  "playlistSortDefaultOrder": "Default order",
+  "@playlistSortDefaultOrder": {
+    "description": "Playlist sort default order"
+  },
+  "playlistSortPlaylistOrder": "Playlist order",
+  "@playlistSortPlaylistOrder": {
+    "description": "Playlist sort menu item: Playlist order"
+  },
+  "playlistSortDateAdded": "Date added",
+  "@playlistSortDateAdded": {
+    "description": "Playlist sort menu item: Date added"
+  },
+  "playlistSortDateReleased": "Date released",
+  "@playlistSortDateReleased": {
+    "description": "Playlist sort menu item: Date released"
+  },
+  "playlistSortName": "Name",
+  "@playlistSortName": {
+    "description": "Playlist sort menu item: Name"
+  },
+  "playlistSortTooltip": "Sort playlist",
+  "@playlistSortTooltip": {
+    "description": "Sort playlist tooltip"
+  },
+  "playlistDeleteTooltip": "Delete playlist",
+  "@playlistDeleteTooltip": {
+    "description": "Delete playlist tooltip"
+  },
+  "playlistViewArtworkSemantics": "View playlist artwork",
+  "@playlistViewArtworkSemantics": {
+    "description": "View playlist artwork semantics label"
+  },
+  "playlistSortChip": "Sort: {sortLabel}",
+  "@playlistSortChip": {
+    "description": "Active playlist sort chip",
+    "placeholders": {
+      "sortLabel": { "type": "String" }
+    }
+  },
+  "playlistFavoritesEmpty": "Tap the heart on any song to add it to Liked Music.",
+  "@playlistFavoritesEmpty": {
+    "description": "Empty Liked Music playlist message"
+  },
+  "playlistEmpty": "This playlist is empty.",
+  "@playlistEmpty": {
+    "description": "Empty playlist message"
+  },
+  "playlistRemovedUndo": "Removed “{title}” from playlist",
+  "@playlistRemovedUndo": {
+    "description": "Undo label when removing track from playlist",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "playlistTrackCountSubtitle": "{count, plural, =1{1 track} other{{count} tracks}}",
+  "@playlistTrackCountSubtitle": {
+    "description": "Playlist header track count",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
+  "podcastSettingsTooltip": "Podcast settings",
+  "@podcastSettingsTooltip": {
+    "description": "Podcast settings tooltip"
+  },
+  "podcastViewShowArtworkSemantics": "View show artwork",
+  "@podcastViewShowArtworkSemantics": {
+    "description": "View show artwork semantics label"
+  },
+  "podcastExpandDescriptionSemantics": "Expand show description",
+  "@podcastExpandDescriptionSemantics": {
+    "description": "Expand show description semantics label"
+  },
+  "podcastCollapseDescriptionSemantics": "Collapse show description",
+  "@podcastCollapseDescriptionSemantics": {
+    "description": "Collapse show description semantics label"
+  },
+  "podcastLatestButton": "Latest",
+  "@podcastLatestButton": {
+    "description": "Play latest episode button"
+  },
+  "podcastAllCount": "All ({count})",
+  "@podcastAllCount": {
+    "description": "All episodes filter chip with count",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "podcastRssLoadError": "Could not load RSS feed:\n{error}",
+  "@podcastRssLoadError": {
+    "description": "Podcast RSS load error",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "podcastNoMatchingEpisodes": "No matching episodes.",
+  "@podcastNoMatchingEpisodes": {
+    "description": "Empty filtered podcast episodes message"
+  },
+  "podcastAddedToInbox": "Added \"{title}\" to Inbox",
+  "@podcastAddedToInbox": {
+    "description": "Snackbar when episode added to inbox",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "podcastRemovedFromInbox": "Removed \"{title}\" from Inbox",
+  "@podcastRemovedFromInbox": {
+    "description": "Snackbar when episode removed from inbox",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "podcastResumeDuration": "Resume {pos} / {total}",
+  "@podcastResumeDuration": {
+    "description": "Podcast row resume time label",
+    "placeholders": {
+      "pos": { "type": "String" },
+      "total": { "type": "String" }
+    }
+  },
+  "podcastPlayEpisode": "Play episode",
+  "@podcastPlayEpisode": {
+    "description": "Play episode tooltip/fallback"
+  },
+  "podcastKeepLatest3Toast": "Kept only latest 3 episodes in Inbox",
+  "@podcastKeepLatest3Toast": {
+    "description": "Toast after keeping latest 3 episodes"
+  },
+  "podcastClearedInboxToast": "Cleared show episodes from Inbox",
+  "@podcastClearedInboxToast": {
+    "description": "Toast after clearing show inbox"
+  },
+  "podcastSettingsTitle": "{title} Settings",
+  "@podcastSettingsTitle": {
+    "description": "Per-show podcast settings sheet title",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "podcastAutoAddInboxTitle": "Auto-add new episodes to Inbox",
+  "@podcastAutoAddInboxTitle": {
+    "description": "Auto-add episodes to inbox switch"
+  },
+  "podcastDontAnalyzeAdsTitle": "Don't analyze for ads",
+  "@podcastDontAnalyzeAdsTitle": {
+    "description": "Disable ad skip switch"
+  },
+  "podcastDontAnalyzeAdsSubtitle": "Skip automatic ad detection for ad-free shows",
+  "@podcastDontAnalyzeAdsSubtitle": {
+    "description": "Disable ad skip switch subtitle"
+  },
+  "podcastDefaultSpeed": "Default playback speed",
+  "@podcastDefaultSpeed": {
+    "description": "Default playback speed label"
+  },
+  "podcastKeepLatest3": "Keep latest 3",
+  "@podcastKeepLatest3": {
+    "description": "Keep latest 3 button"
+  },
+  "podcastClearInbox": "Clear Inbox",
+  "@podcastClearInbox": {
+    "description": "Clear Inbox button"
+  },
+
+  "episodeViewArtworkSemantics": "View episode artwork",
+  "@episodeViewArtworkSemantics": {
+    "description": "View episode artwork semantics label"
+  },
+  "episodeDownloadedAdsBlocked": "Downloaded • {count, plural, =1{1 ad blocked} other{{count} ads blocked}}",
+  "@episodeDownloadedAdsBlocked": {
+    "description": "Download tooltip when ads blocked",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "episodeDownloadedCheckedAds": "Downloaded • Checked for ads",
+  "@episodeDownloadedCheckedAds": {
+    "description": "Download tooltip when checked for ads with 0 ads"
+  },
+  "episodeSmartAdCheck": "Smart Ad Check",
+  "@episodeSmartAdCheck": {
+    "description": "Ad check card title when 0 segments"
+  },
+  "episodeDetectedAdsCount": "Detected Ads ({count})",
+  "@episodeDetectedAdsCount": {
+    "description": "Detected ads card title with count",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "episodeAdStatusUndone": "Undone",
+  "@episodeAdStatusUndone": {
+    "description": "Undone ad segment status"
+  },
+  "episodeNotAnAdTooltip": "Not an ad",
+  "@episodeNotAnAdTooltip": {
+    "description": "Not an ad button tooltip"
+  },
+  "episodeDynamicAdHeader": "Dynamic Ad (heard in audio, not in RSS transcript):",
+  "@episodeDynamicAdHeader": {
+    "description": "Dynamic ad transcript diff header"
+  },
+  "episodeDynamicAdFallback": "Spoken audio absent from RSS transcript.",
+  "@episodeDynamicAdFallback": {
+    "description": "Dynamic ad fallback description"
+  },
+  "episodeNoAdTranscript": "No transcript text available for this segment.",
+  "@episodeNoAdTranscript": {
+    "description": "Fallback when ad segment has no transcript"
+  },
+  "episodeJumpToAd": "Jump to ad",
+  "@episodeJumpToAd": {
+    "description": "Jump to ad button"
+  },
+  "episodeReportCopied": "Ad analysis report copied (also saved in Logs)",
+  "@episodeReportCopied": {
+    "description": "Snackbar when ad analysis report copied"
+  },
+  "episodeCopyReport": "Copy Report",
+  "@episodeCopyReport": {
+    "description": "Copy ad analysis report button"
+  },
+
+  "inboxTitle": "New Episodes",
+  "@inboxTitle": {
+    "description": "Podcast inbox screen title"
+  },
+  "inboxRefreshTooltip": "Refresh inbox",
+  "@inboxRefreshTooltip": {
+    "description": "Refresh inbox tooltip"
+  },
+  "inboxLoadError": "Error loading inbox: {error}",
+  "@inboxLoadError": {
+    "description": "Inbox load error",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "inboxEmptyPrompt": "Subscribe to podcasts to see new episodes here.",
+  "@inboxEmptyPrompt": {
+    "description": "Empty podcast inbox screen prompt"
+  },
+
+  "smartMixOutsideChristmas": "Outside your Christmas mix window.",
+  "@smartMixOutsideChristmas": {
+    "description": "Message when opening Christmas mix out of season"
+  },
+  "smartMixLoadError": "Could not load mix: {error}",
+  "@smartMixLoadError": {
+    "description": "Smart mix load error",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "smartMixNoTracks": "No tracks available for this mix yet.",
+  "@smartMixNoTracks": {
+    "description": "Empty smart mix message"
+  },
+  "smartMixSourceAudioMuse": "Powered by AudioMuse-AI",
+  "@smartMixSourceAudioMuse": {
+    "description": "AudioMuse-AI mix source badge"
+  },
+  "smartMixSourceHybrid": "AudioMuse-AI + Jellyfin",
+  "@smartMixSourceHybrid": {
+    "description": "Hybrid mix source badge"
+  },
+  "smartMixSourceDownloaded": "Downloaded tracks",
+  "@smartMixSourceDownloaded": {
+    "description": "Offline downloaded tracks mix source badge"
+  },
+  "smartMixSourceJanthina": "Janthina Recommendations",
+  "@smartMixSourceJanthina": {
+    "description": "Janthina recommendations mix source badge"
+  },
+  "smartMixSourceJellyfin": "Jellyfin Smart Mix",
+  "@smartMixSourceJellyfin": {
+    "description": "Jellyfin smart mix source badge"
+  },
+  "smartMixChipLabel": "{source} • {count} tracks",
+  "@smartMixChipLabel": {
+    "description": "Smart mix source and track count chip",
+    "placeholders": {
+      "source": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+
+  "inspectorWhyTitle": "Why \"{title}\"?",
+  "@inspectorWhyTitle": {
+    "description": "Mix inspector sheet title",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "inspectorTabFunnel": "Funnel",
+  "@inspectorTabFunnel": {
+    "description": "Mix inspector Funnel tab"
+  },
+  "inspectorTabIncluded": "Included",
+  "@inspectorTabIncluded": {
+    "description": "Mix inspector Included tab"
+  },
+  "inspectorTabDropped": "Dropped",
+  "@inspectorTabDropped": {
+    "description": "Mix inspector Dropped tab"
+  },
+  "inspectorLocallyFilteredNote": "This report shows the server selection before local dislikes.",
+  "@inspectorLocallyFilteredNote": {
+    "description": "Note when mix tracks were locally filtered by dislikes"
+  },
+  "inspectorNoReport": "No report is available for this exact mix selection.",
+  "@inspectorNoReport": {
+    "description": "Message when mix debug report is unavailable"
+  },
+  "inspectorWhatMixGoingFor": "What this mix is going for",
+  "@inspectorWhatMixGoingFor": {
+    "description": "Mix guide goal heading"
+  },
+  "inspectorHowItAchieves": "How it achieves it",
+  "@inspectorHowItAchieves": {
+    "description": "Mix guide how-it-works heading"
+  },
+  "inspectorMetricsEvaluated": "Metrics evaluated",
+  "@inspectorMetricsEvaluated": {
+    "description": "Mix guide metrics heading"
+  },
+  "inspectorRecipe": "Recipe",
+  "@inspectorRecipe": {
+    "description": "Recipe stat label"
+  },
+  "inspectorLane": "Lane",
+  "@inspectorLane": {
+    "description": "Lane stat label"
+  },
+  "inspectorActiveTags": "Active Tags",
+  "@inspectorActiveTags": {
+    "description": "Active Tags stat label"
+  },
+  "inspectorAudioMuseQuery": "AudioMuse Query",
+  "@inspectorAudioMuseQuery": {
+    "description": "AudioMuse Query stat label"
+  },
+  "inspectorGenerationTime": "Generation Time",
+  "@inspectorGenerationTime": {
+    "description": "Generation Time stat label"
+  },
+  "inspectorGenerationTimeMs": "{ms} ms",
+  "@inspectorGenerationTimeMs": {
+    "description": "Generation time value in milliseconds",
+    "placeholders": {
+      "ms": { "type": "int" }
+    }
+  },
+  "inspectorCandidateFunnel": "Candidate Funnel",
+  "@inspectorCandidateFunnel": {
+    "description": "Candidate Funnel section heading"
+  },
+  "inspectorFetched": "Fetched",
+  "@inspectorFetched": {
+    "description": "Fetched candidate funnel bar"
+  },
+  "inspectorFiltered": "Filtered",
+  "@inspectorFiltered": {
+    "description": "Filtered candidate funnel bar"
+  },
+  "inspectorSelected": "Selected",
+  "@inspectorSelected": {
+    "description": "Selected candidate funnel bar"
+  },
+  "inspectorNoTrackBreakdown": "No track breakdown available.",
+  "@inspectorNoTrackBreakdown": {
+    "description": "Empty Included tab message"
+  },
+  "inspectorForYouMoodTitle": "Why these \"{mood}\" suggestions?",
+  "@inspectorForYouMoodTitle": {
+    "description": "For You inspector sheet title with mood",
+    "placeholders": {
+      "mood": { "type": "String" }
+    }
+  },
+  "inspectorForYouTitle": "Why these suggestions?",
+  "@inspectorForYouTitle": {
+    "description": "For You inspector sheet title"
+  },
+  "inspectorTabHowItWorks": "How it works",
+  "@inspectorTabHowItWorks": {
+    "description": "For You inspector How it works tab"
+  },
+  "inspectorTabRanked": "Ranked",
+  "@inspectorTabRanked": {
+    "description": "For You inspector Ranked tab"
+  },
+  "inspectorLoadError": "Could not load explanation: {error}",
+  "@inspectorLoadError": {
+    "description": "For You inspector load error",
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "inspectorOfflineUnavailable": "No explanation is available while offline.",
+  "@inspectorOfflineUnavailable": {
+    "description": "For You inspector offline message"
+  },
+  "inspectorGoalHeading": "Goal",
+  "@inspectorGoalHeading": {
+    "description": "For You inspector Goal heading"
+  },
+  "inspectorForYouGoalBody": "Fill your 3-page For You grid (up to 27 tiles) with a diverse blend of personalized mixes and single-song anchors tailored to the active tab or mood.",
+  "@inspectorForYouGoalBody": {
+    "description": "For You inspector goal description"
+  },
+  "inspectorRankingRulesHeading": "Ranking formula & rules",
+  "@inspectorRankingRulesHeading": {
+    "description": "For You inspector ranking rules heading"
+  },
+  "inspectorRankingRulesBody": "• Score = 0.40×Affinity + 0.25×Recency + 0.20×Context − 0.15×Fatigue\n• Kids lane capped at your Kids quota ({quota} slots)\n• Mixes deduplicated via Jaccard overlap ≤ 35%\n• Song anchors limited to 1 tile per artist",
+  "@inspectorRankingRulesBody": {
+    "description": "For You inspector ranking rules body",
+    "placeholders": {
+      "quota": { "type": "int" }
+    }
+  },
+  "inspectorNoSuggestions": "No suggestions returned.",
+  "@inspectorNoSuggestions": {
+    "description": "Empty Ranked tab message"
+  },
+  "inspectorNoDropped": "No dropped candidates recorded.",
+  "@inspectorNoDropped": {
+    "description": "Empty Dropped tab message"
+  },
+
+  "menuPlaylistSongCount": "{count, plural, =1{1 song} other{{count} songs}}",
+  "@menuPlaylistSongCount": {
+    "description": "Playlist song count subtitle in context menu",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "menuArtistNoMusicInLibrary": "Artist · No music in library",
+  "@menuArtistNoMusicInLibrary": {
+    "description": "External artist subtitle in context menu"
+  },
+  "menuArtistAlbumCount": "{count, plural, =1{1 album} other{{count} albums}}",
+  "@menuArtistAlbumCount": {
+    "description": "Artist album count subtitle in context menu",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "audiobookByAuthor": "by {author}",
+  "@audiobookByAuthor": {
+    "description": "Audiobook author attribution label",
+    "placeholders": {
+      "author": { "type": "String" }
+    }
+  },
+  "mediaTitleByCreator": "{title} by {creator}",
+  "@mediaTitleByCreator": {
+    "description": "Accessibility label combining media title and creator",
+    "placeholders": {
+      "title": { "type": "String" },
+      "creator": { "type": "String" }
+    }
+  }
+}

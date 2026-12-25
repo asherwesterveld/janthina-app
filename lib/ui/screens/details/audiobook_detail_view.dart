@@ -1,19 +1,19 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/logging/app_logger.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../l10n/l10n.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/external_links.dart';
 import 'author_detail_screen.dart';
 
 class AudiobookDetailView extends ConsumerStatefulWidget {
-  const AudiobookDetailView({
-    super.key,
-    required this.book,
-    this.heroTag,
-  });
+  const AudiobookDetailView({super.key, required this.book, this.heroTag});
 
   final AlbumItem book;
   final String? heroTag;
@@ -38,10 +38,13 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
 
   Future<void> _loadBookmarks() async {
     try {
-      final rows =
-          await ref.read(libraryDbProvider).getBookmarks(widget.book.id);
+      final rows = await ref
+          .read(libraryDbProvider)
+          .getBookmarks(widget.book.id);
       if (mounted) setState(() => _bookmarks = rows);
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Load audiobook bookmarks failed: $e', level: 'W');
+    }
   }
 
   Future<void> _loadDetails() async {
@@ -71,8 +74,9 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
     }
 
     try {
-      final fetched =
-          await ref.read(jellyfinClientProvider).getAudiobookDetails(widget.book);
+      final fetched = await ref
+          .read(jellyfinClientProvider)
+          .getAudiobookDetails(widget.book);
       if (fetched.tracks.isNotEmpty) {
         unawaited(ref.read(libraryDbProvider).upsertTracks(fetched.tracks));
       }
@@ -82,7 +86,8 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
           _loading = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log('Load audiobook details failed: $e', level: 'W');
       if (mounted) {
         setState(() {
           _details = AudiobookDetails(
@@ -128,10 +133,9 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
         await db.saveResumePosition(widget.book.id, Duration.zero);
       }
     }
-    await ref.read(audioHandlerProvider).playQueue(
-          tracks,
-          startPosition: fromStart ? Duration.zero : null,
-        );
+    await ref
+        .read(audioHandlerProvider)
+        .playQueue(tracks, startPosition: fromStart ? Duration.zero : null);
   }
 
   Future<void> _playChapter(
@@ -153,13 +157,17 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
-    final artScheme =
-        ref.watch(albumArtSchemeProvider(widget.book.artworkUrl)).value;
-    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+    final artScheme = ref
+        .watch(albumArtSchemeProvider(widget.book.artworkUrl))
+        .value;
+    final headerTint =
+        artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         scheme.primaryContainer.withValues(alpha: 0.35);
 
-    final details = _details ??
+    final details =
+        _details ??
         AudiobookDetails(
           book: widget.book,
           resumePosition: widget.book.resumePosition,
@@ -167,7 +175,8 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
         );
     final book = details.book;
     final tracks = details.tracks;
-    final allDownloaded = tracks.isNotEmpty &&
+    final allDownloaded =
+        tracks.isNotEmpty &&
         ref.watch(
           downloadsProvider.select(
             (s) => tracks.every((t) => s.isDownloaded(t.id)),
@@ -192,30 +201,37 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
         ref.read(downloadManagerProvider).downloadTracks(tracks, maxCapMb: cap),
       );
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Downloading "${book.title}"...')),
+        SnackBar(content: Text(l10n.downloadingBookToast(book.title))),
       );
     }
 
     final metadataRows = <(String, String)>[
       if (details.narrators.isNotEmpty)
-        ('Narrators', details.narrators.join(', ')),
-      if (book.year != null) ('Publish Year', '${book.year}'),
+        (l10n.infoNarratorsLabel, details.narrators.join(', ')),
+      if (book.year != null) (l10n.bookPublishYear, '${book.year}'),
       if (details.publisher != null && details.publisher!.isNotEmpty)
-        ('Publisher', details.publisher!),
-      if (details.genres.isNotEmpty) ('Genres', details.genres.join(', ')),
-      if (details.tags.isNotEmpty) ('Tags', details.tags.join(', ')),
+        (l10n.infoPublisherLabel, details.publisher!),
+      if (details.genres.isNotEmpty)
+        (l10n.detailsGenresLabel, details.genres.join(', ')),
+      if (details.tags.isNotEmpty)
+        (l10n.bookTagsLabel, details.tags.join(', ')),
       if (details.language != null && details.language!.isNotEmpty)
-        ('Language', details.language!),
+        (l10n.infoLanguageLabel, details.language!),
       if (details.totalDuration > Duration.zero)
-        ('Duration', _formatHumanDuration(details.totalDuration)),
-      if (details.sizeBytes > 0) ('Size', _formatSize(details.sizeBytes)),
+        (l10n.infoDurationLabel, _formatHumanDuration(details.totalDuration)),
+      if (details.sizeBytes > 0)
+        (l10n.infoSizeLabel, _formatSize(details.sizeBytes)),
     ];
+
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 3.0);
 
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 340,
+            expandedHeight: 340 + 96 * (textScale - 1.0),
             pinned: true,
             actions: [
               if (tracks.isNotEmpty)
@@ -240,29 +256,36 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                         ),
                   style: allDownloaded
                       ? IconButton.styleFrom(
-                          backgroundColor:
-                              scheme.primary.withValues(alpha: 0.18),
+                          backgroundColor: scheme.primary.withValues(
+                            alpha: 0.18,
+                          ),
                         )
                       : null,
                   tooltip: anyDownloading
-                      ? 'Cancel download'
-                      : (allDownloaded ? 'Downloaded' : 'Download book'),
+                      ? l10n.downloadCancelTooltip
+                      : (allDownloaded
+                            ? l10n.downloadedLabel
+                            : l10n.downloadBookTooltip),
                   onPressed: allDownloaded
                       ? null
                       : anyDownloading
-                          ? () {
-                              unawaited(
-                                ref
-                                    .read(downloadManagerProvider)
-                                    .cancelDownloads(tracks.map((t) => t.id)),
-                              );
-                              showAppToast(context, ref, 'Download cancelled');
-                            }
-                          : startDownload,
+                      ? () {
+                          unawaited(
+                            ref
+                                .read(downloadManagerProvider)
+                                .cancelDownloads(tracks.map((t) => t.id)),
+                          );
+                          showAppToast(
+                            context,
+                            ref,
+                            l10n.downloadCancelledToast,
+                          );
+                        }
+                      : startDownload,
                 ),
               IconButton(
                 icon: const Icon(Icons.open_in_new_rounded),
-                tooltip: 'Open in another app',
+                tooltip: l10n.commonOpenInAnotherApp,
                 onPressed: () => showOpenInAnotherAppSheet(
                   context,
                   '${book.title} ${book.artist}',
@@ -289,18 +312,22 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                       children: [
                         Hero(
                           tag: widget.heroTag ?? 'album_art_${book.id}',
-                          child: GestureDetector(
-                            onTap: () => showFullScreenArtwork(
-                              context,
-                              url: book.artworkUrl,
-                              title: book.title,
-                              kind: MediaKind.audiobook,
-                            ),
-                            child: ArtworkImage(
-                              url: highResArtworkUrl(book.artworkUrl),
-                              size: 164,
-                              radius: 12,
-                              kind: MediaKind.audiobook,
+                          child: Semantics(
+                            button: true,
+                            label: l10n.bookViewCoverSemantics,
+                            child: GestureDetector(
+                              onTap: () => showFullScreenArtwork(
+                                context,
+                                url: book.artworkUrl,
+                                title: book.title,
+                                kind: MediaKind.audiobook,
+                              ),
+                              child: ArtworkImage(
+                                url: highResArtworkUrl(book.artworkUrl),
+                                size: 164,
+                                radius: 12,
+                                kind: MediaKind.audiobook,
+                              ),
                             ),
                           ),
                         ),
@@ -316,31 +343,37 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(6),
-                          onTap: book.artist.trim().isNotEmpty
-                              ? () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => AuthorDetailScreen(
-                                        authorName: book.artist,
-                                        authorId: book.artistId,
+                        Semantics(
+                          button: book.artist.trim().isNotEmpty,
+                          label: l10n.audiobookByAuthor(book.artist),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: book.artist.trim().isNotEmpty
+                                ? () => unawaited(
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => AuthorDetailScreen(
+                                          authorName: book.artist,
+                                          authorId: book.artistId,
+                                        ),
                                       ),
                                     ),
                                   )
-                              : null,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            child: Text(
-                              'by ${book.artist}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: scheme.primary,
-                                fontWeight: FontWeight.w600,
+                                : null,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                l10n.audiobookByAuthor(book.artist),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: scheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
@@ -369,21 +402,33 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              'Your Progress: ${(progress * 100).round()}%',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                              ),
-                            ),
-                            if (remaining > Duration.zero)
-                              Text(
-                                '${_formatHumanDuration(remaining)} remaining',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: scheme.onSurfaceVariant,
+                            Expanded(
+                              child: Text(
+                                l10n.bookYourProgress((progress * 100).round()),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
                                 ),
                               ),
+                            ),
+                            if (remaining > Duration.zero) ...[
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  l10n.bookRemainingDuration(
+                                    _formatHumanDuration(remaining),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                         const SizedBox(height: 8),
@@ -410,14 +455,14 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                           onPressed: tracks.isEmpty
                               ? null
                               : () => _playBook(tracks, fromStart: true),
-                          child: const FittedBox(
+                          child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.replay_rounded, size: 17),
-                                SizedBox(width: 4),
-                                Text('Start'),
+                                const Icon(Icons.replay_rounded, size: 17),
+                                const SizedBox(width: 4),
+                                Text(l10n.bookStartFromBeginning),
                               ],
                             ),
                           ),
@@ -431,15 +476,18 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                         ),
-                        onPressed:
-                            tracks.isEmpty ? null : () => _playBook(tracks),
+                        onPressed: tracks.isEmpty
+                            ? null
+                            : () => _playBook(tracks),
                         icon: const Icon(Icons.play_arrow_rounded),
                         label: Text(
                           hasProgress
                               ? (remaining > Duration.zero
-                                  ? 'Resume • ${_formatHumanDuration(remaining)}'
-                                  : 'Resume')
-                              : 'Listen',
+                                    ? l10n.bookResumeWithRemaining(
+                                        _formatHumanDuration(remaining),
+                                      )
+                                    : l10n.bookResume)
+                              : l10n.commonListen,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -452,11 +500,14 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                         ),
                         onPressed: () async {
-                          final isFinished = totalMs > 0 && resumeMs >= totalMs - 5000;
-                          final targetPos =
-                              isFinished ? Duration.zero : details.totalDuration;
-                          final targetId =
-                              tracks.isNotEmpty ? tracks.first.id : book.id;
+                          final isFinished =
+                              totalMs > 0 && resumeMs >= totalMs - 5000;
+                          final targetPos = isFinished
+                              ? Duration.zero
+                              : details.totalDuration;
+                          final targetId = tracks.isNotEmpty
+                              ? tracks.first.id
+                              : book.id;
                           await ref
                               .read(libraryDbProvider)
                               .saveResumePosition(targetId, targetPos);
@@ -498,8 +549,8 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                               const SizedBox(width: 4),
                               Text(
                                 (totalMs > 0 && resumeMs >= totalMs - 5000)
-                                    ? 'Played'
-                                    : 'Mark',
+                                    ? l10n.tilePlayed
+                                    : l10n.bookMarkButton,
                               ),
                             ],
                           ),
@@ -536,14 +587,16 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                       child: TextButton(
                         style: TextButton.styleFrom(
                           padding: EdgeInsets.zero,
-                          minimumSize: const Size(0, 32),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          minimumSize: const Size(48, 48),
+                          tapTargetSize: MaterialTapTargetSize.padded,
                         ),
                         onPressed: () => setState(
                           () => _overviewExpanded = !_overviewExpanded,
                         ),
                         child: Text(
-                          _overviewExpanded ? 'Show less' : 'Read more',
+                          _overviewExpanded
+                              ? l10n.bookShowLess
+                              : l10n.bookReadMore,
                         ),
                       ),
                     ),
@@ -556,8 +609,8 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            SizedBox(
-                              width: 108,
+                            Expanded(
+                              flex: 2,
                               child: Text(
                                 row.$1.toUpperCase(),
                                 style: TextStyle(
@@ -570,6 +623,7 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                             ),
                             const SizedBox(width: 12),
                             Expanded(
+                              flex: 3,
                               child: Text(
                                 row.$2,
                                 style: const TextStyle(fontSize: 13.5),
@@ -587,9 +641,9 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                       child: ExpansionTile(
                         title: Row(
                           children: [
-                            const Text(
-                              'Chapters',
-                              style: TextStyle(
+                            Text(
+                              l10n.bookChaptersHeading,
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 15,
                               ),
@@ -667,9 +721,9 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                       child: ExpansionTile(
                         title: Row(
                           children: [
-                            const Text(
-                              'Bookmarks',
-                              style: TextStyle(
+                            Text(
+                              l10n.bookBookmarksHeading,
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 15,
                               ),
@@ -707,7 +761,7 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                               title: Text(
                                 (bm['note'] as String?)?.isNotEmpty == true
                                     ? bm['note'] as String
-                                    : 'Bookmark',
+                                    : l10n.bookmarkDefaultNote,
                               ),
                               trailing: Text(
                                 formatDuration(
@@ -728,8 +782,9 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                                         milliseconds:
                                             (bm['positionMs'] as int?) ?? 0,
                                       );
-                                      final handler =
-                                          ref.read(audioHandlerProvider);
+                                      final handler = ref.read(
+                                        audioHandlerProvider,
+                                      );
                                       await handler.playQueue(tracks);
                                       await handler.seek(pos);
                                     },

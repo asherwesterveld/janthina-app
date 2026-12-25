@@ -1,12 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 class MarqueeText extends StatefulWidget {
-  const MarqueeText(
-    this.text, {
-    super.key,
-    required this.style,
-  });
+  const MarqueeText(this.text, {super.key, required this.style});
 
   final String text;
   final TextStyle style;
@@ -67,7 +66,8 @@ class _MarqueeTextState extends State<MarqueeText> {
           duration: Duration(milliseconds: ms),
           curve: Curves.linear,
         );
-      } catch (_) {
+      } catch (e) {
+        debugPrint('MarqueeText scroll interrupted: $e');
         return;
       }
       if (_disposed || token != _runToken) return;
@@ -99,7 +99,11 @@ class _MarqueeTextState extends State<MarqueeText> {
         return ShaderMask(
           shaderCallback: (bounds) => const LinearGradient(
             stops: [0.0, 0.92, 1.0],
-            colors: [Colors.white, Colors.white, Colors.transparent],
+            colors: [
+              AppTheme.mediaOverlayFg,
+              AppTheme.mediaOverlayFg,
+              AppTheme.transparent,
+            ],
           ).createShader(bounds),
           blendMode: BlendMode.dstIn,
           child: SingleChildScrollView(
@@ -108,11 +112,7 @@ class _MarqueeTextState extends State<MarqueeText> {
             physics: const NeverScrollableScrollPhysics(),
             child: Padding(
               padding: const EdgeInsets.only(right: 16),
-              child: Text(
-                widget.text,
-                maxLines: 1,
-                style: widget.style,
-              ),
+              child: Text(widget.text, maxLines: 1, style: widget.style),
             ),
           ),
         );

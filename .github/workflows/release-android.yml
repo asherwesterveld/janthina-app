@@ -32,26 +32,32 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Generate localizations
+        run: flutter gen-l10n
+
       - name: Run tests
         run: flutter test
 
       - name: Build APK & AAB
         run: |
-          flutter build apk --release
-          flutter build appbundle --release
+          flutter build apk --release --flavor standard
+          flutter build appbundle --release --flavor standard
+          flutter build apk --release --flavor foss
 
       - uses: actions/upload-artifact@v4
         with:
           name: janthina-android
           path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/bundle/release/app-release.aab
+            build/app/outputs/flutter-apk/app-standard-release.apk
+            build/app/outputs/flutter-apk/app-foss-release.apk
+            build/app/outputs/bundle/standardRelease/app-standard-release.aab
 
       - name: Create or update GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/bundle/release/app-release.aab
+            build/app/outputs/flutter-apk/app-standard-release.apk
+            build/app/outputs/flutter-apk/app-foss-release.apk
+            build/app/outputs/bundle/standardRelease/app-standard-release.aab
           generate_release_notes: true

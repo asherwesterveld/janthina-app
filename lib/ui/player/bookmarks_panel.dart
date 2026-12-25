@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 
 class BookmarksPanel extends ConsumerStatefulWidget {
@@ -31,6 +35,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: db.getBookmarks(widget.track.id),
       builder: (context, snap) {
+        final l10n = l10nOf(context);
         final marks = snap.data ?? const <Map<String, dynamic>>[];
         return Column(
           key: ValueKey('marks_${widget.track.id}_${marks.length}'),
@@ -38,12 +43,16 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Bookmarks (${marks.length})',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: widget.fg,
+                Expanded(
+                  child: Text(
+                    l10n.bookmarksCountHeader(marks.length),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: widget.fg,
+                    ),
                   ),
                 ),
                 FilledButton.tonalIcon(
@@ -53,13 +62,13 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                       id: '${widget.track.id}_${DateTime.now().microsecondsSinceEpoch}',
                       trackId: widget.track.id,
                       position: pos,
-                      note: 'At ${formatDuration(pos)}',
+                      note: l10n.bookmarkAtTimestamp(formatDuration(pos)),
                     );
                     ref.invalidate(allBookmarksProvider);
                     if (mounted) setState(() {});
                   },
                   icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-                  label: const Text('Add'),
+                  label: Text(l10n.commonAdd),
                 ),
               ],
             ),
@@ -68,7 +77,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
               child: marks.isEmpty
                   ? Center(
                       child: Text(
-                        'No bookmarks yet. Tap Add to save your spot.',
+                        l10n.bookmarksEmpty,
                         style: TextStyle(color: widget.fgMuted),
                       ),
                     )
@@ -83,21 +92,30 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                         return ListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
-                          leading:
-                              Icon(Icons.bookmark_rounded, color: widget.accent),
+                          leading: Icon(
+                            Icons.bookmark_rounded,
+                            color: widget.accent,
+                          ),
                           title: Text(
-                            m['note'] as String? ?? 'Bookmark',
+                            m['note'] as String? ?? l10n.bookmarkDefaultNote,
                             style: TextStyle(color: widget.fg),
                           ),
                           subtitle: Text(
                             formatDuration(pos),
                             style: TextStyle(
                               color: widget.fgMuted,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                           trailing: id != null
                               ? IconButton(
+                                  tooltip: l10n.bookmarkDeleteTooltip,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 48,
+                                    minHeight: 48,
+                                  ),
                                   icon: Icon(
                                     Icons.delete_outline,
                                     color: widget.fgMuted,
@@ -110,7 +128,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                                   },
                                 )
                               : null,
-                          onTap: () => handler.seek(pos),
+                          onTap: () => unawaited(handler.seek(pos)),
                         );
                       },
                     ),

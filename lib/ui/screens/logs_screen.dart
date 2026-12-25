@@ -1,8 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+
 import '../../core/logging/app_logger.dart';
+import '../../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 
 class LogsScreen extends StatefulWidget {
   const LogsScreen({super.key});
@@ -31,9 +35,7 @@ class _LogsScreenState extends State<LogsScreen> {
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg)),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _copyLogs() async {
@@ -42,35 +44,38 @@ class _LogsScreenState extends State<LogsScreen> {
       category: _category,
     );
     await Clipboard.setData(ClipboardData(text: text));
-    _showSnack('Copied logs to clipboard');
+    if (!mounted) return;
+    _showSnack(l10nOf(context).logsCopied);
   }
 
   Future<void> _downloadLogs() async {
     try {
       final file = await AppLogger.instance.saveExportFile();
-      _showSnack('Saved logs to ${file.path}');
+      if (!mounted) return;
+      _showSnack(l10nOf(context).logsSavedTo(file.path));
     } catch (e) {
-      _showSnack('Failed to save logs: $e');
+      if (!mounted) return;
+      _showSnack(l10nOf(context).logsSaveFailed('$e'));
     }
   }
 
   Future<void> _shareLogs() async {
+    final l10n = l10nOf(context);
     try {
       final file = await AppLogger.instance.writeTempShareFile();
       await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path)],
-          subject: 'Janthina App Logs',
-        ),
+        ShareParams(files: [XFile(file.path)], subject: l10n.logsShareSubject),
       );
     } catch (e) {
-      _showSnack('Failed to share logs: $e');
+      if (!mounted) return;
+      _showSnack(l10nOf(context).logsShareFailed('$e'));
     }
   }
 
   Future<void> _clearLogs() async {
     await AppLogger.instance.clear();
-    _showSnack('Logs cleared');
+    if (!mounted) return;
+    _showSnack(l10nOf(context).logsCleared);
   }
 
   void _scrollToBottom() {
@@ -86,37 +91,38 @@ class _LogsScreenState extends State<LogsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('App Logs'),
+        title: Text(l10n.logsTitle),
         actions: [
           IconButton(
             icon: const Icon(Icons.copy_rounded),
-            tooltip: 'Copy',
+            tooltip: l10n.commonCopy,
             onPressed: _copyLogs,
           ),
           IconButton(
             icon: const Icon(Icons.download_rounded),
-            tooltip: 'Save log file',
+            tooltip: l10n.logsSaveTooltip,
             onPressed: _downloadLogs,
           ),
           IconButton(
             icon: const Icon(Icons.share_rounded),
-            tooltip: 'Share',
+            tooltip: l10n.commonShare,
             onPressed: _shareLogs,
           ),
           IconButton(
             icon: const Icon(Icons.delete_outline_rounded),
-            tooltip: 'Clear logs',
+            tooltip: l10n.logsClearTooltip,
             onPressed: _clearLogs,
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.small(
         onPressed: _scrollToBottom,
-        tooltip: 'Jump to bottom',
+        tooltip: l10n.logsJumpToBottomTooltip,
         child: const Icon(Icons.arrow_downward_rounded),
       ),
       body: Column(
@@ -126,12 +132,13 @@ class _LogsScreenState extends State<LogsScreen> {
             child: TextField(
               controller: _searchCtrl,
               decoration: InputDecoration(
-                hintText: 'Filter logs…',
+                hintText: l10n.logsFilterHint,
                 prefixIcon: const Icon(Icons.search_rounded, size: 20),
                 isDense: true,
                 suffixIcon: _searchCtrl.text.isEmpty
                     ? null
                     : IconButton(
+                        tooltip: l10n.logsClearFilterTooltip,
                         icon: const Icon(Icons.clear_rounded, size: 18),
                         onPressed: () {
                           _searchCtrl.clear();
@@ -147,11 +154,11 @@ class _LogsScreenState extends State<LogsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               children: [
-                for (final entry in const [
-                  ('all', 'All'),
-                  ('errors', 'Errors'),
-                  ('cast', 'Cast'),
-                  ('playback', 'Playback'),
+                for (final entry in [
+                  ('all', l10n.commonAll),
+                  ('errors', l10n.logsCategoryErrors),
+                  ('cast', l10n.logsCategoryCast),
+                  ('playback', l10n.logsCategoryPlayback),
                 ]) ...[
                   ChoiceChip(
                     label: Text(entry.$2),
@@ -175,7 +182,7 @@ class _LogsScreenState extends State<LogsScreen> {
                 if (items.isEmpty) {
                   return Center(
                     child: Text(
-                      'No log entries',
+                      l10n.logsEmpty,
                       style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
                   );
@@ -188,7 +195,7 @@ class _LogsScreenState extends State<LogsScreen> {
                     final entry = items[i];
                     final Color color = switch (entry.level) {
                       'E' => scheme.error,
-                      'W' => Colors.amber,
+                      'W' => AppTheme.statusWarning,
                       _ => scheme.onSurface,
                     };
                     return Padding(

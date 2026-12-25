@@ -59,6 +59,18 @@ android {
             )
         }
     }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("standard") {
+            dimension = "distribution"
+            isDefault = true
+            proguardFile("src/standard/proguard-rules.pro")
+        }
+        create("foss") {
+            dimension = "distribution"
+        }
+    }
 }
 
 kotlin {
@@ -72,11 +84,12 @@ flutter {
 }
 
 dependencies {
-    implementation("com.google.android.gms:play-services-cast-framework:22.0.0")
-    implementation("androidx.mediarouter:mediarouter:1.7.0")
+    "standardImplementation"("com.google.android.gms:play-services-cast-framework:22.0.0")
+    "standardImplementation"("androidx.mediarouter:mediarouter:1.7.0")
+    "standardImplementation"("com.google.mlkit:genai-prompt:1.0.0")
+    "standardImplementation"("com.google.mlkit:genai-speech-recognition:1.0.0-beta1")
+    implementation("androidx.media:media:1.7.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("com.google.mlkit:genai-prompt:1.0.0")
-    implementation("com.google.mlkit:genai-speech-recognition:1.0.0-beta1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }

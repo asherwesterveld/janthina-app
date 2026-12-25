@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/models/media_models.dart';
+import '../../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 import '../widgets/external_links.dart';
 
 class UnownedArtOverlay extends ConsumerWidget {
@@ -17,13 +22,15 @@ class UnownedArtOverlay extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 24, 12, 12),
         decoration: BoxDecoration(
-          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(14)),
+          borderRadius: const BorderRadius.vertical(
+            bottom: Radius.circular(14),
+          ),
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Colors.transparent,
-              Colors.black.withValues(alpha: 0.78),
+              AppTheme.transparent,
+              AppTheme.scrimBlack.withValues(alpha: 0.78),
             ],
           ),
         ),
@@ -31,18 +38,22 @@ class UnownedArtOverlay extends ConsumerWidget {
           children: [
             Expanded(
               child: FilledButton.icon(
-                onPressed: () => submitOrStubMediaRequest(
-                  context,
-                  ref,
-                  title: track.title,
-                  artist: track.artist,
-                  album: track.album,
-                  kind: track.kind.name,
-                  externalId: track.id,
-                  sourceUrl: track.externalUrl,
-                ),
+                onPressed: () {
+                  unawaited(
+                    submitOrStubMediaRequest(
+                      context,
+                      ref,
+                      title: track.title,
+                      artist: track.artist,
+                      album: track.album,
+                      kind: track.kind.name,
+                      externalId: track.id,
+                      sourceUrl: track.externalUrl,
+                    ),
+                  );
+                },
                 icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                label: const Text('Request'),
+                label: Text(l10nOf(context).commonRequest),
               ),
             ),
             const SizedBox(width: 8),
@@ -54,7 +65,7 @@ class UnownedArtOverlay extends ConsumerWidget {
                   kind: track.kind,
                 ),
                 icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                label: const Text('Open in app'),
+                label: Text(l10nOf(context).commonOpenInApp),
               ),
             ),
           ],

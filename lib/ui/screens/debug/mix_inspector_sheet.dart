@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/plugin/janthina_plugin_client.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../l10n/l10n.dart';
 
 /// Human-readable description of what a mix aims for and how it scores tracks.
 class MixGuide {
@@ -22,77 +24,106 @@ MixGuide mixGuideFor(String mixId) {
   final key = mixId.trim().toLowerCase();
   return switch (key) {
     'supermix' || 'my-mix' => const MixGuide(
-        summary: 'Your all-around personal mix blending recent favorites, classics, and rediscoveries.',
-        goal: 'Give you an effortless queue that always sounds like you without repeating the same handful of songs.',
-        howItWorks: 'Balances three slices (~35% favorites, ~15% rediscoveries, ~50% recent rotation) across up to 50 tracks with artist spacing and a slight cooldown on songs played in the last 48 hours.',
-        metrics: ['Affinity (plays, favorites, early-skip penalty)', 'Recency (recent listening)', 'Context (seasonal & annual boosts)', 'Artist spacing'],
-      ),
+      summary: 'Your all-around personal mix blending recent favorites, classics, and rediscoveries.',
+      goal: 'Give you an effortless queue that always sounds like you without repeating the same handful of songs.',
+      howItWorks: 'Balances three slices (~35% favorites, ~15% rediscoveries, ~50% recent rotation) across up to 50 tracks with artist spacing and a slight cooldown on songs played in the last 48 hours.',
+      metrics: [
+        'Affinity (plays, favorites, early-skip penalty)',
+        'Recency (recent listening)',
+        'Context (seasonal & annual boosts)',
+        'Artist spacing',
+      ],
+    ),
     'discover' => const MixGuide(
-        summary: 'Unplayed songs from albums and genres aligned with your taste.',
-        goal: 'Surface fresh tracks already in your library that you have not explored yet.',
-        howItWorks: 'Learns your top 4 genres from played/favorited music, then selects tracks with 0–1 plays from albums you have barely touched.',
-        metrics: ['Top genre match (50%)', 'Unplayed album bonus (30%)', 'Zero-play bonus (20%)', 'Artist spacing'],
-      ),
+      summary: 'Unplayed songs from albums and genres aligned with your taste.',
+      goal: 'Surface fresh tracks already in your library that you have not explored yet.',
+      howItWorks: 'Learns your top 4 genres from played/favorited music, then selects tracks with 0–1 plays from albums you have barely touched.',
+      metrics: [
+        'Top genre match (50%)',
+        'Unplayed album bonus (30%)',
+        'Zero-play bonus (20%)',
+        'Artist spacing',
+      ],
+    ),
     'forgotten-favorites' => const MixGuide(
-        summary: 'Songs you loved or played heavily that have been resting for over 60 days.',
-        goal: 'Bring back high-affinity favorites you have not heard in a while.',
-        howItWorks: 'Filters to favorites or tracks with 8+ plays whose last play was more than 60 days ago, ranked by affinity.',
-        metrics: ['Affinity (plays + favorite bonus − early skips)', 'Time since last play (>60 days)'],
-      ),
+      summary: 'Songs you loved or played heavily that have been resting for over 60 days.',
+      goal: 'Bring back high-affinity favorites you have not heard in a while.',
+      howItWorks: 'Filters to favorites or tracks with 8+ plays whose last play was more than 60 days ago, ranked by affinity.',
+      metrics: [
+        'Affinity (plays + favorite bonus − early skips)',
+        'Time since last play (>60 days)',
+      ],
+    ),
     'deep-cuts' => const MixGuide(
-        summary: 'Overlooked tracks from albums you already enjoy.',
-        goal: 'Help you hear the rest of albums where you normally only play a couple of singles.',
-        howItWorks: 'Looks for tracks with 0–1 plays on albums where at least 2 other tracks have already been played.',
-        metrics: ['Other played tracks on the same album (70%)', 'Zero-play bonus (30%)'],
-      ),
+      summary: 'Overlooked tracks from albums you already enjoy.',
+      goal: 'Help you hear the rest of albums where you normally only play a couple of singles.',
+      howItWorks: 'Looks for tracks with 0–1 plays on albums where at least 2 other tracks have already been played.',
+      metrics: [
+        'Other played tracks on the same album (70%)',
+        'Zero-play bonus (30%)',
+      ],
+    ),
     'recently-added' => const MixGuide(
-        summary: 'Fresh additions from the last 30 days that you have barely played.',
-        goal: 'Make sure new music you add to Jellyfin actually gets heard.',
-        howItWorks: 'Pulls tracks added within the past 30 days with 3 or fewer plays, sorted newest first.',
-        metrics: ['Date added (last 30 days)', 'Low play count (≤3 plays)'],
-      ),
+      summary:
+          'Fresh additions from the last 30 days that you have barely played.',
+      goal: 'Make sure new music you add to Jellyfin actually gets heard.',
+      howItWorks: 'Pulls tracks added within the past 30 days with 3 or fewer plays, sorted newest first.',
+      metrics: ['Date added (last 30 days)', 'Low play count (≤3 plays)'],
+    ),
     'on-repeat' => const MixGuide(
-        summary: 'The songs you keep coming back to right now.',
-        goal: 'Keep your current rotation one tap away.',
-        howItWorks: 'Selects tracks with at least 2 plays and weights recent listening heavily over older history.',
-        metrics: ['Recency (65%)', 'Affinity (35%)'],
-      ),
-    'chill' || 'energize' || 'focus' || 'workout' || 'sad' || 'late-night' => MixGuide(
-        summary: 'A mood-matched mix tuned for a "$key" vibe using audio analysis and library metadata.',
-        goal: 'Match the energy and atmosphere you asked for while keeping your taste front and center.',
-        howItWorks: 'Queries AudioMuse-AI CLAP text search when available, reserving ~15% discovery slots. If AudioMuse is unavailable, falls back to genre/tag keyword matching across your library.',
-        metrics: ['Mood / CLAP similarity (45–55%)', 'Affinity (35–45%)', '48h recent-play cooldown', 'Artist spacing'],
-      ),
+      summary: 'The songs you keep coming back to right now.',
+      goal: 'Keep your current rotation one tap away.',
+      howItWorks: 'Selects tracks with at least 2 plays and weights recent listening heavily over older history.',
+      metrics: ['Recency (65%)', 'Affinity (35%)'],
+    ),
+    'chill' ||
+    'energize' ||
+    'focus' ||
+    'workout' ||
+    'sad' ||
+    'late-night' => MixGuide(
+      summary:
+          'A mood-matched mix tuned for a "$key" vibe using audio analysis and library metadata.',
+      goal: 'Match the energy and atmosphere you asked for while keeping your taste front and center.',
+      howItWorks: 'Queries AudioMuse-AI CLAP text search when available, reserving ~15% discovery slots. If AudioMuse is unavailable, falls back to genre/tag keyword matching across your library.',
+      metrics: [
+        'Mood / CLAP similarity (45–55%)',
+        'Affinity (35–45%)',
+        '48h recent-play cooldown',
+        'Artist spacing',
+      ],
+    ),
     'kids-favorites' => const MixGuide(
-        summary: 'The top songs from your Kids lane based on plays and favorites.',
-        goal: 'Keep kids music strictly separated from adult mixes while ranking fairly inside its own lane.',
-        howItWorks: 'Restricts strictly to tracks tagged/classified as Kids and normalizes affinity independently from adult plays.',
-        metrics: ['Kids-lane affinity', 'Artist spacing'],
-      ),
+      summary:
+          'The top songs from your Kids lane based on plays and favorites.',
+      goal: 'Keep kids music strictly separated from adult mixes while ranking fairly inside its own lane.',
+      howItWorks: 'Restricts strictly to tracks tagged/classified as Kids and normalizes affinity independently from adult plays.',
+      metrics: ['Kids-lane affinity', 'Artist spacing'],
+    ),
     'kids-dance' => const MixGuide(
-        summary: 'Upbeat, high-energy songs strictly from your Kids library.',
-        goal: 'Power dance time without mixing in adult tracks.',
-        howItWorks: 'Uses AudioMuse mood search (with genre/tag fallback) inside the Kids lane only.',
-        metrics: ['Mood / energy match', 'Kids-lane affinity'],
-      ),
+      summary: 'Upbeat, high-energy songs strictly from your Kids library.',
+      goal: 'Power dance time without mixing in adult tracks.',
+      howItWorks: 'Uses AudioMuse mood search (with genre/tag fallback) inside the Kids lane only.',
+      metrics: ['Mood / energy match', 'Kids-lane affinity'],
+    ),
     'kids-bedtime' => const MixGuide(
-        summary: 'Calm, gentle tracks strictly from your Kids library.',
-        goal: 'Create a quiet wind-down queue inside the Kids lane.',
-        howItWorks: 'Uses AudioMuse mood search (with genre/tag fallback) inside the Kids lane only.',
-        metrics: ['Calm / lullaby match', 'Kids-lane affinity'],
-      ),
+      summary: 'Calm, gentle tracks strictly from your Kids library.',
+      goal: 'Create a quiet wind-down queue inside the Kids lane.',
+      howItWorks: 'Uses AudioMuse mood search (with genre/tag fallback) inside the Kids lane only.',
+      metrics: ['Calm / lullaby match', 'Kids-lane affinity'],
+    ),
     'christmas' || 'kids-christmas' => const MixGuide(
-        summary: 'Holiday favorites available during your configured Christmas window.',
-        goal: 'Surface festive tracks seasonally while keeping them out of regular rotation the rest of the year.',
-        howItWorks: 'Requires the Christmas tag (and Kids tag for Kids Christmas) and ranks by affinity plus seasonal context.',
-        metrics: ['Affinity (80%)', 'Seasonal context (20%)'],
-      ),
+      summary: 'Holiday favorites available during your configured Christmas window.',
+      goal: 'Surface festive tracks seasonally while keeping them out of regular rotation the rest of the year.',
+      howItWorks: 'Requires the Christmas tag (and Kids tag for Kids Christmas) and ranks by affinity plus seasonal context.',
+      metrics: ['Affinity (80%)', 'Seasonal context (20%)'],
+    ),
     _ => const MixGuide(
-        summary: 'A personalized mix generated from your Jellyfin listening history and library.',
-        goal: 'Build a balanced, non-repetitive queue tailored to your taste.',
-        howItWorks: 'Scores eligible tracks using listening history, recency, context, and artist spacing up to 50 tracks.',
-        metrics: ['Affinity', 'Recency', 'Context', 'Artist spacing'],
-      ),
+      summary: 'A personalized mix generated from your Jellyfin listening history and library.',
+      goal: 'Build a balanced, non-repetitive queue tailored to your taste.',
+      howItWorks: 'Scores eligible tracks using listening history, recency, context, and artist spacing up to 50 tracks.',
+      metrics: ['Affinity', 'Recency', 'Context', 'Artist spacing'],
+    ),
   };
 }
 
@@ -123,20 +154,23 @@ Future<void> showMixInspectorSheet(
   );
 }
 
-final _mixReportProvider = FutureProvider.autoDispose.family<
-    MixDebugReport?, ({MixRoute route, SmartMixResult? selection})>(
-  (ref, request) async {
-    final session = ref.watch(authProvider);
-    final offline = ref.watch(settingsProvider.select((s) => s.offlineMode));
-    if (session == null || offline) return null;
-    final client = ref.watch(janthinaPluginClientProvider);
-    final selection = request.selection ?? await ref.watch(
-      smartMixProvider((route: request.route, refresh: false)).future,
-    );
-    if (!ref.mounted || selection == null) return null;
-    return client.getMixDebugReport(request.route.id, selection: selection);
-  },
-);
+final _mixReportProvider = FutureProvider.autoDispose
+    .family<MixDebugReport?, ({MixRoute route, SmartMixResult? selection})>((
+      ref,
+      request,
+    ) async {
+      final session = ref.watch(authProvider);
+      final offline = ref.watch(settingsProvider.select((s) => s.offlineMode));
+      if (session == null || offline) return null;
+      final client = ref.watch(janthinaPluginClientProvider);
+      final selection =
+          request.selection ??
+          await ref.watch(
+            smartMixProvider((route: request.route, refresh: false)).future,
+          );
+      if (!ref.mounted || selection == null) return null;
+      return client.getMixDebugReport(request.route.id, selection: selection);
+    });
 
 class _MixInspectorBody extends ConsumerWidget {
   const _MixInspectorBody({
@@ -153,8 +187,11 @@ class _MixInspectorBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
-    final reportAsync = ref.watch(_mixReportProvider((route: route, selection: selection)));
+    final reportAsync = ref.watch(
+      _mixReportProvider((route: route, selection: selection)),
+    );
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.78,
@@ -179,7 +216,7 @@ class _MixInspectorBody extends ConsumerWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Why "$mixTitle"?',
+                        l10n.inspectorWhyTitle(mixTitle),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -191,17 +228,17 @@ class _MixInspectorBody extends ConsumerWidget {
                   ],
                 ),
               ),
-              const TabBar(
+              TabBar(
                 tabs: [
-                  Tab(text: 'Funnel'),
-                  Tab(text: 'Included'),
-                  Tab(text: 'Dropped'),
+                  Tab(text: l10n.inspectorTabFunnel),
+                  Tab(text: l10n.inspectorTabIncluded),
+                  Tab(text: l10n.inspectorTabDropped),
                 ],
               ),
               if (locallyFiltered)
-                const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Text('This report shows the server selection before local dislikes.'),
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(l10n.inspectorLocallyFilteredNote),
                 ),
               Expanded(
                 child: Builder(
@@ -215,7 +252,7 @@ class _MixInspectorBody extends ConsumerWidget {
                         child: Padding(
                           padding: const EdgeInsets.all(24),
                           child: Text(
-                            'No report is available for this exact mix selection.',
+                            l10n.inspectorNoReport,
                             textAlign: TextAlign.center,
                             style: TextStyle(color: scheme.onSurfaceVariant),
                           ),
@@ -224,7 +261,10 @@ class _MixInspectorBody extends ConsumerWidget {
                     }
                     return TabBarView(
                       children: [
-                        _FunnelTab(report: report, guide: mixGuideFor(route.id)),
+                        _FunnelTab(
+                          report: report,
+                          guide: mixGuideFor(route.id),
+                        ),
                         _IncludedTab(report: report),
                         _DroppedTab(report: report),
                       ],
@@ -248,6 +288,7 @@ class _FunnelTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -262,31 +303,31 @@ class _FunnelTab extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'What this mix is going for',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                l10n.inspectorWhatMixGoingFor,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
               Text(guide.goal, style: const TextStyle(fontSize: 13)),
               const SizedBox(height: 10),
               Text(
-                'How it achieves it',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                l10n.inspectorHowItAchieves,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
               Text(
                 guide.howItWorks,
-                style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 10),
               Text(
-                'Metrics evaluated',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                l10n.inspectorMetricsEvaluated,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
               Wrap(
@@ -318,39 +359,54 @@ class _FunnelTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        _StatRow(label: 'Recipe', value: report.recipe.isEmpty ? 'Unavailable' : report.recipe),
-        _StatRow(label: 'Lane', value: report.lane.isEmpty ? 'Unavailable' : report.lane.toUpperCase()),
-        _StatRow(label: 'Active Tags', value: report.activeTags.join(', ')),
-        if (report.audioMuseQuery != null && report.audioMuseQuery!.isNotEmpty)
-          _StatRow(label: 'AudioMuse Query', value: report.audioMuseQuery!),
         _StatRow(
-          label: 'Generation Time',
-          value: report.generationTimeMs == null ? 'Unavailable' : '${report.generationTimeMs} ms',
+          label: l10n.inspectorRecipe,
+          value: report.recipe.isEmpty ? l10n.commonUnavailable : report.recipe,
+        ),
+        _StatRow(
+          label: l10n.inspectorLane,
+          value: report.lane.isEmpty
+              ? l10n.commonUnavailable
+              : report.lane.toUpperCase(),
+        ),
+        _StatRow(
+          label: l10n.inspectorActiveTags,
+          value: report.activeTags.join(', '),
+        ),
+        if (report.audioMuseQuery != null && report.audioMuseQuery!.isNotEmpty)
+          _StatRow(
+            label: l10n.inspectorAudioMuseQuery,
+            value: report.audioMuseQuery!,
+          ),
+        _StatRow(
+          label: l10n.inspectorGenerationTime,
+          value: report.generationTimeMs == null
+              ? l10n.commonUnavailable
+              : l10n.inspectorGenerationTimeMs(report.generationTimeMs!),
         ),
         const Divider(height: 28),
         Text(
-          'Candidate Funnel',
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+          l10n.inspectorCandidateFunnel,
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 12),
         _FunnelBar(
-          label: 'Fetched',
+          label: l10n.inspectorFetched,
           count: report.fetchedCount,
           maxCount: report.fetchedCount,
           color: scheme.surfaceContainerHighest,
         ),
         const SizedBox(height: 8),
         _FunnelBar(
-          label: 'Filtered',
+          label: l10n.inspectorFiltered,
           count: report.filteredCount,
           maxCount: report.fetchedCount,
           color: scheme.secondaryContainer,
         ),
         const SizedBox(height: 8),
         _FunnelBar(
-          label: 'Selected',
+          label: l10n.inspectorSelected,
           count: report.selectedCount,
           maxCount: report.fetchedCount,
           color: scheme.primary,
@@ -372,8 +428,8 @@ class _StatRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 126,
+          Expanded(
+            flex: 2,
             child: Text(
               label,
               style: TextStyle(
@@ -382,7 +438,9 @@ class _StatRow extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(width: 8),
           Expanded(
+            flex: 3,
             child: Text(
               value,
               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
@@ -410,7 +468,8 @@ class _FunnelBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final frac = count != null && maxCount != null && maxCount! > 0
-        ? (count! / maxCount!).clamp(0.0, 1.0) : 0.0;
+        ? (count! / maxCount!).clamp(0.0, 1.0)
+        : 0.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -419,7 +478,7 @@ class _FunnelBar extends StatelessWidget {
           children: [
             Text(label, style: const TextStyle(fontSize: 13)),
             Text(
-              count?.toString() ?? 'Unavailable',
+              count?.toString() ?? l10nOf(context).commonUnavailable,
               style: const TextStyle(
                 fontWeight: FontWeight.w700,
                 fontFeatures: [FontFeature.tabularFigures()],
@@ -428,14 +487,15 @@ class _FunnelBar extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        if (count != null && maxCount != null) ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: frac,
-            minHeight: 8,
-            valueColor: AlwaysStoppedAnimation<Color>(color),
+        if (count != null && maxCount != null)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: frac,
+              minHeight: 8,
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
           ),
-        ),
       ],
     );
   }
@@ -447,8 +507,9 @@ class _IncludedTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     if (report.includedTracks.isEmpty) {
-      return const Center(child: Text('No track breakdown available.'));
+      return Center(child: Text(l10n.inspectorNoTrackBreakdown));
     }
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -457,13 +518,9 @@ class _IncludedTab extends StatelessWidget {
         final t = report.includedTracks[i];
         return ListTile(
           dense: true,
-          title: Text(
-            t.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(
-            '${t.artist} · ${t.slice.isEmpty ? 'Unavailable' : t.slice}\nCLAP ${t.clapSim?.toStringAsFixed(2) ?? 'Unavailable'} · Affinity ${t.affinity?.toStringAsFixed(2) ?? 'Unavailable'} · Recency ${t.recency?.toStringAsFixed(2) ?? 'Unavailable'} · Context ${t.context?.toStringAsFixed(2) ?? 'Unavailable'}',
+            '${t.artist} · ${t.slice.isEmpty ? l10n.commonUnavailable : t.slice}\nCLAP ${t.clapSim?.toStringAsFixed(2) ?? l10n.commonUnavailable} · Affinity ${t.affinity?.toStringAsFixed(2) ?? l10n.commonUnavailable} · Recency ${t.recency?.toStringAsFixed(2) ?? l10n.commonUnavailable} · Context ${t.context?.toStringAsFixed(2) ?? l10n.commonUnavailable}',
             style: const TextStyle(
               fontSize: 11,
               fontFeatures: [FontFeature.tabularFigures()],
@@ -471,7 +528,7 @@ class _IncludedTab extends StatelessWidget {
           ),
           isThreeLine: true,
           trailing: Text(
-            t.score?.toStringAsFixed(2) ?? 'Unavailable',
+            t.score?.toStringAsFixed(2) ?? l10n.commonUnavailable,
             style: TextStyle(
               fontWeight: FontWeight.w700,
               color: Theme.of(context).colorScheme.primary,
@@ -502,21 +559,21 @@ Future<void> showForYouInspectorSheet(
   );
 }
 
-final _forYouDebugProvider =
-    FutureProvider.autoDispose.family<SpeedDialResponse?, String?>(
-  (ref, mood) async {
-    final session = ref.watch(authProvider);
-    final offline = ref.watch(settingsProvider.select((s) => s.offlineMode));
-    if (session == null || offline) return null;
-    final settings = ref.read(settingsProvider);
-    return ref.read(janthinaPluginClientProvider).getSpeedDial(
-          mood: mood,
-          kidsQuota: settings.kidsSpeedDialQuota,
-          christmasWindow: settings.christmasWindowParam,
-          debug: true,
-        );
-  },
-);
+final _forYouDebugProvider = FutureProvider.autoDispose
+    .family<SpeedDialResponse?, String?>((ref, mood) async {
+      final session = ref.watch(authProvider);
+      final offline = ref.watch(settingsProvider.select((s) => s.offlineMode));
+      if (session == null || offline) return null;
+      final settings = ref.read(settingsProvider);
+      return ref
+          .read(janthinaPluginClientProvider)
+          .getSpeedDial(
+            mood: mood,
+            kidsQuota: settings.kidsSpeedDialQuota,
+            christmasWindow: settings.christmasWindowParam,
+            debug: true,
+          );
+    });
 
 class _ForYouInspectorBody extends ConsumerWidget {
   const _ForYouInspectorBody({this.mood, this.moodLabel});
@@ -534,10 +591,11 @@ class _ForYouInspectorBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
     final title = moodLabel != null
-        ? 'Why these "$moodLabel" suggestions?'
-        : 'Why these suggestions?';
+        ? l10n.inspectorForYouMoodTitle(moodLabel!)
+        : l10n.inspectorForYouTitle;
     final debugAsync = ref.watch(_forYouDebugProvider(mood));
 
     return SafeArea(
@@ -576,20 +634,21 @@ class _ForYouInspectorBody extends ConsumerWidget {
                   ],
                 ),
               ),
-              const TabBar(
+              TabBar(
                 tabs: [
-                  Tab(text: 'How it works'),
-                  Tab(text: 'Ranked'),
-                  Tab(text: 'Dropped'),
+                  Tab(text: l10n.inspectorTabHowItWorks),
+                  Tab(text: l10n.inspectorTabRanked),
+                  Tab(text: l10n.inspectorTabDropped),
                 ],
               ),
               Expanded(
                 child: debugAsync.when(
-                  loading: () => const Center(child: CircularProgressIndicator()),
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
                   error: (e, _) => Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
-                      child: Text('Could not load explanation: $e'),
+                      child: Text(l10n.inspectorLoadError('$e')),
                     ),
                   ),
                   data: (res) {
@@ -598,7 +657,7 @@ class _ForYouInspectorBody extends ConsumerWidget {
                         child: Padding(
                           padding: const EdgeInsets.all(24),
                           child: Text(
-                            'No explanation is available while offline.',
+                            l10n.inspectorOfflineUnavailable,
                             textAlign: TextAlign.center,
                             style: TextStyle(color: scheme.onSurfaceVariant),
                           ),
@@ -621,25 +680,30 @@ class _ForYouInspectorBody extends ConsumerWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Goal',
-                                    style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                                    l10n.inspectorGoalHeading,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w700),
                                   ),
                                   const SizedBox(height: 4),
-                                  const Text(
-                                    'Fill your 3-page For You grid (up to 27 tiles) with a diverse blend of personalized mixes and single-song anchors tailored to the active tab or mood.',
-                                    style: TextStyle(fontSize: 13),
+                                  Text(
+                                    l10n.inspectorForYouGoalBody,
+                                    style: const TextStyle(fontSize: 13),
                                   ),
                                   const SizedBox(height: 10),
                                   Text(
-                                    'Ranking formula & rules',
-                                    style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                                    l10n.inspectorRankingRulesHeading,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w700),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    '• Score = 0.40×Affinity + 0.25×Recency + 0.20×Context − 0.15×Fatigue\n'
-                                    '• Kids lane capped at your Kids quota (${res.kidsQuota} slots)\n'
-                                    '• Mixes deduplicated via Jaccard overlap ≤ 35%\n'
-                                    '• Song anchors limited to 1 tile per artist',
+                                    l10n.inspectorRankingRulesBody(
+                                      res.kidsQuota,
+                                    ),
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       color: scheme.onSurfaceVariant,
@@ -651,30 +715,41 @@ class _ForYouInspectorBody extends ConsumerWidget {
                             ),
                             if (report != null) ...[
                               const SizedBox(height: 16),
-                              _StatRow(label: 'Recipe', value: report.recipe),
-                              _StatRow(label: 'Lane', value: report.lane.toUpperCase()),
-                              _StatRow(label: 'Active Tags', value: report.activeTags.join(', ')),
                               _StatRow(
-                                label: 'Generation Time',
-                                value: '${report.generationTimeMs ?? 0} ms',
+                                label: l10n.inspectorRecipe,
+                                value: report.recipe,
+                              ),
+                              _StatRow(
+                                label: l10n.inspectorLane,
+                                value: report.lane.toUpperCase(),
+                              ),
+                              _StatRow(
+                                label: l10n.inspectorActiveTags,
+                                value: report.activeTags.join(', '),
+                              ),
+                              _StatRow(
+                                label: l10n.inspectorGenerationTime,
+                                value: l10n.inspectorGenerationTimeMs(
+                                  report.generationTimeMs ?? 0,
+                                ),
                               ),
                               const Divider(height: 24),
                               _FunnelBar(
-                                label: 'Fetched',
+                                label: l10n.inspectorFetched,
                                 count: report.fetchedCount,
                                 maxCount: report.fetchedCount,
                                 color: scheme.surfaceContainerHighest,
                               ),
                               const SizedBox(height: 8),
                               _FunnelBar(
-                                label: 'Filtered',
+                                label: l10n.inspectorFiltered,
                                 count: report.filteredCount,
                                 maxCount: report.fetchedCount,
                                 color: scheme.secondaryContainer,
                               ),
                               const SizedBox(height: 8),
                               _FunnelBar(
-                                label: 'Selected',
+                                label: l10n.inspectorSelected,
                                 count: report.selectedCount,
                                 maxCount: report.fetchedCount,
                                 color: scheme.primary,
@@ -683,9 +758,11 @@ class _ForYouInspectorBody extends ConsumerWidget {
                           ],
                         ),
                         res.tiles.isEmpty
-                            ? const Center(child: Text('No suggestions returned.'))
+                            ? Center(child: Text(l10n.inspectorNoSuggestions))
                             : ListView.builder(
-                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
                                 itemCount: res.tiles.length,
                                 itemBuilder: (context, i) {
                                   final tile = res.tiles[i];
@@ -706,7 +783,9 @@ class _ForYouInspectorBody extends ConsumerWidget {
                                       tile.title,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontWeight: FontWeight.w600),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                     subtitle: Text(
                                       _rankReason(tile, i + 1),
@@ -718,14 +797,16 @@ class _ForYouInspectorBody extends ConsumerWidget {
                                       style: TextStyle(
                                         fontWeight: FontWeight.w700,
                                         color: scheme.primary,
-                                        fontFeatures: const [FontFeature.tabularFigures()],
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
                                       ),
                                     ),
                                   );
                                 },
                               ),
                         report == null || report.droppedCandidates.isEmpty
-                            ? const Center(child: Text('No dropped candidates recorded.'))
+                            ? Center(child: Text(l10n.inspectorNoDropped))
                             : _DroppedTab(report: report),
                       ],
                     );
@@ -747,7 +828,7 @@ class _DroppedTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (report.droppedCandidates.isEmpty) {
-      return const Center(child: Text('No dropped candidates recorded.'));
+      return Center(child: Text(l10nOf(context).inspectorNoDropped));
     }
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -757,7 +838,11 @@ class _DroppedTab extends StatelessWidget {
         return ListTile(
           dense: true,
           title: Text(d.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(d.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            d.artist,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           trailing: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(

@@ -1,4 +1,3 @@
-
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,19 +27,39 @@ class _Progress extends DownloadProgressNotifier {
 
 class _Fixture extends JellyfinClient {
   _Fixture(this.rights) {
-    setSession(const JellyfinSession(serverUrl: 'https://example.invalid', userId: 'me',
-        username: 'me', accessToken: 'fixture', deviceId: 'test'));
-    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
-      if (options.uri.path == '/Playlists/list/Users') {
-        handler.resolve(Response<dynamic>(requestOptions: options,
-            statusCode: 200, data: const []));
-        return;
-      }
-      expect(options.uri.path, '/Playlists/list/Users/me');
-      handler.resolve(Response<Map<String, dynamic>>(
-        requestOptions: options, statusCode: 200, data: rights,
-      ));
-    }));
+    setSession(
+      const JellyfinSession(
+        serverUrl: 'https://example.invalid',
+        userId: 'me',
+        username: 'me',
+        accessToken: 'fixture',
+        deviceId: 'test',
+      ),
+    );
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (options.uri.path == '/Playlists/list/Users') {
+            handler.resolve(
+              Response<dynamic>(
+                requestOptions: options,
+                statusCode: 200,
+                data: const [],
+              ),
+            );
+            return;
+          }
+          expect(options.uri.path, '/Playlists/list/Users/me');
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              statusCode: 200,
+              data: rights,
+            ),
+          );
+        },
+      ),
+    );
   }
 
   final Map<String, dynamic> rights;
@@ -48,47 +67,83 @@ class _Fixture extends JellyfinClient {
   final rejected = <String>{};
 
   @override
-  Future<List<({AudioTrack track, String entryId, DateTime? dateAdded, DateTime? releaseDate})>>
-      getPlaylistEntries(String playlistId) async => [
+  Future<
+    List<
+      ({
+        AudioTrack track,
+        String entryId,
+        DateTime? dateAdded,
+        DateTime? releaseDate,
+      })
+    >
+  >
+  getPlaylistEntries(String playlistId) async => [
     for (final id in ['first', 'second', 'third'])
-      (track: AudioTrack(id: 'same-song', title: id, artist: 'Artist', kind: MediaKind.music),
-       entryId: id, dateAdded: null, releaseDate: null),
+      (
+        track: AudioTrack(
+          id: 'same-song',
+          title: id,
+          artist: 'Artist',
+          kind: MediaKind.music,
+        ),
+        entryId: id,
+        dateAdded: null,
+        releaseDate: null,
+      ),
   ];
 
   @override
-  Future<void> removeItemsFromPlaylist(String playlistId, List<String> entryIds) async {
+  Future<void> removeItemsFromPlaylist(
+    String playlistId,
+    List<String> entryIds,
+  ) async {
     writes.addAll(entryIds);
     if (entryIds.any(rejected.contains)) throw StateError('denied');
   }
 }
 
-Future<_Fixture> _open(WidgetTester tester, {
+Future<_Fixture> _open(
+  WidgetTester tester, {
   Map<String, dynamic> rights = const {'UserId': 'me', 'CanEdit': true},
   VoidCallback? onRefresh,
 }) async {
   final client = _Fixture(rights);
   await tester.binding.setSurfaceSize(const Size(800, 1100));
   addTearDown(() => tester.binding.setSurfaceSize(null));
-  await tester.pumpWidget(ProviderScope(overrides: [
-    jellyfinClientProvider.overrideWithValue(client),
-    playlistsProvider.overrideWith((ref) {
-      onRefresh?.call();
-      return Stream.value(const <PlaylistItem>[]);
-    }),
-    playbackProvider.overrideWith(_Playback.new),
-    downloadsProvider.overrideWith(_Downloads.new),
-    downloadProgressProvider.overrideWith(_Progress.new),
-  ], child: MaterialApp(home: Consumer(builder: (context, ref, _) {
-    ref.watch(playlistsProvider);
-    return Scaffold(body: TextButton(
-      onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
-        builder: (_) => const PlaylistDetailScreen(
-          playlist: PlaylistItem(id: 'list', name: 'Fixture'),
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        jellyfinClientProvider.overrideWithValue(client),
+        playlistsProvider.overrideWith((ref) {
+          onRefresh?.call();
+          return Stream.value(const <PlaylistItem>[]);
+        }),
+        playbackProvider.overrideWith(_Playback.new),
+        downloadsProvider.overrideWith(_Downloads.new),
+        downloadProgressProvider.overrideWith(_Progress.new),
+      ],
+      child: MaterialApp(
+        home: Consumer(
+          builder: (context, ref, _) {
+            ref.watch(playlistsProvider);
+            return Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PlaylistDetailScreen(
+                      playlist: PlaylistItem(id: 'list', name: 'Fixture'),
+                    ),
+                  ),
+                ),
+                child: const Text('Open playlist'),
+              ),
+            );
+          },
         ),
-      )),
-      child: const Text('Open playlist'),
-    ));
-  }))));
+      ),
+    ),
+  );
   await tester.tap(find.text('Open playlist'));
   await tester.pumpAndSettle();
   return client;
@@ -102,18 +157,23 @@ Future<void> swipe(WidgetTester tester, String name) async {
 }
 
 void main() {
-  testWidgets('rejected write after pop reports failure without a second undo', (tester) async {
-    final client = await _open(tester, rights: {'OwnerUserId': 'me'});
-    client.rejected.add('first');
-    await swipe(tester, 'first');
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(client.writes, ['first']);
-    expect(find.textContaining('Could not remove'), findsOneWidget);
-    expect(find.byType(SnackBarAction), findsNothing);
-  });
+  testWidgets(
+    'rejected write after pop reports failure without a second undo',
+    (tester) async {
+      final client = await _open(tester, rights: {'OwnerUserId': 'me'});
+      client.rejected.add('first');
+      await swipe(tester, 'first');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(client.writes, ['first']);
+      expect(find.textContaining('Could not remove'), findsOneWidget);
+      expect(find.byType(SnackBarAction), findsNothing);
+    },
+  );
 
-  testWidgets('pop refreshes the playlist list after the write', (tester) async {
+  testWidgets('pop refreshes the playlist list after the write', (
+    tester,
+  ) async {
     var loads = 0;
     final client = await _open(tester, onRefresh: () => loads++);
     expect(find.byTooltip('Delete playlist'), findsOneWidget);
@@ -135,10 +195,16 @@ void main() {
     expect(client.writes, ['second']);
   });
 
-  testWidgets('menu removal survives sort and rejection restores its row', (tester) async {
-    final client = await _open(tester, rights: {'UserId': 'me', 'CanEdit': true});
+  testWidgets('menu removal survives sort and rejection restores its row', (
+    tester,
+  ) async {
+    final client = await _open(
+      tester,
+      rights: {'UserId': 'me', 'CanEdit': true},
+    );
     client.rejected.add('first');
-    final remove = tester.widget<MediaTrackTile>(find.byType(MediaTrackTile).first)
+    final remove = tester
+        .widget<MediaTrackTile>(find.byType(MediaTrackTile).first)
         .onRemoveFromPlaylist!;
     remove();
     remove();
@@ -157,14 +223,23 @@ void main() {
     expect(client.writes, ['first']);
     expect(find.textContaining('Could not remove'), findsOneWidget);
     expect(find.text('UNDO'), findsNothing);
-    expect(tester.getTopLeft(find.text('first')).dy,
-        greaterThan(tester.getTopLeft(find.text('second')).dy));
+    expect(
+      tester.getTopLeft(find.text('first')).dy,
+      greaterThan(tester.getTopLeft(find.text('second')).dy),
+    );
   });
 
   testWidgets('read-only playlist has no removal actions', (tester) async {
-    final client = await _open(tester, rights: {'UserId': 'me', 'CanEdit': false});
-    expect(tester.widget<MediaTrackTile>(find.byType(MediaTrackTile).first)
-        .onRemoveFromPlaylist, isNull);
+    final client = await _open(
+      tester,
+      rights: {'UserId': 'me', 'CanEdit': false},
+    );
+    expect(
+      tester
+          .widget<MediaTrackTile>(find.byType(MediaTrackTile).first)
+          .onRemoveFromPlaylist,
+      isNull,
+    );
     expect(find.byTooltip('Delete playlist'), findsNothing);
     await swipe(tester, 'first');
     expect(find.text('UNDO'), findsNothing);
@@ -181,7 +256,9 @@ void main() {
     expect(client.writes, isEmpty);
   });
 
-  testWidgets('rapid removals of duplicate songs: undo only the second', (tester) async {
+  testWidgets('rapid removals of duplicate songs: undo only the second', (
+    tester,
+  ) async {
     final client = await _open(tester);
     await swipe(tester, 'first');
     await swipe(tester, 'second');

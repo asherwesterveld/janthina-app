@@ -1,9 +1,13 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+
+import '../../../core/logging/app_logger.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../l10n/l10n.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/download_helpers.dart';
@@ -52,7 +56,9 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
           _loading = false;
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('Load cached episodes failed: $e', level: 'D');
+    }
 
     try {
       final result = await svc.refreshFeedIntoDb(widget.show.feedUrl, db);
@@ -98,34 +104,46 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
               .read(appStorageProvider)
               .isAdSkipDisabledForFeed(widget.show.feedUrl),
           initialSpeed: speed,
-          onSave: ({
-            required bool autoAddToInbox,
-            required bool disableAdSkip,
-            required double defaultSpeed,
-          }) async {
-            await db.saveShowSettings(
-              widget.show.feedUrl,
-              autoAddToInbox: autoAddToInbox,
-              autoDownload: false,
-              defaultSpeed: defaultSpeed,
-            );
-            await ref
-                .read(appStorageProvider)
-                .setAdSkipDisabledForFeed(widget.show.feedUrl, disableAdSkip);
-            ref.invalidate(podcastInboxProvider);
-          },
+          onSave:
+              ({
+                required bool autoAddToInbox,
+                required bool disableAdSkip,
+                required double defaultSpeed,
+              }) async {
+                await db.saveShowSettings(
+                  widget.show.feedUrl,
+                  autoAddToInbox: autoAddToInbox,
+                  autoDownload: false,
+                  defaultSpeed: defaultSpeed,
+                );
+                await ref
+                    .read(appStorageProvider)
+                    .setAdSkipDisabledForFeed(
+                      widget.show.feedUrl,
+                      disableAdSkip,
+                    );
+                ref.invalidate(podcastInboxProvider);
+              },
           onKeepLatest3: () async {
             await db.clearShowInbox(widget.show.feedUrl, keepLatest: 3);
             ref.invalidate(podcastInboxProvider);
             if (mounted) {
-              showAppToast(context, ref, 'Kept only latest 3 episodes in Inbox');
+              showAppToast(
+                context,
+                ref,
+                l10nOf(context).podcastKeepLatest3Toast,
+              );
             }
           },
           onClearInbox: () async {
             await db.clearShowInbox(widget.show.feedUrl);
             ref.invalidate(podcastInboxProvider);
             if (mounted) {
-              showAppToast(context, ref, 'Cleared show episodes from Inbox');
+              showAppToast(
+                context,
+                ref,
+                l10nOf(context).podcastClearedInboxToast,
+              );
             }
           },
         ),
@@ -135,6 +153,7 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     final subs = ref.watch(podcastsProvider);
     final isSubscribed = subs.any((s) => s.feedUrl == widget.show.feedUrl);
     final episodeStates = ref.watch(episodeStatesProvider).value ?? const {};
@@ -142,38 +161,45 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
     final artUrl = displayShow.artworkUrl ?? widget.show.artworkUrl;
     final scheme = Theme.of(context).colorScheme;
     final artScheme = ref.watch(albumArtSchemeProvider(artUrl)).value;
-    final headerTint = artScheme?.primaryContainer.withValues(alpha: 0.55) ??
+    final headerTint =
+        artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         scheme.primaryContainer.withValues(alpha: 0.35);
 
     final filteredEpisodes = switch (_filter) {
       _EpisodeFilter.all => _episodes,
-      _EpisodeFilter.unplayed => _episodes
-          .where((e) => !(episodeStates[e.id]?.played ?? false))
-          .toList(),
-      _EpisodeFilter.downloaded => _episodes
-          .where(
-            (e) => ref.watch(
-              downloadsProvider.select((s) => s.isDownloaded(e.id)),
-            ),
-          )
-          .toList(),
+      _EpisodeFilter.unplayed =>
+        _episodes
+            .where((e) => !(episodeStates[e.id]?.played ?? false))
+            .toList(),
+      _EpisodeFilter.downloaded =>
+        _episodes
+            .where(
+              (e) => ref.watch(
+                downloadsProvider.select((s) => s.isDownloaded(e.id)),
+              ),
+            )
+            .toList(),
     };
+
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 3.0);
 
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 288,
+            expandedHeight: 288 + 92 * (textScale - 1.0),
             pinned: true,
             actions: [
               IconButton(
                 icon: const Icon(Icons.tune_rounded),
-                tooltip: 'Podcast settings',
+                tooltip: l10n.podcastSettingsTooltip,
                 onPressed: _showPodcastSettings,
               ),
               IconButton(
                 icon: const Icon(Icons.open_in_new_rounded),
-                tooltip: 'Open in another app',
+                tooltip: l10n.commonOpenInAnotherApp,
                 onPressed: () => showOpenInAnotherAppSheet(
                   context,
                   '${displayShow.title} ${displayShow.author}',
@@ -198,18 +224,22 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        GestureDetector(
-                          onTap: () => showFullScreenArtwork(
-                            context,
-                            url: artUrl,
-                            title: displayShow.title,
-                            kind: MediaKind.podcast,
-                          ),
-                          child: ArtworkImage(
-                            url: highResArtworkUrl(artUrl),
-                            size: 132,
-                            radius: 16,
-                            kind: MediaKind.podcast,
+                        Semantics(
+                          button: true,
+                          label: l10n.podcastViewShowArtworkSemantics,
+                          child: GestureDetector(
+                            onTap: () => showFullScreenArtwork(
+                              context,
+                              url: artUrl,
+                              title: displayShow.title,
+                              kind: MediaKind.podcast,
+                            ),
+                            child: ArtworkImage(
+                              url: highResArtworkUrl(artUrl),
+                              size: 132,
+                              radius: 16,
+                              kind: MediaKind.podcast,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -252,11 +282,13 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                     Expanded(
                       child: isSubscribed
                           ? FilledButton.tonalIcon(
-                              onPressed: () => ref
-                                  .read(podcastsProvider.notifier)
-                                  .unsubscribe(widget.show.feedUrl),
+                              onPressed: () => unawaited(
+                                ref
+                                    .read(podcastsProvider.notifier)
+                                    .unsubscribe(widget.show.feedUrl),
+                              ),
                               icon: const Icon(Icons.check_rounded, size: 18),
-                              label: const Text('Subscribed'),
+                              label: Text(l10n.menuSubscribed),
                             )
                           : FilledButton.icon(
                               onPressed: () async {
@@ -268,38 +300,46 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                                     );
                               },
                               icon: const Icon(Icons.add_rounded, size: 18),
-                              label: const Text('Subscribe'),
+                              label: Text(l10n.menuSubscribe),
                             ),
                     ),
                     const SizedBox(width: 10),
                     FilledButton.tonalIcon(
                       onPressed: _episodes.isEmpty
                           ? null
-                          : () => ref
-                              .read(audioHandlerProvider)
-                              .playSingle(_episodes.first),
+                          : () => unawaited(
+                              ref
+                                  .read(audioHandlerProvider)
+                                  .playSingle(_episodes.first),
+                            ),
                       icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text('Latest'),
+                      label: Text(l10n.podcastLatestButton),
                     ),
                   ],
                 ),
                 if (displayShow.description != null &&
                     displayShow.description!.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () =>
-                        setState(() => _descExpanded = !_descExpanded),
-                    child: Text(
-                      displayShow.description!,
-                      maxLines: _descExpanded ? null : 3,
-                      overflow: _descExpanded
-                          ? TextOverflow.visible
-                          : TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        color: scheme.onSurfaceVariant,
+                  Semantics(
+                    button: true,
+                    label: _descExpanded
+                        ? l10n.podcastCollapseDescriptionSemantics
+                        : l10n.podcastExpandDescriptionSemantics,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () =>
+                          setState(() => _descExpanded = !_descExpanded),
+                      child: Text(
+                        displayShow.description!,
+                        maxLines: _descExpanded ? null : 3,
+                        overflow: _descExpanded
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
@@ -310,9 +350,12 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                   child: Row(
                     children: [
                       for (final (f, label) in [
-                        (_EpisodeFilter.all, 'All (${_episodes.length})'),
-                        (_EpisodeFilter.unplayed, 'Unplayed'),
-                        (_EpisodeFilter.downloaded, 'Downloaded'),
+                        (
+                          _EpisodeFilter.all,
+                          l10n.podcastAllCount(_episodes.length),
+                        ),
+                        (_EpisodeFilter.unplayed, l10n.tileUnplayed),
+                        (_EpisodeFilter.downloaded, l10n.downloadedLabel),
                       ])
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
@@ -335,19 +378,25 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
             )
           else if (_error != null && _episodes.isEmpty)
             SliverFillRemaining(
+              hasScrollBody: false,
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Text('Could not load RSS feed:\n$_error'),
+                  child: Text(l10n.podcastRssLoadError('$_error')),
                 ),
               ),
             )
           else if (filteredEpisodes.isEmpty)
             SliverFillRemaining(
+              hasScrollBody: false,
               child: Center(
-                child: Text(
-                  'No matching episodes.',
-                  style: TextStyle(color: scheme.onSurfaceVariant),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    l10n.podcastNoMatchingEpisodes,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
                 ),
               ),
             )
@@ -360,11 +409,13 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                 itemBuilder: (context, index) {
                   final ep = filteredEpisodes[index];
                   final fullIdx = _episodes.indexWhere((e) => e.id == ep.id);
-                  final inboxIds = (ref.watch(podcastInboxProvider).value ??
-                          const <AudioTrack>[])
-                      .map((e) => e.id)
-                      .toSet();
-                  final isInInbox = inboxIds.contains(ep.id) ||
+                  final inboxIds =
+                      (ref.watch(podcastInboxProvider).value ??
+                              const <AudioTrack>[])
+                          .map((e) => e.id)
+                          .toSet();
+                  final isInInbox =
+                      inboxIds.contains(ep.id) ||
                       episodeStates[ep.id]?.inboxState == 1;
                   return _PodcastEpisodeRow(
                     episode: ep,
@@ -402,6 +453,7 @@ class _PodcastEpisodeRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
     final db = ref.read(libraryDbProvider);
     final isDownloaded = ref.watch(
@@ -410,27 +462,28 @@ class _PodcastEpisodeRow extends ConsumerWidget {
     final dlProgress = ref.watch(
       downloadProgressProvider.select((m) => m[episode.id]),
     );
-    final savedPos =
-        ref.read(audioHandlerProvider).getSavedResumePosition(episode.id);
+    final savedPos = ref
+        .read(audioHandlerProvider)
+        .getSavedResumePosition(episode.id);
 
     return EdgeSafeDismissible(
       key: ValueKey('pod_${episode.id}_$isHiddenFromInbox'),
       background: Container(
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 16),
-        color: const Color(0xFF10B981).withValues(alpha: 0.22),
+        color: AppTheme.statusSuccess.withValues(alpha: 0.22),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(
               Icons.check_circle_outline_rounded,
-              color: Color(0xFF10B981),
+              color: AppTheme.statusSuccess,
             ),
             const SizedBox(width: 8),
             Text(
-              isPlayed ? 'Unplayed' : 'Played',
+              isPlayed ? l10n.tileUnplayed : l10n.tilePlayed,
               style: const TextStyle(
-                color: Color(0xFF10B981),
+                color: AppTheme.statusSuccess,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -440,19 +493,20 @@ class _PodcastEpisodeRow extends ConsumerWidget {
       secondaryBackground: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 16),
-        color: (!isHiddenFromInbox
-                ? const Color(0xFFF43F5E)
-                : const Color(0xFF00A4DC))
-            .withValues(alpha: 0.25),
+        color:
+            (!isHiddenFromInbox ? AppTheme.statusDanger : AppTheme.statusInfo)
+                .withValues(alpha: 0.25),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              !isHiddenFromInbox ? 'Remove from Inbox' : 'Add to Inbox',
+              !isHiddenFromInbox
+                  ? l10n.playerRemoveFromInbox
+                  : l10n.playerAddToInbox,
               style: TextStyle(
                 color: !isHiddenFromInbox
-                    ? const Color(0xFFF43F5E)
-                    : const Color(0xFF00A4DC),
+                    ? AppTheme.statusDanger
+                    : AppTheme.statusInfo,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -460,8 +514,8 @@ class _PodcastEpisodeRow extends ConsumerWidget {
             Icon(
               !isHiddenFromInbox ? Icons.inbox_outlined : Icons.inbox_rounded,
               color: !isHiddenFromInbox
-                  ? const Color(0xFFF43F5E)
-                  : const Color(0xFF00A4DC),
+                  ? AppTheme.statusDanger
+                  : AppTheme.statusInfo,
             ),
           ],
         ),
@@ -473,14 +527,15 @@ class _PodcastEpisodeRow extends ConsumerWidget {
         }
         await setPodcastEpisodeInInbox(ref, episode.id, isHiddenFromInbox);
         if (context.mounted) {
+          final cL10n = l10nOf(context);
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
               SnackBar(
                 content: Text(
                   isHiddenFromInbox
-                      ? 'Added "${episode.title}" to Inbox'
-                      : 'Removed "${episode.title}" from Inbox',
+                      ? cL10n.podcastAddedToInbox(episode.title)
+                      : cL10n.podcastRemovedFromInbox(episode.title),
                 ),
                 duration: const Duration(seconds: 2),
               ),
@@ -488,159 +543,186 @@ class _PodcastEpisodeRow extends ConsumerWidget {
         }
         return false;
       },
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => Navigator.push(
-          context,
-          buildZoomFadeRoute(
-            PodcastEpisodeDetailScreen(
-              episode: episode,
-              show: show,
-              allEpisodes: allEpisodes,
+      child: Semantics(
+        button: true,
+        label: episode.title,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => unawaited(
+            Navigator.push(
+              context,
+              buildZoomFadeRoute(
+                PodcastEpisodeDetailScreen(
+                  episode: episode,
+                  show: show,
+                  allEpisodes: allEpisodes,
+                ),
+              ),
             ),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                episode.title,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 15,
-                  color: isPlayed ? scheme.onSurfaceVariant : scheme.onSurface,
-                ),
-              ),
-              if (episode.description != null &&
-                  episode.description!.isNotEmpty) ...[
-                const SizedBox(height: 4),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  episode.description!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  episode.title,
                   style: TextStyle(
-                    fontSize: 12.5,
-                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    color: isPlayed
+                        ? scheme.onSurfaceVariant
+                        : scheme.onSurface,
                   ),
                 ),
-              ],
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 32,
-                      minHeight: 32,
+                if (episode.description != null &&
+                    episode.description!.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    episode.description!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: scheme.onSurfaceVariant,
                     ),
-                    icon: Icon(
-                      Icons.play_circle_filled_rounded,
-                      size: 26,
-                      color: scheme.primary,
-                    ),
-                    tooltip: 'Play episode',
-                    onPressed: () => ref
-                        .read(audioHandlerProvider)
-                        .playSingle(episode),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      [
-                        if (episode.publishedAt != null)
-                          DateFormat.yMMMd()
-                              .format(episode.publishedAt!.toLocal()),
-                        if (isPlayed)
-                          'Played'
-                        else if (savedPos > const Duration(seconds: 5))
-                          'Resume ${formatDuration(savedPos)} / ${formatDuration(episode.duration)}'
-                        else if (episode.duration > Duration.zero)
-                          formatDuration(episode.duration)
-                        else
-                          'Play episode',
-                      ].join(' • '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: isPlayed
-                            ? scheme.onSurfaceVariant
-                            : scheme.onSurface,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: dlProgress != null
-                        ? Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  value: dlProgress,
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                              const Icon(Icons.close_rounded, size: 11),
-                            ],
-                          )
-                        : Icon(
-                            downloadIconFor(
-                              isDownloaded: isDownloaded,
-                              isSmart: ref.watch(
-                                downloadsProvider.select(
-                                  (s) => s.items[episode.id]?.isSmart ?? false,
-                                ),
-                              ),
-                            ),
-                            size: 20,
-                            color: downloadIconColorFor(
-                              context,
-                              isDownloaded: isDownloaded,
-                              isSmart: ref.watch(
-                                downloadsProvider.select(
-                                  (s) => s.items[episode.id]?.isSmart ?? false,
-                                ),
-                              ),
-                            ),
-                          ),
-                    tooltip: downloadTooltipFor(
-                      isDownloaded: isDownloaded,
-                      isSmart: ref.watch(
-                        downloadsProvider.select(
-                          (s) => s.items[episode.id]?.isSmart ?? false,
-                        ),
-                      ),
-                      isDownloading: dlProgress != null,
-                    ),
-                    onPressed: () => handleTrackDownloadTap(context, ref, episode),
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(
-                      isHiddenFromInbox
-                          ? Icons.inbox_outlined
-                          : Icons.inbox_rounded,
-                      size: 20,
-                      color: isHiddenFromInbox
-                          ? scheme.onSurfaceVariant
-                          : scheme.primary,
-                    ),
-                    tooltip:
-                        isHiddenFromInbox ? 'Add to Inbox' : 'Remove from Inbox',
-                    onPressed: () async {
-                      await setPodcastEpisodeInInbox(ref, episode.id, isHiddenFromInbox);
-                    },
                   ),
                 ],
-              ),
-            ],
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: Icon(
+                        Icons.play_circle_filled_rounded,
+                        size: 26,
+                        color: scheme.primary,
+                      ),
+                      tooltip: l10n.podcastPlayEpisode,
+                      onPressed: () => unawaited(
+                        ref.read(audioHandlerProvider).playSingle(episode),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        [
+                          if (episode.publishedAt != null)
+                            DateFormat.yMMMd().format(
+                              episode.publishedAt!.toLocal(),
+                            ),
+                          if (isPlayed)
+                            l10n.tilePlayed
+                          else if (savedPos > const Duration(seconds: 5))
+                            l10n.podcastResumeDuration(
+                              formatDuration(savedPos),
+                              formatDuration(episode.duration),
+                            )
+                          else if (episode.duration > Duration.zero)
+                            formatDuration(episode.duration)
+                          else
+                            l10n.podcastPlayEpisode,
+                        ].join(' • '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isPlayed
+                              ? scheme.onSurfaceVariant
+                              : scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: dlProgress != null
+                          ? Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    value: dlProgress,
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                const Icon(Icons.close_rounded, size: 11),
+                              ],
+                            )
+                          : Icon(
+                              downloadIconFor(
+                                isDownloaded: isDownloaded,
+                                isSmart: ref.watch(
+                                  downloadsProvider.select(
+                                    (s) =>
+                                        s.items[episode.id]?.isSmart ?? false,
+                                  ),
+                                ),
+                              ),
+                              size: 20,
+                              color: downloadIconColorFor(
+                                context,
+                                isDownloaded: isDownloaded,
+                                isSmart: ref.watch(
+                                  downloadsProvider.select(
+                                    (s) =>
+                                        s.items[episode.id]?.isSmart ?? false,
+                                  ),
+                                ),
+                              ),
+                            ),
+                      tooltip: downloadTooltipFor(
+                        isDownloaded: isDownloaded,
+                        isSmart: ref.watch(
+                          downloadsProvider.select(
+                            (s) => s.items[episode.id]?.isSmart ?? false,
+                          ),
+                        ),
+                        isDownloading: dlProgress != null,
+                        l10n: l10n,
+                      ),
+                      onPressed: () => unawaited(
+                        handleTrackDownloadTap(context, ref, episode),
+                      ),
+                    ),
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: Icon(
+                        isHiddenFromInbox
+                            ? Icons.inbox_outlined
+                            : Icons.inbox_rounded,
+                        size: 20,
+                        color: isHiddenFromInbox
+                            ? scheme.onSurfaceVariant
+                            : scheme.primary,
+                      ),
+                      tooltip: isHiddenFromInbox
+                          ? l10n.playerAddToInbox
+                          : l10n.playerRemoveFromInbox,
+                      onPressed: () async {
+                        await setPodcastEpisodeInInbox(
+                          ref,
+                          episode.id,
+                          isHiddenFromInbox,
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -667,7 +749,8 @@ class _PodcastSettingsSheet extends StatefulWidget {
     required bool autoAddToInbox,
     required bool disableAdSkip,
     required double defaultSpeed,
-  }) onSave;
+  })
+  onSave;
   final Future<void> Function()? onKeepLatest3;
   final Future<void> Function()? onClearInbox;
 
@@ -708,6 +791,7 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
     return MediaQuery.removePadding(
       context: context,
       removeLeft: true,
@@ -717,136 +801,134 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
         left: false,
         right: false,
         child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom + 12,
-          top: 12,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(
-                '${widget.title} Settings',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700),
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom + 12,
+            top: 12,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text(
+                  l10n.podcastSettingsTitle(widget.title),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
-            ),
-            SwitchListTile(
-              title: const Text('Auto-add new episodes to Inbox'),
-              value: _autoInbox,
-              onChanged: (v) {
-                setState(() => _autoInbox = v);
-                _save();
-              },
-            ),
-            SwitchListTile(
-              title: const Text("Don't analyze for ads"),
-              subtitle: const Text(
-                'Skip automatic ad detection for ad-free shows',
+              SwitchListTile(
+                title: Text(l10n.podcastAutoAddInboxTitle),
+                value: _autoInbox,
+                onChanged: (v) {
+                  setState(() => _autoInbox = v);
+                  _save();
+                },
               ),
-              value: _disableAdSkip,
-              onChanged: (v) {
-                setState(() => _disableAdSkip = v);
-                _save();
-              },
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Default playback speed',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 78,
-                        child: TextField(
-                          controller: _speedCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          textAlign: TextAlign.center,
-                          decoration: const InputDecoration(
-                            suffixText: 'x',
-                            isDense: true,
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 8,
-                            ),
-                          ),
-                          onSubmitted: (raw) {
-                            final parsed = double.tryParse(raw);
-                            if (parsed != null) {
-                              final clamped = parsed.clamp(0.5, 3.0);
-                              final snapped = (clamped * 4).round() / 4.0;
-                              setState(() {
-                                _speed = snapped;
-                                _speedCtrl.text = snapped.toStringAsFixed(2);
-                              });
-                              _save();
-                            }
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  Slider(
-                    value: _speed,
-                    min: 0.5,
-                    max: 3.0,
-                    divisions: 10,
-                    label: '${_speed.toStringAsFixed(2)}x',
-                    onChanged: (v) {
-                      setState(() {
-                        _speed = v;
-                        _speedCtrl.text = v.toStringAsFixed(2);
-                      });
-                    },
-                    onChangeEnd: (_) => _save(),
-                  ),
-                  if (widget.onKeepLatest3 != null ||
-                      widget.onClearInbox != null) ...[
-                    const Divider(height: 20),
+              SwitchListTile(
+                title: Text(l10n.podcastDontAnalyzeAdsTitle),
+                subtitle: Text(l10n.podcastDontAnalyzeAdsSubtitle),
+                value: _disableAdSkip,
+                onChanged: (v) {
+                  setState(() => _disableAdSkip = v);
+                  _save();
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Row(
                       children: [
-                        if (widget.onKeepLatest3 != null)
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () async {
-                                Navigator.pop(context);
-                                await widget.onKeepLatest3!();
-                              },
-                              child: const Text('Keep latest 3'),
-                            ),
+                        Expanded(
+                          child: Text(
+                            l10n.podcastDefaultSpeed,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                        if (widget.onKeepLatest3 != null &&
-                            widget.onClearInbox != null)
-                          const SizedBox(width: 10),
-                        if (widget.onClearInbox != null)
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () async {
-                                Navigator.pop(context);
-                                await widget.onClearInbox!();
-                              },
-                              child: const Text('Clear Inbox'),
+                        ),
+                        SizedBox(
+                          width: 78,
+                          child: TextField(
+                            controller: _speedCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
                             ),
+                            textAlign: TextAlign.center,
+                            decoration: const InputDecoration(
+                              suffixText: 'x',
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 8,
+                              ),
+                            ),
+                            onSubmitted: (raw) {
+                              final parsed = double.tryParse(raw);
+                              if (parsed != null) {
+                                final clamped = parsed.clamp(0.5, 3.0);
+                                final snapped = (clamped * 4).round() / 4.0;
+                                setState(() {
+                                  _speed = snapped;
+                                  _speedCtrl.text = snapped.toStringAsFixed(2);
+                                });
+                                _save();
+                              }
+                            },
                           ),
+                        ),
                       ],
                     ),
+                    Slider(
+                      value: _speed,
+                      min: 0.5,
+                      max: 3.0,
+                      divisions: 10,
+                      label: '${_speed.toStringAsFixed(2)}x',
+                      onChanged: (v) {
+                        setState(() {
+                          _speed = v;
+                          _speedCtrl.text = v.toStringAsFixed(2);
+                        });
+                      },
+                      onChangeEnd: (_) => _save(),
+                    ),
+                    if (widget.onKeepLatest3 != null ||
+                        widget.onClearInbox != null) ...[
+                      const Divider(height: 20),
+                      Row(
+                        children: [
+                          if (widget.onKeepLatest3 != null)
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () async {
+                                  Navigator.pop(context);
+                                  await widget.onKeepLatest3!();
+                                },
+                                child: Text(l10n.podcastKeepLatest3),
+                              ),
+                            ),
+                          if (widget.onKeepLatest3 != null &&
+                              widget.onClearInbox != null)
+                            const SizedBox(width: 10),
+                          if (widget.onClearInbox != null)
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () async {
+                                  Navigator.pop(context);
+                                  await widget.onClearInbox!();
+                                },
+                                child: Text(l10n.podcastClearInbox),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }

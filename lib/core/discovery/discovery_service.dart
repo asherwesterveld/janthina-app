@@ -1,5 +1,8 @@
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
+
+import '../logging/app_logger.dart';
 import '../models/media_models.dart';
 
 class ConcertEvent {
@@ -44,18 +47,18 @@ class DiscoveryTrack {
   final Duration duration;
 
   AudioTrack toPreviewAudioTrack() => AudioTrack(
-        id: 'preview:$id',
-        title: title,
-        artist: artist,
-        album: album,
-        albumId: albumId,
-        artistId: artistId,
-        source: MediaSource.discovery,
-        externalUrl: previewUrl,
-        artworkUrl: artworkUrl,
-        duration: duration,
-        kind: MediaKind.music,
-      );
+    id: 'preview:$id',
+    title: title,
+    artist: artist,
+    album: album,
+    albumId: albumId,
+    artistId: artistId,
+    source: MediaSource.discovery,
+    externalUrl: previewUrl,
+    artworkUrl: artworkUrl,
+    duration: duration,
+    kind: MediaKind.music,
+  );
 }
 
 class DiscoveryBundle {
@@ -88,41 +91,42 @@ class NewReleaseItem {
   final String? recordType;
 
   String? get releaseTypeLabel => switch (recordType) {
-        'single' => 'Single',
-        'ep' => 'EP',
-        'album' => 'Album',
-        _ => null,
-      };
+    'single' => 'Single',
+    'ep' => 'EP',
+    'album' => 'Album',
+    _ => null,
+  };
 
   Map<String, dynamic> toJson() => {
-        'album': album.toJson(),
-        'releaseDate': releaseDate,
-        'isRelatedArtist': isRelatedArtist,
-        if (relatedToArtist != null) 'relatedToArtist': relatedToArtist,
-        if (recordType != null) 'recordType': recordType,
-      };
+    'album': album.toJson(),
+    'releaseDate': releaseDate,
+    'isRelatedArtist': isRelatedArtist,
+    if (relatedToArtist != null) 'relatedToArtist': relatedToArtist,
+    if (recordType != null) 'recordType': recordType,
+  };
 
   factory NewReleaseItem.fromJson(Map<String, dynamic> json) => NewReleaseItem(
-        album: AlbumItem.fromJson(
-          Map<String, dynamic>.from(json['album'] as Map),
-        ),
-        releaseDate: (json['releaseDate'] as String?) ?? '',
-        isRelatedArtist: (json['isRelatedArtist'] as bool?) ?? false,
-        relatedToArtist: json['relatedToArtist'] as String?,
-        recordType: json['recordType'] as String?,
-      );
+    album: AlbumItem.fromJson(
+      Map<String, dynamic>.from(json['album'] as Map<dynamic, dynamic>),
+    ),
+    releaseDate: (json['releaseDate'] as String?) ?? '',
+    isRelatedArtist: (json['isRelatedArtist'] as bool?) ?? false,
+    relatedToArtist: json['relatedToArtist'] as String?,
+    recordType: json['recordType'] as String?,
+  );
 }
 
 class DiscoveryService {
   DiscoveryService({Dio? dio, bool Function()? isEnabled})
-      : _dio = dio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(seconds: 6),
-                receiveTimeout: const Duration(seconds: 8),
-              ),
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 6),
+              receiveTimeout: const Duration(seconds: 8),
             ),
-        _isEnabled = isEnabled ?? _alwaysEnabled;
+          ),
+      _isEnabled = isEnabled ?? _alwaysEnabled;
 
   static bool _alwaysEnabled() => true;
 
@@ -133,17 +137,17 @@ class DiscoveryService {
     if (!_isEnabled()) return const DiscoveryBundle();
     final q = query.trim();
     if (q.isEmpty) return const DiscoveryBundle();
-    final res = await Future.wait([
+    final (tracks, albums, artists, audiobooks) = await (
       searchTracks(q),
       searchAlbums(q),
       searchArtists(q),
       searchAudiobooks(q),
-    ]);
+    ).wait;
     return DiscoveryBundle(
-      tracks: res[0] as List<DiscoveryTrack>,
-      albums: res[1] as List<AlbumItem>,
-      artists: res[2] as List<ArtistItem>,
-      audiobooks: res[3] as List<AlbumItem>,
+      tracks: tracks,
+      albums: albums,
+      artists: artists,
+      audiobooks: audiobooks,
     );
   }
 
@@ -180,14 +184,19 @@ class DiscoveryService {
             albumId: dzAlbumId != null ? 'unowned_album:$dzAlbumId' : null,
             artistId: dzArtistId != null ? 'unowned_artist:$dzArtistId' : null,
             previewUrl: preview,
-            artworkUrl: (albumMap?['cover_xl'] as String?) ??
+            artworkUrl:
+                (albumMap?['cover_xl'] as String?) ??
                 (albumMap?['cover_big'] as String?) ??
                 (albumMap?['cover_medium'] as String?),
           ),
         );
       }
       return out;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Discovery Deezer track search failed: $e',
+        level: 'D',
+      );
       return [];
     }
   }
@@ -213,8 +222,10 @@ class DiscoveryService {
         final m = item as Map<String, dynamic>;
         final preview = m['previewUrl'] as String?;
         if (preview == null || preview.isEmpty) continue;
-        final art = (m['artworkUrl100'] as String?)
-            ?.replaceAll('100x100', '600x600');
+        final art = (m['artworkUrl100'] as String?)?.replaceAll(
+          '100x100',
+          '600x600',
+        );
         out.add(
           DiscoveryTrack(
             id: 'it_${m['trackId'] ?? preview.hashCode}',
@@ -227,7 +238,11 @@ class DiscoveryService {
         );
       }
       return out;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Discovery iTunes track search failed: $e',
+        level: 'D',
+      );
       return [];
     }
   }
@@ -250,12 +265,17 @@ class DiscoveryService {
           artist: (artistMap?['name'] as String?) ?? 'Artist',
           source: MediaSource.discovery,
           artistId: dzArtistId != null ? 'unowned_artist:$dzArtistId' : null,
-          artworkUrl: (m['cover_xl'] as String?) ??
+          artworkUrl:
+              (m['cover_xl'] as String?) ??
               (m['cover_big'] as String?) ??
               (m['cover_medium'] as String?),
         );
       }).toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Discovery Deezer album search failed: $e',
+        level: 'D',
+      );
       return [];
     }
   }
@@ -274,12 +294,17 @@ class DiscoveryService {
           id: 'unowned_artist:${m['id']}',
           name: (m['name'] as String?) ?? 'Artist',
           source: MediaSource.discovery,
-          artworkUrl: (m['picture_xl'] as String?) ??
+          artworkUrl:
+              (m['picture_xl'] as String?) ??
               (m['picture_big'] as String?) ??
               (m['picture_medium'] as String?),
         );
       }).toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Discovery Deezer artist search failed: $e',
+        level: 'D',
+      );
       return [];
     }
   }
@@ -318,8 +343,10 @@ class DiscoveryService {
       final list = (decoded['results'] as List<dynamic>?) ?? [];
       return list.map((e) {
         final m = e as Map<String, dynamic>;
-        final art = (m['artworkUrl100'] as String?)
-            ?.replaceAll('100x100', '600x600');
+        final art = (m['artworkUrl100'] as String?)?.replaceAll(
+          '100x100',
+          '600x600',
+        );
         final desc = _stripHtml(m['description'] as String?);
         return AlbumItem(
           id: 'unowned_book:${m['collectionId'] ?? m['collectionName'].hashCode}',
@@ -331,7 +358,11 @@ class DiscoveryService {
           overview: desc.isEmpty ? null : desc,
         );
       }).toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Discovery iTunes audiobook search failed: $e',
+        level: 'D',
+      );
       return [];
     }
   }
@@ -349,9 +380,9 @@ class DiscoveryService {
     if (results.isEmpty) return null;
     final lower = artistName.trim().toLowerCase();
     final exact = results.cast<ArtistItem?>().firstWhere(
-          (a) => a!.name.toLowerCase() == lower,
-          orElse: () => null,
-        );
+      (a) => a!.name.toLowerCase() == lower,
+      orElse: () => null,
+    );
     final chosen = exact ?? results.first;
     return chosen.id.replaceFirst('unowned_artist:', '');
   }
@@ -392,7 +423,8 @@ class DiscoveryService {
             artistId: 'unowned_artist:$dzId',
             year: year,
             recordType: recordType,
-            artworkUrl: (m['cover_xl'] as String?) ??
+            artworkUrl:
+                (m['cover_xl'] as String?) ??
                 (m['cover_big'] as String?) ??
                 (m['cover_medium'] as String?),
           ),
@@ -400,7 +432,11 @@ class DiscoveryService {
       }
       out.sort((a, b) => (b.year ?? 0).compareTo(a.year ?? 0));
       return out;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Discovery searchAlbumsForArtist failed: $e',
+        level: 'D',
+      );
       return [];
     }
   }
@@ -457,7 +493,11 @@ class DiscoveryService {
         );
       }
       return out;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Discovery getUnownedAlbumTracks failed: $e',
+        level: 'D',
+      );
       return [];
     }
   }
@@ -489,7 +529,8 @@ class DiscoveryService {
             artistId: artist.id,
             source: MediaSource.discovery,
             externalUrl: preview,
-            artworkUrl: (albumMap?['cover_xl'] as String?) ??
+            artworkUrl:
+                (albumMap?['cover_xl'] as String?) ??
                 (albumMap?['cover_big'] as String?) ??
                 artist.artworkUrl,
             duration: const Duration(seconds: 30),
@@ -498,7 +539,11 @@ class DiscoveryService {
         );
       }
       return out;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Discovery getUnownedArtistTopTracks failed: $e',
+        level: 'D',
+      );
       return [];
     }
   }
@@ -519,12 +564,17 @@ class DiscoveryService {
           id: 'unowned_artist:${m['id']}',
           name: (m['name'] as String?) ?? 'Artist',
           source: MediaSource.discovery,
-          artworkUrl: (m['picture_xl'] as String?) ??
+          artworkUrl:
+              (m['picture_xl'] as String?) ??
               (m['picture_big'] as String?) ??
               (m['picture_medium'] as String?),
         );
       }).toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Discovery getUnownedRelatedArtists failed: $e',
+        level: 'D',
+      );
       return [];
     }
   }
@@ -575,14 +625,16 @@ class DiscoveryService {
           if (!seenKeys.add(key)) continue;
 
           final owned = ownedByKey[key]?.copyWith(recordType: recordType);
-          final album = owned ??
+          final album =
+              owned ??
               AlbumItem(
                 id: 'unowned_album:${raw['id']}',
                 title: title,
                 artist: artistName,
                 artistId: 'unowned_artist:$dzArtistId',
                 source: MediaSource.discovery,
-                artworkUrl: (raw['cover_xl'] as String?) ??
+                artworkUrl:
+                    (raw['cover_xl'] as String?) ??
                     (raw['cover_big'] as String?) ??
                     (raw['cover_medium'] as String?),
                 year: parsed.year,
@@ -598,7 +650,12 @@ class DiscoveryService {
             ),
           );
         }
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'Discovery collectArtistAlbums failed ($artistName): $e',
+          level: 'D',
+        );
+      }
     }
 
     final seeds = artistNames.take(maxArtists).toList();
@@ -609,8 +666,9 @@ class DiscoveryService {
             'https://api.deezer.com/search/artist',
             queryParameters: {'q': name, 'limit': 1},
           );
-          final first = (searchRes.data?['data'] as List<dynamic>?)?.firstOrNull
-              as Map<String, dynamic>?;
+          final first =
+              (searchRes.data?['data'] as List<dynamic>?)?.firstOrNull
+                  as Map<String, dynamic>?;
           final dzId = (first?['id'] as num?)?.toInt();
           if (dzId == null) return;
           final resolvedName = (first?['name'] as String?) ?? name;
@@ -621,8 +679,7 @@ class DiscoveryService {
             'https://api.deezer.com/artist/$dzId/related',
             queryParameters: {'limit': 2},
           );
-          final related =
-              (relRes.data?['data'] as List<dynamic>?) ?? const [];
+          final related = (relRes.data?['data'] as List<dynamic>?) ?? const [];
           for (final r in related.whereType<Map<String, dynamic>>().take(2)) {
             final relId = (r['id'] as num?)?.toInt();
             final relName = (r['name'] as String?) ?? '';
@@ -635,7 +692,12 @@ class DiscoveryService {
               limit: 12,
             );
           }
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.instance.log(
+            'Discovery fetchNewReleases seed failed ($name): $e',
+            level: 'D',
+          );
+        }
       }),
     );
 
@@ -703,8 +765,10 @@ class DiscoveryService {
         if (!matchesAuthor(artist)) continue;
         final title = ((item['collectionName'] as String?) ?? '').trim();
         if (title.isEmpty || !seenTitles.add(title.toLowerCase())) continue;
-        final art = (item['artworkUrl100'] as String?)
-            ?.replaceAll('100x100', '600x600');
+        final art = (item['artworkUrl100'] as String?)?.replaceAll(
+          '100x100',
+          '600x600',
+        );
         final releaseStr = item['releaseDate'] as String?;
         final year = releaseStr != null
             ? DateTime.tryParse(releaseStr)?.year
@@ -730,7 +794,11 @@ class DiscoveryService {
       final firstPass = await query(attribute: 'authorTerm');
       if (firstPass.isNotEmpty) return firstPass;
       return await query();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Discovery searchAudiobooksForAuthor failed ($authorName): $e',
+        level: 'D',
+      );
       return const [];
     }
   }
@@ -752,9 +820,7 @@ class DiscoveryService {
           'limit': 25,
         },
         options: Options(
-          headers: const {
-            'User-Agent': 'Janthina/1.0 (https://janthina.app)',
-          },
+          headers: const {'User-Agent': 'Janthina/1.0 (https://janthina.app)'},
         ),
       );
       final events = (res.data?['events'] as List<dynamic>?) ?? const [];
@@ -798,7 +864,11 @@ class DiscoveryService {
 
       out.sort((a, b) => a.date.compareTo(b.date));
       return out.take(10).toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.instance.log(
+        'Discovery fetchUpcomingConcerts failed ($artistName): $e',
+        level: 'D',
+      );
       return const [];
     }
   }
