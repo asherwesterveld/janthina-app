@@ -1774,6 +1774,9 @@ Invalid line without timestamp
   group('Architecture follow-ups (#7-#11)', () {
     test('AppSettings.mergeSyncedJson updates synced prefs without overwriting device prefs', () {
       const local = AppSettings(
+        themeMode: AppThemeMode.light,
+        useMaterialYou: false,
+        liquidGlassUi: true,
         replayGainEnabled: false,
         offlineMode: true,
         smartDownloadsEnabled: false,
@@ -1783,8 +1786,12 @@ Invalid line without timestamp
       final merged = local.mergeSyncedJson({
         'useMaterialYou': true,
         'themeMode': 'dark',
+        'liquidGlassUi': false,
         'autoRewindSeconds': 15,
         'autoDeletePlayedPodcasts': false,
+        'showPodcasts': false,
+        'enableExternalLyrics': false,
+        'enableExternalDiscovery': false,
         // Even if server JSON has device-local keys, they must be ignored:
         'offlineMode': false,
         'streamingQuality': 'original',
@@ -1792,10 +1799,17 @@ Invalid line without timestamp
         'replayGainEnabled': true,
       });
 
-      expect(merged.useMaterialYou, isTrue);
-      expect(merged.themeMode, AppThemeMode.dark);
+      // Appearance is strictly device-local.
+      expect(merged.useMaterialYou, isFalse);
+      expect(merged.themeMode, AppThemeMode.light);
+      expect(merged.liquidGlassUi, isTrue);
+      // Synced prefs update cleanly.
       expect(merged.autoRewindSeconds, 15);
       expect(merged.autoDeletePlayedPodcasts, isFalse);
+      expect(merged.showPodcasts, isFalse);
+      expect(merged.enableExternalLyrics, isFalse);
+      expect(merged.enableExternalDiscovery, isFalse);
+      // Device-local playback/download prefs stay untouched.
       expect(merged.offlineMode, isTrue);
       expect(merged.streamingQuality, StreamingQuality.original);
       expect(merged.smartDownloadCapMb, 512);

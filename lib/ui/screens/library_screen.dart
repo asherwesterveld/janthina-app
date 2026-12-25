@@ -324,8 +324,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
-  List<_LibraryCategory> _categoriesForScope(_LibraryScope scope) {
-    return switch (scope) {
+  List<_LibraryCategory> _categoriesForScope(
+    _LibraryScope scope, {
+    required bool showMusic,
+    required bool showAudiobooks,
+    required bool showPodcasts,
+  }) {
+    final base = switch (scope) {
       _LibraryScope.all || _LibraryScope.downloads => const [
           _LibraryCategory.playlists,
           _LibraryCategory.songs,
@@ -350,8 +355,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           _LibraryCategory.albums,
           _LibraryCategory.books,
         ],
-      _LibraryScope.dislikes => const [],
+      _LibraryScope.dislikes => const <_LibraryCategory>[],
     };
+    return base.where((c) => switch (c) {
+          _LibraryCategory.playlists ||
+          _LibraryCategory.songs ||
+          _LibraryCategory.albums ||
+          _LibraryCategory.artists =>
+            showMusic,
+          _LibraryCategory.books || _LibraryCategory.authors => showAudiobooks,
+          _LibraryCategory.podcasts || _LibraryCategory.episodes => showPodcasts,
+        }).toList();
   }
 
   String _categoryLabel(_LibraryCategory c) => switch (c) {
@@ -816,8 +830,25 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ref.watch(playbackProvider.select((s) => s.currentTrack != null));
     final offlineMode =
         ref.watch(settingsProvider.select((s) => s.offlineMode));
+    final showMusic = ref.watch(settingsProvider.select((s) => s.showMusic));
+    final showAudiobooks =
+        ref.watch(settingsProvider.select((s) => s.showAudiobooks));
+    final showPodcasts =
+        ref.watch(settingsProvider.select((s) => s.showPodcasts));
 
-    final categories = _categoriesForScope(_scope);
+    final categories = _categoriesForScope(
+      _scope,
+      showMusic: showMusic,
+      showAudiobooks: showAudiobooks,
+      showPodcasts: showPodcasts,
+    );
+    if (_category != null && !categories.contains(_category)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _category != null && !categories.contains(_category)) {
+          setState(() => _category = null);
+        }
+      });
+    }
     final forceList = _scope == _LibraryScope.dislikes ||
         _category == _LibraryCategory.songs ||
         _category == _LibraryCategory.episodes;

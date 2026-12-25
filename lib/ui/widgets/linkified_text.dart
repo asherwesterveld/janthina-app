@@ -1,6 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../core/utils/url_utils.dart';
 
 class LinkifiedText extends StatefulWidget {
   const LinkifiedText({
@@ -84,10 +84,10 @@ class _LinkifiedTextState extends State<LinkifiedText> {
         }
         final rec = TapGestureRecognizer()
           ..onTap = () {
-            final uri = Uri.tryParse(url);
-            if (uri != null) {
-              launchUrl(uri, mode: LaunchMode.externalApplication);
-            }
+            safeLaunchUrl(
+              url,
+              context: context,
+            );
           };
         _recognizers.add(rec);
         spans.add(

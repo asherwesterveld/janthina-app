@@ -37,10 +37,13 @@ class LyricsService {
 
   Future<LyricsResult?> getLyrics(
     AudioTrack track,
-    JellyfinClient jellyfin,
-  ) async {
+    JellyfinClient jellyfin, {
+    bool allowExternalFallback = true,
+  }) async {
     if (track.kind != MediaKind.music) return null;
-    if (_cache.containsKey(track.id)) return _cache[track.id];
+    final cached = _cache[track.id];
+    if (cached != null) return cached;
+    if (_cache.containsKey(track.id) && allowExternalFallback) return null;
 
     // 1. Try Jellyfin native lyrics endpoint first
     if (jellyfin.isAuthenticated) {
@@ -49,6 +52,10 @@ class LyricsService {
         _cache[track.id] = jfLyrics;
         return jfLyrics;
       }
+    }
+
+    if (!allowExternalFallback) {
+      return null;
     }
 
     // 2. Fallback to free LRCLIB API

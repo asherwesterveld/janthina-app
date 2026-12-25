@@ -52,6 +52,11 @@ class AppSettings {
     this.christmasEndMonth = 12,
     this.christmasEndDay = 26,
     this.liquidGlassUi = false,
+    this.showMusic = true,
+    this.showAudiobooks = true,
+    this.showPodcasts = true,
+    this.enableExternalLyrics = true,
+    this.enableExternalDiscovery = true,
   });
 
   final AppThemeMode themeMode;
@@ -73,6 +78,11 @@ class AppSettings {
   final int christmasEndMonth;
   final int christmasEndDay;
   final bool liquidGlassUi;
+  final bool showMusic;
+  final bool showAudiobooks;
+  final bool showPodcasts;
+  final bool enableExternalLyrics;
+  final bool enableExternalDiscovery;
 
   /// Encodes the Christmas window as `MMDD-MMDD` for the plugin API.
   String get christmasWindowParam {
@@ -113,6 +123,11 @@ class AppSettings {
     int? christmasEndMonth,
     int? christmasEndDay,
     bool? liquidGlassUi,
+    bool? showMusic,
+    bool? showAudiobooks,
+    bool? showPodcasts,
+    bool? enableExternalLyrics,
+    bool? enableExternalDiscovery,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -138,12 +153,17 @@ class AppSettings {
       christmasEndMonth: christmasEndMonth ?? this.christmasEndMonth,
       christmasEndDay: christmasEndDay ?? this.christmasEndDay,
       liquidGlassUi: liquidGlassUi ?? this.liquidGlassUi,
+      showMusic: showMusic ?? this.showMusic,
+      showAudiobooks: showAudiobooks ?? this.showAudiobooks,
+      showPodcasts: showPodcasts ?? this.showPodcasts,
+      enableExternalLyrics:
+          enableExternalLyrics ?? this.enableExternalLyrics,
+      enableExternalDiscovery:
+          enableExternalDiscovery ?? this.enableExternalDiscovery,
     );
   }
 
   Map<String, dynamic> toSyncedJson() => {
-        'themeMode': themeMode.name,
-        'useMaterialYou': useMaterialYou,
         'autoRewindSeconds': autoRewindSeconds,
         'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
         'kidsSpeedDialQuota': kidsSpeedDialQuota,
@@ -151,21 +171,29 @@ class AppSettings {
         'christmasStartDay': christmasStartDay,
         'christmasEndMonth': christmasEndMonth,
         'christmasEndDay': christmasEndDay,
-        'liquidGlassUi': liquidGlassUi,
+        'showMusic': showMusic,
+        'showAudiobooks': showAudiobooks,
+        'showPodcasts': showPodcasts,
+        'enableExternalLyrics': enableExternalLyrics,
+        'enableExternalDiscovery': enableExternalDiscovery,
       };
 
   AppSettings mergeSyncedJson(Map<String, dynamic> json) {
+    final nextShowMusic = (json['showMusic'] as bool?) ?? showMusic;
+    final nextShowAudiobooks =
+        (json['showAudiobooks'] as bool?) ?? showAudiobooks;
+    final nextShowPodcasts = (json['showPodcasts'] as bool?) ?? showPodcasts;
+    final anyMediaEnabled =
+        nextShowMusic || nextShowAudiobooks || nextShowPodcasts;
     return copyWith(
-      themeMode: json['themeMode'] != null
-          ? AppThemeMode.values.firstWhere(
-              (e) => e.name == json['themeMode'],
-              orElse: () => themeMode,
-            )
-          : null,
-      useMaterialYou: (json['useMaterialYou'] as bool?),
       autoRewindSeconds: (json['autoRewindSeconds'] as int?),
       autoDeletePlayedPodcasts: (json['autoDeletePlayedPodcasts'] as bool?),
       kidsSpeedDialQuota: (json['kidsSpeedDialQuota'] as int?),
+      showMusic: anyMediaEnabled ? nextShowMusic : showMusic,
+      showAudiobooks: anyMediaEnabled ? nextShowAudiobooks : showAudiobooks,
+      showPodcasts: anyMediaEnabled ? nextShowPodcasts : showPodcasts,
+      enableExternalLyrics: (json['enableExternalLyrics'] as bool?),
+      enableExternalDiscovery: (json['enableExternalDiscovery'] as bool?),
     )._withWindow(json);
   }
 
@@ -208,6 +236,11 @@ class AppSettings {
         'christmasEndMonth': christmasEndMonth,
         'christmasEndDay': christmasEndDay,
         'liquidGlassUi': liquidGlassUi,
+        'showMusic': showMusic,
+        'showAudiobooks': showAudiobooks,
+        'showPodcasts': showPodcasts,
+        'enableExternalLyrics': enableExternalLyrics,
+        'enableExternalDiscovery': enableExternalDiscovery,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -248,6 +281,12 @@ class AppSettings {
       kidsSpeedDialQuota:
           ((json['kidsSpeedDialQuota'] as int?) ?? 2).clamp(0, 4),
       liquidGlassUi: (json['liquidGlassUi'] as bool?) ?? false,
+      showMusic: (json['showMusic'] as bool?) ?? true,
+      showAudiobooks: (json['showAudiobooks'] as bool?) ?? true,
+      showPodcasts: (json['showPodcasts'] as bool?) ?? true,
+      enableExternalLyrics: (json['enableExternalLyrics'] as bool?) ?? true,
+      enableExternalDiscovery:
+          (json['enableExternalDiscovery'] as bool?) ?? true,
     )._withWindow(json);
   }
 
@@ -273,10 +312,15 @@ class AppSettings {
           christmasStartDay == other.christmasStartDay &&
           christmasEndMonth == other.christmasEndMonth &&
           christmasEndDay == other.christmasEndDay &&
-          liquidGlassUi == other.liquidGlassUi;
+          liquidGlassUi == other.liquidGlassUi &&
+          showMusic == other.showMusic &&
+          showAudiobooks == other.showAudiobooks &&
+          showPodcasts == other.showPodcasts &&
+          enableExternalLyrics == other.enableExternalLyrics &&
+          enableExternalDiscovery == other.enableExternalDiscovery;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
         themeMode,
         useMaterialYou,
         streamingQuality,
@@ -296,5 +340,10 @@ class AppSettings {
         christmasEndMonth,
         christmasEndDay,
         liquidGlassUi,
-      );
+        showMusic,
+        showAudiobooks,
+        showPodcasts,
+        enableExternalLyrics,
+        enableExternalDiscovery,
+      ]);
 }

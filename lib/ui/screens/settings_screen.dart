@@ -6,7 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/providers/app_providers.dart';
+import '../../core/utils/url_utils.dart';
+import 'logs_screen.dart';
 import 'media_requests_screen.dart';
+
+const String _kPluginRepoUrl = 'https://janthina.app/plugin-manifest.json';
+const String _kWebsiteUrl = 'https://janthina.app';
+const String _kGitHubUrl = 'https://github.com/asherwesterveld/janthina-app';
+const String _kGitHubIssuesUrl =
+    'https://github.com/asherwesterveld/janthina-app/issues';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -55,6 +63,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final caps = ref.watch(pluginCapabilitiesProvider).value;
     final downloads = ref.watch(downloadsProvider);
     final podcastCount = ref.watch(podcastsProvider).length;
+    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final mediaLabels = <String>[
+      if (settings.showMusic) 'Music',
+      if (settings.showAudiobooks) 'Books',
+      if (settings.showPodcasts) 'Podcasts',
+    ];
+    final privacySummary = settings.enableExternalLyrics &&
+            settings.enableExternalDiscovery
+        ? 'Lyrics & discovery enabled'
+        : (!settings.enableExternalLyrics && !settings.enableExternalDiscovery)
+            ? 'Self-hosted only'
+            : settings.enableExternalLyrics
+                ? 'Online lyrics only'
+                : 'Music discovery only';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -65,9 +87,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             icon: Icons.palette_outlined,
             title: 'Appearance',
             subtitle:
-                '${settings.themeMode.label}${settings.useMaterialYou ? ' • Material You' : ' • Janthina Brand'}',
+                '${settings.themeMode.label}${(isAndroid && settings.useMaterialYou) ? ' • Material You' : ' • Janthina Brand'}',
             badge: 'This device',
             onTap: () => _open(const _AppearanceSettingsPage()),
+          ),
+          _SettingsHubTile(
+            icon: Icons.library_music_outlined,
+            title: 'Content & Libraries',
+            subtitle: mediaLabels.join(' • '),
+            badge: 'Synced',
+            onTap: () => _open(const _ContentSettingsPage()),
           ),
           _SettingsHubTile(
             icon: Icons.graphic_eq_rounded,
@@ -88,10 +117,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _SettingsHubTile(
             icon: Icons.podcasts_rounded,
             title: 'Podcasts & Ad Skipping',
-            subtitle:
-                '$podcastCount shows • Ad Skip ${settings.smartAdSkipEnabled ? 'on' : 'off'}',
+            subtitle: !settings.showPodcasts
+                ? 'Hidden in Content & Libraries'
+                : isAndroid
+                    ? '$podcastCount shows • Ad Skip ${settings.smartAdSkipEnabled ? 'on' : 'off'}'
+                    : '$podcastCount shows',
             badge: 'This device',
             onTap: () => _open(const _PodcastsSettingsPage()),
+          ),
+          _SettingsHubTile(
+            icon: Icons.shield_outlined,
+            title: 'Privacy & External Lookups',
+            subtitle: privacySummary,
+            badge: 'Synced',
+            onTap: () => _open(const _PrivacySettingsPage()),
           ),
           _SettingsHubTile(
             icon: Icons.extension_outlined,
@@ -115,6 +154,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             title: const Text('Refresh local SQLite cache'),
             subtitle: const Text('Rebuild local library mirror from Jellyfin'),
             onTap: _syncing ? null : _syncNow,
+          ),
+          const Divider(height: 24),
+          const _SettingsSection('About & Support'),
+          ListTile(
+            leading: const Icon(Icons.info_outline_rounded),
+            title: const Text('Janthina'),
+            subtitle: const Text('Open-source Jellyfin music, books & podcasts'),
+            onTap: () => unawaited(safeLaunchUrl(_kWebsiteUrl, context: context)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.copy_rounded),
+            title: const Text('Copy Companion Plugin Repo URL'),
+            subtitle: const Text(_kPluginRepoUrl),
+            onTap: () {
+              Clipboard.setData(const ClipboardData(text: _kPluginRepoUrl));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Plugin repository URL copied'),
+                ),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.code_rounded),
+            title: const Text('Source code on GitHub'),
+            subtitle: const Text('github.com/asherwesterveld/janthina-app'),
+            onTap: () => unawaited(safeLaunchUrl(_kGitHubUrl, context: context)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.bug_report_outlined),
+            title: const Text('Report an issue'),
+            subtitle: const Text('Open GitHub Issues'),
+            onTap: () =>
+                unawaited(safeLaunchUrl(_kGitHubIssuesUrl, context: context)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.article_outlined),
+            title: const Text('App Logs'),
+            subtitle: const Text('View, copy, or share diagnostic logs'),
+            onTap: () => _open(const LogsScreen()),
           ),
         ],
       ),
@@ -486,6 +565,33 @@ class _DownloadsSettingsPage extends ConsumerWidget {
               '${ref.watch(downloadsProvider.select((s) => s.items.length))} files • ${ref.watch(downloadsProvider.select((s) => s.formattedTotalSize))}',
             ),
             onTap: () async {
+              final dl = ref.read(downloadsProvider);
+              if (dl.items.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('No downloaded files to clear')),
+                );
+                return;
+              }
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Clear all downloads?'),
+                  content: Text(
+                    'This will remove ${dl.items.length} downloaded file${dl.items.length == 1 ? '' : 's'} (${dl.formattedTotalSize}) from this device.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Clear'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirm != true) return;
               await ref.read(downloadManagerProvider).clearAll();
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -543,34 +649,51 @@ class _PodcastsSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
+    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Podcasts & Ad Skipping')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 120),
         children: [
-          const _SettingsSection('Smart Podcast Ad Skipping (Pixel AI)'),
-          SwitchListTile(
-            title: const Text('Smart Podcast Ad Skipping'),
-            subtitle: const Text(
-              'Non-destructively skip intros, recycled ads, and sponsor reads on-device',
+          if (!isAndroid) ...[
+            const _SettingsSection('Smart Podcast Ad Skipping'),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: Icon(Icons.info_outline_rounded),
+                  title: Text('Android only for now'),
+                  subtitle: Text(
+                    'On-device podcast ad skipping currently uses Android AICore and local audio fingerprints. iOS support is on the roadmap.',
+                  ),
+                ),
+              ),
             ),
-            secondary: const Icon(Icons.fast_forward_rounded),
-            value: settings.smartAdSkipEnabled,
-            onChanged: (v) =>
-                notifier.update(settings.copyWith(smartAdSkipEnabled: v)),
-          ),
-          SwitchListTile(
-            title: const Text('Analyze only while charging'),
-            subtitle: const Text(
-              'Run background WorkManager audio analysis when plugged in',
+          ] else ...[
+            const _SettingsSection('Smart Podcast Ad Skipping (Pixel AI)'),
+            SwitchListTile(
+              title: const Text('Smart Podcast Ad Skipping'),
+              subtitle: const Text(
+                'Non-destructively skip intros, recycled ads, and sponsor reads on-device',
+              ),
+              secondary: const Icon(Icons.fast_forward_rounded),
+              value: settings.smartAdSkipEnabled,
+              onChanged: (v) =>
+                  notifier.update(settings.copyWith(smartAdSkipEnabled: v)),
             ),
-            secondary: const Icon(Icons.battery_charging_full_rounded),
-            value: settings.adSkipChargingOnly,
-            onChanged: (v) =>
-                notifier.update(settings.copyWith(adSkipChargingOnly: v)),
-          ),
-          FutureBuilder<String>(
+            SwitchListTile(
+              title: const Text('Analyze only while charging'),
+              subtitle: const Text(
+                'Run background WorkManager audio analysis when plugged in',
+              ),
+              secondary: const Icon(Icons.battery_charging_full_rounded),
+              value: settings.adSkipChargingOnly,
+              onChanged: (v) =>
+                  notifier.update(settings.copyWith(adSkipChargingOnly: v)),
+            ),
+            FutureBuilder<String>(
             future: ref.read(adSkipServiceProvider)?.checkAiCoreStatus() ??
                 Future.value('unavailable'),
             builder: (context, snap) {
@@ -665,6 +788,7 @@ class _PodcastsSettingsPage extends ConsumerWidget {
               }
             },
           ),
+          ],
           const Divider(height: 24),
           const _SettingsSection('OPML Import / Export'),
           ListTile(
@@ -840,45 +964,47 @@ class _CompanionPluginSettingsPageState
       body: ListView(
         padding: const EdgeInsets.only(bottom: 120),
         children: [
-          const _SettingsSection('Recommendations & Seasonality • Synced'),
-          ListTile(
-            leading: const Icon(Icons.child_care_rounded),
-            title: const Text('Kids Speed Dial Quota'),
-            subtitle: Text(
-              '${settings.kidsSpeedDialQuota} tile${settings.kidsSpeedDialQuota == 1 ? '' : 's'} max on Speed Dial',
-            ),
-            trailing: DropdownButton<int>(
-              value: settings.kidsSpeedDialQuota,
-              underline: const SizedBox.shrink(),
-              items: [
-                for (var i = 0; i <= 4; i++)
-                  DropdownMenuItem(value: i, child: Text('$i')),
-              ],
-              onChanged: (v) {
-                if (v != null) {
-                  notifier.update(settings.copyWith(kidsSpeedDialQuota: v));
-                }
-              },
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.ac_unit_rounded),
-            title: const Text('Christmas Mix Window'),
-            onTap: () => _editChristmasWindow(settings),
-            subtitle: Text(
-              '${settings.christmasStartMonth}/${settings.christmasStartDay} – ${settings.christmasEndMonth}/${settings.christmasEndDay}',
-            ),
-            trailing: Text(
-              christmasActive ? 'Active' : 'Inactive',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: christmasActive
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.onSurfaceVariant,
+          if (settings.showMusic) ...[
+            const _SettingsSection('Recommendations & Seasonality • Synced'),
+            ListTile(
+              leading: const Icon(Icons.child_care_rounded),
+              title: const Text('Kids Speed Dial Quota'),
+              subtitle: Text(
+                '${settings.kidsSpeedDialQuota} tile${settings.kidsSpeedDialQuota == 1 ? '' : 's'} max on Speed Dial',
+              ),
+              trailing: DropdownButton<int>(
+                value: settings.kidsSpeedDialQuota,
+                underline: const SizedBox.shrink(),
+                items: [
+                  for (var i = 0; i <= 4; i++)
+                    DropdownMenuItem(value: i, child: Text('$i')),
+                ],
+                onChanged: (v) {
+                  if (v != null) {
+                    notifier.update(settings.copyWith(kidsSpeedDialQuota: v));
+                  }
+                },
               ),
             ),
-          ),
-          const Divider(height: 24),
+            ListTile(
+              leading: const Icon(Icons.ac_unit_rounded),
+              title: const Text('Christmas Mix Window'),
+              onTap: () => _editChristmasWindow(settings),
+              subtitle: Text(
+                '${settings.christmasStartMonth}/${settings.christmasStartDay} – ${settings.christmasEndMonth}/${settings.christmasEndDay}',
+              ),
+              trailing: Text(
+                christmasActive ? 'Active' : 'Inactive',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: christmasActive
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const Divider(height: 24),
+          ],
           const _SettingsSection('Companion Plugin'),
           ListTile(
             leading: Icon(
@@ -905,6 +1031,44 @@ class _CompanionPluginSettingsPageState
               onPressed: () => ref.invalidate(pluginCapabilitiesProvider),
             ),
           ),
+          if (caps == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Unlock optional server features',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Add the Janthina plugin repository in Jellyfin Dashboard → Plugins → Repositories to enable cross-device podcast & preference sync, smart mixes, AudioMuse-AI, and media requests.',
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton.tonalIcon(
+                        icon: const Icon(Icons.copy_rounded, size: 18),
+                        label: const Text('Copy Plugin Repository URL'),
+                        onPressed: () {
+                          Clipboard.setData(
+                            const ClipboardData(text: _kPluginRepoUrl),
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Plugin repository URL copied'),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           if (caps != null) ...[
             ListTile(
               leading: _syncingPlugin
@@ -943,6 +1107,170 @@ class _CompanionPluginSettingsPageState
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ContentSettingsPage extends ConsumerWidget {
+  const _ContentSettingsPage();
+
+  void _toggle(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool nextValue,
+    required int enabledCount,
+    required AppSettings Function(AppSettings) updater,
+  }) {
+    if (!nextValue && enabledCount <= 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('At least one media type must stay enabled'),
+        ),
+      );
+      return;
+    }
+    final cur = ref.read(settingsProvider);
+    ref.read(settingsProvider.notifier).update(updater(cur));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    final enabledCount = (settings.showMusic ? 1 : 0) +
+        (settings.showAudiobooks ? 1 : 0) +
+        (settings.showPodcasts ? 1 : 0);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Content & Libraries')),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 120),
+        children: [
+          const _SettingsSection('Visible Media Types • Synced'),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(
+              'Hide Home carousels, filter chips, and Library tabs you do not use.',
+            ),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.music_note_rounded),
+            title: const Text('Music'),
+            subtitle: const Text('Songs, albums, artists, playlists & mixes'),
+            value: settings.showMusic,
+            onChanged: (v) => _toggle(
+              context,
+              ref,
+              nextValue: v,
+              enabledCount: enabledCount,
+              updater: (s) => s.copyWith(showMusic: v),
+            ),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.menu_book_rounded),
+            title: const Text('Audiobooks'),
+            subtitle: const Text('Books, authors, chapters & bookmarks'),
+            value: settings.showAudiobooks,
+            onChanged: (v) => _toggle(
+              context,
+              ref,
+              nextValue: v,
+              enabledCount: enabledCount,
+              updater: (s) => s.copyWith(showAudiobooks: v),
+            ),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.podcasts_rounded),
+            title: const Text('Podcasts'),
+            subtitle: const Text('RSS subscriptions, inbox & episodes'),
+            value: settings.showPodcasts,
+            onChanged: (v) => _toggle(
+              context,
+              ref,
+              nextValue: v,
+              enabledCount: enabledCount,
+              updater: (s) => s.copyWith(showPodcasts: v),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PrivacySettingsPage extends ConsumerWidget {
+  const _PrivacySettingsPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    final notifier = ref.read(settingsProvider.notifier);
+    final allOff =
+        !settings.enableExternalLyrics && !settings.enableExternalDiscovery;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Privacy & External Lookups')),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 120),
+        children: [
+          const _SettingsSection('Zero Analytics'),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: Icon(Icons.verified_user_outlined),
+                title: Text('No tracking or telemetry'),
+                subtitle: Text(
+                  'Janthina never collects analytics, crash telemetry, or listening history outside your own Jellyfin server.',
+                ),
+              ),
+            ),
+          ),
+          const _SettingsSection('Optional Third-Party Lookups • Synced'),
+          SwitchListTile(
+            secondary: const Icon(Icons.lyrics_outlined),
+            title: const Text('Online lyrics fallback (LRCLIB)'),
+            subtitle: const Text(
+              'When off, only lyrics embedded or provided by Jellyfin are used',
+            ),
+            value: settings.enableExternalLyrics,
+            onChanged: (v) =>
+                notifier.update(settings.copyWith(enableExternalLyrics: v)),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.explore_outlined),
+            title: const Text('Music discovery & previews'),
+            subtitle: const Text(
+              'Uses Deezer, iTunes, and MusicBrainz for 30s previews, new releases, related artists, and concerts',
+            ),
+            value: settings.enableExternalDiscovery,
+            onChanged: (v) =>
+                notifier.update(settings.copyWith(enableExternalDiscovery: v)),
+          ),
+          const Divider(height: 24),
+          ListTile(
+            leading: Icon(
+              allOff ? Icons.restore_rounded : Icons.lock_outline_rounded,
+            ),
+            title: Text(
+              allOff
+                  ? 'Restore default lookups'
+                  : 'Enable Strict Self-Hosted Mode',
+            ),
+            subtitle: Text(
+              allOff
+                  ? 'Re-enable optional LRCLIB lyrics and discovery previews'
+                  : 'Disable all external lyrics and music discovery API calls',
+            ),
+            onTap: () => notifier.update(
+              settings.copyWith(
+                enableExternalLyrics: allOff,
+                enableExternalDiscovery: allOff,
+              ),
+            ),
+          ),
         ],
       ),
     );

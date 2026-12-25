@@ -9,6 +9,7 @@ import '../api/jellyfin_client.dart';
 import '../api/stream_resolver.dart';
 import '../cast/cast_manager.dart';
 import '../downloads/download_manager.dart';
+import '../logging/app_logger.dart';
 import '../lyrics/lyrics_service.dart';
 import '../models/app_settings.dart';
 import '../models/media_models.dart';
@@ -411,7 +412,12 @@ class AppAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       try {
         final saved = await _libraryDb.getAllResumePositions();
         _resumeCache.addAll(saved);
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.instance.log(
+          'AudioHandler _init failed to load resume cache: $e',
+          level: 'W',
+        );
+      }
       if (_disposed) return;
       _subs.add(
         _libraryDb.watchAllResumePositions().listen((positions) {

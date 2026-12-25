@@ -73,7 +73,9 @@ final offlineMutationServiceProvider = Provider<OfflineMutationService>((ref) {
 final adSkipServiceProvider = Provider<AdSkipService?>((ref) => null);
 
 final discoveryServiceProvider = Provider<DiscoveryService>((ref) {
-  return DiscoveryService();
+  return DiscoveryService(
+    isEnabled: () => ref.read(settingsProvider).enableExternalDiscovery,
+  );
 });
 
 class FollowedArtistsNotifier extends Notifier<List<String>> {
@@ -1085,6 +1087,9 @@ final lyricsProvider =
   (ref, req) async {
     final svc = ref.read(lyricsServiceProvider);
     final jf = ref.read(jellyfinClientProvider);
+    final allowExternal = ref.watch(
+      settingsProvider.select((s) => s.enableExternalLyrics),
+    );
     final track = AudioTrack(
       id: req.id,
       title: req.title,
@@ -1093,7 +1098,7 @@ final lyricsProvider =
       duration: Duration(milliseconds: req.durationMs),
       kind: req.kind,
     );
-    return svc.getLyrics(track, jf);
+    return svc.getLyrics(track, jf, allowExternalFallback: allowExternal);
   },
 );
 

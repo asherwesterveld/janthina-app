@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:xml/xml.dart';
 import '../models/media_models.dart';
 import '../storage/library_db.dart';
+import '../utils/url_utils.dart';
 
 class Podcast20Extras {
   const Podcast20Extras({
@@ -432,7 +433,7 @@ class PodcastService {
     final urls = <String>[];
     for (final el in doc.findAllElements('outline')) {
       final url = el.getAttribute('xmlUrl') ?? el.getAttribute('xmlurl');
-      if (url != null && url.trim().isNotEmpty) {
+      if (url != null && isSafeHttpUrl(url)) {
         urls.add(url.trim());
       }
     }

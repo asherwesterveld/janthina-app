@@ -1,5 +1,6 @@
 import 'dart:async';
 import '../api/jellyfin_client.dart';
+import '../logging/app_logger.dart';
 import '../models/media_models.dart';
 import 'app_storage.dart';
 import 'library_db.dart';
@@ -264,6 +265,8 @@ class LibraryRepository {
       final doneMs = DateTime.now().millisecondsSinceEpoch;
       await storage?.setLastWarmSyncMs(doneMs);
       await storage?.setLastFullWarmSyncMs(doneMs);
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.instance.log('LibraryRepository warmSync failed: $e', level: 'W');
+    }
   }
 }

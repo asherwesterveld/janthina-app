@@ -211,7 +211,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 *Serious code review, settings lock-in, first-run experience, and documentation.*
 
 - [x] **First-run welcome hero** (`janthina_snail.gif` branded login screen with server discovery & Quick Connect)
-- [x] **Documentation & release prep**: `CHANGELOG.md`, `janthina.app` landing page (`janthina_snail.gif` hero), and `plugin-manifest.json` added; store listings & README alignment remaining
+- [x] **Documentation & release prep**: `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue/PR templates, aligned `README.md` across all 3 repos, `janthina.app` landing page (`janthina_snail.gif` hero), and `plugin-manifest.json` added; store listings remaining
 - [x] **Competitive polish vs. Jellybox / Finamp / Manet / Mornye**:
   - [x] **Audio stream info**: Lossless / Hi-Res / bitrate / Direct Play vs. Transcode / ReplayGain details in Player Info page
   - [x] **Offline-first mutations**: Queue favorite / playlist edits while offline and sync automatically on reconnect
@@ -220,11 +220,13 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
   - [x] Drift schema & v1→v8 migration tests (`drift_schema_migration_test.dart`); decide `(serverId, id)` multi-server keying later
   - [x] Android release hardening: `key.properties` signing config (+ `key.properties.example`), R8 + Cast/`audio_service` keep rules, and `network_security_config.xml` replacing global `usesCleartextTraffic`
   - [ ] Lint & code structure: enable `strict-casts`/`strict-raw-types`/`discarded_futures`, replace silent `catch (_)` blocks, split large files (`now_playing_sheet.dart`, `search_screen.dart`, `home_screen.dart`, `jellyfin_client.dart`, `app_audio_handler.dart`, `library_db.dart`, `CastBridge.kt`)
-  - [ ] Accessibility & theme hygiene: `IconButton` tooltips, `Semantics` for custom gestures, 48dp targets, 200% text scale check, centralize hard-coded colors in `AppTheme`, single `safeLaunch()` URL helper
-  - [ ] Small app hygiene: page playlists/audiobooks in `warmSync`, log `_init` errors (*podcast sort-before-200-cap, ReplayGain clamp & cast callback cleanup done*)
+  - [x] Single `safeLaunchUrl()` HTTP(S) helper + OPML URL validation (`lib/core/utils/url_utils.dart`)
+  - [ ] Accessibility & theme hygiene: `IconButton` tooltips, `Semantics` for custom gestures, 48dp targets, 200% text scale check, centralize hard-coded colors in `AppTheme`
+  - [ ] Small app hygiene: page playlists/audiobooks in `warmSync` (*`_init` & `warmSync` error logging, podcast sort-before-200-cap, ReplayGain clamp, unused asset cleanup & cast callback cleanup done*)
   - [x] Plugin hardening (Wave 2): `SemaphoreSlim` on `requests/sync-sheet`, enforce `Enable*` feature flags, input length validation, reject `Guid.Empty`, `PRAGMA user_version = 2` + `RunMaintenanceAsync` (`PRAGMA optimize`/WAL checkpoint/tombstone pruning)
   - [x] Plugin hygiene (Wave 4): `IHttpClientFactory` optional injection in `AudioMuseClient`, `ExcludeAssets="runtime"` already set on Jellyfin packages
-  - [ ] Localization (`ARB`/`gen_l10n`), `foss` flavor without proprietary Cast SDK, third-party lookup privacy toggles, WorkManager battery/unmetered constraints
+  - [x] Third-party lookup privacy toggles (`enableExternalLyrics`, `enableExternalDiscovery`, Strict Self-Hosted Mode) & Content/Libraries media toggles (`showMusic`, `showAudiobooks`, `showPodcasts`)
+  - [ ] Localization (`ARB`/`gen_l10n`), `foss` flavor without proprietary Cast SDK, WorkManager battery/unmetered constraints
 
 ---
 

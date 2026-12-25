@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/audio/radio_service.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
+import '../../core/utils/url_utils.dart';
 import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import 'artwork_image.dart';
@@ -12,8 +12,7 @@ import 'media_context_menu.dart';
 
 class ExternalLinks {
   static Future<void> launch(String url) async {
-    final uri = Uri.parse(url);
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    await safeLaunchUrl(url);
   }
 }
 

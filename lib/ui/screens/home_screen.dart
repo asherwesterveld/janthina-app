@@ -129,6 +129,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
+  _HomeFilter _effectiveFilter({
+    required bool showMusic,
+    required bool showAudiobooks,
+    required bool showPodcasts,
+  }) {
+    final enabled = <_HomeFilter>[
+      if (showMusic) _HomeFilter.music,
+      if (showAudiobooks) _HomeFilter.books,
+      if (showPodcasts) _HomeFilter.podcasts,
+    ];
+    if (enabled.length == 1) return enabled.first;
+    if (_filter == _HomeFilter.all) return _HomeFilter.all;
+    if (enabled.contains(_filter)) return _filter;
+    return enabled.isEmpty ? _HomeFilter.all : _HomeFilter.all;
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(authProvider);
@@ -138,6 +154,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final liquidGlass = ref.watch(
       settingsProvider.select((s) => s.liquidGlassUi),
     );
+    final showMusic = ref.watch(settingsProvider.select((s) => s.showMusic));
+    final showAudiobooks =
+        ref.watch(settingsProvider.select((s) => s.showAudiobooks));
+    final showPodcasts =
+        ref.watch(settingsProvider.select((s) => s.showPodcasts));
+    final activeFilter = _effectiveFilter(
+      showMusic: showMusic,
+      showAudiobooks: showAudiobooks,
+      showPodcasts: showPodcasts,
+    );
+    final filterChips = <(_HomeFilter, String)>[
+      if ((showMusic ? 1 : 0) +
+              (showAudiobooks ? 1 : 0) +
+              (showPodcasts ? 1 : 0) >=
+          2)
+        (_HomeFilter.all, 'All'),
+      if (showMusic) (_HomeFilter.music, 'Music'),
+      if (showAudiobooks) (_HomeFilter.books, 'Books'),
+      if (showPodcasts) (_HomeFilter.podcasts, 'Podcasts'),
+    ];
 
     final homeAsync = offlineMode
         ? const AsyncData(HomeFeedData.empty)
@@ -197,12 +233,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         scrollDirection: Axis.horizontal,
                         child: Row(
                           children: [
-                            for (final entry in const [
-                              (_HomeFilter.all, 'All'),
-                              (_HomeFilter.music, 'Music'),
-                              (_HomeFilter.books, 'Books'),
-                              (_HomeFilter.podcasts, 'Podcasts'),
-                            ])
+                            if (filterChips.length > 1)
+                              for (final entry in filterChips)
                               Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: GestureDetector(
@@ -215,7 +247,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       vertical: 7,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: _filter == entry.$1
+                                      color: activeFilter == entry.$1
                                           ? (liquidGlass
                                               ? Theme.of(context)
                                                   .colorScheme
@@ -232,7 +264,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                               ),
                                       border: liquidGlass
                                           ? Border.all(
-                                              color: _filter == entry.$1
+                                              color: activeFilter == entry.$1
                                                   ? Theme.of(context)
                                                       .colorScheme
                                                       .primary
@@ -248,10 +280,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       entry.$2,
                                       style: TextStyle(
                                         fontSize: 13,
-                                        fontWeight: _filter == entry.$1
+                                        fontWeight: activeFilter == entry.$1
                                             ? FontWeight.w700
                                             : FontWeight.w500,
-                                        color: _filter == entry.$1
+                                        color: activeFilter == entry.$1
                                             ? (liquidGlass
                                                 ? Theme.of(context)
                                                     .colorScheme
@@ -278,7 +310,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
           if (offlineMode)
             _buildOfflineSliver(context)
-          else if (_filter == _HomeFilter.music)
+          else if (activeFilter == _HomeFilter.music)
             _buildOnlineMusic(context, homeAsync.value ?? HomeFeedData.empty)
           else
             homeAsync.when(
@@ -467,9 +499,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final podcasts = ref.watch(podcastsProvider);
     final inboxEpisodes =
         ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[];
+    final showMusic = ref.watch(settingsProvider.select((s) => s.showMusic));
+    final showAudiobooks =
+        ref.watch(settingsProvider.select((s) => s.showAudiobooks));
+    final showPodcasts =
+        ref.watch(settingsProvider.select((s) => s.showPodcasts));
+    final activeFilter = _effectiveFilter(
+      showMusic: showMusic,
+      showAudiobooks: showAudiobooks,
+      showPodcasts: showPodcasts,
+    );
     final allBooks = ref.watch(audiobooksProvider).value ?? data.audiobooks;
 
-    if (_filter == _HomeFilter.books) {
+    if (activeFilter == _HomeFilter.books) {
       final inProgressBooks = allBooks
           .where((b) => b.resumePosition > Duration.zero)
           .toList();
@@ -495,7 +537,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
-    if (_filter == _HomeFilter.podcasts) {
+    if (activeFilter == _HomeFilter.podcasts) {
       final sortedShows = _sortShowsByRecentEpisode(podcasts, inboxEpisodes);
       return SliverList(
         delegate: SliverChildListDelegate([
@@ -607,8 +649,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       delegate: SliverChildListDelegate([
         if (session == null && podcasts.isEmpty) _buildEmptyBanner(context),
         _continueListening(),
-        _ForYouGridSection(quickPicks: data.quickPicks, showHeading: true),
-        if (podcasts.isNotEmpty && inboxEpisodes.isNotEmpty) ...[
+        if (showMusic)
+          _ForYouGridSection(quickPicks: data.quickPicks, showHeading: true),
+        if (showPodcasts && podcasts.isNotEmpty && inboxEpisodes.isNotEmpty) ...[
           _SectionTitle(
             'Podcast inbox',
             onTap: () => setState(() => _filter = _HomeFilter.podcasts),
@@ -618,12 +661,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             isPodcastInbox: true,
           ),
         ],
-        const _NewReleasesSection(),
-        if (data.latestAlbums.isNotEmpty) ...[
+        if (showMusic) const _NewReleasesSection(),
+        if (showMusic && data.latestAlbums.isNotEmpty) ...[
           const _SectionTitle('Recent music additions'),
           _SquareAlbumCarousel(albums: data.latestAlbums),
         ],
-        if (data.audiobooks.isNotEmpty) ...[
+        if (showAudiobooks && data.audiobooks.isNotEmpty) ...[
           const _SectionTitle('Audiobooks'),
           _BookRectCarousel(books: data.audiobooks),
         ],
@@ -968,16 +1011,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         .map((d) => d.toAudioTrack())
         .toList();
 
-    final musicTab = _filter == _HomeFilter.music;
+    final activeFilter = _effectiveFilter(
+      showMusic: settings.showMusic,
+      showAudiobooks: settings.showAudiobooks,
+      showPodcasts: settings.showPodcasts,
+    );
+    final musicTab = activeFilter == _HomeFilter.music;
     final activeOfflineMood = musicTab
         ? _effectiveMood(ref.watch(recommendationSeasonProvider).active)
         : null;
-    final showMusic =
-        _filter == _HomeFilter.all || (musicTab && activeOfflineMood == null);
-    final showBooks =
-        _filter == _HomeFilter.all || _filter == _HomeFilter.books;
-    final showPodcasts =
-        _filter == _HomeFilter.all || _filter == _HomeFilter.podcasts;
+    final showMusic = settings.showMusic &&
+        (activeFilter == _HomeFilter.all ||
+            (musicTab && activeOfflineMood == null));
+    final showBooks = settings.showAudiobooks &&
+        (activeFilter == _HomeFilter.all || activeFilter == _HomeFilter.books);
+    final showPodcasts = settings.showPodcasts &&
+        (activeFilter == _HomeFilter.all ||
+            activeFilter == _HomeFilter.podcasts);
 
     final hasVisible = musicTab || (showMusic &&
             (musicTracks.isNotEmpty || downloadedAlbums.isNotEmpty)) ||

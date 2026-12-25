@@ -52,6 +52,7 @@ void main() {
     const settings = AppSettings(
       useMaterialYou: true,
       themeMode: AppThemeMode.dark,
+      liquidGlassUi: true,
       autoRewindSeconds: 10,
       autoDeletePlayedPodcasts: false,
       kidsSpeedDialQuota: 3,
@@ -59,13 +60,14 @@ void main() {
       christmasStartDay: 15,
       christmasEndMonth: 1,
       christmasEndDay: 6,
+      showAudiobooks: false,
+      enableExternalLyrics: false,
+      enableExternalDiscovery: false,
     );
     final payload = settings.toSyncedJson();
     expect(
       payload.keys,
       containsAll([
-        'themeMode',
-        'useMaterialYou',
         'autoRewindSeconds',
         'autoDeletePlayedPodcasts',
         'kidsSpeedDialQuota',
@@ -73,11 +75,23 @@ void main() {
         'christmasStartDay',
         'christmasEndMonth',
         'christmasEndDay',
+        'showMusic',
+        'showAudiobooks',
+        'showPodcasts',
+        'enableExternalLyrics',
+        'enableExternalDiscovery',
       ]),
     );
+    expect(payload.containsKey('themeMode'), isFalse);
+    expect(payload.containsKey('useMaterialYou'), isFalse);
+    expect(payload.containsKey('liquidGlassUi'), isFalse);
     final merged = const AppSettings().mergeSyncedJson(payload);
-    expect(merged.useMaterialYou, isTrue);
-    expect(merged.themeMode, AppThemeMode.dark);
+    expect(merged.useMaterialYou, isFalse);
+    expect(merged.themeMode, AppThemeMode.system);
+    expect(merged.liquidGlassUi, isFalse);
     expect(merged.kidsSpeedDialQuota, 3);
+    expect(merged.showAudiobooks, isFalse);
+    expect(merged.enableExternalLyrics, isFalse);
+    expect(merged.enableExternalDiscovery, isFalse);
   });
 }

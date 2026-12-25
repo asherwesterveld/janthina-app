@@ -114,18 +114,23 @@ class NewReleaseItem {
 }
 
 class DiscoveryService {
-  DiscoveryService({Dio? dio})
+  DiscoveryService({Dio? dio, bool Function()? isEnabled})
       : _dio = dio ??
             Dio(
               BaseOptions(
                 connectTimeout: const Duration(seconds: 6),
                 receiveTimeout: const Duration(seconds: 8),
               ),
-            );
+            ),
+        _isEnabled = isEnabled ?? _alwaysEnabled;
+
+  static bool _alwaysEnabled() => true;
 
   final Dio _dio;
+  final bool Function() _isEnabled;
 
   Future<DiscoveryBundle> searchAll(String query) async {
+    if (!_isEnabled()) return const DiscoveryBundle();
     final q = query.trim();
     if (q.isEmpty) return const DiscoveryBundle();
     final res = await Future.wait([
@@ -143,6 +148,7 @@ class DiscoveryService {
   }
 
   Future<List<DiscoveryTrack>> searchTracks(String query) async {
+    if (!_isEnabled()) return [];
     if (query.trim().isEmpty) return [];
     final deezer = await _searchDeezerTracks(query.trim());
     if (deezer.isNotEmpty) return deezer;
@@ -227,6 +233,7 @@ class DiscoveryService {
   }
 
   Future<List<AlbumItem>> searchAlbums(String query) async {
+    if (!_isEnabled()) return [];
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         'https://api.deezer.com/search/album',
@@ -254,6 +261,7 @@ class DiscoveryService {
   }
 
   Future<List<ArtistItem>> searchArtists(String query) async {
+    if (!_isEnabled()) return [];
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         'https://api.deezer.com/search/artist',
@@ -292,6 +300,7 @@ class DiscoveryService {
   }
 
   Future<List<AlbumItem>> searchAudiobooks(String query) async {
+    if (!_isEnabled()) return [];
     try {
       final res = await _dio.get<String>(
         'https://itunes.apple.com/search',
@@ -415,6 +424,7 @@ class DiscoveryService {
   }
 
   Future<List<AudioTrack>> getUnownedAlbumTracks(AlbumItem album) async {
+    if (!_isEnabled()) return [];
     if (!album.isUnownedAlbum) return [];
     final dzId = album.id.replaceFirst('unowned_album:', '');
     try {
@@ -453,6 +463,7 @@ class DiscoveryService {
   }
 
   Future<List<AudioTrack>> getUnownedArtistTopTracks(ArtistItem artist) async {
+    if (!_isEnabled()) return [];
     if (!artist.isUnowned) return [];
     final dzId = artist.id.replaceFirst('unowned_artist:', '');
     try {
@@ -493,6 +504,7 @@ class DiscoveryService {
   }
 
   Future<List<ArtistItem>> getUnownedRelatedArtists(ArtistItem artist) async {
+    if (!_isEnabled()) return [];
     if (!artist.isUnowned) return [];
     final dzId = artist.id.replaceFirst('unowned_artist:', '');
     try {
@@ -524,7 +536,7 @@ class DiscoveryService {
     required List<AlbumItem> ownedAlbums,
     int maxArtists = 6,
   }) async {
-    if (artistNames.isEmpty) return const [];
+    if (!_isEnabled() || artistNames.isEmpty) return const [];
     final cutoff = DateTime.now().subtract(const Duration(days: 180));
 
     String norm(String s) =>
@@ -632,6 +644,7 @@ class DiscoveryService {
   }
 
   Future<List<AlbumItem>> searchAudiobooksForAuthor(String authorName) async {
+    if (!_isEnabled()) return [];
     String norm(String s) =>
         s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
     final targetNorm = norm(authorName);
@@ -723,6 +736,7 @@ class DiscoveryService {
   }
 
   Future<List<ConcertEvent>> fetchUpcomingConcerts(String artistName) async {
+    if (!_isEnabled()) return [];
     final trimmed = artistName.trim();
     if (trimmed.isEmpty) return const [];
     try {
