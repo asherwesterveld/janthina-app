@@ -64,6 +64,14 @@ jobs:
           name: janthina-ios-unsigned
           path: Janthina-unsigned.ipa
 
+      - name: Attach unsigned IPA to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Janthina-unsigned.ipa
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+
       - name: Build signed IPA (when Apple secrets are configured)
         if: |
           (inputs.upload_testflight == true || startsWith(github.ref, 'refs/tags/v')) &&

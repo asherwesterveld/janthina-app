@@ -34,6 +34,27 @@ Thanks for contributing! Janthina spans three repositories:
 - Add unit or widget tests for new logic, migrations, and settings contracts.
 - Never commit secrets, tokens, or `android/key.properties`.
 
+## Development & Release Lifecycle
+
+- **`main` stays releasable** — every commit passes `gen-l10n`, `dart format`, `flutter analyze`, and tests.
+- **Develop on branches** (`feat/...`, `fix/...`, or `dev`) and validate with local ADB/homelab deploys or manual `workflow_dispatch` APK/IPA artifacts.
+- **Release by tagging `main`** with matching versions on both `janthina-app` and `janthina-plugin`. Hyphenated tags (e.g. `v0.3.0-rc.1`) automatically publish as GitHub **Pre-releases**.
+
+```text
+  feature/* or dev branch                 main (always green)                 Public Release
+  ───────────────────────                 ───────────────────                 ──────────────
+  Code + Unit Tests                       Bump matching versions:             GitHub Release vX.Y
+  Local ADB / Homelab        PR / Merge     app:    X.Y.Z+N                   • app-standard-release.apk
+  Optional manual CI build  ───────────►    plugin: X.Y.Z.0     git tag vX.Y  • app-foss-release.apk
+    (APK/IPA artifact)                      Update CHANGELOG.md ───────────►  • Janthina-unsigned.ipa
+                                                                              • Janthina_X.Y.Z.0.zip
+                                                                                        │
+                                                                                        ▼
+                                                                              janthina-website
+                                                                              plugin-manifest.json
+                                                                              → Jellyfin auto-updates
+```
+
 ## Pull Request Checklist
 
 - [ ] `flutter analyze --no-fatal-infos` passes with zero errors or warnings
