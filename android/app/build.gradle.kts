@@ -33,8 +33,16 @@ android {
     }
 
     signingConfigs {
+        val envKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
         val keystorePropertiesFile = rootProject.file("key.properties")
-        if (keystorePropertiesFile.exists()) {
+        if (!envKeystorePath.isNullOrBlank() && file(envKeystorePath).exists()) {
+            create("release") {
+                storeFile = file(envKeystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        } else if (keystorePropertiesFile.exists()) {
             create("release") {
                 val props = Properties()
                 FileInputStream(keystorePropertiesFile).use { props.load(it) }
