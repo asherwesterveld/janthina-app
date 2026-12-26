@@ -85,6 +85,10 @@ mixin _AudioHandlerAdSkipMixin on _AppAudioHandlerCore {
         insideSeg.status == 'active' &&
         _settings.smartAdSkipEnabled &&
         _engine.isPlaying &&
+        AdSkipService.shouldAutoSkipSegment(
+          source: insideSeg.source,
+          confidence: insideSeg.confidence,
+        ) &&
         !_autoSkippedOnceThisSession.contains(insideSeg.id) &&
         !_undoneSegmentIdsThisSession.contains(insideSeg.id);
 

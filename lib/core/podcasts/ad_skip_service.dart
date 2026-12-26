@@ -651,7 +651,7 @@ class AdSkipService {
                     .map((n) => n.toInt())
                     .toList();
             allBoundariesMs = [...silList, ...musList]..sort();
-            final fpHits = await _matchFingerprints(map);
+            final fpHits = await _matchFingerprints(map, feedUrl: feedUrl);
             fpHitCount = fpHits.length;
             detected.addAll(fpHits);
             await _updateShowPriorBoundaries(feedUrl, map);
@@ -865,11 +865,19 @@ class AdSkipService {
       }
 
       final merged = mergeAdRanges(detected);
-      if (merged.isNotEmpty) {
-        await libraryDb.clearAutoAdSegments(episode.id);
+      final existingSegs = await libraryDb.getAdSegments(episode.id);
+      final protectedRanges = existingSegs
+          .map((s) => (startMs: s.startMs, endMs: s.endMs, status: s.status))
+          .toList(growable: false);
+      final filtered = filterOverlappingProtectedRanges(
+        merged,
+        protectedRanges,
+      );
+      await libraryDb.clearAutoAdSegments(episode.id);
+      if (filtered.isNotEmpty) {
         final now = DateTime.now().millisecondsSinceEpoch;
         final companions = [
-          for (final r in merged)
+          for (final r in filtered)
             PodcastAdSegmentsCompanion.insert(
               id: '${episode.id}:${r.startMs}-${r.endMs}',
               episodeId: episode.id,
@@ -884,10 +892,10 @@ class AdSkipService {
         ];
         await libraryDb.upsertAdSegments(companions);
         if (durationMs > 0) {
-          await _updateShowPriorFromRanges(feedUrl, merged, durationMs);
+          await _updateShowPriorFromRanges(feedUrl, filtered, durationMs);
         }
-        onSegmentsUpdated?.call();
       }
+      onSegmentsUpdated?.call();
 
       sw.stop();
       if (await libraryDb.getLocalTranscript(episode.id) == null) {
@@ -929,13 +937,21 @@ class AdSkipService {
     required String feedUrl,
     required Map<String, dynamic> analysis,
   }) async {
-    final fpHits = await _matchFingerprints(analysis);
+    final fpHits = await _matchFingerprints(analysis, feedUrl: feedUrl);
     await _updateShowPriorBoundaries(feedUrl, analysis);
     if (fpHits.isEmpty) return;
+    final existingSegs = await libraryDb.getAdSegments(episodeId);
+    final protectedRanges = existingSegs
+        .map((s) => (startMs: s.startMs, endMs: s.endMs, status: s.status))
+        .toList(growable: false);
+    final filtered = filterOverlappingProtectedRanges(
+      mergeAdRanges(fpHits),
+      protectedRanges,
+    );
+    if (filtered.isEmpty) return;
     final now = DateTime.now().millisecondsSinceEpoch;
-    final merged = mergeAdRanges(fpHits);
     await libraryDb.upsertAdSegments([
-      for (final r in merged)
+      for (final r in filtered)
         PodcastAdSegmentsCompanion.insert(
           id: '$episodeId:${r.startMs}-${r.endMs}',
           episodeId: episodeId,
@@ -951,8 +967,9 @@ class AdSkipService {
   }
 
   Future<List<AdRange>> _matchFingerprints(
-    Map<String, dynamic> analysis,
-  ) async {
+    Map<String, dynamic> analysis, {
+    required String feedUrl,
+  }) async {
     final bank = await libraryDb.getAllAdFingerprints();
     if (bank.isEmpty) return const [];
     final rawWindows = (analysis['windows'] as List<dynamic>?) ?? const [];
@@ -971,15 +988,19 @@ class AdSkipService {
             .whereType<num>()
             .map((n) => n.toDouble())
             .toList();
-        final sim = cosineSimilarity(sig, fpVec);
-        if (sim >= 0.90) {
+        final sim = fingerprintSimilarity(sig, fpVec);
+        final isSameShow = fp.feedUrl == feedUrl;
+        final matched = isSameShow
+            ? sim >= 0.82
+            : (sim >= 0.90 && fp.hitCount >= 2);
+        if (matched) {
           hits.add(
             AdRange(
               startMs: startMs,
               endMs: math.max(endMs, startMs + fp.durationMs),
               source: 'fingerprint',
               confidence: sim,
-              snippet: 'Matched known ${fp.label}',
+              snippet: 'Matched known ${fp.label} [fp:${fp.id}]',
             ),
           );
           unawaited(libraryDb.incrementFingerprintHit(fp.id));
@@ -1084,6 +1105,11 @@ class AdSkipService {
   }) async {
     final feedUrl = episode.albumId ?? episode.artist;
     await libraryDb.setAdSegmentStatus(segmentId, 'undone');
+    final fpMatch = RegExp(r'\[fp:([^\]]+)\]').firstMatch(snippet);
+    if (fpMatch != null) {
+      await libraryDb.deleteAdFingerprint(fpMatch.group(1)!);
+    }
+    await libraryDb.deleteAdFingerprint('fp:${episode.id}:$startMs-$endMs');
     await libraryDb.addAdExample(
       id: 'fp:${episode.id}:$startMs-$endMs',
       feedUrl: feedUrl,
@@ -1195,6 +1221,68 @@ class AdSkipService {
     }
     if (normA < 1e-12 || normB < 1e-12) return 0.0;
     return dot / (math.sqrt(normA) * math.sqrt(normB));
+  }
+
+  /// Mean-centered cosine similarity (Pearson correlation) with a flatness
+  /// guard so near-constant speech envelopes never produce false matches.
+  static double fingerprintSimilarity(List<double> a, List<double> b) {
+    final len = math.min(a.length, b.length);
+    if (len < 2) return 0.0;
+    var sumA = 0.0;
+    var sumB = 0.0;
+    for (var i = 0; i < len; i++) {
+      sumA += a[i];
+      sumB += b[i];
+    }
+    final meanA = sumA / len;
+    final meanB = sumB / len;
+    var dot = 0.0;
+    var varA = 0.0;
+    var varB = 0.0;
+    for (var i = 0; i < len; i++) {
+      final da = a[i] - meanA;
+      final db = b[i] - meanB;
+      dot += da * db;
+      varA += da * da;
+      varB += db * db;
+    }
+    final stdA = math.sqrt(varA / len);
+    final stdB = math.sqrt(varB / len);
+    if (stdA < 0.02 || stdB < 0.02) return 0.0;
+    final denom = math.sqrt(varA) * math.sqrt(varB);
+    if (denom < 1e-12) return 0.0;
+    return dot / denom;
+  }
+
+  /// Returns true when a segment has high enough confidence (or an explicit
+  /// source) to auto-skip. Low-confidence keyword hits show a manual pill.
+  static bool shouldAutoSkipSegment({
+    required String source,
+    required double confidence,
+  }) {
+    if (confidence >= 0.85) return true;
+    return source == 'user_marked' ||
+        source == 'user_mark' ||
+        source == 'fingerprint' ||
+        source == 'transcript_gap';
+  }
+
+  /// Filters out auto-detected candidates that overlap previously undone or
+  /// user-confirmed segments so re-analysis never resurrects dismissed skips.
+  static List<AdRange> filterOverlappingProtectedRanges(
+    List<AdRange> candidates,
+    List<({int startMs, int endMs, String status})> existing,
+  ) {
+    final protected = existing
+        .where((e) => e.status == 'undone' || e.status == 'confirmed')
+        .toList(growable: false);
+    if (protected.isEmpty) return candidates;
+    return candidates
+        .where(
+          (r) =>
+              !protected.any((p) => r.startMs < p.endMs && r.endMs > p.startMs),
+        )
+        .toList();
   }
 
   /// Extracts sponsor names (e.g. "Managed Nebula", "Quince") from show notes.
@@ -1403,16 +1491,22 @@ class AdSkipService {
         'Show priors: avgIntroMs=${prior.avgIntroMs}, avgOutroMs=${prior.avgOutroMs}, adZones=${prior.adZonesJson}.',
       );
     }
+    String truncSnippet(String raw) =>
+        raw.length > 160 ? raw.substring(0, 160) : raw;
     if (confirmedExamples.isNotEmpty) {
       sb.writeln('Confirmed ad examples from this show:');
-      for (final ex in confirmedExamples) {
-        sb.writeln('- AD: "${ex.snippet}" (${ex.startMs}-${ex.endMs}ms)');
+      for (final ex in confirmedExamples.take(3)) {
+        sb.writeln(
+          '- AD: "${truncSnippet(ex.snippet)}" (${ex.startMs}-${ex.endMs}ms)',
+        );
       }
     }
     if (falsePositiveExamples.isNotEmpty) {
       sb.writeln('False positives (NOT ads) from this show:');
-      for (final ex in falsePositiveExamples) {
-        sb.writeln('- NOT_AD: "${ex.snippet}" (${ex.startMs}-${ex.endMs}ms)');
+      for (final ex in falsePositiveExamples.take(2)) {
+        sb.writeln(
+          '- NOT_AD: "${truncSnippet(ex.snippet)}" (${ex.startMs}-${ex.endMs}ms)',
+        );
       }
     }
     sb.writeln('Timestamped transcript:');

@@ -60,7 +60,7 @@ mixin _LibraryDbAdSkipMixin on _LibraryDbCore {
           (t) =>
               t.episodeId.equals(episodeId) &
               t.status.equals('active') &
-              t.source.isNotValue('user_mark'),
+              t.source.isNotIn(const ['user_mark', 'user_marked']),
         ))
         .go();
   }
@@ -140,6 +140,12 @@ mixin _LibraryDbAdSkipMixin on _LibraryDbCore {
             createdAt: _LibraryDbCore._nowMs(),
           ),
         );
+  }
+
+  Future<void> deleteAdFingerprint(String id) async {
+    await (_db.delete(
+      _db.podcastAdFingerprints,
+    )..where((t) => t.id.equals(id))).go();
   }
 
   Future<void> incrementFingerprintHit(String id) async {
