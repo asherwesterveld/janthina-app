@@ -9,12 +9,6 @@ extension _NowPlayingControls on _NowPlayingSheetState {
     bool compact = false,
   }) {
     final l10n = l10nOf(context);
-    final isDownloaded = ref.watch(
-      downloadsProvider.select((s) => s.isDownloaded(track.id)),
-    );
-    final dlProgress = ref.watch(
-      downloadProgressProvider.select((m) => m[track.id]),
-    );
     final castSupported = ref.watch(
       castStateProvider.select((s) => s.isSupported),
     );
@@ -42,69 +36,15 @@ extension _NowPlayingControls on _NowPlayingSheetState {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (track.isUnowned) ...[
-              Builder(
-                builder: (context) {
-                  ref.watch(mediaRequestsProvider);
-                  final isRequested =
-                      ref
-                          .read(mediaRequestsProvider.notifier)
-                          .findMatch(
-                            externalId: track.id,
-                            title: track.title,
-                            artist: track.artist,
-                          ) !=
-                      null;
-                  final style = FilledButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    tapTargetSize: MaterialTapTargetSize.padded,
-                  );
-                  void onTap() => unawaited(
-                    toggleMediaRequest(
-                      context,
-                      ref,
-                      title: track.title,
-                      artist: track.artist,
-                      album: track.album,
-                      kind: track.kind.name,
-                      externalId: track.id,
-                    ),
-                  );
-                  if (isRequested) {
-                    return FilledButton.tonalIcon(
-                      onPressed: onTap,
-                      icon: const Icon(Icons.check_circle_rounded, size: 17),
-                      label: Text(
-                        l10n.commonRequested,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      style: style,
-                    );
-                  }
-                  return FilledButton.icon(
-                    onPressed: onTap,
-                    icon: const Icon(
-                      Icons.add_circle_outline_rounded,
-                      size: 17,
-                    ),
-                    label: Text(
-                      l10n.commonRequest,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    style: style,
-                  );
-                },
+              MediaRequestButton(
+                title: track.title,
+                artist: track.artist,
+                album: track.album,
+                kind: track.kind.name,
+                externalId: track.id,
+                compact: true,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.sm),
               FilledButton.tonalIcon(
                 onPressed: () {
                   showOpenInAnotherAppSheet(context, query, kind: track.kind);
@@ -127,65 +67,14 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                 ),
               ),
             ] else ...[
-              IconButton(
+              DownloadActionButton(
+                track: track,
+                accentColor: accent,
+                idleColor: fg,
                 constraints: btnConstraints,
                 padding: btnPadding,
-                icon: dlProgress != null
-                    ? Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              value: dlProgress,
-                              strokeWidth: 2,
-                              color: accent,
-                            ),
-                          ),
-                          Icon(Icons.close_rounded, size: 12, color: accent),
-                        ],
-                      )
-                    : Icon(
-                        downloadIconFor(
-                          isDownloaded: isDownloaded,
-                          isSmart: ref.watch(
-                            downloadsProvider.select(
-                              (s) => s.items[track.id]?.isSmart ?? false,
-                            ),
-                          ),
-                        ),
-                        color: isDownloaded
-                            ? (ref.watch(
-                                    downloadsProvider.select(
-                                      (s) =>
-                                          s.items[track.id]?.isSmart ?? false,
-                                    ),
-                                  )
-                                  ? fg.withValues(alpha: 0.78)
-                                  : accent)
-                            : fg,
-                      ),
-                style: isDownloaded
-                    ? IconButton.styleFrom(
-                        backgroundColor: accent.withValues(alpha: 0.18),
-                      )
-                    : null,
-                tooltip: downloadTooltipFor(
-                  isDownloaded: isDownloaded,
-                  isSmart: ref.watch(
-                    downloadsProvider.select(
-                      (s) => s.items[track.id]?.isSmart ?? false,
-                    ),
-                  ),
-                  isDownloading: dlProgress != null,
-                  l10n: l10n,
-                ),
-                onPressed: () {
-                  unawaited(handleTrackDownloadTap(context, ref, track));
-                },
               ),
-              SizedBox(width: compact ? 2 : 4),
+              SizedBox(width: compact ? 2 : AppSpacing.xs),
               IconButton(
                 constraints: btnConstraints,
                 padding: btnPadding,
@@ -338,15 +227,15 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                 ),
                 tooltip: l10n.playerDislikeTooltip,
                 onPressed: () async {
+                  final excluded = ref.read(
+                    excludedRecommendationsProvider.notifier,
+                  );
                   await ref
                       .read(dislikedTracksProvider.notifier)
                       .toggle(track.id);
-                  unawaited(
-                    ref
-                        .read(excludedRecommendationsProvider.notifier)
-                        .toggle(track.id, exclude: !disliked),
-                  );
-                  if (mounted) {
+                  if (!mounted) return;
+                  unawaited(excluded.toggle(track.id, exclude: !disliked));
+                  if (context.mounted) {
                     _showPlayerToast(
                       !disliked
                           ? l10n.playerExcludedFromAutoMixes
@@ -385,11 +274,13 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                 tooltip: l10n.playerFavorite,
                 onPressed: () async {
                   final wasFav = track.isFavorite;
+                  final favNotifier = ref.read(favoritesProvider.notifier);
                   await handler.toggleCurrentTrackFavorite();
-                  ref
-                      .read(favoritesProvider.notifier)
-                      .toggleOptimistic(track.copyWith(isFavorite: !wasFav));
-                  if (mounted) {
+                  if (!mounted) return;
+                  favNotifier.toggleOptimistic(
+                    track.copyWith(isFavorite: !wasFav),
+                  );
+                  if (context.mounted) {
                     _showPlayerToast(
                       !wasFav
                           ? l10n.playerAddedToFavorites

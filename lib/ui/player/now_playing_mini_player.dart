@@ -84,14 +84,12 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
                                     GrayscaleIf(
                                       enabled: qTrack.isUnowned,
                                       child: ArtworkImage(
-                                        url: highResArtworkUrl(
-                                          qTrack.artworkUrl,
-                                        ),
+                                        url: qTrack.artworkUrl,
                                         size: artSize,
                                         radius: 4,
                                         kind: qTrack.kind,
                                         fadeInDuration: Duration.zero,
-                                        cacheWidth: 1024,
+                                        cacheWidth: 128,
                                       ),
                                     ),
                                     const SizedBox(width: 10),
@@ -110,12 +108,12 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
                                 GrayscaleIf(
                                   enabled: track.isUnowned,
                                   child: ArtworkImage(
-                                    url: highResArtworkUrl(track.artworkUrl),
+                                    url: track.artworkUrl,
                                     size: artSize,
                                     radius: 4,
                                     kind: track.kind,
                                     fadeInDuration: Duration.zero,
-                                    cacheWidth: 1024,
+                                    cacheWidth: 128,
                                   ),
                                 )
                               else
@@ -154,12 +152,12 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
                     tooltip: l10nOf(context).playerFavorite,
                     onPressed: () async {
                       final wasFav = track.isFavorite;
+                      final favNotifier = ref.read(favoritesProvider.notifier);
                       await handler.toggleCurrentTrackFavorite();
-                      ref
-                          .read(favoritesProvider.notifier)
-                          .toggleOptimistic(
-                            track.copyWith(isFavorite: !wasFav),
-                          );
+                      if (!mounted) return;
+                      favNotifier.toggleOptimistic(
+                        track.copyWith(isFavorite: !wasFav),
+                      );
                     },
                   ),
                 if (playback.isBuffering)

@@ -516,15 +516,8 @@ class JanthinaApp extends ConsumerWidget {
       useMaterialYou: settings.useMaterialYou,
     );
 
-    SystemChrome.setSystemUIOverlayStyle(
-      SystemUiOverlayStyle(
-        statusBarColor: AppTheme.transparent,
-        systemNavigationBarColor: AppTheme.transparent,
-        statusBarIconBrightness: isLight ? Brightness.dark : Brightness.light,
-        systemNavigationBarIconBrightness: isLight
-            ? Brightness.dark
-            : Brightness.light,
-      ),
+    final overlayStyle = AppTheme.systemOverlayStyleFor(
+      isLight ? Brightness.light : Brightness.dark,
     );
 
     return MaterialApp(
@@ -535,6 +528,10 @@ class JanthinaApp extends ConsumerWidget {
       themeMode: themeMode,
       theme: lightTheme,
       darkTheme: darkTheme,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayStyle,
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: const AppShell(),
     );
   }

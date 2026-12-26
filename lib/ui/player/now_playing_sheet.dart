@@ -18,7 +18,7 @@ import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/cast_sheet.dart';
-import '../widgets/download_helpers.dart';
+import '../widgets/detail_shared_widgets.dart';
 import '../widgets/external_links.dart';
 import '../widgets/marquee_text.dart';
 import 'bookmarks_panel.dart';
@@ -142,6 +142,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
   _PlayerPanel _activeTab = _PlayerPanel.queue;
   _VerticalDragMode _dragMode = _VerticalDragMode.none;
   bool _ignoreDrawerDrag = false;
+  bool _drawerResetScheduled = false;
   late final AnimationController _drawerCtrl;
   late final ValueNotifier<SkippedAdNotice?> _skippedAdNotifier;
   String? _playerToastText;
@@ -538,8 +539,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final layout = AdaptiveLayout.of(context);
     final isLandscape = layout.isLandscape;
-    if (isLandscape && _drawerCtrl.value > 0.0) {
+    if (isLandscape && _drawerCtrl.value > 0.0 && !_drawerResetScheduled) {
+      _drawerResetScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        _drawerResetScheduled = false;
         if (mounted && _drawerCtrl.value > 0.0) {
           _drawerCtrl.value = 0.0;
         }
@@ -564,9 +567,40 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final fullArtTop =
         topBarBottom + math.max(8.0, (availableArtHeight - fullArtSize) * 0.5);
 
+    final isLongForm = track.kind.isLongForm;
+    final activeTab = switch ((isLongForm, _activeTab)) {
+      (
+        true,
+        _PlayerPanel.details || _PlayerPanel.queue || _PlayerPanel.lyrics,
+      ) =>
+        _PlayerPanel.chapters,
+      (
+        false,
+        _PlayerPanel.info || _PlayerPanel.chapters || _PlayerPanel.bookmarks,
+      ) =>
+        _PlayerPanel.queue,
+      _ => _activeTab,
+    };
+    final staticPanelChild = RepaintBoundary(
+      child: AnimatedSwitcher(
+        duration: AppSpacing.animFast,
+        child: _buildActivePanelWidget(
+          context,
+          playback,
+          handler,
+          track,
+          activeTab,
+          accent,
+          fg,
+          fgMuted,
+        ),
+      ),
+    );
+
     return AnimatedBuilder(
       animation: Listenable.merge([widget.controller, _drawerCtrl]),
-      builder: (context, _) {
+      child: staticPanelChild,
+      builder: (context, panelChild) {
         final t = widget.controller.value;
         final d = _drawerCtrl.value;
         final showLandscapeTwoPane = isLandscape;
@@ -824,16 +858,18 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                               if (miniUiOpacity > 0.01)
                                 Opacity(
                                   opacity: miniUiOpacity,
-                                  child: _buildMiniPlayer(
-                                    context,
-                                    playback,
-                                    track,
-                                    accent,
-                                    fg,
-                                    fgMuted,
-                                    miniUsesPager,
-                                    artSize: miniArtSize,
-                                    bottomInset: collapsedInset,
+                                  child: RepaintBoundary(
+                                    child: _buildMiniPlayer(
+                                      context,
+                                      playback,
+                                      track,
+                                      accent,
+                                      fg,
+                                      fgMuted,
+                                      miniUsesPager,
+                                      artSize: miniArtSize,
+                                      bottomInset: collapsedInset,
+                                    ),
                                   ),
                                 ),
                               if (useFullPager)
@@ -884,6 +920,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                           fg,
                                           fgMuted,
                                           layout,
+                                          activeTab: activeTab,
+                                          panelChild: panelChild!,
                                           topColor: topColor,
                                           midColor: midColor,
                                           botColor: botColor,
@@ -904,6 +942,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                           isLight,
                                           fullArtSize,
                                           maxTravel,
+                                          activeTab: activeTab,
+                                          panelChild: panelChild!,
                                         ),
                                 ),
                             ],

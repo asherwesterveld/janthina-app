@@ -38,6 +38,7 @@ class _ForYouGridSection extends ConsumerWidget {
   });
 
   static final Set<String> _loggedImpressions = {};
+  static final Expando<String> _lastWidgetSyncSig = Expando<String>();
 
   final String? mood;
   final String? moodLabel;
@@ -140,6 +141,7 @@ class _ForYouGridSection extends ConsumerWidget {
         final widgetSync = ref.read(widgetSyncServiceProvider);
         if (widgetSync != null) {
           final widgetTiles = <Map<String, dynamic>>[];
+          final sigBuf = StringBuffer();
           for (final t in response.tiles) {
             if (t.id.isEmpty || t.title.isEmpty) continue;
             final isMix = t.isMix && (t.mixId?.isNotEmpty ?? false);
@@ -156,18 +158,35 @@ class _ForYouGridSection extends ConsumerWidget {
                 ? primaryArt!
                 : (fallbackArt ?? '');
             if (resolvedArt.isEmpty) continue;
+            final kind = isMix ? 'mix' : 'song';
+            final itemId = isMix ? t.mixId! : t.trackIds.first;
             widgetTiles.add({
               'id': t.id,
               'title': t.title,
               'artworkUrl': resolvedArt,
-              'kind': isMix ? 'mix' : 'song',
-              'itemId': isMix ? t.mixId! : t.trackIds.first,
+              'kind': kind,
+              'itemId': itemId,
             });
+            sigBuf
+              ..write(t.id)
+              ..write('|')
+              ..write(t.title)
+              ..write('|')
+              ..write(resolvedArt)
+              ..write('|')
+              ..write(kind)
+              ..write('|')
+              ..write(itemId)
+              ..write('\n');
             if (widgetTiles.length >= 45) break;
           }
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            widgetSync.updateForYouTiles(widgetTiles);
-          });
+          final sig = sigBuf.toString();
+          if (_ForYouGridSection._lastWidgetSyncSig[widgetSync] != sig) {
+            _ForYouGridSection._lastWidgetSyncSig[widgetSync] = sig;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              widgetSync.updateForYouTiles(widgetTiles);
+            });
+          }
         }
       }
       final downloads = offline

@@ -75,9 +75,20 @@ final offlineMutationServiceProvider = Provider<OfflineMutationService>((ref) {
 final adSkipServiceProvider = Provider<AdSkipService?>((ref) => null);
 
 final discoveryServiceProvider = Provider<DiscoveryService>((ref) {
-  return DiscoveryService(
+  final service = DiscoveryService(
     isEnabled: () => ref.read(settingsProvider).enableExternalDiscovery,
   );
+  ref.listen<bool>(settingsProvider.select((s) => s.enableExternalDiscovery), (
+    _,
+    enabled,
+  ) {
+    if (!enabled) service.clearCache();
+  });
+  ref.listen<JellyfinSession?>(authProvider, (_, _) {
+    service.clearCache();
+  });
+  ref.onDispose(service.clearCache);
+  return service;
 });
 
 class FollowedArtistsNotifier extends Notifier<List<String>> {

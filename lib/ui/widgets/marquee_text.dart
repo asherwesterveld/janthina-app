@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/logging/app_logger.dart';
 import '../theme/app_theme.dart';
 
 class MarqueeText extends StatefulWidget {
@@ -67,7 +68,10 @@ class _MarqueeTextState extends State<MarqueeText> {
           curve: Curves.linear,
         );
       } catch (e) {
-        debugPrint('MarqueeText scroll interrupted: $e');
+        AppLogger.instance.log(
+          'MarqueeText scroll interrupted: $e',
+          level: 'D',
+        );
         return;
       }
       if (_disposed || token != _runToken) return;

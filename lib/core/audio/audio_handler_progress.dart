@@ -33,7 +33,8 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
 
   @override
   void _syncLocalTrackIndex(int? idx) {
-    if (_syncingLocalIndex ||
+    if (_disposed ||
+        _syncingLocalIndex ||
         _isJumpingIndex ||
         _isCasting ||
         _localSuppressedForCast ||
@@ -348,12 +349,14 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
 
   @override
   Future<void> setPlaybackSpeed(double speed) async {
-    if (!speed.isFinite) return;
+    if (_disposed || !speed.isFinite) return;
     final clamped = speed.clamp(0.5, 3.0);
     final track = _snapshot.currentTrack;
     await _engine.setSpeed(clamped);
+    if (_disposed) return;
     if (track != null) {
       await _storage.saveSpeed(track.kind, clamped);
+      if (_disposed) return;
     }
     _emit(_snapshot.copyWith(speed: clamped));
     if (_isCasting && _cast != null) {
@@ -366,6 +369,7 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
 
   @override
   Future<void> toggleCurrentTrackFavorite() async {
+    if (_disposed) return;
     final track = _snapshot.currentTrack;
     if (track == null || track.kind == MediaKind.podcast) return;
     final originalTrack = track;
@@ -385,7 +389,7 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
       final mutations = _offlineMutations;
       if (mutations != null) {
         final synced = await mutations.toggleFavorite(track.id, nextFav);
-        if (!synced) {
+        if (!_disposed && !synced) {
           _emit(
             _snapshot.copyWith(
               lastError: 'Saved offline — will sync when connected',
@@ -397,6 +401,7 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
       }
     } catch (e) {
       AppLogger.instance.log('Failed to toggle favorite: $e', level: 'W');
+      if (_disposed) return;
       if (_snapshot.currentTrack?.id == originalTrack.id) {
         _queueCtrl.replaceCurrentTrack(originalTrack);
         _emit(
@@ -414,6 +419,7 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
 
   void setSleepTimer(Duration? duration) {
     _sleepTimer?.cancel();
+    if (_disposed) return;
     if (duration == null) {
       _emit(_snapshot.copyWith(clearSleepTimer: true));
       return;
@@ -423,7 +429,9 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
       _snapshot.copyWith(sleepTimerEndsAt: endsAt, sleepAtEndOfTrack: false),
     );
     _sleepTimer = Timer(duration, () async {
+      if (_disposed) return;
       await pause();
+      if (_disposed) return;
       _emit(_snapshot.copyWith(clearSleepTimer: true));
     });
   }

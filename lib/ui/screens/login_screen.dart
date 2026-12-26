@@ -156,7 +156,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       });
 
       _qcTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
-        if (!mounted) {
+        if (!mounted ||
+            _qcSession == null ||
+            _qcSession!.secret != session.secret) {
           timer.cancel();
           return;
         }
@@ -168,7 +170,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             secret: session.secret,
             deviceId: deviceId,
           );
-          if (!mounted) {
+          if (!mounted ||
+              _qcSession == null ||
+              _qcSession!.secret != session.secret) {
             timer.cancel();
             return;
           }
@@ -186,16 +190,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             if (!mounted) return;
           }
         } catch (e) {
+          if (!mounted ||
+              _qcSession == null ||
+              _qcSession!.secret != session.secret) {
+            timer.cancel();
+            return;
+          }
           AppLogger.instance.log('Quick Connect poll failed: $e', level: 'D');
           _qcErrorCount++;
           if (_qcErrorCount >= 5) {
             timer.cancel();
-            if (mounted) {
-              setState(() {
-                _qcSession = null;
-                _error = l10nOf(context).loginQuickConnectLost;
-              });
-            }
+            setState(() {
+              _qcSession = null;
+              _error = l10nOf(context).loginQuickConnectLost;
+            });
           }
         } finally {
           _qcPolling = false;

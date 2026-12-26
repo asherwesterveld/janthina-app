@@ -76,7 +76,7 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
         actionLabel: l10n.commonSave,
       ),
     );
-    if (name == null || name.isEmpty || !context.mounted) return;
+    if (name == null || name.isEmpty || !mounted || !context.mounted) return;
     final ids = widget.playback.queue
         .where((t) => t.kind != MediaKind.podcast)
         .map((t) => t.id)
@@ -86,6 +86,7 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
       final synced = await ref
           .read(offlineMutationServiceProvider)
           .createPlaylist(name: name, itemIds: ids);
+      if (!mounted) return;
       ref.invalidate(playlistsProvider);
       if (context.mounted) {
         final cL10n = l10nOf(context);
@@ -281,30 +282,17 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                       direction: playback.queue.length > 1
                           ? DismissDirection.horizontal
                           : DismissDirection.none,
-                      background: Container(
+                      background: SwipeActionBackground(
+                        icon: Icons.queue_play_next_rounded,
+                        label: l10n.playNextLabel,
+                        color: accent,
                         alignment: Alignment.centerLeft,
-                        padding: const EdgeInsets.only(left: 16),
-                        color: accent.withValues(alpha: 0.28),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.queue_play_next_rounded, color: accent),
-                            const SizedBox(width: 8),
-                            Text(
-                              l10n.playNextLabel,
-                              style: TextStyle(
-                                color: accent,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
-                      secondaryBackground: Container(
+                      secondaryBackground: SwipeActionBackground(
+                        icon: Icons.delete_outline_rounded,
+                        label: l10n.commonRemove,
+                        color: AppTheme.statusDanger,
                         alignment: Alignment.centerRight,
-                        padding: const EdgeInsets.only(right: 16),
-                        color: AppTheme.statusDanger.withValues(alpha: 0.35),
-                        child: const Icon(Icons.delete_outline_rounded),
                       ),
                       confirmDismiss: (direction) async {
                         if (direction == DismissDirection.startToEnd) {

@@ -134,7 +134,15 @@ class DownloadManager {
     this.scope = AccountScope.device,
     this.streamResolver,
     this.activeTrackIdProvider,
-  });
+    Dio? dio,
+  }) : _smartDio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 15),
+               receiveTimeout: const Duration(seconds: 120),
+             ),
+           );
 
   final AccountScope scope;
   bool _detached = false;
@@ -147,6 +155,12 @@ class DownloadManager {
       FileDownloader().unregisterCallbacks(callback: _onTaskStatus);
       FileDownloader().unregisterCallbacks(callback: _onTaskProgress);
     }
+    for (final token in _cancelTokens.values.toList()) {
+      token.cancel('Detached');
+    }
+    _cancelTokens.clear();
+    _inFlightKinds.clear();
+    _smartDio.close(force: true);
     final tasks = {
       ..._inFlight.keys,
       ...progress.keys,
@@ -157,7 +171,7 @@ class DownloadManager {
     _inFlight.clear();
     stateNotifier.value = const DownloadsState();
     progressNotifier.value = const {};
-    if (tasks.isNotEmpty) {
+    if (_registered && tasks.isNotEmpty) {
       try {
         await FileDownloader().cancelTasksWithIds(tasks);
       } catch (e) {
@@ -183,13 +197,10 @@ class DownloadManager {
 
   final Map<String, Completer<void>> _inFlight = {};
   final Map<String, CancelToken> _cancelTokens = {};
+  final Map<String, MediaKind> _inFlightKinds = {};
   final Map<String, DateTime> _lastProgressEmit = {};
-  final Dio _smartDio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 120),
-    ),
-  );
+  int _clearGeneration = 0;
+  final Dio _smartDio;
 
   DownloadsState get state => stateNotifier.value;
   Map<String, double> get progress => progressNotifier.value;
@@ -203,7 +214,15 @@ class DownloadManager {
     this.scope = AccountScope.device,
     this.streamResolver,
     this.activeTrackIdProvider,
-  });
+    Dio? dio,
+  }) : _smartDio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 15),
+               receiveTimeout: const Duration(seconds: 120),
+             ),
+           );
 
   @visibleForTesting
   Future<void> loadForTesting() => _load();
@@ -396,21 +415,56 @@ class DownloadManager {
     }
   }
 
-  Future<void> _finalizeFromMeta(Map<String, dynamic> meta) async {
+  Future<void> _finalizeFromMeta(
+    Map<String, dynamic> meta, {
+    CancelToken? cancelToken,
+    int? clearGen,
+  }) async {
     final trackId = meta['trackId'] as String?;
     final relPath = meta['relativePath'] as String?;
     if (trackId == null || relPath == null) {
       if (trackId != null) _clearProgress(trackId);
       return;
     }
+    bool aborted() =>
+        _detached ||
+        (cancelToken?.isCancelled ?? false) ||
+        (clearGen != null && _clearGeneration != clearGen);
     final filePath = p.join(_docsDirPath, relPath);
     final file = File(filePath);
+    if (aborted()) {
+      if (file.existsSync()) {
+        try {
+          await file.delete();
+        } catch (e) {
+          AppLogger.instance.log(
+            'Download aborted file delete failed: $e',
+            level: 'D',
+          );
+        }
+      }
+      _clearProgress(trackId);
+      return;
+    }
     if (!file.existsSync()) {
       _clearProgress(trackId);
       return;
     }
     final size = await file.length();
-    if (_detached) return;
+    if (aborted()) {
+      if (file.existsSync()) {
+        try {
+          await file.delete();
+        } catch (e) {
+          AppLogger.instance.log(
+            'Download aborted file delete failed: $e',
+            level: 'D',
+          );
+        }
+      }
+      _clearProgress(trackId);
+      return;
+    }
     final now = DateTime.now();
     final kind = MediaKind.values.firstWhere(
       (k) => k.name == meta['kind'],
@@ -452,7 +506,23 @@ class DownloadManager {
       ),
     );
 
-    if (_detached) return;
+    if (aborted()) {
+      if (!_detached) {
+        await _db.deleteDownloadRecord(trackId);
+      }
+      if (file.existsSync()) {
+        try {
+          await file.delete();
+        } catch (e) {
+          AppLogger.instance.log(
+            'Download aborted file delete failed: $e',
+            level: 'D',
+          );
+        }
+      }
+      _clearProgress(trackId);
+      return;
+    }
     final nextItems = Map<String, DownloadedItem>.from(state.items)
       ..[trackId] = record;
     _clearProgress(trackId);
@@ -507,7 +577,10 @@ class DownloadManager {
         streamResolver?.resolve(track, target: StreamTarget.download) ??
         ResolvedStream(url: track.externalUrl ?? '');
     if (resolved.url.isEmpty) {
-      debugPrint('No download URL resolved for ${track.title}');
+      AppLogger.instance.log(
+        'No download URL resolved for ${track.title}',
+        level: 'W',
+      );
       return;
     }
 
@@ -544,7 +617,9 @@ class DownloadManager {
     final partFile = File('$filePath.part');
     final finalFile = File(filePath);
     final cancelToken = CancelToken();
+    final clearGen = _clearGeneration;
     _cancelTokens[track.id] = cancelToken;
+    _inFlightKinds[track.id] = track.kind;
     try {
       await _smartDio.download(
         resolved.url,
@@ -552,17 +627,24 @@ class DownloadManager {
         cancelToken: cancelToken,
         options: Options(headers: resolved.headers),
         onReceiveProgress: (received, total) {
-          if (_detached || total <= 0) return;
+          if (_detached || cancelToken.isCancelled || total <= 0) return;
           _setProgress(track.id, (received / total).clamp(0.01, 0.99));
         },
       );
-      if (_detached) {
+      if (_detached ||
+          cancelToken.isCancelled ||
+          _clearGeneration != clearGen) {
         if (partFile.existsSync()) await partFile.delete();
+        _clearProgress(track.id);
         return;
       }
       if (finalFile.existsSync()) await finalFile.delete();
       await partFile.rename(finalFile.path);
-      await _finalizeFromMeta(metaMap);
+      await _finalizeFromMeta(
+        metaMap,
+        cancelToken: cancelToken,
+        clearGen: clearGen,
+      );
     } on DioException catch (e) {
       if (_detached) return;
       if (e.type != DioExceptionType.cancel) {
@@ -594,7 +676,10 @@ class DownloadManager {
         }
       }
     } finally {
-      _cancelTokens.remove(track.id);
+      if (identical(_cancelTokens[track.id], cancelToken)) {
+        _cancelTokens.remove(track.id);
+      }
+      _inFlightKinds.remove(track.id);
     }
   }
 
@@ -610,8 +695,18 @@ class DownloadManager {
 
   Future<void> deleteDownload(String trackId) async {
     if (_detached) return;
+    final wasActive =
+        _cancelTokens.containsKey(trackId) ||
+        progressNotifier.value.containsKey(trackId);
+    await cancelDownload(trackId);
+    if (_detached) return;
     final item = state.items[trackId];
-    if (item == null) return;
+    if (item == null) {
+      if (wasActive) {
+        await _db.deleteDownloadRecord(trackId);
+      }
+      return;
+    }
     final f = File(item.localPath);
     if (f.existsSync()) {
       await f.delete();
@@ -626,6 +721,9 @@ class DownloadManager {
   Future<void> cancelDownload(String trackId) async {
     if (_detached) return;
     _cancelTokens.remove(trackId)?.cancel('Cancelled by user');
+    _clearProgress(trackId);
+    _inFlight.remove(trackId)?.complete();
+    if (!_registered) return;
     try {
       await FileDownloader().cancelTaskWithId(scope.taskId(trackId));
     } catch (e) {
@@ -634,8 +732,6 @@ class DownloadManager {
         level: 'D',
       );
     }
-    _clearProgress(trackId);
-    _inFlight.remove(trackId)?.complete();
     try {
       await FileDownloader().database.deleteRecordWithId(scope.taskId(trackId));
     } catch (e) {
@@ -700,6 +796,13 @@ class DownloadManager {
 
   /// Deletes only Jellyfin downloads (music/audiobooks), preserving podcasts.
   Future<void> clearJellyfinDownloads() async {
+    if (_detached) return;
+    final activeIds = _inFlightKinds.entries
+        .where((e) => e.value != MediaKind.podcast)
+        .map((e) => e.key)
+        .toList();
+    await cancelDownloads(activeIds);
+    if (_detached) return;
     final ids = state.items.values
         .where((e) => e.kind != MediaKind.podcast)
         .map((e) => e.trackId)
@@ -710,6 +813,14 @@ class DownloadManager {
   }
 
   Future<void> clearAll() async {
+    if (_detached) return;
+    _clearGeneration++;
+    final activeIds = {
+      ..._cancelTokens.keys,
+      ..._inFlight.keys,
+      ...progressNotifier.value.keys,
+    }.toList();
+    await cancelDownloads(activeIds);
     if (_detached) return;
     for (final item in state.items.values) {
       final f = File(item.localPath);

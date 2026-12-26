@@ -9,8 +9,10 @@ import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../l10n/l10n.dart';
 import '../../theme/adaptive_layout.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
+import '../../widgets/detail_shared_widgets.dart';
 import '../../widgets/external_links.dart';
 import '../../widgets/media_track_tile.dart';
 import 'album_detail_screen.dart';
@@ -264,47 +266,11 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                           artistName: widget.artist.name,
                           artistId: _isUnowned ? null : widget.artist.id,
                         ),
-                        Builder(
-                          builder: (context) {
-                            ref.watch(mediaRequestsProvider);
-                            final isRequested =
-                                ref
-                                    .read(mediaRequestsProvider.notifier)
-                                    .findMatch(
-                                      externalId: widget.artist.id,
-                                      title: widget.artist.name,
-                                      artist: widget.artist.name,
-                                    ) !=
-                                null;
-                            void onTap() => unawaited(
-                              toggleMediaRequest(
-                                context,
-                                ref,
-                                title: widget.artist.name,
-                                artist: widget.artist.name,
-                                kind: 'artist',
-                                externalId: widget.artist.id,
-                              ),
-                            );
-                            if (isRequested) {
-                              return FilledButton.tonalIcon(
-                                onPressed: onTap,
-                                icon: const Icon(
-                                  Icons.check_circle_rounded,
-                                  size: 18,
-                                ),
-                                label: Text(l10n.commonRequested),
-                              );
-                            }
-                            return FilledButton.icon(
-                              onPressed: onTap,
-                              icon: const Icon(
-                                Icons.add_circle_outline_rounded,
-                                size: 18,
-                              ),
-                              label: Text(l10n.commonRequest),
-                            );
-                          },
+                        MediaRequestButton(
+                          title: widget.artist.name,
+                          artist: widget.artist.name,
+                          kind: 'artist',
+                          externalId: widget.artist.id,
                         ),
                       ],
                     )
@@ -341,7 +307,9 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.only(bottom: 150),
+              padding: const EdgeInsets.only(
+                bottom: AppSpacing.playerBottomClearance,
+              ),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
                   if (_tracks.isNotEmpty) ...[

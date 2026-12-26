@@ -23,6 +23,7 @@ final class CastBridge: NSObject,
   private var pendingResumeMs: Int64?
   private var pendingPlaybackRate: Double?
   private var pendingQueueLoadWorkItem: DispatchWorkItem?
+  private var queueLoadGeneration: UInt64 = 0
   private var awaitingInitialStatus = false
   private var lastPlayerState: GCKMediaPlayerState = .unknown
 
@@ -235,6 +236,7 @@ final class CastBridge: NSObject,
 
   private func detachSession() {
     stopProgressTimer()
+    queueLoadGeneration &+= 1
     pendingQueueLoadWorkItem?.cancel()
     pendingQueueLoadWorkItem = nil
 
@@ -257,9 +259,11 @@ final class CastBridge: NSObject,
 
   private func startProgressTimer() {
     stopProgressTimer()
-    progressTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+    let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
       self?.emitSessionState()
     }
+    RunLoop.main.add(timer, forMode: .common)
+    progressTimer = timer
   }
 
   private func stopProgressTimer() {
@@ -394,7 +398,9 @@ final class CastBridge: NSObject,
     if let album = album, !album.isEmpty {
       meta.setString(album, forKey: kGCKMetadataKeyAlbumTitle)
     }
-    if let artworkUrl = artworkUrl, !artworkUrl.isEmpty, let imgUrl = URL(string: artworkUrl) {
+    if let artworkUrl = artworkUrl,
+       !artworkUrl.isEmpty,
+       let imgUrl = parseHttpArtworkURL(artworkUrl) {
       meta.addImage(GCKImage(url: imgUrl, width: 512, height: 512))
     }
 
@@ -404,19 +410,7 @@ final class CastBridge: NSObject,
     if let artistId = artistId, !artistId.isEmpty { custom["artistId"] = artistId }
     if let kind = kind, !kind.isEmpty { custom["kind"] = kind }
 
-    let lowerUrl = urlString.lowercased()
-    let contentType: String?
-    if lowerUrl.contains(".mp3") {
-      contentType = "audio/mpeg"
-    } else if lowerUrl.contains(".m4a") || lowerUrl.contains(".m4b") || lowerUrl.contains(".mp4") {
-      contentType = "audio/mp4"
-    } else if lowerUrl.contains(".ogg") || lowerUrl.contains(".opus") {
-      contentType = "audio/ogg"
-    } else if lowerUrl.contains(".flac") {
-      contentType = "audio/flac"
-    } else {
-      contentType = nil
-    }
+    let contentType = resolveAudioContentType(for: contentURL)
 
     let builder = GCKMediaInformationBuilder(contentURL: contentURL)
     builder.streamType = .buffered
@@ -429,6 +423,32 @@ final class CastBridge: NSObject,
       builder.streamDuration = Double(durationMs) / 1000.0
     }
     return builder.build()
+  }
+
+  private func parseHttpArtworkURL(_ raw: String) -> URL? {
+    guard let url = URL(string: raw),
+          let scheme = url.scheme?.lowercased(),
+          (scheme == "http" || scheme == "https"),
+          let host = url.host,
+          !host.isEmpty else {
+      return nil
+    }
+    return url
+  }
+
+  private func resolveAudioContentType(for url: URL) -> String? {
+    switch url.pathExtension.lowercased() {
+    case "mp3":
+      return "audio/mpeg"
+    case "m4a", "m4b", "mp4":
+      return "audio/mp4"
+    case "ogg", "opus":
+      return "audio/ogg"
+    case "flac":
+      return "audio/flac"
+    default:
+      return nil
+    }
   }
 
   private func buildSessionStateMap() -> [String: Any?] {
@@ -541,11 +561,17 @@ final class CastBridge: NSObject,
         let playbackRate = (args["playbackRate"] as? NSNumber)?.doubleValue ?? 1.0
 
         self.pendingQueueLoadWorkItem?.cancel()
+        self.queueLoadGeneration &+= 1
+        let generation = self.queueLoadGeneration
         let workItem = DispatchWorkItem { [weak self] in
           guard let self = self,
-                let client = self.attachedClient ?? self.activeSession?.remoteMediaClient else {
+                self.queueLoadGeneration == generation,
+                let session = self.activeSession,
+                session.connectionState == .connected,
+                let client = self.attachedClient ?? session.remoteMediaClient else {
             return
           }
+          self.pendingQueueLoadWorkItem = nil
           self.pendingResumeMs = posMs > 10000 ? posMs : nil
           self.pendingPlaybackRate = abs(playbackRate - 1.0) > 0.01
             ? max(0.5, min(2.0, playbackRate))
@@ -589,6 +615,7 @@ final class CastBridge: NSObject,
         }
         let items = self.queueItems(from: status)
         if let match = items.first(where: { self.trackId(of: $0) == targetId }) {
+          self.queueLoadGeneration &+= 1
           self.pendingQueueLoadWorkItem?.cancel()
           self.pendingQueueLoadWorkItem = nil
           client.queueJumpToItem(withID: match.itemID)

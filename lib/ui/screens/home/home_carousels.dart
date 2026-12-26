@@ -76,11 +76,6 @@ class _ContinueListeningRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final progressColor =
-        ThemeData.estimateBrightnessForColor(scheme.primary) == Brightness.dark
-        ? AppTheme.mediaOverlayFg
-        : scheme.primary;
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = AdaptiveLayout.shelfItemWidth(constraints.maxWidth);
@@ -167,19 +162,7 @@ class _ContinueListeningRow extends StatelessWidget {
                             ),
                           ),
                           if (item.progress case final progress?)
-                            Align(
-                              alignment: Alignment.bottomCenter,
-                              child: LinearProgressIndicator(
-                                value: progress,
-                                minHeight: 3.5,
-                                backgroundColor: AppTheme.scrimBlack.withValues(
-                                  alpha: 0.65,
-                                ),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  progressColor,
-                                ),
-                              ),
-                            ),
+                            ArtworkProgressOverlay(progress: progress),
                         ],
                       ),
                     ),
@@ -520,46 +503,15 @@ class _BookRectCarousel extends ConsumerWidget {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              if (book.artworkUrl != null &&
-                                  book.artworkUrl!.isNotEmpty)
-                                CachedNetworkImage(
-                                  imageUrl: book.artworkUrl!,
-                                  fit: BoxFit.cover,
-                                  memCacheWidth: (w * 2.5).round(),
-                                  errorWidget: (_, _, _) => Container(
-                                    color: scheme.surfaceContainerHigh,
-                                    child: const Icon(
-                                      Icons.menu_book_rounded,
-                                      size: 32,
-                                    ),
-                                  ),
-                                )
-                              else
-                                Container(
-                                  color: scheme.surfaceContainerHigh,
-                                  child: const Icon(
-                                    Icons.menu_book_rounded,
-                                    size: 32,
-                                  ),
-                                ),
+                              ArtworkImage(
+                                url: book.artworkUrl,
+                                size: w,
+                                height: h,
+                                radius: 0,
+                                kind: MediaKind.audiobook,
+                              ),
                               if (showProgress && prog > 0)
-                                Align(
-                                  alignment: Alignment.bottomCenter,
-                                  child: LinearProgressIndicator(
-                                    value: prog,
-                                    minHeight: 3.5,
-                                    backgroundColor: AppTheme.scrimBlack
-                                        .withValues(alpha: 0.65),
-                                    valueColor: AlwaysStoppedAnimation<Color>(
-                                      ThemeData.estimateBrightnessForColor(
-                                                scheme.primary,
-                                              ) ==
-                                              Brightness.dark
-                                          ? AppTheme.mediaOverlayFg
-                                          : scheme.primary,
-                                    ),
-                                  ),
-                                ),
+                                ArtworkProgressOverlay(progress: prog),
                             ],
                           ),
                         ),

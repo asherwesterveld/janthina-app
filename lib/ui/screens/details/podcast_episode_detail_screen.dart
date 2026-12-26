@@ -15,8 +15,8 @@ import '../../../core/storage/library_db.dart';
 import '../../../l10n/l10n.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
-import '../../widgets/download_helpers.dart';
 import '../../widgets/artwork_image.dart';
+import '../../widgets/detail_shared_widgets.dart';
 import '../../widgets/external_links.dart';
 import '../../widgets/linkified_text.dart';
 import 'podcast_detail_screen.dart';
@@ -153,15 +153,6 @@ class _PodcastEpisodeDetailScreenState
         artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         scheme.primaryContainer.withValues(alpha: 0.35);
 
-    final isDownloaded = ref.watch(
-      downloadsProvider.select((s) => s.isDownloaded(ep.id)),
-    );
-    final adCount = ref.watch(
-      adAnalyzedEpisodesProvider.select((a) => a.value?[ep.id]),
-    );
-    final dlProgress = ref.watch(
-      downloadProgressProvider.select((m) => m[ep.id]),
-    );
     final epState = ref.watch(episodeStatesProvider).value?[ep.id];
     final inInboxList = ref.watch(
       podcastInboxProvider.select(
@@ -173,9 +164,11 @@ class _PodcastEpisodeDetailScreenState
         epState?.inboxState == 1 ||
         ((epState?.inboxState ?? 0) != -1 && inInboxList);
 
-    final savedPos = ref
-        .read(audioHandlerProvider)
-        .getSavedResumePosition(ep.id);
+    final livePos = ref.watch(
+      resumePositionsProvider.select((a) => a.value?[ep.id]?.position),
+    );
+    final savedPos =
+        livePos ?? ref.read(audioHandlerProvider).getSavedResumePosition(ep.id);
     final totalMs = ep.duration.inMilliseconds;
     final resumeMs = savedPos.inMilliseconds;
     final hasProgress = totalMs > 0 && resumeMs > 5000 && !isPlayed;
@@ -203,79 +196,7 @@ class _PodcastEpisodeDetailScreenState
             expandedHeight: 280 + 92 * (textScale - 1.0),
             pinned: true,
             actions: [
-              IconButton(
-                icon: dlProgress != null
-                    ? Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              value: dlProgress,
-                              strokeWidth: 2,
-                            ),
-                          ),
-                          const Icon(Icons.close_rounded, size: 12),
-                        ],
-                      )
-                    : Icon(
-                        downloadIconFor(
-                          isDownloaded: isDownloaded,
-                          isSmart: ref.watch(
-                            downloadsProvider.select(
-                              (s) => s.items[ep.id]?.isSmart ?? false,
-                            ),
-                          ),
-                          isAdAnalyzed: adCount != null,
-                        ),
-                        color: isDownloaded
-                            ? ((adCount ?? 0) > 0
-                                  ? AppTheme.statusAdSkip
-                                  : downloadIconColorFor(
-                                      context,
-                                      isDownloaded: isDownloaded,
-                                      isSmart: ref.watch(
-                                        downloadsProvider.select(
-                                          (s) =>
-                                              s.items[ep.id]?.isSmart ?? false,
-                                        ),
-                                      ),
-                                    ))
-                            : null,
-                      ),
-                style: isDownloaded
-                    ? IconButton.styleFrom(
-                        backgroundColor:
-                            ((adCount ?? 0) > 0
-                                    ? AppTheme.statusAdSkip
-                                    : scheme.primary)
-                                .withValues(alpha: 0.18),
-                      )
-                    : null,
-                tooltip: dlProgress != null
-                    ? l10n.downloadCancelTooltip
-                    : (isDownloaded
-                          ? (adCount != null
-                                ? (adCount > 0
-                                      ? l10n.episodeDownloadedAdsBlocked(
-                                          adCount,
-                                        )
-                                      : l10n.episodeDownloadedCheckedAds)
-                                : downloadTooltipFor(
-                                    isDownloaded: true,
-                                    isSmart: ref.watch(
-                                      downloadsProvider.select(
-                                        (s) => s.items[ep.id]?.isSmart ?? false,
-                                      ),
-                                    ),
-                                    isDownloading: false,
-                                    l10n: l10n,
-                                  ))
-                          : l10n.downloadEpisodeTooltip),
-                onPressed: () =>
-                    unawaited(handleTrackDownloadTap(context, ref, ep)),
-              ),
+              DownloadActionButton(track: ep, showAdBadge: true),
               IconButton(
                 icon: Icon(
                   inInbox ? Icons.inbox_rounded : Icons.inbox_outlined,
@@ -398,7 +319,12 @@ class _PodcastEpisodeDetailScreenState
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 150),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.sm,
+              AppSpacing.lg,
+              AppSpacing.playerBottomClearance,
+            ),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 if (hasProgress) ...[
@@ -467,6 +393,7 @@ class _PodcastEpisodeDetailScreenState
                           await ref
                               .read(libraryDbProvider)
                               .setEpisodePlayed(ep.id, !isPlayed);
+                          if (!mounted) return;
                           ref.invalidate(podcastInboxProvider);
                         },
                         child: FittedBox(
@@ -502,9 +429,11 @@ class _PodcastEpisodeDetailScreenState
                             : () async {
                                 final adSkip = ref.read(adSkipServiceProvider);
                                 if (adSkip == null) return;
+                                final svc = ref.read(podcastServiceProvider);
+                                final dlMgr = ref.read(downloadManagerProvider);
+                                final db = ref.read(libraryDbProvider);
                                 setState(() => _analyzingAds = true);
                                 try {
-                                  final svc = ref.read(podcastServiceProvider);
                                   var extras =
                                       _extras ?? svc.extrasForEpisode(ep.id);
                                   if (extras == null) {
@@ -519,9 +448,7 @@ class _PodcastEpisodeDetailScreenState
                                   final cues = await svc.fetchTranscript(
                                     extras,
                                   );
-                                  final localPath = ref
-                                      .read(downloadManagerProvider)
-                                      .getLocalPath(ep.id);
+                                  final localPath = dlMgr.getLocalPath(ep.id);
                                   final report = await adSkip
                                       .analyzeEpisodeDetailed(
                                         ep,
@@ -530,14 +457,14 @@ class _PodcastEpisodeDetailScreenState
                                         description: notes,
                                         forceImmediate: true,
                                       );
-                                  final localAfter = await ref
-                                      .read(libraryDbProvider)
+                                  final localAfter = await db
                                       .getLocalTranscript(ep.id);
                                   final updatedCues = localAfter != null
                                       ? LibraryDb.decodeTranscriptCues(
                                           localAfter.cuesJson,
                                         )
                                       : const <TranscriptCue>[];
+                                  if (!mounted) return;
                                   await _loadAdSegments();
                                   if (mounted) {
                                     setState(() {
@@ -701,6 +628,7 @@ class _PodcastEpisodeDetailScreenState
                                                 endMs: s.endMs,
                                                 snippet: s.snippet,
                                               );
+                                              if (!mounted) return;
                                               await _loadAdSegments();
                                             },
                                           ),
@@ -888,25 +816,8 @@ class _PodcastEpisodeDetailScreenState
                               fontSize: 15,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: scheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              '${_chapters.length}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          SectionCountChip(count: _chapters.length),
                         ],
                       ),
                       children: [
@@ -952,25 +863,8 @@ class _PodcastEpisodeDetailScreenState
                               fontSize: 15,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: scheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              '${_bookmarks.length}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          SectionCountChip(count: _bookmarks.length),
                         ],
                       ),
                       children: [

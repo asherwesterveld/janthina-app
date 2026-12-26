@@ -218,7 +218,8 @@ mixin _AudioHandlerQueueMixin on _AppAudioHandlerCore {
   }) => playQueue([track], suppressAutoplayPrefetch: suppressAutoplayPrefetch);
 
   Future<void> enqueueNext(AudioTrack track) async {
-    if (_isBlockedByOfflineMode(track) ||
+    if (_disposed ||
+        _isBlockedByOfflineMode(track) ||
         track.kind.isLongForm ||
         (_snapshot.currentTrack?.kind.isLongForm ?? false)) {
       return;
@@ -228,15 +229,42 @@ mixin _AudioHandlerQueueMixin on _AppAudioHandlerCore {
       return;
     }
     final insertAt = _queueCtrl.enqueueNext(track);
+    final insertedEntryId = _queueCtrl.entries[insertAt].entryId;
     final nextQueue = _queueCtrl.queue;
     queue.add(nextQueue.map(_toMediaItem).toList());
     _emit(_snapshot.copyWith(queue: nextQueue));
-    _persistLastPlaybackState();
-    await _engine.insertTrack(insertAt, track);
+    try {
+      await _engine.insertTrack(insertAt, track);
+      if (_disposed) return;
+      _persistLastPlaybackState();
+    } catch (e) {
+      AppLogger.instance.log(
+        'enqueueNext failed, rolling back: $e',
+        level: 'W',
+      );
+      if (!_disposed) {
+        final rollbackIdx = _queueCtrl.entries.indexWhere(
+          (entry) => entry.entryId == insertedEntryId,
+        );
+        if (rollbackIdx >= 0) {
+          _queueCtrl.removeAt(rollbackIdx);
+        }
+        final restored = _queueCtrl.queue;
+        queue.add(restored.map(_toMediaItem).toList());
+        _emit(
+          _snapshot.copyWith(
+            queue: restored,
+            lastError: 'Queue update failed: $e',
+          ),
+        );
+        _persistLastPlaybackState();
+      }
+    }
   }
 
   Future<void> enqueueLast(AudioTrack track) async {
-    if (_isBlockedByOfflineMode(track) ||
+    if (_disposed ||
+        _isBlockedByOfflineMode(track) ||
         track.kind.isLongForm ||
         (_snapshot.currentTrack?.kind.isLongForm ?? false)) {
       return;
@@ -245,16 +273,43 @@ mixin _AudioHandlerQueueMixin on _AppAudioHandlerCore {
       await playSingle(track);
       return;
     }
-    _queueCtrl.enqueueLast(track);
+    final insertAt = _queueCtrl.enqueueLast(track);
+    final insertedEntryId = _queueCtrl.entries[insertAt].entryId;
     final nextQueue = _queueCtrl.queue;
     queue.add(nextQueue.map(_toMediaItem).toList());
     _emit(_snapshot.copyWith(queue: nextQueue));
-    _persistLastPlaybackState();
-    await _engine.appendTrack(track);
+    try {
+      await _engine.appendTrack(track);
+      if (_disposed) return;
+      _persistLastPlaybackState();
+    } catch (e) {
+      AppLogger.instance.log(
+        'enqueueLast failed, rolling back: $e',
+        level: 'W',
+      );
+      if (!_disposed) {
+        final rollbackIdx = _queueCtrl.entries.indexWhere(
+          (entry) => entry.entryId == insertedEntryId,
+        );
+        if (rollbackIdx >= 0) {
+          _queueCtrl.removeAt(rollbackIdx);
+        }
+        final restored = _queueCtrl.queue;
+        queue.add(restored.map(_toMediaItem).toList());
+        _emit(
+          _snapshot.copyWith(
+            queue: restored,
+            lastError: 'Queue update failed: $e',
+          ),
+        );
+        _persistLastPlaybackState();
+      }
+    }
   }
 
   @override
   Future<void> enqueueAllLast(List<AudioTrack> tracks) async {
+    if (_disposed) return;
     final musicTracks = tracks
         .where((t) => !t.kind.isLongForm && !_isBlockedByOfflineMode(t))
         .toList();
@@ -275,18 +330,53 @@ mixin _AudioHandlerQueueMixin on _AppAudioHandlerCore {
     }
     if (unique.isEmpty) return;
 
+    final insertedEntryIds = <String>[];
     for (final t in unique) {
-      _queueCtrl.enqueueLast(t);
+      final idx = _queueCtrl.enqueueLast(t);
+      insertedEntryIds.add(_queueCtrl.entries[idx].entryId);
     }
     final nextQueue = _queueCtrl.queue;
     queue.add(nextQueue.map(_toMediaItem).toList());
     _emit(_snapshot.copyWith(queue: nextQueue));
-    _persistLastPlaybackState();
 
-    for (final t in unique) {
-      await _engine.appendTrack(t);
+    var appendedCount = 0;
+    try {
+      for (final t in unique) {
+        await _engine.appendTrack(t);
+        appendedCount++;
+        if (_disposed) return;
+      }
+      _persistLastPlaybackState();
+      unawaited(_engine.setLoopMode(_snapshot.repeatMode));
+    } catch (e) {
+      AppLogger.instance.log(
+        'enqueueAllLast failed at $appendedCount/${unique.length}, rolling back: $e',
+        level: 'W',
+      );
+      if (!_disposed) {
+        for (var i = insertedEntryIds.length - 1; i >= appendedCount; i--) {
+          final entryId = insertedEntryIds[i];
+          final rollbackIdx = _queueCtrl.entries.indexWhere(
+            (entry) => entry.entryId == entryId,
+          );
+          if (rollbackIdx >= 0) {
+            _queueCtrl.removeAt(rollbackIdx);
+          }
+        }
+        final restored = _queueCtrl.queue;
+        queue.add(restored.map(_toMediaItem).toList());
+        _emit(
+          _snapshot.copyWith(
+            queue: restored,
+            lastError: 'Queue update failed: $e',
+          ),
+        );
+        _persistLastPlaybackState();
+        if (appendedCount > 0) {
+          unawaited(_engine.setLoopMode(_snapshot.repeatMode));
+        }
+      }
     }
-    unawaited(_engine.setLoopMode(_snapshot.repeatMode));
   }
 
   Future<bool> reorderQueue(int oldIndex, int newIndex) async {
@@ -546,6 +636,10 @@ mixin _AudioHandlerQueueMixin on _AppAudioHandlerCore {
   @override
   Future<void> _skipOffline(int direction) async {
     final tracks = _snapshot.queue;
+    if (tracks.isEmpty) return;
+    if (_snapshot.currentIndex < 0 || _snapshot.currentIndex >= tracks.length) {
+      return;
+    }
     for (var i = 1; i <= tracks.length; i++) {
       final index = _snapshot.currentIndex + i * direction;
       if ((index < 0 || index >= tracks.length) &&

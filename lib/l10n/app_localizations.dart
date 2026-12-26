@@ -4827,6 +4827,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{title} by {creator}'**
   String mediaTitleByCreator(String title, String creator);
+
+  /// Title for the Liked Music favorites playlist
+  ///
+  /// In en, this message translates to:
+  /// **'Liked Music'**
+  String get playlistLikedMusicTitle;
+
+  /// Error shown when opening an external link fails
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to open link'**
+  String get actionOpenAppError;
+
+  /// Confirmation prompt before cancelling a pending media request
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel request for \"{title}\"?'**
+  String libraryCancelRequestPrompt(String title);
 }
 
 class _AppLocalizationsDelegate

@@ -490,6 +490,109 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 }
 
+typedef _NavDestination = ({IconData icon, IconData activeIcon, String label});
+
+List<_NavDestination> _navDestinations(AppLocalizations l10n) => [
+  (
+    icon: Icons.home_outlined,
+    activeIcon: Icons.home_rounded,
+    label: l10n.navHome,
+  ),
+  (
+    icon: Icons.search_outlined,
+    activeIcon: Icons.search_rounded,
+    label: l10n.navSearch,
+  ),
+  (
+    icon: Icons.library_music_outlined,
+    activeIcon: Icons.library_music_rounded,
+    label: l10n.navLibrary,
+  ),
+];
+
+({Color bg, Color activeColor, Color inactiveColor, BoxDecoration decoration})
+_resolveNavChrome(
+  BuildContext context, {
+  required bool offlineMode,
+  required bool liquidGlass,
+  required double glassRadius,
+  required bool isRail,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  final baseBg =
+      Theme.of(context).navigationBarTheme.backgroundColor ??
+      scheme.surfaceContainerLow;
+  final solidBg = offlineMode
+      ? Color.alphaBlend(
+          scheme.primaryContainer.withValues(alpha: 0.24),
+          baseBg,
+        )
+      : baseBg;
+  final bg = liquidGlass ? solidBg.withValues(alpha: 0.60) : solidBg;
+  final activeColor = (!isRail && offlineMode)
+      ? scheme.primary
+      : scheme.onSurface;
+  final inactiveColor = scheme.onSurfaceVariant.withValues(
+    alpha: isRail ? 0.78 : 0.72,
+  );
+  final borderSide = BorderSide(
+    color: offlineMode
+        ? scheme.primary
+        : scheme.onSurface.withValues(alpha: 0.08),
+    width: offlineMode ? 2.0 : 0.8,
+  );
+  final decoration = BoxDecoration(
+    color: bg,
+    borderRadius: liquidGlass ? BorderRadius.circular(glassRadius) : null,
+    border: liquidGlass
+        ? Border.all(
+            color: offlineMode
+                ? scheme.primary
+                : AppTheme.glassTintLight.withValues(alpha: 0.16),
+            width: offlineMode ? 1.8 : 0.9,
+          )
+        : (isRail ? Border(left: borderSide) : Border(top: borderSide)),
+  );
+  return (
+    bg: bg,
+    activeColor: activeColor,
+    inactiveColor: inactiveColor,
+    decoration: decoration,
+  );
+}
+
+Widget _wrapLiquidGlassNav({
+  required EdgeInsetsGeometry padding,
+  required double radius,
+  required double blurRadius,
+  required double shadowAlpha,
+  required Offset shadowOffset,
+  required Widget child,
+}) {
+  return Padding(
+    padding: padding,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.scrimBlack.withValues(alpha: shadowAlpha),
+            blurRadius: blurRadius,
+            offset: shadowOffset,
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: child,
+        ),
+      ),
+    ),
+  );
+}
+
 class _YtmBottomBar extends ConsumerWidget {
   const _YtmBottomBar({
     required this.selectedIndex,
@@ -511,55 +614,22 @@ class _YtmBottomBar extends ConsumerWidget {
     final liquidGlass = ref.watch(
       settingsProvider.select((s) => s.liquidGlassUi),
     );
-    final scheme = Theme.of(context).colorScheme;
-    final baseBg =
-        Theme.of(context).navigationBarTheme.backgroundColor ??
-        scheme.surfaceContainerLow;
-    final solidBg = offlineMode
-        ? Color.alphaBlend(
-            scheme.primaryContainer.withValues(alpha: 0.24),
-            baseBg,
-          )
-        : baseBg;
-    final bg = liquidGlass ? solidBg.withValues(alpha: 0.56) : solidBg;
-    final activeColor = offlineMode ? scheme.primary : scheme.onSurface;
-    final inactiveColor = scheme.onSurfaceVariant.withValues(alpha: 0.72);
     final l10n = l10nOf(context);
-
-    final items = [
-      (Icons.home_outlined, Icons.home_rounded, l10n.navHome),
-      (Icons.search_outlined, Icons.search_rounded, l10n.navSearch),
-      (
-        Icons.library_music_outlined,
-        Icons.library_music_rounded,
-        l10n.navLibrary,
-      ),
-    ];
+    final items = _navDestinations(l10n);
+    final chrome = _resolveNavChrome(
+      context,
+      offlineMode: offlineMode,
+      liquidGlass: liquidGlass,
+      glassRadius: 28,
+      isRail: false,
+    );
 
     final bar = Container(
       height: liquidGlass ? height + 4 : height + bottomInset,
       padding: liquidGlass
           ? EdgeInsets.zero
           : EdgeInsets.only(bottom: bottomInset),
-      decoration: BoxDecoration(
-        color: liquidGlass ? solidBg.withValues(alpha: 0.60) : bg,
-        borderRadius: liquidGlass ? BorderRadius.circular(28) : null,
-        border: liquidGlass
-            ? Border.all(
-                color: offlineMode
-                    ? scheme.primary
-                    : AppTheme.glassTintLight.withValues(alpha: 0.16),
-                width: offlineMode ? 1.8 : 0.9,
-              )
-            : Border(
-                top: BorderSide(
-                  color: offlineMode
-                      ? scheme.primary
-                      : scheme.onSurface.withValues(alpha: 0.08),
-                  width: offlineMode ? 2.0 : 0.8,
-                ),
-              ),
-      ),
+      decoration: chrome.decoration,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
@@ -570,7 +640,7 @@ class _YtmBottomBar extends ConsumerWidget {
                   child: Semantics(
                     button: true,
                     selected: selectedIndex == i,
-                    label: items[i].$3,
+                    label: items[i].label,
                     child: InkWell(
                       onTap: () => onSelected(i),
                       splashColor: AppTheme.transparent,
@@ -599,16 +669,16 @@ class _YtmBottomBar extends ConsumerWidget {
                               children: [
                                 Icon(
                                   selectedIndex == i
-                                      ? items[i].$2
-                                      : items[i].$1,
+                                      ? items[i].activeIcon
+                                      : items[i].icon,
                                   size: 22,
                                   color: selectedIndex == i
-                                      ? activeColor
-                                      : inactiveColor,
+                                      ? chrome.activeColor
+                                      : chrome.inactiveColor,
                                 ),
                                 const SizedBox(height: 1),
                                 Text(
-                                  items[i].$3,
+                                  items[i].label,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -617,8 +687,8 @@ class _YtmBottomBar extends ConsumerWidget {
                                         ? FontWeight.w600
                                         : FontWeight.w400,
                                     color: selectedIndex == i
-                                        ? activeColor
-                                        : inactiveColor,
+                                        ? chrome.activeColor
+                                        : chrome.inactiveColor,
                                   ),
                                 ),
                               ],
@@ -635,27 +705,13 @@ class _YtmBottomBar extends ConsumerWidget {
       ),
     );
     if (!liquidGlass) return bar;
-    return Padding(
+    return _wrapLiquidGlassNav(
       padding: EdgeInsets.fromLTRB(14, 0, 14, math.max(bottomInset, 10.0)),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: AppTheme.scrimBlack.withValues(alpha: 0.28),
-              blurRadius: 20,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: bar,
-          ),
-        ),
-      ),
+      radius: 28,
+      blurRadius: 20,
+      shadowAlpha: 0.28,
+      shadowOffset: const Offset(0, 6),
+      child: bar,
     );
   }
 }
@@ -684,55 +740,22 @@ class _YtmNavigationRail extends ConsumerWidget {
     final liquidGlass = ref.watch(
       settingsProvider.select((s) => s.liquidGlassUi),
     );
-    final scheme = Theme.of(context).colorScheme;
-    final baseBg =
-        Theme.of(context).navigationBarTheme.backgroundColor ??
-        scheme.surfaceContainerLow;
-    final solidBg = offlineMode
-        ? Color.alphaBlend(
-            scheme.primaryContainer.withValues(alpha: 0.24),
-            baseBg,
-          )
-        : baseBg;
-    final bg = liquidGlass ? solidBg.withValues(alpha: 0.56) : solidBg;
-    final activeFg = scheme.onSurface;
-    final inactiveFg = scheme.onSurfaceVariant.withValues(alpha: 0.78);
     final l10n = l10nOf(context);
-
-    final items = [
-      (Icons.home_outlined, Icons.home_rounded, l10n.navHome),
-      (Icons.search_outlined, Icons.search_rounded, l10n.navSearch),
-      (
-        Icons.library_music_outlined,
-        Icons.library_music_rounded,
-        l10n.navLibrary,
-      ),
-    ];
+    final items = _navDestinations(l10n);
+    final chrome = _resolveNavChrome(
+      context,
+      offlineMode: offlineMode,
+      liquidGlass: liquidGlass,
+      glassRadius: 26,
+      isRail: true,
+    );
 
     final rail = Container(
       width: liquidGlass ? width : width + rightInset,
       padding: liquidGlass
           ? EdgeInsets.zero
           : EdgeInsets.only(right: rightInset),
-      decoration: BoxDecoration(
-        color: liquidGlass ? solidBg.withValues(alpha: 0.60) : bg,
-        borderRadius: liquidGlass ? BorderRadius.circular(26) : null,
-        border: liquidGlass
-            ? Border.all(
-                color: offlineMode
-                    ? scheme.primary
-                    : AppTheme.glassTintLight.withValues(alpha: 0.16),
-                width: offlineMode ? 1.8 : 0.9,
-              )
-            : Border(
-                left: BorderSide(
-                  color: offlineMode
-                      ? scheme.primary
-                      : scheme.onSurface.withValues(alpha: 0.08),
-                  width: offlineMode ? 2.0 : 0.8,
-                ),
-              ),
-      ),
+      decoration: chrome.decoration,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -741,7 +764,7 @@ class _YtmNavigationRail extends ConsumerWidget {
             Semantics(
               button: true,
               selected: selectedIndex == i,
-              label: items[i].$3,
+              label: items[i].label,
               child: InkWell(
                 borderRadius: BorderRadius.circular(16),
                 onTap: () => onSelected(i),
@@ -759,13 +782,17 @@ class _YtmNavigationRail extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        selectedIndex == i ? items[i].$2 : items[i].$1,
+                        selectedIndex == i
+                            ? items[i].activeIcon
+                            : items[i].icon,
                         size: compact ? 20 : 22,
-                        color: selectedIndex == i ? activeFg : inactiveFg,
+                        color: selectedIndex == i
+                            ? chrome.activeColor
+                            : chrome.inactiveColor,
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        items[i].$3,
+                        items[i].label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -773,7 +800,9 @@ class _YtmNavigationRail extends ConsumerWidget {
                           fontWeight: selectedIndex == i
                               ? FontWeight.w700
                               : FontWeight.w500,
-                          color: selectedIndex == i ? activeFg : inactiveFg,
+                          color: selectedIndex == i
+                              ? chrome.activeColor
+                              : chrome.inactiveColor,
                         ),
                       ),
                     ],
@@ -786,27 +815,13 @@ class _YtmNavigationRail extends ConsumerWidget {
       ),
     );
     if (!liquidGlass) return rail;
-    return Padding(
+    return _wrapLiquidGlassNav(
       padding: EdgeInsets.fromLTRB(0, 12, math.max(rightInset, 10.0), 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26),
-          boxShadow: [
-            BoxShadow(
-              color: AppTheme.scrimBlack.withValues(alpha: 0.24),
-              blurRadius: 18,
-              offset: const Offset(-2, 4),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(26),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: rail,
-          ),
-        ),
-      ),
+      radius: 26,
+      blurRadius: 18,
+      shadowAlpha: 0.24,
+      shadowOffset: const Offset(-2, 4),
+      child: rail,
     );
   }
 }

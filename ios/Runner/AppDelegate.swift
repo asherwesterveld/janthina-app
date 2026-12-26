@@ -119,32 +119,50 @@ import UIKit
 
   private func handlePodcastRefresh(_ task: BGAppRefreshTask) {
     schedulePodcastRefresh()
-    task.expirationHandler = { [weak task] in
-      task?.setTaskCompleted(success: false)
+    let lock = NSLock()
+    var completed = false
+    let finish: (Bool) -> Void = { success in
+      lock.lock()
+      defer { lock.unlock() }
+      guard !completed else { return }
+      completed = true
+      task.setTaskCompleted(success: success)
+    }
+    task.expirationHandler = {
+      finish(false)
     }
     DispatchQueue.main.async { [weak self] in
       guard let channel = self?.backgroundChannel else {
-        task.setTaskCompleted(success: true)
+        finish(true)
         return
       }
       channel.invokeMethod("onPodcastRefresh", arguments: nil) { _ in
-        task.setTaskCompleted(success: true)
+        finish(true)
       }
     }
   }
 
   private func handleSmartDownload(_ task: BGProcessingTask) {
     scheduleSmartDownloadProcessing()
-    task.expirationHandler = { [weak task] in
-      task?.setTaskCompleted(success: false)
+    let lock = NSLock()
+    var completed = false
+    let finish: (Bool) -> Void = { success in
+      lock.lock()
+      defer { lock.unlock() }
+      guard !completed else { return }
+      completed = true
+      task.setTaskCompleted(success: success)
+    }
+    task.expirationHandler = {
+      finish(false)
     }
     DispatchQueue.main.async { [weak self] in
       guard let channel = self?.backgroundChannel else {
-        task.setTaskCompleted(success: true)
+        finish(true)
         return
       }
       channel.invokeMethod("onSmartDownload", arguments: nil) { _ in
-        task.setTaskCompleted(success: true)
+        finish(true)
       }
     }
   }

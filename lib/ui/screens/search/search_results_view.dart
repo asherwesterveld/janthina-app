@@ -163,52 +163,12 @@ extension _SearchResultsView on _SearchScreenState {
     required Future<void> Function() onAddToQueue,
   }) {
     if (_filter == null) return child;
-    final scheme = Theme.of(context).colorScheme;
-    final rightTint = scheme.primary;
-    final leftTint = scheme.secondary;
-    return EdgeSafeDismissible(
+    return QueueSwipeDismissible(
       key: key,
-      background: Container(
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.only(left: 16),
-        color: rightTint.withValues(alpha: 0.2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.playlist_play_rounded, color: rightTint),
-            const SizedBox(width: 8),
-            Text(
-              l10nOf(context).playNextLabel,
-              style: TextStyle(color: rightTint, fontWeight: FontWeight.w600),
-            ),
-          ],
-        ),
-      ),
-      secondaryBackground: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 16),
-        color: leftTint.withValues(alpha: 0.2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              l10nOf(context).addToQueueLabel,
-              style: TextStyle(color: leftTint, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(width: 8),
-            Icon(Icons.queue_music_rounded, color: leftTint),
-          ],
-        ),
-      ),
-      confirmDismiss: (direction) async {
-        unawaited(HapticFeedback.lightImpact());
-        if (direction == DismissDirection.startToEnd) {
-          await onPlayNext();
-        } else {
-          await onAddToQueue();
-        }
-        return false;
-      },
+      playNextIcon: Icons.playlist_play_rounded,
+      addToQueueIcon: Icons.queue_music_rounded,
+      onPlayNext: onPlayNext,
+      onAddToQueue: onAddToQueue,
       child: child,
     );
   }
@@ -230,38 +190,49 @@ extension _SearchResultsView on _SearchScreenState {
         : const EdgeInsets.symmetric(horizontal: 16);
 
     final songTiles = <Widget>[
-      for (final song in displayedResults.songs)
-        _wrapFilteredQueueSwipe(
-          key: ValueKey('search_swipe_song_${song.id}'),
-          onPlayNext: () async {
-            await ref.read(audioHandlerProvider).enqueueNext(song);
-            if (context.mounted) {
-              showAppToast(context, ref, l10n.playingTrackNext(song.title));
-            }
-          },
-          onAddToQueue: () async {
-            await ref.read(audioHandlerProvider).enqueueLast(song);
-            if (context.mounted) {
-              showAppToast(context, ref, l10n.addedTrackToQueue(song.title));
-            }
-          },
-          child: ListTile(
-            contentPadding: tilePadding,
-            leading: ArtworkImage(url: song.artworkUrl, size: 48),
-            title: Text(
-              song.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(
-              song.artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: IconButton(
-              tooltip: l10n.commonMoreOptions,
-              icon: const Icon(Icons.more_vert_rounded, size: 20),
-              onPressed: () {
+      if (_filter == null || _filter == SearchCategory.songs) ...[
+        for (final song in displayedResults.songs)
+          _wrapFilteredQueueSwipe(
+            key: ValueKey('search_swipe_song_${song.id}'),
+            onPlayNext: () async {
+              await ref.read(audioHandlerProvider).enqueueNext(song);
+              if (context.mounted) {
+                showAppToast(context, ref, l10n.playingTrackNext(song.title));
+              }
+            },
+            onAddToQueue: () async {
+              await ref.read(audioHandlerProvider).enqueueLast(song);
+              if (context.mounted) {
+                showAppToast(context, ref, l10n.addedTrackToQueue(song.title));
+              }
+            },
+            child: ListTile(
+              contentPadding: tilePadding,
+              leading: ArtworkImage(url: song.artworkUrl, size: 48),
+              title: Text(
+                song.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                song.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: IconButton(
+                tooltip: l10n.commonMoreOptions,
+                icon: const Icon(Icons.more_vert_rounded, size: 20),
+                onPressed: () {
+                  unawaited(
+                    showMediaContextMenu(
+                      context,
+                      ref,
+                      MediaMenuTarget.track(song),
+                    ),
+                  );
+                },
+              ),
+              onLongPress: () {
                 unawaited(
                   showMediaContextMenu(
                     context,
@@ -270,301 +241,252 @@ extension _SearchResultsView on _SearchScreenState {
                   ),
                 );
               },
-            ),
-            onLongPress: () {
-              unawaited(
-                showMediaContextMenu(context, ref, MediaMenuTarget.track(song)),
-              );
-            },
-            onTap: () {
-              _focusNode.unfocus();
-              unawaited(
-                _recordSelection(
-                  RecentSearchSelection(
-                    id: song.id,
-                    kind: RecentSelectionKind.song,
-                    title: song.title,
-                    subtitle: song.artist,
-                    artworkUrl: song.artworkUrl,
-                    payload: _trackToPayload(song),
+              onTap: () {
+                _focusNode.unfocus();
+                unawaited(
+                  _recordSelection(
+                    RecentSearchSelection(
+                      id: song.id,
+                      kind: RecentSelectionKind.song,
+                      title: song.title,
+                      subtitle: song.artist,
+                      artworkUrl: song.artworkUrl,
+                      payload: _trackToPayload(song),
+                    ),
                   ),
-                ),
-              );
-              unawaited(playTrackWithRadio(ref, song));
-            },
+                );
+                unawaited(playTrackWithRadio(ref, song));
+              },
+            ),
           ),
-        ),
-      for (var i = 0; i < unownedTracks.length; i++)
-        GrayscaleIf(
-          enabled: true,
-          child: ListTile(
-            contentPadding: tilePadding,
-            leading: ArtworkImage(url: unownedTracks[i].artworkUrl, size: 48),
-            title: Text(
-              unownedTracks[i].title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(
-              unownedTracks[i].artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildRequestIconButton(
-                  itemKey: unownedAudioTracks[i].id,
-                  title: unownedTracks[i].title,
-                  artist: unownedTracks[i].artist,
-                  album: unownedAudioTracks[i].album,
-                  externalId: unownedAudioTracks[i].id,
-                  sourceUrl: unownedAudioTracks[i].externalUrl,
-                ),
-                IconButton(
-                  tooltip: l10n.commonMoreOptions,
-                  icon: const Icon(Icons.more_vert_rounded, size: 20),
-                  onPressed: () {
-                    unawaited(
-                      showMediaContextMenu(
-                        context,
-                        ref,
-                        MediaMenuTarget.track(unownedAudioTracks[i]),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-            onLongPress: () {
-              unawaited(
-                showMediaContextMenu(
-                  context,
-                  ref,
-                  MediaMenuTarget.track(unownedAudioTracks[i]),
-                ),
-              );
-            },
-            onTap: () {
-              _focusNode.unfocus();
-              final t = unownedAudioTracks[i];
-              unawaited(
-                _recordSelection(
-                  RecentSearchSelection(
-                    id: t.id,
-                    kind: RecentSelectionKind.song,
-                    title: t.title,
-                    subtitle: t.artist,
-                    artworkUrl: t.artworkUrl,
-                    isUnowned: true,
-                    payload: _trackToPayload(t),
+        for (var i = 0; i < unownedTracks.length; i++)
+          GrayscaleIf(
+            enabled: true,
+            child: ListTile(
+              contentPadding: tilePadding,
+              leading: ArtworkImage(url: unownedTracks[i].artworkUrl, size: 48),
+              title: Text(
+                unownedTracks[i].title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                unownedTracks[i].artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildRequestIconButton(
+                    itemKey: unownedAudioTracks[i].id,
+                    title: unownedTracks[i].title,
+                    artist: unownedTracks[i].artist,
+                    album: unownedAudioTracks[i].album,
+                    externalId: unownedAudioTracks[i].id,
+                    sourceUrl: unownedAudioTracks[i].externalUrl,
                   ),
-                ),
-              );
-              unawaited(
-                ref
-                    .read(audioHandlerProvider)
-                    .playQueue(unownedAudioTracks, initialIndex: i),
-              );
-            },
+                  IconButton(
+                    tooltip: l10n.commonMoreOptions,
+                    icon: const Icon(Icons.more_vert_rounded, size: 20),
+                    onPressed: () {
+                      unawaited(
+                        showMediaContextMenu(
+                          context,
+                          ref,
+                          MediaMenuTarget.track(unownedAudioTracks[i]),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+              onLongPress: () {
+                unawaited(
+                  showMediaContextMenu(
+                    context,
+                    ref,
+                    MediaMenuTarget.track(unownedAudioTracks[i]),
+                  ),
+                );
+              },
+              onTap: () {
+                _focusNode.unfocus();
+                final t = unownedAudioTracks[i];
+                unawaited(
+                  _recordSelection(
+                    RecentSearchSelection(
+                      id: t.id,
+                      kind: RecentSelectionKind.song,
+                      title: t.title,
+                      subtitle: t.artist,
+                      artworkUrl: t.artworkUrl,
+                      isUnowned: true,
+                      payload: _trackToPayload(t),
+                    ),
+                  ),
+                );
+                unawaited(
+                  ref
+                      .read(audioHandlerProvider)
+                      .playQueue(unownedAudioTracks, initialIndex: i),
+                );
+              },
+            ),
           ),
-        ),
+      ],
     ];
 
     final albumTiles = <Widget>[
-      for (final album in displayedResults.albums)
-        _wrapFilteredQueueSwipe(
-          key: ValueKey('search_swipe_album_${album.id}'),
-          onPlayNext: () async {
-            final tracks = await ref
-                .read(libraryRepositoryProvider)
-                .getAlbumTracks(album.id);
-            for (final t in tracks.reversed) {
-              await ref.read(audioHandlerProvider).enqueueNext(t);
-            }
-            if (context.mounted) {
-              showAppToast(context, ref, l10n.playingTrackNext(album.title));
-            }
-          },
-          onAddToQueue: () async {
-            final tracks = await ref
-                .read(libraryRepositoryProvider)
-                .getAlbumTracks(album.id);
-            await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
-            if (context.mounted) {
-              showAppToast(context, ref, l10n.addedTrackToQueue(album.title));
-            }
-          },
-          child: ListTile(
-            contentPadding: tilePadding,
-            leading: Hero(
-              tag: 'search_album_${album.id}',
-              child: ArtworkImage(url: album.artworkUrl, size: 48),
-            ),
-            title: Text(
-              album.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(
-              album.artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            onLongPress: () {
-              unawaited(
-                showMediaContextMenu(
-                  context,
-                  ref,
-                  MediaMenuTarget.album(album),
-                ),
-              );
+      if (_filter == null || _filter == SearchCategory.albums) ...[
+        for (final album in displayedResults.albums)
+          _wrapFilteredQueueSwipe(
+            key: ValueKey('search_swipe_album_${album.id}'),
+            onPlayNext: () async {
+              final tracks = await ref
+                  .read(libraryRepositoryProvider)
+                  .getAlbumTracks(album.id);
+              for (final t in tracks.reversed) {
+                await ref.read(audioHandlerProvider).enqueueNext(t);
+              }
+              if (context.mounted) {
+                showAppToast(context, ref, l10n.playingTrackNext(album.title));
+              }
             },
-            onTap: () {
-              _focusNode.unfocus();
-              unawaited(
-                _recordSelection(
-                  RecentSearchSelection(
-                    id: album.id,
-                    kind: RecentSelectionKind.album,
-                    title: album.title,
-                    subtitle: album.artist,
-                    artworkUrl: album.artworkUrl,
-                    payload: _albumToPayload(album),
+            onAddToQueue: () async {
+              final tracks = await ref
+                  .read(libraryRepositoryProvider)
+                  .getAlbumTracks(album.id);
+              await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
+              if (context.mounted) {
+                showAppToast(context, ref, l10n.addedTrackToQueue(album.title));
+              }
+            },
+            child: ListTile(
+              contentPadding: tilePadding,
+              leading: Hero(
+                tag: 'search_album_${album.id}',
+                child: ArtworkImage(url: album.artworkUrl, size: 48),
+              ),
+              title: Text(
+                album.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                album.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onLongPress: () {
+                unawaited(
+                  showMediaContextMenu(
+                    context,
+                    ref,
+                    MediaMenuTarget.album(album),
                   ),
-                ),
-              );
-              unawaited(
-                Navigator.push(
-                  context,
-                  buildZoomFadeRoute(
-                    AlbumDetailScreen(
-                      album: album,
-                      heroTag: 'search_album_${album.id}',
+                );
+              },
+              onTap: () {
+                _focusNode.unfocus();
+                unawaited(
+                  _recordSelection(
+                    RecentSearchSelection(
+                      id: album.id,
+                      kind: RecentSelectionKind.album,
+                      title: album.title,
+                      subtitle: album.artist,
+                      artworkUrl: album.artworkUrl,
+                      payload: _albumToPayload(album),
                     ),
                   ),
-                ),
-              );
-            },
-          ),
-        ),
-      for (final album in unownedAlbums)
-        GrayscaleIf(
-          enabled: true,
-          child: ListTile(
-            contentPadding: tilePadding,
-            leading: Hero(
-              tag: 'search_album_${album.id}',
-              child: ArtworkImage(url: album.artworkUrl, size: 48),
-            ),
-            title: Text(
-              album.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(
-              album.artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: _buildRequestIconButton(
-              itemKey: album.id,
-              title: album.title,
-              artist: album.artist,
-              album: album.title,
-              kind: 'album',
-              externalId: album.id,
-            ),
-            onLongPress: () {
-              unawaited(
-                showMediaContextMenu(
-                  context,
-                  ref,
-                  MediaMenuTarget.album(album),
-                ),
-              );
-            },
-            onTap: () {
-              _focusNode.unfocus();
-              unawaited(
-                _recordSelection(
-                  RecentSearchSelection(
-                    id: album.id,
-                    kind: RecentSelectionKind.album,
-                    title: album.title,
-                    subtitle: album.artist,
-                    artworkUrl: album.artworkUrl,
-                    isUnowned: true,
-                    payload: _albumToPayload(album),
-                  ),
-                ),
-              );
-              unawaited(
-                Navigator.push(
-                  context,
-                  buildZoomFadeRoute(
-                    AlbumDetailScreen(
-                      album: album,
-                      heroTag: 'search_album_${album.id}',
+                );
+                unawaited(
+                  Navigator.push(
+                    context,
+                    buildZoomFadeRoute(
+                      AlbumDetailScreen(
+                        album: album,
+                        heroTag: 'search_album_${album.id}',
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
+        for (final album in unownedAlbums)
+          GrayscaleIf(
+            enabled: true,
+            child: ListTile(
+              contentPadding: tilePadding,
+              leading: Hero(
+                tag: 'search_album_${album.id}',
+                child: ArtworkImage(url: album.artworkUrl, size: 48),
+              ),
+              title: Text(
+                album.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                album.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: _buildRequestIconButton(
+                itemKey: album.id,
+                title: album.title,
+                artist: album.artist,
+                album: album.title,
+                kind: 'album',
+                externalId: album.id,
+              ),
+              onLongPress: () {
+                unawaited(
+                  showMediaContextMenu(
+                    context,
+                    ref,
+                    MediaMenuTarget.album(album),
+                  ),
+                );
+              },
+              onTap: () {
+                _focusNode.unfocus();
+                unawaited(
+                  _recordSelection(
+                    RecentSearchSelection(
+                      id: album.id,
+                      kind: RecentSelectionKind.album,
+                      title: album.title,
+                      subtitle: album.artist,
+                      artworkUrl: album.artworkUrl,
+                      isUnowned: true,
+                      payload: _albumToPayload(album),
+                    ),
+                  ),
+                );
+                unawaited(
+                  Navigator.push(
+                    context,
+                    buildZoomFadeRoute(
+                      AlbumDetailScreen(
+                        album: album,
+                        heroTag: 'search_album_${album.id}',
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
     ];
 
     final artistTiles = <Widget>[
-      for (final artist in displayedResults.artists)
-        ListTile(
-          contentPadding: tilePadding,
-          leading: ArtworkImage(
-            url: artist.artworkUrl,
-            size: 48,
-            circular: true,
-          ),
-          title: Text(
-            artist.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          onLongPress: () {
-            unawaited(
-              showMediaContextMenu(
-                context,
-                ref,
-                MediaMenuTarget.artist(artist),
-              ),
-            );
-          },
-          onTap: () {
-            _focusNode.unfocus();
-            unawaited(
-              _recordSelection(
-                RecentSearchSelection(
-                  id: artist.id,
-                  kind: RecentSelectionKind.artist,
-                  title: artist.name,
-                  artworkUrl: artist.artworkUrl,
-                  payload: _artistToPayload(artist),
-                ),
-              ),
-            );
-            unawaited(
-              Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => ArtistDetailScreen(artist: artist),
-                ),
-              ),
-            );
-          },
-        ),
-      for (final artist in unownedArtists)
-        GrayscaleIf(
-          enabled: true,
-          child: ListTile(
+      if (_filter == null || _filter == SearchCategory.artists) ...[
+        for (final artist in displayedResults.artists)
+          ListTile(
             contentPadding: tilePadding,
             leading: ArtworkImage(
               url: artist.artworkUrl,
@@ -575,13 +497,6 @@ extension _SearchResultsView on _SearchScreenState {
               artist.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-            ),
-            trailing: _buildRequestIconButton(
-              itemKey: artist.id,
-              title: artist.name,
-              artist: artist.name,
-              kind: 'artist',
-              externalId: artist.id,
             ),
             onLongPress: () {
               unawaited(
@@ -601,7 +516,6 @@ extension _SearchResultsView on _SearchScreenState {
                     kind: RecentSelectionKind.artist,
                     title: artist.name,
                     artworkUrl: artist.artworkUrl,
-                    isUnowned: true,
                     payload: _artistToPayload(artist),
                   ),
                 ),
@@ -616,57 +530,69 @@ extension _SearchResultsView on _SearchScreenState {
               );
             },
           ),
-        ),
+        for (final artist in unownedArtists)
+          GrayscaleIf(
+            enabled: true,
+            child: ListTile(
+              contentPadding: tilePadding,
+              leading: ArtworkImage(
+                url: artist.artworkUrl,
+                size: 48,
+                circular: true,
+              ),
+              title: Text(
+                artist.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: _buildRequestIconButton(
+                itemKey: artist.id,
+                title: artist.name,
+                artist: artist.name,
+                kind: 'artist',
+                externalId: artist.id,
+              ),
+              onLongPress: () {
+                unawaited(
+                  showMediaContextMenu(
+                    context,
+                    ref,
+                    MediaMenuTarget.artist(artist),
+                  ),
+                );
+              },
+              onTap: () {
+                _focusNode.unfocus();
+                unawaited(
+                  _recordSelection(
+                    RecentSearchSelection(
+                      id: artist.id,
+                      kind: RecentSelectionKind.artist,
+                      title: artist.name,
+                      artworkUrl: artist.artworkUrl,
+                      isUnowned: true,
+                      payload: _artistToPayload(artist),
+                    ),
+                  ),
+                );
+                unawaited(
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => ArtistDetailScreen(artist: artist),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
     ];
 
     final bookTiles = <Widget>[
-      for (final book in displayedResults.audiobooks)
-        ListTile(
-          contentPadding: tilePadding,
-          leading: ArtworkImage(
-            url: book.artworkUrl,
-            size: 48,
-            kind: MediaKind.audiobook,
-          ),
-          title: Text(book.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            book.artist,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          onLongPress: () {
-            unawaited(
-              showMediaContextMenu(context, ref, MediaMenuTarget.album(book)),
-            );
-          },
-          onTap: () {
-            _focusNode.unfocus();
-            unawaited(
-              _recordSelection(
-                RecentSearchSelection(
-                  id: book.id,
-                  kind: RecentSelectionKind.book,
-                  title: book.title,
-                  subtitle: book.artist,
-                  artworkUrl: book.artworkUrl,
-                  payload: _albumToPayload(book),
-                ),
-              ),
-            );
-            unawaited(
-              Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => AlbumDetailScreen(album: book),
-                ),
-              ),
-            );
-          },
-        ),
-      for (final book in unownedBooks)
-        GrayscaleIf(
-          enabled: true,
-          child: ListTile(
+      if (_filter == null || _filter == SearchCategory.books) ...[
+        for (final book in displayedResults.audiobooks)
+          ListTile(
             contentPadding: tilePadding,
             leading: ArtworkImage(
               url: book.artworkUrl,
@@ -698,7 +624,6 @@ extension _SearchResultsView on _SearchScreenState {
                     title: book.title,
                     subtitle: book.artist,
                     artworkUrl: book.artworkUrl,
-                    isUnowned: true,
                     payload: _albumToPayload(book),
                   ),
                 ),
@@ -713,75 +638,136 @@ extension _SearchResultsView on _SearchScreenState {
               );
             },
           ),
-        ),
+        for (final book in unownedBooks)
+          GrayscaleIf(
+            enabled: true,
+            child: ListTile(
+              contentPadding: tilePadding,
+              leading: ArtworkImage(
+                url: book.artworkUrl,
+                size: 48,
+                kind: MediaKind.audiobook,
+              ),
+              title: Text(
+                book.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                book.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onLongPress: () {
+                unawaited(
+                  showMediaContextMenu(
+                    context,
+                    ref,
+                    MediaMenuTarget.album(book),
+                  ),
+                );
+              },
+              onTap: () {
+                _focusNode.unfocus();
+                unawaited(
+                  _recordSelection(
+                    RecentSearchSelection(
+                      id: book.id,
+                      kind: RecentSelectionKind.book,
+                      title: book.title,
+                      subtitle: book.artist,
+                      artworkUrl: book.artworkUrl,
+                      isUnowned: true,
+                      payload: _albumToPayload(book),
+                    ),
+                  ),
+                );
+                unawaited(
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => AlbumDetailScreen(album: book),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
     ];
 
     final podcastTiles = <Widget>[
-      for (final show in displayedResults.podcasts)
-        ListTile(
-          contentPadding: tilePadding,
-          leading: ArtworkImage(
-            url: show.artworkUrl,
-            size: 48,
-            kind: MediaKind.podcast,
-          ),
-          title: Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            show.author,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: IconButton(
-            tooltip: subs.any((s) => s.feedUrl == show.feedUrl)
-                ? l10n.menuUnsubscribe
-                : l10n.menuSubscribe,
-            icon: Icon(
-              subs.any((s) => s.feedUrl == show.feedUrl)
-                  ? Icons.check_circle_rounded
-                  : Icons.add_circle_outline_rounded,
+      if (_filter == null || _filter == SearchCategory.podcasts) ...[
+        for (final show in displayedResults.podcasts)
+          ListTile(
+            contentPadding: tilePadding,
+            leading: ArtworkImage(
+              url: show.artworkUrl,
+              size: 48,
+              kind: MediaKind.podcast,
             ),
-            onPressed: () {
-              final notifier = ref.read(podcastsProvider.notifier);
-              if (subs.any((s) => s.feedUrl == show.feedUrl)) {
-                unawaited(notifier.unsubscribe(show.feedUrl));
-              } else {
-                unawaited(notifier.subscribe(show));
-              }
+            title: Text(
+              show.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              show.author,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: IconButton(
+              tooltip: subs.any((s) => s.feedUrl == show.feedUrl)
+                  ? l10n.menuUnsubscribe
+                  : l10n.menuSubscribe,
+              icon: Icon(
+                subs.any((s) => s.feedUrl == show.feedUrl)
+                    ? Icons.check_circle_rounded
+                    : Icons.add_circle_outline_rounded,
+              ),
+              onPressed: () {
+                final notifier = ref.read(podcastsProvider.notifier);
+                if (subs.any((s) => s.feedUrl == show.feedUrl)) {
+                  unawaited(notifier.unsubscribe(show.feedUrl));
+                } else {
+                  unawaited(notifier.subscribe(show));
+                }
+              },
+            ),
+            onLongPress: () {
+              unawaited(
+                showMediaContextMenu(
+                  context,
+                  ref,
+                  MediaMenuTarget.podcastShow(show),
+                ),
+              );
+            },
+            onTap: () {
+              _focusNode.unfocus();
+              unawaited(
+                _recordSelection(
+                  RecentSearchSelection(
+                    id: show.feedUrl,
+                    kind: RecentSelectionKind.podcast,
+                    title: show.title,
+                    subtitle: show.author,
+                    artworkUrl: show.artworkUrl,
+                    payload: show.toJson(),
+                  ),
+                ),
+              );
+              unawaited(
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => PodcastDetailScreen(show: show),
+                  ),
+                ),
+              );
             },
           ),
-          onLongPress: () {
-            unawaited(
-              showMediaContextMenu(
-                context,
-                ref,
-                MediaMenuTarget.podcastShow(show),
-              ),
-            );
-          },
-          onTap: () {
-            _focusNode.unfocus();
-            unawaited(
-              _recordSelection(
-                RecentSearchSelection(
-                  id: show.feedUrl,
-                  kind: RecentSelectionKind.podcast,
-                  title: show.title,
-                  subtitle: show.author,
-                  artworkUrl: show.artworkUrl,
-                  payload: show.toJson(),
-                ),
-              ),
-            );
-            unawaited(
-              Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => PodcastDetailScreen(show: show),
-                ),
-              ),
-            );
-          },
-        ),
+      ],
     ];
 
     final tilesByCategory = <SearchCategory, List<Widget>>{
@@ -816,17 +802,21 @@ extension _SearchResultsView on _SearchScreenState {
           ),
         );
       }
-      return ListView(
-        padding: EdgeInsets.only(
-          bottom: 160 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        children: [
-          _Header(titleByCategory[selected]!),
-          for (final tile in tiles)
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: _kSearchRowHeight),
-              child: Center(child: tile),
+      return CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: _Header(titleByCategory[selected]!)),
+          SliverPadding(
+            padding: EdgeInsets.only(
+              bottom: 160 + MediaQuery.viewInsetsOf(context).bottom,
             ),
+            sliver: SliverList.builder(
+              itemCount: tiles.length,
+              itemBuilder: (context, i) => ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: _kSearchRowHeight),
+                child: Center(child: tiles[i]),
+              ),
+            ),
+          ),
         ],
       );
     }

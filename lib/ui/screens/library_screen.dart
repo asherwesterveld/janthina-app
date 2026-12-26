@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/logging/app_logger.dart';
 import '../../core/models/media_models.dart';
+import '../../core/plugin/janthina_plugin_client.dart' show MediaRequestItem;
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/app_database.dart' show Bookmark;
 import '../../core/storage/library_db.dart'
@@ -17,6 +18,7 @@ import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import '../widgets/account_sheet.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/detail_shared_widgets.dart';
 import '../widgets/edge_safe_dismissible.dart';
 import '../widgets/external_links.dart';
 import '../widgets/inline_undo_row.dart';

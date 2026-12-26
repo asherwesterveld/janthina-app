@@ -33,99 +33,34 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
   }
 
   Future<void> _openRequestDialog({MediaRequestItem? existing}) async {
-    final titleCtrl = TextEditingController(text: existing?.title ?? '');
-    final artistCtrl = TextEditingController(text: existing?.artist ?? '');
-    final albumCtrl = TextEditingController(text: existing?.album ?? '');
-    final notesCtrl = TextEditingController(text: existing?.notes ?? '');
-
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final dL10n = l10nOf(ctx);
-        return AlertDialog(
-          title: Text(
-            existing == null ? dL10n.requestsNew : dL10n.requestsEdit,
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  decoration: InputDecoration(
-                    labelText: dL10n.requestsTitleRequired,
-                  ),
-                  textCapitalization: TextCapitalization.words,
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: artistCtrl,
-                  decoration: InputDecoration(
-                    labelText: dL10n.requestsArtistLabel,
-                  ),
-                  textCapitalization: TextCapitalization.words,
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: albumCtrl,
-                  decoration: InputDecoration(
-                    labelText: dL10n.requestsAlbumLabel,
-                  ),
-                  textCapitalization: TextCapitalization.words,
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: notesCtrl,
-                  decoration: InputDecoration(
-                    labelText: dL10n.requestsNotesLabel,
-                  ),
-                  maxLines: 2,
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(dL10n.commonCancel),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (titleCtrl.text.trim().isEmpty) return;
-                Navigator.pop(ctx, true);
-              },
-              child: Text(dL10n.commonSave),
-            ),
-          ],
+    final result =
+        await showDialog<
+          ({String title, String artist, String album, String notes})
+        >(
+          context: context,
+          builder: (_) => _MediaRequestDialog(existing: existing),
         );
-      },
-    );
 
-    if (saved == true && mounted) {
+    if (result != null && mounted) {
       final plugin = ref.read(janthinaPluginClientProvider);
       if (existing == null) {
         await plugin.submitMediaRequest(
-          title: titleCtrl.text.trim(),
-          artist: artistCtrl.text.trim(),
-          album: albumCtrl.text.trim().isEmpty ? null : albumCtrl.text.trim(),
-          notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
+          title: result.title,
+          artist: result.artist,
+          album: result.album.isEmpty ? null : result.album,
+          notes: result.notes.isEmpty ? null : result.notes,
         );
       } else {
         await plugin.updateMediaRequest(
           existing.id,
-          title: titleCtrl.text.trim(),
-          artist: artistCtrl.text.trim(),
-          album: albumCtrl.text.trim(),
-          notes: notesCtrl.text.trim(),
+          title: result.title,
+          artist: result.artist,
+          album: result.album,
+          notes: result.notes,
         );
       }
       if (mounted) _reload();
     }
-
-    titleCtrl.dispose();
-    artistCtrl.dispose();
-    albumCtrl.dispose();
-    notesCtrl.dispose();
   }
 
   @override
@@ -323,6 +258,101 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MediaRequestDialog extends StatefulWidget {
+  const _MediaRequestDialog({this.existing});
+
+  final MediaRequestItem? existing;
+
+  @override
+  State<_MediaRequestDialog> createState() => _MediaRequestDialogState();
+}
+
+class _MediaRequestDialogState extends State<_MediaRequestDialog> {
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _artistCtrl;
+  late final TextEditingController _albumCtrl;
+  late final TextEditingController _notesCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl = TextEditingController(text: widget.existing?.title ?? '');
+    _artistCtrl = TextEditingController(text: widget.existing?.artist ?? '');
+    _albumCtrl = TextEditingController(text: widget.existing?.album ?? '');
+    _notesCtrl = TextEditingController(text: widget.existing?.notes ?? '');
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _artistCtrl.dispose();
+    _albumCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dL10n = l10nOf(context);
+    return AlertDialog(
+      title: Text(
+        widget.existing == null ? dL10n.requestsNew : dL10n.requestsEdit,
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _titleCtrl,
+              decoration: InputDecoration(
+                labelText: dL10n.requestsTitleRequired,
+              ),
+              textCapitalization: TextCapitalization.words,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              controller: _artistCtrl,
+              decoration: InputDecoration(labelText: dL10n.requestsArtistLabel),
+              textCapitalization: TextCapitalization.words,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              controller: _albumCtrl,
+              decoration: InputDecoration(labelText: dL10n.requestsAlbumLabel),
+              textCapitalization: TextCapitalization.words,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              controller: _notesCtrl,
+              decoration: InputDecoration(labelText: dL10n.requestsNotesLabel),
+              maxLines: 2,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(dL10n.commonCancel),
+        ),
+        FilledButton(
+          onPressed: () {
+            final title = _titleCtrl.text.trim();
+            if (title.isEmpty) return;
+            Navigator.pop(context, (
+              title: title,
+              artist: _artistCtrl.text.trim(),
+              album: _albumCtrl.text.trim(),
+              notes: _notesCtrl.text.trim(),
+            ));
+          },
+          child: Text(dL10n.commonSave),
+        ),
+      ],
     );
   }
 }

@@ -7,165 +7,229 @@ extension _LibraryViewsHelper on _LibraryScreenState {
     required double bottomPadding,
   }) {
     final l10n = l10nOf(context);
+    final category = _category;
+    final includePlaylists =
+        category == null || category == _LibraryCategory.playlists;
+    final includeSongs = category == _LibraryCategory.songs;
+    final includeAlbums =
+        category == null || category == _LibraryCategory.albums;
+    final includeArtists =
+        category == null || category == _LibraryCategory.artists;
+    final includeBooks =
+        category == null ||
+        category == _LibraryCategory.books ||
+        category == _LibraryCategory.authors;
+    final includeAuthors =
+        category == null || category == _LibraryCategory.authors;
+    final includePodcasts =
+        category == null || category == _LibraryCategory.podcasts;
+    final includeEpisodes = category == _LibraryCategory.episodes;
+
     final dlState = ref.watch(downloadsProvider);
     final dlItems = dlState.items.values.toList();
     final dlIds = dlState.items.keys.toSet();
-    final dlTimeById = {for (final d in dlItems) d.trackId: d.downloadedAt};
-    final resumeMap =
-        ref.watch(resumePositionsProvider).value ??
-        const <String, ResumePositionRecord>{};
+    final dlTimeById =
+        ((includeSongs ||
+                category == _LibraryCategory.books ||
+                category == null) &&
+            _sort == _LibrarySort.recentlyAdded)
+        ? {for (final d in dlItems) d.trackId: d.downloadedAt}
+        : const <String, DateTime>{};
+    final needsResume =
+        (_sort == _LibrarySort.recentActivity ||
+            _sort == _LibrarySort.recentlyPlayed) &&
+        category != _LibraryCategory.authors &&
+        category != _LibraryCategory.podcasts;
+    final resumeMap = needsResume
+        ? (ref.watch(resumePositionsProvider).value ??
+              const <String, ResumePositionRecord>{})
+        : const <String, ResumePositionRecord>{};
     DateTime? resumeDateOf(String id) {
       final rec = resumeMap[id];
       if (rec == null) return null;
       return DateTime.fromMillisecondsSinceEpoch(rec.updatedAt);
     }
 
-    final rawAllAlbums = ref.watch(albumsProvider).value ?? const <AlbumItem>[];
+    if (includeSongs) {
+      final songs = _applySort(
+        downloadsOnly
+            ? dlItems
+                  .where((t) => t.kind == MediaKind.music)
+                  .map((d) => d.toAudioTrack())
+                  .toList()
+            : (ref.watch(songsProvider).value ?? const <AudioTrack>[]),
+        (t) => t.title,
+        secondaryOf: (t) =>
+            _sort == _LibrarySort.albumAToZ ? (t.album ?? '') : t.artist,
+        durationMsOf: (t) => t.duration.inMilliseconds,
+        dateOf: (t) => _sort == _LibrarySort.recentlyAdded
+            ? (dlTimeById[t.id] ?? t.publishedAt)
+            : (resumeDateOf(t.id) ?? t.publishedAt),
+        activeOf: (t) =>
+            resumeMap.containsKey(t.id) || t.resumePosition > Duration.zero,
+      );
+      return _buildSongsListView(songs, dlIds, bottomPadding);
+    }
+
+    if (includeEpisodes) {
+      final inboxEpisodes =
+          ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[];
+      final episodes = _applySort(
+        inboxEpisodes
+            .where((e) => !downloadsOnly || dlIds.contains(e.id))
+            .toList(),
+        (e) => e.title,
+        secondaryOf: (e) => e.artist,
+        dateOf: (e) =>
+            (_sort == _LibrarySort.recentActivity ||
+                _sort == _LibrarySort.recentlyPlayed)
+            ? (resumeDateOf(e.id) ?? e.publishedAt)
+            : e.publishedAt,
+        durationMsOf: (e) => e.duration.inMilliseconds,
+        activeOf: (e) =>
+            resumeMap.containsKey(e.id) || e.resumePosition > Duration.zero,
+      );
+      return _buildEpisodesListView(episodes, dlIds, bottomPadding);
+    }
+
+    final rawAllAlbums = (includeAlbums || includeArtists)
+        ? (ref.watch(albumsProvider).value ?? const <AlbumItem>[])
+        : const <AlbumItem>[];
     final albumCountByArtistId = <String, int>{};
     final albumCountByArtistName = <String, int>{};
-    for (final a in rawAllAlbums) {
-      if (a.artistId != null && a.artistId!.isNotEmpty) {
-        albumCountByArtistId[a.artistId!] =
-            (albumCountByArtistId[a.artistId!] ?? 0) + 1;
-      }
-      final lower = a.artist.trim().toLowerCase();
-      if (lower.isNotEmpty) {
-        albumCountByArtistName[lower] =
-            (albumCountByArtistName[lower] ?? 0) + 1;
+    if (includeArtists) {
+      for (final a in rawAllAlbums) {
+        if (a.artistId != null && a.artistId!.isNotEmpty) {
+          albumCountByArtistId[a.artistId!] =
+              (albumCountByArtistId[a.artistId!] ?? 0) + 1;
+        }
+        final lower = a.artist.trim().toLowerCase();
+        if (lower.isNotEmpty) {
+          albumCountByArtistName[lower] =
+              (albumCountByArtistName[lower] ?? 0) + 1;
+        }
       }
     }
 
     final latestAlbumOrder = <String, int>{};
-    final homeLatest =
-        ref.watch(homeFeedProvider).value?.latestAlbums ?? const <AlbumItem>[];
-    for (var i = 0; i < homeLatest.length; i++) {
-      latestAlbumOrder[homeLatest[i].id] = homeLatest.length - i;
+    if (includeAlbums && _sort == _LibrarySort.recentlyAdded) {
+      final homeLatest =
+          ref.watch(homeFeedProvider).value?.latestAlbums ??
+          const <AlbumItem>[];
+      for (var i = 0; i < homeLatest.length; i++) {
+        latestAlbumOrder[homeLatest[i].id] = homeLatest.length - i;
+      }
     }
 
-    final playlists = _applySort(
-      (ref.watch(playlistsProvider).value ?? const <PlaylistItem>[])
-          .where((p) => !downloadsOnly || dlIds.contains(p.id))
-          .toList(),
-      (p) => p.name,
-      countOf: (p) => p.trackCount ?? 0,
-      dateOf: (p) => resumeDateOf(p.id),
-    );
-    final songs = _applySort(
-      downloadsOnly
-          ? dlItems
-                .where((t) => t.kind == MediaKind.music)
-                .map((d) => d.toAudioTrack())
-                .toList()
-          : (ref.watch(songsProvider).value ?? const <AudioTrack>[]),
-      (t) => t.title,
-      secondaryOf: (t) =>
-          _sort == _LibrarySort.albumAToZ ? (t.album ?? '') : t.artist,
-      durationMsOf: (t) => t.duration.inMilliseconds,
-      dateOf: (t) => _sort == _LibrarySort.recentlyAdded
-          ? (dlTimeById[t.id] ?? t.publishedAt)
-          : (resumeDateOf(t.id) ?? t.publishedAt),
-      activeOf: (t) =>
-          resumeMap.containsKey(t.id) || t.resumePosition > Duration.zero,
-    );
-    final albums = _applySort(
-      rawAllAlbums
-          .where(
-            (a) =>
-                !downloadsOnly ||
-                dlItems.any((d) => d.albumId == a.id || d.trackId == a.id),
+    final playlists = includePlaylists
+        ? _applySort(
+            (ref.watch(playlistsProvider).value ?? const <PlaylistItem>[])
+                .where((p) => !downloadsOnly || dlIds.contains(p.id))
+                .toList(),
+            (p) => p.name,
+            countOf: (p) => p.trackCount ?? 0,
+            dateOf: (p) => resumeDateOf(p.id),
           )
-          .toList(),
-      (a) => a.title,
-      secondaryOf: (a) => a.artist,
-      yearOf: (a) => a.year ?? 0,
-      durationMsOf: (a) => a.duration.inMilliseconds,
-      dateOf: (a) {
-        if (_sort == _LibrarySort.recentlyAdded) {
-          final rank = latestAlbumOrder[a.id];
-          if (rank != null) {
-            return DateTime.fromMillisecondsSinceEpoch(rank * 1000000000000);
-          }
-          if (a.year != null && a.year! > 0) return DateTime(a.year!);
-          return null;
-        }
-        return resumeDateOf(a.id);
-      },
-      activeOf: (a) =>
-          resumeMap.containsKey(a.id) || a.resumePosition > Duration.zero,
-    );
-    final artists = _applySort(
-      (ref.watch(artistsProvider).value ?? const <ArtistItem>[])
-          .where(
-            (a) =>
-                !downloadsOnly ||
-                dlItems.any(
-                  (d) =>
-                      d.artistId == a.id ||
-                      d.artist.toLowerCase() == a.name.toLowerCase(),
-                ),
+        : const <PlaylistItem>[];
+    final albums = includeAlbums
+        ? _applySort(
+            rawAllAlbums
+                .where(
+                  (a) =>
+                      !downloadsOnly ||
+                      dlItems.any(
+                        (d) => d.albumId == a.id || d.trackId == a.id,
+                      ),
+                )
+                .toList(),
+            (a) => a.title,
+            secondaryOf: (a) => a.artist,
+            yearOf: (a) => a.year ?? 0,
+            durationMsOf: (a) => a.duration.inMilliseconds,
+            dateOf: (a) {
+              if (_sort == _LibrarySort.recentlyAdded) {
+                final rank = latestAlbumOrder[a.id];
+                if (rank != null) {
+                  return DateTime.fromMillisecondsSinceEpoch(
+                    rank * 1000000000000,
+                  );
+                }
+                if (a.year != null && a.year! > 0) return DateTime(a.year!);
+                return null;
+              }
+              return resumeDateOf(a.id);
+            },
+            activeOf: (a) =>
+                resumeMap.containsKey(a.id) || a.resumePosition > Duration.zero,
           )
-          .toList(),
-      (a) => a.name,
-      countOf: (a) =>
-          albumCountByArtistId[a.id] ??
-          albumCountByArtistName[a.name.trim().toLowerCase()] ??
-          a.albumCount ??
-          0,
-      dateOf: (a) => resumeDateOf(a.id),
-    );
-    final books = _applySort(
-      (ref.watch(audiobooksProvider).value ?? const <AlbumItem>[])
-          .where((b) => !downloadsOnly || dlIds.contains(b.id))
-          .toList(),
-      (b) => b.title,
-      secondaryOf: (b) => b.artist,
-      yearOf: (b) => b.year ?? 0,
-      durationMsOf: (b) => b.duration.inMilliseconds,
-      dateOf: (b) => _sort == _LibrarySort.recentlyAdded
-          ? (dlTimeById[b.id] ??
-                (b.year != null && b.year! > 0 ? DateTime(b.year!) : null))
-          : resumeDateOf(b.id),
-      activeOf: (b) =>
-          resumeMap.containsKey(b.id) || b.resumePosition > Duration.zero,
-    );
-    final authors = _applySort(
-      _buildAuthorList(books),
-      (a) => a.name,
-      countOf: (a) => a.bookCount,
-    );
-    final allPodcastEps =
-        ref.watch(allPodcastEpisodesProvider).value ?? const <AudioTrack>[];
-    final podcasts = _applySort(
-      ref.watch(podcastsProvider).where((p) {
-        if (!downloadsOnly) return true;
-        return allPodcastEps.any(
-          (e) =>
-              (e.album ?? '').toLowerCase() == p.title.toLowerCase() &&
-              dlIds.contains(e.id),
-        );
-      }).toList(),
-      (p) => p.title,
-    );
-    final inboxEpisodes =
-        ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[];
-    final episodes = _applySort(
-      inboxEpisodes
-          .where((e) => !downloadsOnly || dlIds.contains(e.id))
-          .toList(),
-      (e) => e.title,
-      secondaryOf: (e) => e.artist,
-      dateOf: (e) =>
-          (_sort == _LibrarySort.recentActivity ||
-              _sort == _LibrarySort.recentlyPlayed)
-          ? (resumeDateOf(e.id) ?? e.publishedAt)
-          : e.publishedAt,
-      durationMsOf: (e) => e.duration.inMilliseconds,
-      activeOf: (e) =>
-          resumeMap.containsKey(e.id) || e.resumePosition > Duration.zero,
-    );
+        : const <AlbumItem>[];
+    final artists = includeArtists
+        ? _applySort(
+            (ref.watch(artistsProvider).value ?? const <ArtistItem>[])
+                .where(
+                  (a) =>
+                      !downloadsOnly ||
+                      dlItems.any(
+                        (d) =>
+                            d.artistId == a.id ||
+                            d.artist.toLowerCase() == a.name.toLowerCase(),
+                      ),
+                )
+                .toList(),
+            (a) => a.name,
+            countOf: (a) =>
+                albumCountByArtistId[a.id] ??
+                albumCountByArtistName[a.name.trim().toLowerCase()] ??
+                a.albumCount ??
+                0,
+            dateOf: (a) => resumeDateOf(a.id),
+          )
+        : const <ArtistItem>[];
+    final books = includeBooks
+        ? _applySort(
+            (ref.watch(audiobooksProvider).value ?? const <AlbumItem>[])
+                .where((b) => !downloadsOnly || dlIds.contains(b.id))
+                .toList(),
+            (b) => b.title,
+            secondaryOf: (b) => b.artist,
+            yearOf: (b) => b.year ?? 0,
+            durationMsOf: (b) => b.duration.inMilliseconds,
+            dateOf: (b) => _sort == _LibrarySort.recentlyAdded
+                ? (dlTimeById[b.id] ??
+                      (b.year != null && b.year! > 0
+                          ? DateTime(b.year!)
+                          : null))
+                : resumeDateOf(b.id),
+            activeOf: (b) =>
+                resumeMap.containsKey(b.id) || b.resumePosition > Duration.zero,
+          )
+        : const <AlbumItem>[];
+    final authors = includeAuthors
+        ? _applySort(
+            _buildAuthorList(books),
+            (a) => a.name,
+            countOf: (a) => a.bookCount,
+          )
+        : const <_AuthorGroup>[];
+    final allPodcastEps = includePodcasts
+        ? (ref.watch(allPodcastEpisodesProvider).value ?? const <AudioTrack>[])
+        : const <AudioTrack>[];
+    final podcasts = includePodcasts
+        ? _applySort(
+            ref.watch(podcastsProvider).where((p) {
+              if (!downloadsOnly) return true;
+              return allPodcastEps.any(
+                (e) =>
+                    (e.album ?? '').toLowerCase() == p.title.toLowerCase() &&
+                    dlIds.contains(e.id),
+              );
+            }).toList(),
+            (p) => p.title,
+          )
+        : const <PodcastShow>[];
 
     final entries = <_LibEntry>[];
-    if (_category == null || _category == _LibraryCategory.playlists) {
+    if (includePlaylists) {
       final favTracks = ref.watch(favoritesProvider);
       if (!downloadsOnly || favTracks.any((t) => dlIds.contains(t.id))) {
         entries.add(
@@ -227,32 +291,29 @@ extension _LibraryViewsHelper on _LibraryScreenState {
                 ),
               );
             },
-            onPlayNext: () {
-              unawaited(() async {
-                final tracks = await ref
-                    .read(jellyfinClientProvider)
-                    .getPlaylistTracks(p.id);
-                for (final t in tracks.reversed) {
-                  await ref.read(audioHandlerProvider).enqueueNext(t);
-                }
-              }());
+            onPlayNext: () async {
+              final tracks = await ref
+                  .read(jellyfinClientProvider)
+                  .getPlaylistTracks(p.id);
+              if (tracks.isEmpty) return false;
+              for (final t in tracks.reversed) {
+                await ref.read(audioHandlerProvider).enqueueNext(t);
+              }
+              return true;
             },
-            onAddToQueue: () {
-              unawaited(() async {
-                final tracks = await ref
-                    .read(jellyfinClientProvider)
-                    .getPlaylistTracks(p.id);
-                await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
-              }());
+            onAddToQueue: () async {
+              final tracks = await ref
+                  .read(jellyfinClientProvider)
+                  .getPlaylistTracks(p.id);
+              if (tracks.isEmpty) return false;
+              await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
+              return true;
             },
           ),
         ),
       );
     }
-    if (_category == _LibraryCategory.songs) {
-      return _buildSongsListView(songs, dlIds, bottomPadding);
-    }
-    if (_category == null || _category == _LibraryCategory.albums) {
+    if (includeAlbums) {
       entries.addAll(
         albums.map(
           (a) => _LibEntry(
@@ -273,29 +334,29 @@ extension _LibraryViewsHelper on _LibraryScreenState {
                 ),
               );
             },
-            onPlayNext: () {
-              unawaited(() async {
-                final tracks = await ref
-                    .read(libraryRepositoryProvider)
-                    .getAlbumTracks(a.id);
-                for (final t in tracks.reversed) {
-                  await ref.read(audioHandlerProvider).enqueueNext(t);
-                }
-              }());
+            onPlayNext: () async {
+              final tracks = await ref
+                  .read(libraryRepositoryProvider)
+                  .getAlbumTracks(a.id);
+              if (tracks.isEmpty) return false;
+              for (final t in tracks.reversed) {
+                await ref.read(audioHandlerProvider).enqueueNext(t);
+              }
+              return true;
             },
-            onAddToQueue: () {
-              unawaited(() async {
-                final tracks = await ref
-                    .read(libraryRepositoryProvider)
-                    .getAlbumTracks(a.id);
-                await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
-              }());
+            onAddToQueue: () async {
+              final tracks = await ref
+                  .read(libraryRepositoryProvider)
+                  .getAlbumTracks(a.id);
+              if (tracks.isEmpty) return false;
+              await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
+              return true;
             },
           ),
         ),
       );
     }
-    if (_category == null || _category == _LibraryCategory.artists) {
+    if (includeArtists) {
       entries.addAll(
         artists.map(
           (ar) => _LibEntry(
@@ -325,7 +386,7 @@ extension _LibraryViewsHelper on _LibraryScreenState {
         ),
       );
     }
-    if (_category == null || _category == _LibraryCategory.books) {
+    if (category == null || category == _LibraryCategory.books) {
       entries.addAll(
         books.map((b) {
           final dur = b.duration;
@@ -366,7 +427,7 @@ extension _LibraryViewsHelper on _LibraryScreenState {
         }),
       );
     }
-    if (_category == null || _category == _LibraryCategory.authors) {
+    if (includeAuthors) {
       entries.addAll(
         authors.map(
           (au) => _LibEntry(
@@ -401,7 +462,7 @@ extension _LibraryViewsHelper on _LibraryScreenState {
         ),
       );
     }
-    if (_category == null || _category == _LibraryCategory.podcasts) {
+    if (includePodcasts) {
       entries.addAll(
         podcasts.map(
           (p) => _LibEntry(
@@ -431,9 +492,6 @@ extension _LibraryViewsHelper on _LibraryScreenState {
           ),
         ),
       );
-    }
-    if (_category == _LibraryCategory.episodes) {
-      return _buildEpisodesListView(episodes, dlIds, bottomPadding);
     }
 
     if (entries.isEmpty) {
@@ -594,18 +652,9 @@ extension _LibraryViewsHelper on _LibraryScreenState {
                               kind: e.kind,
                             ),
                             if (e.isBook && e.progress > 0)
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
-                                child: LinearProgressIndicator(
-                                  value: e.progress,
-                                  minHeight: 3,
-                                  backgroundColor: AppTheme.scrimDark45,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    scheme.primary,
-                                  ),
-                                ),
+                              ArtworkProgressOverlay(
+                                progress: e.progress,
+                                minHeight: 3,
                               ),
                           ],
                         ),
@@ -703,18 +752,9 @@ extension _LibraryViewsHelper on _LibraryScreenState {
                     kind: MediaKind.audiobook,
                   ),
                   if (e.progress > 0)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: LinearProgressIndicator(
-                        value: e.progress,
-                        minHeight: 2.5,
-                        backgroundColor: AppTheme.scrimDark45,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          scheme.primary,
-                        ),
-                      ),
+                    ArtworkProgressOverlay(
+                      progress: e.progress,
+                      minHeight: 2.5,
                     ),
                 ],
               ),
@@ -769,75 +809,46 @@ extension _LibraryViewsHelper on _LibraryScreenState {
         if (!canSwipeMusic && !canSwipeBook) return tile;
 
         final l10n = l10nOf(context);
+        if (canSwipeMusic) {
+          return QueueSwipeDismissible(
+            key: ValueKey('lib_row_${e.id}'),
+            playNextIcon: Icons.playlist_play_rounded,
+            addToQueueIcon: Icons.queue_music_rounded,
+            onPlayNext: () async {
+              final ok = await e.onPlayNext!();
+              if (ok && context.mounted) {
+                showAppToast(context, ref, l10n.menuAddedToPlayNext);
+              }
+            },
+            onAddToQueue: () async {
+              final ok = await e.onAddToQueue!();
+              if (ok && context.mounted) {
+                showAppToast(context, ref, l10n.menuAddedToQueue);
+              }
+            },
+            child: tile,
+          );
+        }
         return EdgeSafeDismissible(
           key: ValueKey('lib_row_${e.id}'),
-          direction: canSwipeMusic
-              ? DismissDirection.horizontal
-              : DismissDirection.startToEnd,
-          background: canSwipeMusic
-              ? _swipeBg(
-                  Icons.playlist_play_rounded,
-                  l10n.playNextLabel,
-                  scheme.primary,
-                  Alignment.centerLeft,
-                )
-              : _swipeBg(
-                  Icons.check_circle_outline_rounded,
-                  e.progress >= 0.95 ? l10n.tileUnplayed : l10n.tilePlayed,
-                  AppTheme.statusSuccess,
-                  Alignment.centerLeft,
-                ),
-          secondaryBackground: canSwipeMusic
-              ? _swipeBg(
-                  Icons.queue_music_rounded,
-                  l10n.addToQueueLabel,
-                  scheme.secondary,
-                  Alignment.centerRight,
-                )
-              : const SizedBox.shrink(),
+          direction: DismissDirection.startToEnd,
+          background: SwipeActionBackground(
+            icon: Icons.check_circle_outline_rounded,
+            label: e.progress >= 0.95 ? l10n.tileUnplayed : l10n.tilePlayed,
+            color: AppTheme.statusSuccess,
+            alignment: Alignment.centerLeft,
+          ),
+          secondaryBackground: const SizedBox.shrink(),
           confirmDismiss: (dir) async {
             unawaited(HapticFeedback.lightImpact());
             if (dir == DismissDirection.startToEnd) {
-              if (canSwipeMusic) {
-                e.onPlayNext!();
-                showAppToast(context, ref, l10n.menuAddedToPlayNext);
-              } else if (canSwipeBook) {
-                e.onTogglePlayed!();
-              }
-            } else if (dir == DismissDirection.endToStart && canSwipeMusic) {
-              e.onAddToQueue!();
-              showAppToast(context, ref, l10n.menuAddedToQueue);
+              e.onTogglePlayed!();
             }
             return false;
           },
           child: tile,
         );
       },
-    );
-  }
-
-  Widget _swipeBg(
-    IconData icon,
-    String label,
-    Color color,
-    Alignment alignment,
-  ) {
-    final isLeft = alignment == Alignment.centerLeft;
-    return Container(
-      alignment: alignment,
-      padding: EdgeInsets.only(left: isLeft ? 16 : 0, right: isLeft ? 0 : 16),
-      color: color.withValues(alpha: 0.22),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (isLeft) ...[Icon(icon, color: color), const SizedBox(width: 8)],
-          Text(
-            label,
-            style: TextStyle(color: color, fontWeight: FontWeight.w600),
-          ),
-          if (!isLeft) ...[const SizedBox(width: 8), Icon(icon, color: color)],
-        ],
-      ),
     );
   }
 }

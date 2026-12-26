@@ -117,6 +117,7 @@ class PodcastEpisodes extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+@TableIndex(name: 'idx_resume_positions_updated', columns: {#updatedAt})
 class ResumePositions extends Table {
   TextColumn get trackId => text()();
   TextColumn get serverId => text().withDefault(const Constant(''))();
@@ -140,6 +141,8 @@ class Bookmarks extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+@TableIndex(name: 'idx_downloads_downloaded_at', columns: {#downloadedAt})
+@TableIndex(name: 'idx_downloads_kind', columns: {#kind})
 class Downloads extends Table {
   TextColumn get trackId => text()();
   TextColumn get serverId => text().withDefault(const Constant(''))();
@@ -161,6 +164,7 @@ class Downloads extends Table {
   Set<Column> get primaryKey => {trackId};
 }
 
+@TableIndex(name: 'idx_episode_states_inbox', columns: {#inboxState})
 class EpisodeStates extends Table {
   TextColumn get episodeId => text()();
   BoolColumn get played => boolean().withDefault(const Constant(false))();
@@ -317,7 +321,21 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.named(String name) : super(driftDatabase(name: name));
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
+
+  Future<void> _ensureColumn(
+    String table,
+    String column,
+    String definition,
+  ) async {
+    final cols = await customSelect('PRAGMA table_info($table)').get();
+    final exists = cols.any((row) => row.read<String>('name') == column);
+    if (!exists) {
+      await customStatement(
+        'ALTER TABLE $table ADD COLUMN $column $definition',
+      );
+    }
+  }
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -357,6 +375,35 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 8) {
         await m.createTable(pendingMutations);
+      }
+      if (from < 9) {
+        await _ensureColumn(
+          'downloads',
+          'downloaded_at',
+          'INTEGER NOT NULL DEFAULT 0',
+        );
+        await _ensureColumn(
+          'episode_states',
+          'inbox_state',
+          'INTEGER NOT NULL DEFAULT 0',
+        );
+        await _ensureColumn(
+          'resume_positions',
+          'updated_at',
+          'INTEGER NOT NULL DEFAULT 0',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_downloads_downloaded_at ON downloads (downloaded_at)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_downloads_kind ON downloads (kind)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_episode_states_inbox ON episode_states (inbox_state)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_resume_positions_updated ON resume_positions (updated_at)',
+        );
       }
       // Commit the version alongside the data, even if the process exits
       // before Drift records the successful upgrade after this callback.

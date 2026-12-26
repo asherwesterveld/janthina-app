@@ -7,6 +7,7 @@ import '../../../core/logging/app_logger.dart';
 import '../../../core/models/media_models.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../l10n/l10n.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/external_links.dart';
@@ -57,13 +58,6 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
         .split(',')
         .map((s) => s.trim())
         .any((part) => part == target);
-  }
-
-  String _formatDuration(Duration d) {
-    final h = d.inHours;
-    final m = d.inMinutes.remainder(60);
-    if (h > 0) return '${h}h ${m}m';
-    return '${m}m';
   }
 
   @override
@@ -247,7 +241,12 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 150),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.sm,
+                AppSpacing.lg,
+                AppSpacing.playerBottomClearance,
+              ),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
                   if (authorBooks.isNotEmpty) ...[
@@ -256,7 +255,7 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
                       _AuthorBookTile(
                         book: authorBooks[i],
                         durationLabel: authorBooks[i].duration > Duration.zero
-                            ? _formatDuration(authorBooks[i].duration)
+                            ? formatHumanDuration(authorBooks[i].duration)
                             : null,
                       ),
                     ],
@@ -327,8 +326,14 @@ class _AuthorBookTile extends ConsumerWidget {
             ),
           ),
         );
+    final livePos = isOwned
+        ? ref.watch(
+            resumePositionsProvider.select((a) => a.value?[book.id]?.position),
+          )
+        : null;
     final savedPos = isOwned
-        ? ref.read(audioHandlerProvider).getSavedResumePosition(book.id)
+        ? (livePos ??
+              ref.read(audioHandlerProvider).getSavedResumePosition(book.id))
         : Duration.zero;
     final effectivePos = savedPos > Duration.zero
         ? savedPos

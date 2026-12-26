@@ -12,10 +12,18 @@ import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import 'artwork_image.dart';
 import 'media_context_menu.dart';
+import 'simple_input_dialog.dart';
 
 class ExternalLinks {
-  static Future<void> launch(String url) async {
-    await safeLaunchUrl(url);
+  static Future<void> launch(String url, {BuildContext? context}) async {
+    final ok = await safeLaunchUrl(url);
+    if (!ok && context != null && context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(l10nOf(context).actionOpenAppError)),
+        );
+    }
   }
 }
 
@@ -292,54 +300,40 @@ Future<void> showAddToPlaylistSheet(
                   title: Text(l10n.playlistNew),
                   onTap: () async {
                     Navigator.pop(ctx);
-                    final ctrl = TextEditingController(text: track.title);
                     final name = await showDialog<String>(
                       context: context,
                       builder: (dCtx) {
                         final dL10n = l10nOf(dCtx);
-                        return AlertDialog(
-                          title: Text(dL10n.playlistNew),
-                          content: TextField(
-                            controller: ctrl,
-                            autofocus: true,
-                            decoration: InputDecoration(
-                              labelText: dL10n.playlistNameHint,
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(dCtx),
-                              child: Text(dL10n.commonCancel),
-                            ),
-                            FilledButton(
-                              onPressed: () =>
-                                  Navigator.pop(dCtx, ctrl.text.trim()),
-                              child: Text(dL10n.commonCreate),
-                            ),
-                          ],
+                        return SimpleInputDialog(
+                          title: dL10n.playlistNew,
+                          hintText: dL10n.playlistNameHint,
+                          labelText: dL10n.playlistNameHint,
+                          actionLabel: dL10n.commonCreate,
+                          initialText: track.title,
                         );
                       },
                     );
-                    if (name == null || name.isEmpty) return;
+                    if (name == null || name.isEmpty || !context.mounted) {
+                      return;
+                    }
                     try {
                       final synced = await ref
                           .read(offlineMutationServiceProvider)
                           .createPlaylist(name: name, itemIds: [track.id]);
+                      if (!context.mounted) return;
                       ref.invalidate(playlistsProvider);
-                      if (context.mounted) {
-                        final cL10n = l10nOf(context);
-                        ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                synced
-                                    ? cL10n.playlistAddedTo(name)
-                                    : cL10n.playlistSavedOfflineSync(name),
-                              ),
+                      final cL10n = l10nOf(context);
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              synced
+                                  ? cL10n.playlistAddedTo(name)
+                                  : cL10n.playlistSavedOfflineSync(name),
                             ),
-                          );
-                      }
+                          ),
+                        );
                     } catch (e) {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context)
@@ -407,32 +401,32 @@ Future<void> showAddToPlaylistSheet(
                                       : null,
                                   onTap: () async {
                                     Navigator.pop(ctx);
+                                    if (!context.mounted) return;
                                     try {
                                       final synced = await ref
                                           .read(offlineMutationServiceProvider)
                                           .addItemsToPlaylist(pl.id, [
                                             track.id,
                                           ]);
+                                      if (!context.mounted) return;
                                       ref.invalidate(playlistsProvider);
-                                      if (context.mounted) {
-                                        final cL10n = l10nOf(context);
-                                        ScaffoldMessenger.of(context)
-                                          ..hideCurrentSnackBar()
-                                          ..showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                synced
-                                                    ? cL10n.playlistAddedTo(
-                                                        pl.name,
-                                                      )
-                                                    : cL10n
-                                                          .playlistSavedOfflineAdd(
-                                                            pl.name,
-                                                          ),
-                                              ),
+                                      final cL10n = l10nOf(context);
+                                      ScaffoldMessenger.of(context)
+                                        ..hideCurrentSnackBar()
+                                        ..showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              synced
+                                                  ? cL10n.playlistAddedTo(
+                                                      pl.name,
+                                                    )
+                                                  : cL10n
+                                                        .playlistSavedOfflineAdd(
+                                                          pl.name,
+                                                        ),
                                             ),
-                                          );
-                                      }
+                                          ),
+                                        );
                                     } catch (e) {
                                       if (context.mounted) {
                                         ScaffoldMessenger.of(context)
@@ -551,6 +545,7 @@ void showOpenInAnotherAppSheet(
                           unawaited(
                             ExternalLinks.launch(
                               svc.buildUrl(encodedQuery, query),
+                              context: context,
                             ),
                           );
                         },
@@ -607,39 +602,21 @@ Future<void> toggleMediaRequest(
 
   String? note;
   if (existing == null) {
-    final ctrl = TextEditingController();
-    final confirmed = await showDialog<bool>(
+    final rawNote = await showDialog<String>(
       context: context,
       builder: (dCtx) {
         final dL10n = l10nOf(dCtx);
-        return AlertDialog(
-          title: Text(dL10n.requestDialogTitle(title)),
-          content: TextField(
-            controller: ctrl,
-            autofocus: true,
-            maxLines: 3,
-            minLines: 1,
-            decoration: InputDecoration(
-              hintText: dL10n.requestNoteHint,
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dCtx, false),
-              child: Text(dL10n.commonCancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dCtx, true),
-              child: Text(dL10n.commonRequest),
-            ),
-          ],
+        return SimpleInputDialog(
+          title: dL10n.requestDialogTitle(title),
+          hintText: dL10n.requestNoteHint,
+          actionLabel: dL10n.commonRequest,
+          maxLines: 3,
+          minLines: 1,
+          outlinedBorder: true,
         );
       },
     );
-    final rawNote = ctrl.text.trim();
-    ctrl.dispose();
-    if (confirmed != true || !context.mounted) return;
+    if (rawNote == null || !context.mounted) return;
     note = rawNote.isEmpty ? null : rawNote;
   }
 

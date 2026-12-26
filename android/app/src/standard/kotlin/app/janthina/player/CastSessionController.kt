@@ -35,6 +35,7 @@ internal object CastSessionController {
     var pendingResumeMs: Long? = null
     var pendingPlaybackRate: Double? = null
     var pendingQueueLoadRunnable: Runnable? = null
+    private var pendingInitialStatusRunnable: Runnable? = null
     private var awaitingInitialStatus = false
     private var lastPlayerState: Int = MediaStatus.PLAYER_STATE_UNKNOWN
 
@@ -176,7 +177,8 @@ internal object CastSessionController {
                 )
                 syncMediaRouterSession()
 
-                CastContext.getSharedInstance(ctx, Executors.newSingleThreadExecutor())
+                val initExecutor = Executors.newSingleThreadExecutor()
+                CastContext.getSharedInstance(ctx, initExecutor)
                     .addOnSuccessListener { cc ->
                         mainHandler.post {
                             castContext = cc
@@ -190,6 +192,9 @@ internal object CastSessionController {
                             }
                             emitDevices()
                         }
+                    }
+                    .addOnCompleteListener {
+                        initExecutor.shutdown()
                     }
             } catch (_: Throwable) {
             }
@@ -263,14 +268,17 @@ internal object CastSessionController {
             client.addProgressListener(progressListener, 1000L)
             awaitingInitialStatus = true
             client.requestStatus()
-            mainHandler.postDelayed({
+            val initialStatusTask = Runnable {
+                pendingInitialStatusRunnable = null
                 if (awaitingInitialStatus && attachedClient == client) {
                     awaitingInitialStatus = false
                     if (!maybeEmitAdoptedMedia(client)) {
                         CastBridge.invokeDart("onSpeakerIdle", null)
                     }
                 }
-            }, 1400L)
+            }
+            pendingInitialStatusRunnable = initialStatusTask
+            mainHandler.postDelayed(initialStatusTask, 1400L)
         }
         emitSessionState()
         emitDevices()
@@ -300,6 +308,8 @@ internal object CastSessionController {
         pendingPlaybackRate = null
         pendingQueueLoadRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingQueueLoadRunnable = null
+        pendingInitialStatusRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingInitialStatusRunnable = null
         awaitingInitialStatus = false
         lastPlayerState = MediaStatus.PLAYER_STATE_UNKNOWN
         AudioServiceRebinder.rebindListener()

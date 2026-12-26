@@ -29,8 +29,8 @@ class _LibEntry {
   final bool isBook;
   final double progress;
   final bool isDownloaded;
-  final VoidCallback? onPlayNext;
-  final VoidCallback? onAddToQueue;
+  final Future<bool> Function()? onPlayNext;
+  final Future<bool> Function()? onAddToQueue;
   final VoidCallback? onTogglePlayed;
 }
 
@@ -72,8 +72,11 @@ extension _LibraryEntriesHelper on _LibraryScreenState {
       return l10n.libraryCountRequests(fmtNum(reqs.length), reqs.length);
     }
     if (_scope == _LibraryScope.dislikes) {
-      final ex = ref.watch(excludedRecommendationsProvider);
-      return l10n.libraryCountDislikes(fmtNum(ex.length), ex.length);
+      final disliked = ref.watch(dislikedTracksProvider);
+      return l10n.libraryCountDislikes(
+        fmtNum(disliked.length),
+        disliked.length,
+      );
     }
 
     switch (_category) {
@@ -465,15 +468,5 @@ extension _LibraryEntriesHelper on _LibraryScreenState {
       }
     }
     return _applySort(map.values.toList(), (a) => a.name);
-  }
-
-  String _formatTs(Duration d) {
-    final h = d.inHours;
-    final m = d.inMinutes.remainder(60);
-    final s = d.inSeconds.remainder(60);
-    if (h > 0) {
-      return '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-    }
-    return '$m:${s.toString().padLeft(2, '0')}';
   }
 }

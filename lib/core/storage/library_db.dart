@@ -134,6 +134,7 @@ abstract class _LibraryDbCore {
     title: r.title,
     artist: r.artist,
     album: r.album,
+    albumId: r.feedUrl,
     source: MediaSource.podcast,
     externalUrl: r.externalUrl,
     artworkUrl: r.artworkUrl,

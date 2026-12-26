@@ -10283,9 +10283,25 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_pod_ep_feed_pub',
     'CREATE INDEX idx_pod_ep_feed_pub ON podcast_episodes (feed_url, published_at_ms)',
   );
+  late final Index idxResumePositionsUpdated = Index(
+    'idx_resume_positions_updated',
+    'CREATE INDEX idx_resume_positions_updated ON resume_positions (updated_at)',
+  );
   late final Index idxBookmarksTrack = Index(
     'idx_bookmarks_track',
     'CREATE INDEX idx_bookmarks_track ON bookmarks (track_id)',
+  );
+  late final Index idxDownloadsDownloadedAt = Index(
+    'idx_downloads_downloaded_at',
+    'CREATE INDEX idx_downloads_downloaded_at ON downloads (downloaded_at)',
+  );
+  late final Index idxDownloadsKind = Index(
+    'idx_downloads_kind',
+    'CREATE INDEX idx_downloads_kind ON downloads (kind)',
+  );
+  late final Index idxEpisodeStatesInbox = Index(
+    'idx_episode_states_inbox',
+    'CREATE INDEX idx_episode_states_inbox ON episode_states (inbox_state)',
   );
   late final Index idxAdSegmentsEpisode = Index(
     'idx_ad_segments_episode',
@@ -10323,7 +10339,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxTracksAlbum,
     idxTracksKindTitle,
     idxPodEpFeedPub,
+    idxResumePositionsUpdated,
     idxBookmarksTrack,
+    idxDownloadsDownloadedAt,
+    idxDownloadsKind,
+    idxEpisodeStatesInbox,
     idxAdSegmentsEpisode,
     idxAdExamplesFeed,
   ];

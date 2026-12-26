@@ -34,14 +34,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       final db = ref.read(libraryDbProvider);
       await db.clearAll();
+      if (!mounted) return;
       await ref.read(libraryRepositoryProvider).warmSync();
+      if (!mounted) return;
       ref.invalidate(homeFeedProvider);
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10nOf(context).settingsLibraryCacheSynced)),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10nOf(context).settingsLibraryCacheSynced)),
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -904,6 +904,7 @@ class _PodcastsSettingsPage extends ConsumerWidget {
                     .read(podcastServiceProvider)
                     .parseOpmlFeedUrls(text);
                 for (final u in urls) {
+                  if (!context.mounted) return;
                   await ref.read(podcastsProvider.notifier).subscribeByUrl(u);
                 }
                 if (context.mounted) {
@@ -1026,23 +1027,25 @@ class _CompanionPluginSettingsPageState
     try {
       final plugin = ref.read(janthinaPluginClientProvider);
       final caps = await ref.refresh(pluginCapabilitiesProvider.future);
+      if (!mounted) return;
       if (caps == null) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(l10nOf(context).settingsPluginNotDetectedToast),
-            ),
-          );
-        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10nOf(context).settingsPluginNotDetectedToast),
+          ),
+        );
         return;
       }
       if (caps.features.podcastSync) {
         await plugin.syncPodcasts();
+        if (!mounted) return;
         await ref.read(podcastsProvider.notifier).reloadFromDb();
+        if (!mounted) return;
         ref.invalidate(podcastInboxProvider);
       }
       if (caps.features.preferencesSync) {
         final merged = await plugin.syncPreferences(ref.read(settingsProvider));
+        if (!mounted) return;
         if (merged != null) {
           ref.read(settingsProvider.notifier).applySynced(merged);
         }

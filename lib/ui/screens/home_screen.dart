@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -19,6 +18,7 @@ import '../theme/app_theme.dart';
 import '../widgets/account_sheet.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/detail_shared_widgets.dart';
 import '../widgets/external_links.dart';
 import '../widgets/media_context_menu.dart';
 import '../widgets/podcast_episode_tile.dart';
@@ -623,114 +623,128 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     if (activeFilter == _HomeFilter.podcasts) {
       final sortedShows = _sortShowsByRecentEpisode(podcasts, inboxEpisodes);
-      return SliverList(
-        delegate: SliverChildListDelegate([
-          if (sortedShows.isNotEmpty) ...[
-            _SectionTitle(l10n.homeYourShows),
-            _PodcastShowsCarousel(
-              shows: sortedShows,
-              inboxEpisodes: inboxEpisodes,
+      final epStates = inboxEpisodes.isEmpty
+          ? const <String, EpisodeStateRecord>{}
+          : (ref.watch(episodeStatesProvider).value ??
+                const <String, EpisodeStateRecord>{});
+      return SliverMainAxisGroup(
+        slivers: [
+          if (sortedShows.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _SectionTitle(l10n.homeYourShows),
+                  _PodcastShowsCarousel(
+                    shows: sortedShows,
+                    inboxEpisodes: inboxEpisodes,
+                  ),
+                ],
+              ),
             ),
-          ],
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 12, 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.homePodcastInbox,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 20, 12, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.homePodcastInbox,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
                     ),
                   ),
-                ),
-                if (inboxEpisodes.isNotEmpty)
-                  Builder(
-                    builder: (context) {
-                      final adSkip = ref.read(adSkipServiceProvider);
-                      if (adSkip == null) return const SizedBox.shrink();
-                      return ValueListenableBuilder<bool>(
-                        valueListenable: adSkip.sweepRunningNotifier,
-                        builder: (context, running, _) {
-                          return FilledButton.tonalIcon(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                              tapTargetSize: MaterialTapTargetSize.padded,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
+                  if (inboxEpisodes.isNotEmpty)
+                    Builder(
+                      builder: (context) {
+                        final adSkip = ref.read(adSkipServiceProvider);
+                        if (adSkip == null) return const SizedBox.shrink();
+                        return ValueListenableBuilder<bool>(
+                          valueListenable: adSkip.sweepRunningNotifier,
+                          builder: (context, running, _) {
+                            return FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                tapTargetSize: MaterialTapTargetSize.padded,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
                               ),
-                            ),
-                            onPressed: running
-                                ? null
-                                : () {
-                                    unawaited(
-                                      adSkip.runChargingSweep(
-                                        ignoreCharging: true,
+                              onPressed: running
+                                  ? null
+                                  : () {
+                                      unawaited(
+                                        adSkip.runChargingSweep(
+                                          ignoreCharging: true,
+                                        ),
+                                      );
+                                      showAppToast(
+                                        context,
+                                        ref,
+                                        l10n.homeDownloadingAnalyzingInbox,
+                                      );
+                                    },
+                              icon: running
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
                                       ),
-                                    );
-                                    showAppToast(
-                                      context,
-                                      ref,
-                                      l10n.homeDownloadingAnalyzingInbox,
-                                    );
-                                  },
-                            icon: running
-                                ? const SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
+                                    )
+                                  : const Icon(
+                                      Icons.download_for_offline_rounded,
+                                      size: 16,
                                     ),
-                                  )
-                                : const Icon(
-                                    Icons.download_for_offline_rounded,
-                                    size: 16,
-                                  ),
-                            label: Text(
-                              running
-                                  ? l10n.homeAnalyzingButton
-                                  : l10n.homeDownloadAnalyzeButton,
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  ),
-              ],
+                              label: Text(
+                                running
+                                    ? l10n.homeAnalyzingButton
+                                    : l10n.homeDownloadAnalyzeButton,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                ],
+              ),
             ),
           ),
           if (inboxEpisodes.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              child: Text(
-                podcasts.isEmpty
-                    ? l10n.homeSubscribeInSearchHint
-                    : l10n.homeInboxEmpty,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                child: Text(
+                  podcasts.isEmpty
+                      ? l10n.homeSubscribeInSearchHint
+                      : l10n.homeInboxEmpty,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             )
           else
-            for (var i = 0; i < inboxEpisodes.length; i++)
-              PodcastEpisodeTile(
-                keyPrefix: 'home_pod_$i',
-                episode: inboxEpisodes[i],
-                isPlayed:
-                    (ref.watch(episodeStatesProvider).value ??
-                            const <
-                              String,
-                              EpisodeStateRecord
-                            >{})[inboxEpisodes[i].id]
-                        ?.played ??
-                    false,
-              ),
-          const SizedBox(height: 160),
-        ]),
+            SliverList.builder(
+              itemCount: inboxEpisodes.length,
+              itemBuilder: (context, i) {
+                final ep = inboxEpisodes[i];
+                return PodcastEpisodeTile(
+                  keyPrefix: 'home_pod_$i',
+                  episode: ep,
+                  isPlayed: epStates[ep.id]?.played ?? false,
+                );
+              },
+            ),
+          const SliverToBoxAdapter(
+            child: SizedBox(height: AppSpacing.playerBottomClearance),
+          ),
+        ],
       );
     }
 
@@ -1203,48 +1217,59 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
-    return SliverList(
-      delegate: SliverChildListDelegate([
-        if (_filter == _HomeFilter.all) _continueListening(),
-        if (musicTab) ..._musicControls(context, offline: true),
-        if (showMusic && musicTracks.isNotEmpty) ...[
-          _SectionTitle(l10n.homeDownloadedMusic),
-          _TrackPagerGrid(tracks: musicTracks),
-        ],
-        if (showMusic && downloadedAlbums.isNotEmpty) ...[
-          _SectionTitle(l10n.homeDownloadedAlbums),
-          _SquareAlbumCarousel(albums: downloadedAlbums),
-        ],
-        if (showBooks && downloadedBooks.isNotEmpty) ...[
-          _SectionTitle(l10n.homeDownloadedBooks),
-          _BookRectCarousel(books: downloadedBooks),
-        ],
-        if (showPodcasts && podcasts.isNotEmpty) ...[
-          _SectionTitle(l10n.homeYourShows),
-          _PodcastShowsCarousel(
-            shows: podcasts,
-            inboxEpisodes: downloadedEpisodes,
+    final showDownloadedEpisodes =
+        showPodcasts && downloadedEpisodes.isNotEmpty;
+    final epStates = showDownloadedEpisodes
+        ? (ref.watch(episodeStatesProvider).value ??
+              const <String, EpisodeStateRecord>{})
+        : const <String, EpisodeStateRecord>{};
+
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverList(
+          delegate: SliverChildListDelegate([
+            if (_filter == _HomeFilter.all) _continueListening(),
+            if (musicTab) ..._musicControls(context, offline: true),
+            if (showMusic && musicTracks.isNotEmpty) ...[
+              _SectionTitle(l10n.homeDownloadedMusic),
+              _TrackPagerGrid(tracks: musicTracks),
+            ],
+            if (showMusic && downloadedAlbums.isNotEmpty) ...[
+              _SectionTitle(l10n.homeDownloadedAlbums),
+              _SquareAlbumCarousel(albums: downloadedAlbums),
+            ],
+            if (showBooks && downloadedBooks.isNotEmpty) ...[
+              _SectionTitle(l10n.homeDownloadedBooks),
+              _BookRectCarousel(books: downloadedBooks),
+            ],
+            if (showPodcasts && podcasts.isNotEmpty) ...[
+              _SectionTitle(l10n.homeYourShows),
+              _PodcastShowsCarousel(
+                shows: podcasts,
+                inboxEpisodes: downloadedEpisodes,
+              ),
+            ],
+            if (showDownloadedEpisodes)
+              _SectionTitle(l10n.homeDownloadedEpisodes),
+          ]),
+        ),
+        if (showDownloadedEpisodes)
+          SliverList.builder(
+            itemCount: downloadedEpisodes.length,
+            itemBuilder: (context, i) {
+              final ep = downloadedEpisodes[i];
+              return PodcastEpisodeTile(
+                keyPrefix: 'home_dl_pod_$i',
+                episode: ep,
+                isPlayed: epStates[ep.id]?.played ?? false,
+                isDownloaded: true,
+              );
+            },
           ),
-        ],
-        if (showPodcasts && downloadedEpisodes.isNotEmpty) ...[
-          _SectionTitle(l10n.homeDownloadedEpisodes),
-          for (var i = 0; i < downloadedEpisodes.length; i++)
-            PodcastEpisodeTile(
-              keyPrefix: 'home_dl_pod_$i',
-              episode: downloadedEpisodes[i],
-              isPlayed:
-                  (ref.watch(episodeStatesProvider).value ??
-                          const <
-                            String,
-                            EpisodeStateRecord
-                          >{})[downloadedEpisodes[i].id]
-                      ?.played ??
-                  false,
-              isDownloaded: true,
-            ),
-        ],
-        const SizedBox(height: 160),
-      ]),
+        const SliverToBoxAdapter(
+          child: SizedBox(height: AppSpacing.playerBottomClearance),
+        ),
+      ],
     );
   }
 

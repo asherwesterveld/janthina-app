@@ -116,25 +116,111 @@ class NewReleaseItem {
   );
 }
 
+class _TtlCacheEntry<V> {
+  const _TtlCacheEntry(this.value, this.storedAt);
+
+  final V value;
+  final DateTime storedAt;
+}
+
+class _TtlCache<V> {
+  _TtlCache({required this.ttl, required this.maxEntries, required this.now});
+
+  final Duration ttl;
+  final int maxEntries;
+  final DateTime Function() now;
+  final Map<String, _TtlCacheEntry<V>> _entries = {};
+
+  V? get(String key) {
+    final entry = _entries[key];
+    if (entry == null) return null;
+    if (now().difference(entry.storedAt) >= ttl) {
+      _entries.remove(key);
+      return null;
+    }
+    // Refresh insertion order for LRU eviction.
+    _entries.remove(key);
+    _entries[key] = entry;
+    return entry.value;
+  }
+
+  void set(String key, V value) {
+    if (maxEntries <= 0) return;
+    _entries.remove(key);
+    final current = now();
+    _entries.removeWhere((_, e) => current.difference(e.storedAt) >= ttl);
+    while (_entries.length >= maxEntries) {
+      _entries.remove(_entries.keys.first);
+    }
+    _entries[key] = _TtlCacheEntry<V>(value, current);
+  }
+
+  void clear() => _entries.clear();
+}
+
 class DiscoveryService {
-  DiscoveryService({Dio? dio, bool Function()? isEnabled})
-    : _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              connectTimeout: const Duration(seconds: 6),
-              receiveTimeout: const Duration(seconds: 8),
-            ),
-          ),
-      _isEnabled = isEnabled ?? _alwaysEnabled;
+  DiscoveryService({
+    Dio? dio,
+    bool Function()? isEnabled,
+    Duration cacheTtl = const Duration(minutes: 10),
+    int maxCacheEntries = 64,
+    DateTime Function()? now,
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 6),
+               receiveTimeout: const Duration(seconds: 8),
+             ),
+           ),
+       _isEnabled = isEnabled ?? _alwaysEnabled {
+    final clock = now ?? DateTime.now;
+    _searchCache = _TtlCache<Object>(
+      ttl: cacheTtl,
+      maxEntries: maxCacheEntries,
+      now: clock,
+    );
+    _artistAlbumsCache = _TtlCache<List<AlbumItem>>(
+      ttl: cacheTtl,
+      maxEntries: maxCacheEntries,
+      now: clock,
+    );
+    _audiobooksCache = _TtlCache<List<AlbumItem>>(
+      ttl: cacheTtl,
+      maxEntries: maxCacheEntries,
+      now: clock,
+    );
+    _concertsCache = _TtlCache<List<ConcertEvent>>(
+      ttl: cacheTtl,
+      maxEntries: maxCacheEntries,
+      now: clock,
+    );
+  }
 
   static bool _alwaysEnabled() => true;
 
   final Dio _dio;
   final bool Function() _isEnabled;
+  late final _TtlCache<Object> _searchCache;
+  late final _TtlCache<List<AlbumItem>> _artistAlbumsCache;
+  late final _TtlCache<List<AlbumItem>> _audiobooksCache;
+  late final _TtlCache<List<ConcertEvent>> _concertsCache;
+
+  void clearCache() {
+    _searchCache.clear();
+    _artistAlbumsCache.clear();
+    _audiobooksCache.clear();
+    _concertsCache.clear();
+  }
+
+  bool _ensureEnabled() {
+    if (_isEnabled()) return true;
+    clearCache();
+    return false;
+  }
 
   Future<DiscoveryBundle> searchAll(String query) async {
-    if (!_isEnabled()) return const DiscoveryBundle();
+    if (!_ensureEnabled()) return const DiscoveryBundle();
     final q = query.trim();
     if (q.isEmpty) return const DiscoveryBundle();
     final (tracks, albums, artists, audiobooks) = await (
@@ -152,14 +238,32 @@ class DiscoveryService {
   }
 
   Future<List<DiscoveryTrack>> searchTracks(String query) async {
-    if (!_isEnabled()) return [];
-    if (query.trim().isEmpty) return [];
-    final deezer = await _searchDeezerTracks(query.trim());
-    if (deezer.isNotEmpty) return deezer;
-    return _searchItunesTracks(query.trim());
+    if (!_ensureEnabled()) return [];
+    final q = query.trim();
+    if (q.isEmpty) return [];
+    final cacheKey = 'tracks:${q.toLowerCase()}';
+    final cached = _searchCache.get(cacheKey);
+    if (cached is List<DiscoveryTrack>) return cached;
+    final deezer = await _searchDeezerTracks(q);
+    if (deezer.$1) {
+      if (deezer.$2.isNotEmpty) {
+        _searchCache.set(cacheKey, deezer.$2);
+        return deezer.$2;
+      }
+      final itunes = await _searchItunesTracks(q);
+      if (itunes.$1) {
+        _searchCache.set(cacheKey, itunes.$2);
+      }
+      return itunes.$2;
+    }
+    final itunes = await _searchItunesTracks(q);
+    if (itunes.$1) {
+      _searchCache.set(cacheKey, itunes.$2);
+    }
+    return itunes.$2;
   }
 
-  Future<List<DiscoveryTrack>> _searchDeezerTracks(String query) async {
+  Future<(bool, List<DiscoveryTrack>)> _searchDeezerTracks(String query) async {
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         'https://api.deezer.com/search',
@@ -191,17 +295,17 @@ class DiscoveryService {
           ),
         );
       }
-      return out;
+      return (true, out);
     } catch (e) {
       AppLogger.instance.log(
         'Discovery Deezer track search failed: $e',
         level: 'D',
       );
-      return [];
+      return (false, const <DiscoveryTrack>[]);
     }
   }
 
-  Future<List<DiscoveryTrack>> _searchItunesTracks(String query) async {
+  Future<(bool, List<DiscoveryTrack>)> _searchItunesTracks(String query) async {
     try {
       final res = await _dio.get<String>(
         'https://itunes.apple.com/search',
@@ -214,7 +318,7 @@ class DiscoveryService {
         options: Options(responseType: ResponseType.plain),
       );
       final raw = res.data;
-      if (raw == null || raw.isEmpty) return [];
+      if (raw == null || raw.isEmpty) return (true, const <DiscoveryTrack>[]);
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       final list = (decoded['results'] as List<dynamic>?) ?? [];
       final out = <DiscoveryTrack>[];
@@ -237,25 +341,30 @@ class DiscoveryService {
           ),
         );
       }
-      return out;
+      return (true, out);
     } catch (e) {
       AppLogger.instance.log(
         'Discovery iTunes track search failed: $e',
         level: 'D',
       );
-      return [];
+      return (false, const <DiscoveryTrack>[]);
     }
   }
 
   Future<List<AlbumItem>> searchAlbums(String query) async {
-    if (!_isEnabled()) return [];
+    if (!_ensureEnabled()) return [];
+    final q = query.trim();
+    if (q.isEmpty) return [];
+    final cacheKey = 'albums:${q.toLowerCase()}';
+    final cached = _searchCache.get(cacheKey);
+    if (cached is List<AlbumItem>) return cached;
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         'https://api.deezer.com/search/album',
-        queryParameters: {'q': query, 'limit': 15},
+        queryParameters: {'q': q, 'limit': 15},
       );
       final list = (res.data?['data'] as List<dynamic>?) ?? [];
-      return list.map((raw) {
+      final out = list.map((raw) {
         final m = raw as Map<String, dynamic>;
         final artistMap = m['artist'] as Map<String, dynamic>?;
         final dzArtistId = artistMap?['id'];
@@ -271,6 +380,8 @@ class DiscoveryService {
               (m['cover_medium'] as String?),
         );
       }).toList();
+      _searchCache.set(cacheKey, out);
+      return out;
     } catch (e) {
       AppLogger.instance.log(
         'Discovery Deezer album search failed: $e',
@@ -281,14 +392,19 @@ class DiscoveryService {
   }
 
   Future<List<ArtistItem>> searchArtists(String query) async {
-    if (!_isEnabled()) return [];
+    if (!_ensureEnabled()) return [];
+    final q = query.trim();
+    if (q.isEmpty) return [];
+    final cacheKey = 'artists:${q.toLowerCase()}';
+    final cached = _searchCache.get(cacheKey);
+    if (cached is List<ArtistItem>) return cached;
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         'https://api.deezer.com/search/artist',
-        queryParameters: {'q': query, 'limit': 12},
+        queryParameters: {'q': q, 'limit': 12},
       );
       final list = (res.data?['data'] as List<dynamic>?) ?? [];
-      return list.map((raw) {
+      final out = list.map((raw) {
         final m = raw as Map<String, dynamic>;
         return ArtistItem(
           id: 'unowned_artist:${m['id']}',
@@ -300,6 +416,8 @@ class DiscoveryService {
               (m['picture_medium'] as String?),
         );
       }).toList();
+      _searchCache.set(cacheKey, out);
+      return out;
     } catch (e) {
       AppLogger.instance.log(
         'Discovery Deezer artist search failed: $e',
@@ -325,12 +443,17 @@ class DiscoveryService {
   }
 
   Future<List<AlbumItem>> searchAudiobooks(String query) async {
-    if (!_isEnabled()) return [];
+    if (!_ensureEnabled()) return [];
+    final q = query.trim();
+    if (q.isEmpty) return [];
+    final cacheKey = 'audiobooks:${q.toLowerCase()}';
+    final cached = _searchCache.get(cacheKey);
+    if (cached is List<AlbumItem>) return cached;
     try {
       final res = await _dio.get<String>(
         'https://itunes.apple.com/search',
         queryParameters: {
-          'term': query,
+          'term': q,
           'media': 'audiobook',
           'entity': 'audiobook',
           'limit': 12,
@@ -341,7 +464,7 @@ class DiscoveryService {
       if (raw == null || raw.isEmpty) return [];
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       final list = (decoded['results'] as List<dynamic>?) ?? [];
-      return list.map((e) {
+      final out = list.map((e) {
         final m = e as Map<String, dynamic>;
         final art = (m['artworkUrl100'] as String?)?.replaceAll(
           '100x100',
@@ -358,6 +481,8 @@ class DiscoveryService {
           overview: desc.isEmpty ? null : desc,
         );
       }).toList();
+      _searchCache.set(cacheKey, out);
+      return out;
     } catch (e) {
       AppLogger.instance.log(
         'Discovery iTunes audiobook search failed: $e',
@@ -391,6 +516,11 @@ class DiscoveryService {
     String artistName, {
     String? unownedArtistId,
   }) async {
+    if (!_ensureEnabled()) return [];
+    final cacheKey =
+        '${artistName.trim().toLowerCase()}|${unownedArtistId ?? ''}';
+    final cached = _artistAlbumsCache.get(cacheKey);
+    if (cached != null) return cached;
     final dzId = await _resolveDeezerArtistId(
       artistName,
       unownedArtistId: unownedArtistId,
@@ -431,6 +561,7 @@ class DiscoveryService {
         );
       }
       out.sort((a, b) => (b.year ?? 0).compareTo(a.year ?? 0));
+      _artistAlbumsCache.set(cacheKey, out);
       return out;
     } catch (e) {
       AppLogger.instance.log(
@@ -706,7 +837,11 @@ class DiscoveryService {
   }
 
   Future<List<AlbumItem>> searchAudiobooksForAuthor(String authorName) async {
-    if (!_isEnabled()) return [];
+    if (!_ensureEnabled()) return [];
+    final cacheKey = authorName.trim().toLowerCase();
+    if (cacheKey.isEmpty) return const [];
+    final cached = _audiobooksCache.get(cacheKey);
+    if (cached != null) return cached;
     String norm(String s) =>
         s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
     final targetNorm = norm(authorName);
@@ -792,8 +927,9 @@ class DiscoveryService {
 
     try {
       final firstPass = await query(attribute: 'authorTerm');
-      if (firstPass.isNotEmpty) return firstPass;
-      return await query();
+      final result = firstPass.isNotEmpty ? firstPass : await query();
+      _audiobooksCache.set(cacheKey, result);
+      return result;
     } catch (e) {
       AppLogger.instance.log(
         'Discovery searchAudiobooksForAuthor failed ($authorName): $e',
@@ -804,9 +940,12 @@ class DiscoveryService {
   }
 
   Future<List<ConcertEvent>> fetchUpcomingConcerts(String artistName) async {
-    if (!_isEnabled()) return [];
+    if (!_ensureEnabled()) return [];
     final trimmed = artistName.trim();
     if (trimmed.isEmpty) return const [];
+    final cacheKey = trimmed.toLowerCase();
+    final cached = _concertsCache.get(cacheKey);
+    if (cached != null) return cached;
     try {
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
@@ -863,7 +1002,9 @@ class DiscoveryService {
       }
 
       out.sort((a, b) => a.date.compareTo(b.date));
-      return out.take(10).toList();
+      final result = out.take(10).toList();
+      _concertsCache.set(cacheKey, result);
+      return result;
     } catch (e) {
       AppLogger.instance.log(
         'Discovery fetchUpcomingConcerts failed ($artistName): $e',

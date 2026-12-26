@@ -49,8 +49,8 @@ internal object CastQueueMapper {
             if (!album.isNullOrEmpty()) {
                 putString(MediaMetadata.KEY_ALBUM_TITLE, album)
             }
-            if (!artworkUrl.isNullOrEmpty()) {
-                addImage(WebImage(Uri.parse(artworkUrl)))
+            parseHttpArtworkUri(artworkUrl)?.let { artUri ->
+                addImage(WebImage(artUri))
             }
         }
         val custom = JSONObject().apply {
@@ -59,14 +59,7 @@ internal object CastQueueMapper {
             if (!artistId.isNullOrEmpty()) put("artistId", artistId)
             if (!kind.isNullOrEmpty()) put("kind", kind)
         }
-        val lowerUrl = url.lowercase()
-        val contentType: String? = when {
-            lowerUrl.contains(".mp3") -> "audio/mpeg"
-            lowerUrl.contains(".m4a") || lowerUrl.contains(".m4b") || lowerUrl.contains(".mp4") -> "audio/mp4"
-            lowerUrl.contains(".ogg") || lowerUrl.contains(".opus") -> "audio/ogg"
-            lowerUrl.contains(".flac") -> "audio/flac"
-            else -> null
-        }
+        val contentType = resolveAudioMimeType(url)
         val builder = MediaInfo.Builder(url)
             .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
             .setMetadata(meta)
@@ -140,5 +133,36 @@ internal object CastQueueMapper {
             "durationMs" to durMs.coerceAtLeast(0L),
             "currentTrackId" to currentTrackId
         )
+    }
+
+    private fun parseHttpArtworkUri(artworkUrl: String?): Uri? {
+        if (artworkUrl.isNullOrBlank()) return null
+        return try {
+            val uri = Uri.parse(artworkUrl)
+            val scheme = uri.scheme?.lowercase()
+            if ((scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()) {
+                uri
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun resolveAudioMimeType(url: String): String? {
+        if (url.isEmpty()) return null
+        val path = try {
+            Uri.parse(url).path?.lowercase()
+        } catch (_: Throwable) {
+            null
+        } ?: url.substringBefore('?').substringBefore('#').lowercase()
+        return when {
+            path.endsWith(".mp3") -> "audio/mpeg"
+            path.endsWith(".m4a") || path.endsWith(".m4b") || path.endsWith(".mp4") -> "audio/mp4"
+            path.endsWith(".ogg") || path.endsWith(".opus") -> "audio/ogg"
+            path.endsWith(".flac") -> "audio/flac"
+            else -> null
+        }
     }
 }

@@ -2900,4 +2900,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String mediaTitleByCreator(String title, String creator) {
     return '$title by $creator';
   }
+
+  @override
+  String get playlistLikedMusicTitle => 'Liked Music';
+
+  @override
+  String get actionOpenAppError => 'Unable to open link';
+
+  @override
+  String libraryCancelRequestPrompt(String title) {
+    return 'Cancel request for \"$title\"?';
+  }
 }

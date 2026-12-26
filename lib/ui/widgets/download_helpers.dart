@@ -95,3 +95,192 @@ Future<void> handleTrackDownloadTap(
     ),
   );
 }
+
+/// Reusable 3-state download/progress/cancel icon button for a single track.
+class DownloadActionButton extends ConsumerWidget {
+  const DownloadActionButton({
+    super.key,
+    required this.track,
+    this.accentColor,
+    this.idleColor,
+    this.constraints,
+    this.padding,
+    this.showAdBadge = false,
+    this.showActivePill = true,
+  });
+
+  final AudioTrack track;
+  final Color? accentColor;
+  final Color? idleColor;
+  final BoxConstraints? constraints;
+  final EdgeInsetsGeometry? padding;
+  final bool showAdBadge;
+  final bool showActivePill;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = l10nOf(context);
+    final scheme = Theme.of(context).colorScheme;
+    final item = ref.watch(downloadsProvider.select((s) => s.items[track.id]));
+    final dlProgress = ref.watch(
+      downloadProgressProvider.select((m) => m[track.id]),
+    );
+    final adCount = showAdBadge
+        ? ref.watch(
+            adAnalyzedEpisodesProvider.select((a) => a.value?[track.id]),
+          )
+        : null;
+
+    final isDownloaded = item != null;
+    final isSmart = item?.isSmart ?? false;
+    final isAdAnalyzed = showAdBadge && adCount != null;
+    final effectiveAccent = accentColor ?? scheme.primary;
+    final hasAds = showAdBadge && (adCount ?? 0) > 0;
+
+    final Color? iconColor;
+    if (!isDownloaded) {
+      iconColor = idleColor;
+    } else if (hasAds) {
+      iconColor = AppTheme.statusAdSkip;
+    } else if (accentColor != null) {
+      iconColor = isSmart ? accentColor!.withValues(alpha: 0.78) : accentColor;
+    } else {
+      iconColor = downloadIconColorFor(
+        context,
+        isDownloaded: true,
+        isSmart: isSmart,
+        isAdAnalyzed: isAdAnalyzed,
+      );
+    }
+
+    final pillColor = hasAds ? AppTheme.statusAdSkip : effectiveAccent;
+
+    return IconButton(
+      constraints: constraints,
+      padding: padding,
+      icon: dlProgress != null
+          ? Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    value: dlProgress,
+                    strokeWidth: 2,
+                    color: accentColor,
+                  ),
+                ),
+                Icon(Icons.close_rounded, size: 12, color: accentColor),
+              ],
+            )
+          : Icon(
+              downloadIconFor(
+                isDownloaded: isDownloaded,
+                isSmart: isSmart,
+                isAdAnalyzed: isAdAnalyzed,
+              ),
+              color: iconColor,
+            ),
+      style: (showActivePill && isDownloaded)
+          ? IconButton.styleFrom(
+              backgroundColor: pillColor.withValues(alpha: 0.18),
+            )
+          : null,
+      tooltip: downloadTooltipFor(
+        isDownloaded: isDownloaded,
+        isSmart: isSmart,
+        isDownloading: dlProgress != null,
+        l10n: l10n,
+      ),
+      onPressed: () {
+        unawaited(handleTrackDownloadTap(context, ref, track));
+      },
+    );
+  }
+}
+
+/// Reusable collection download/progress/cancel icon button for albums,
+/// playlists, and multi-file audiobooks.
+class CollectionDownloadButton extends ConsumerWidget {
+  const CollectionDownloadButton({
+    super.key,
+    required this.tracks,
+    required this.downloadTooltip,
+    required this.downloadingToastMessage,
+    this.downloadedTooltip,
+  });
+
+  final List<AudioTrack> tracks;
+  final String downloadTooltip;
+  final String downloadingToastMessage;
+  final String? downloadedTooltip;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (tracks.isEmpty) return const SizedBox.shrink();
+    final l10n = l10nOf(context);
+    final scheme = Theme.of(context).colorScheme;
+    final allDownloaded = ref.watch(
+      downloadsProvider.select(
+        (s) => tracks.every((t) => s.isDownloaded(t.id)),
+      ),
+    );
+    final anyDownloading = ref.watch(
+      downloadProgressProvider.select(
+        (m) => tracks.any((t) => m.containsKey(t.id)),
+      ),
+    );
+
+    return IconButton(
+      icon: anyDownloading
+          ? const Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                Icon(Icons.close_rounded, size: 12),
+              ],
+            )
+          : Icon(
+              allDownloaded
+                  ? Icons.download_done_rounded
+                  : Icons.download_for_offline_outlined,
+              color: allDownloaded ? scheme.primary : null,
+            ),
+      style: allDownloaded
+          ? IconButton.styleFrom(
+              backgroundColor: scheme.primary.withValues(alpha: 0.18),
+            )
+          : null,
+      tooltip: anyDownloading
+          ? l10n.downloadCancelTooltip
+          : (allDownloaded
+                ? (downloadedTooltip ?? l10n.downloadedLabel)
+                : downloadTooltip),
+      onPressed: allDownloaded
+          ? null
+          : anyDownloading
+          ? () {
+              unawaited(
+                ref
+                    .read(downloadManagerProvider)
+                    .cancelDownloads(tracks.map((t) => t.id)),
+              );
+              showAppToast(context, ref, l10n.downloadCancelledToast);
+            }
+          : () {
+              final cap = ref.read(settingsProvider).smartDownloadCapMb;
+              unawaited(
+                ref
+                    .read(downloadManagerProvider)
+                    .downloadTracks(tracks, maxCapMb: cap),
+              );
+              showAppToast(context, ref, downloadingToastMessage);
+            },
+    );
+  }
+}

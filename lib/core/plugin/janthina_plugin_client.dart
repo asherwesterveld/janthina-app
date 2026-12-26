@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 
 import '../api/jellyfin_client.dart';
 import '../logging/app_logger.dart';
@@ -227,7 +226,10 @@ class JanthinaPluginClient {
   Future<PluginCapabilities?> detectCapabilities() async {
     final url = _baseUrl;
     if (!jellyfin.isAuthenticated || url == null) {
-      debugPrint('Janthina plugin detect skipped: not authenticated');
+      AppLogger.instance.log(
+        'Janthina plugin detect skipped: not authenticated',
+        level: 'D',
+      );
       return null;
     }
     try {
@@ -240,23 +242,29 @@ class JanthinaPluginClient {
           ? null
           : _jsonVal<String>(data, 'pluginName', 'PluginName');
       if (data == null || pluginName != 'Janthina') {
-        debugPrint(
+        AppLogger.instance.log(
           'Janthina plugin detect unexpected payload from $url/Janthina/capabilities: $data',
+          level: 'D',
         );
         return null;
       }
       final caps = PluginCapabilities.fromJson(data);
-      debugPrint(
+      AppLogger.instance.log(
         'Janthina plugin detected: v${caps.version} (${caps.features.activeLabels.join(', ')})',
+        level: 'I',
       );
       return caps;
     } on DioException catch (e) {
-      debugPrint(
+      AppLogger.instance.log(
         'Janthina plugin detect failed (${e.response?.statusCode ?? e.type}): ${e.message}',
+        level: 'D',
       );
       return null;
     } catch (e) {
-      debugPrint('Janthina plugin detect parse error: $e');
+      AppLogger.instance.log(
+        'Janthina plugin detect parse error: $e',
+        level: 'W',
+      );
       return null;
     }
   }
@@ -454,12 +462,16 @@ class JanthinaPluginClient {
         version == cursorVersion ? serverTime : 0,
       );
       await storage.setLastPodcastSyncMs(serverTime);
-      debugPrint(
+      AppLogger.instance.log(
         'Janthina plugin podcast sync complete (${remoteSubs.length} subs, ${remoteStates.length} states)',
+        level: 'I',
       );
       return true;
     } catch (e) {
-      debugPrint('Janthina plugin podcast sync error: $e');
+      AppLogger.instance.log(
+        'Janthina plugin podcast sync error: $e',
+        level: 'W',
+      );
       return false;
     }
   }
@@ -506,7 +518,10 @@ class JanthinaPluginClient {
       );
       return null;
     } catch (e) {
-      debugPrint('Janthina plugin preferences sync error: $e');
+      AppLogger.instance.log(
+        'Janthina plugin preferences sync error: $e',
+        level: 'W',
+      );
       return null;
     }
   }

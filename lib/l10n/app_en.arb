@@ -3640,5 +3640,20 @@
       "title": { "type": "String" },
       "creator": { "type": "String" }
     }
+  },
+  "playlistLikedMusicTitle": "Liked Music",
+  "@playlistLikedMusicTitle": {
+    "description": "Title for the Liked Music favorites playlist"
+  },
+  "actionOpenAppError": "Unable to open link",
+  "@actionOpenAppError": {
+    "description": "Error shown when opening an external link fails"
+  },
+  "libraryCancelRequestPrompt": "Cancel request for \"{title}\"?",
+  "@libraryCancelRequestPrompt": {
+    "description": "Confirmation prompt before cancelling a pending media request",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
   }
 }

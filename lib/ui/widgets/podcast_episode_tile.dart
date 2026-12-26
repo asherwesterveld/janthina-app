@@ -7,8 +7,9 @@ import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
-import 'download_helpers.dart';
 import 'artwork_image.dart';
+import 'detail_shared_widgets.dart';
+import 'download_helpers.dart';
 import 'inline_undo_row.dart';
 import 'media_context_menu.dart';
 
@@ -54,36 +55,16 @@ class PodcastEpisodeTile extends ConsumerWidget {
               ? (effectivePos.inMilliseconds / episode.duration.inMilliseconds)
                     .clamp(0.0, 1.0)
               : 0.0);
-    final progressColor =
-        ThemeData.estimateBrightnessForColor(scheme.primary) == Brightness.dark
-        ? AppTheme.mediaOverlayFg
-        : scheme.primary;
 
     return SwipeWithInlineUndo(
       key: ValueKey('${keyPrefix}_${episode.id}'),
       undoLabel: l10n.tileRemovedFromInbox,
       swipeLeftIcon: Icons.inbox_outlined,
-      rightBackground: Container(
+      rightBackground: SwipeActionBackground(
+        icon: Icons.check_circle_outline_rounded,
+        label: isPlayed ? l10n.tileUnplayed : l10n.tilePlayed,
+        color: AppTheme.statusSuccess,
         alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.only(left: 16),
-        color: AppTheme.statusSuccess.withValues(alpha: 0.22),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.check_circle_outline_rounded,
-              color: AppTheme.statusSuccess,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              isPlayed ? l10n.tileUnplayed : l10n.tilePlayed,
-              style: const TextStyle(
-                color: AppTheme.statusSuccess,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
       ),
       onSwipeRight: () {
         unawaited(
@@ -109,17 +90,7 @@ class PodcastEpisodeTile extends ConsumerWidget {
                   radius: 0,
                   kind: MediaKind.podcast,
                 ),
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 3.5,
-                    backgroundColor: AppTheme.scrimBlack.withValues(
-                      alpha: 0.65,
-                    ),
-                    valueColor: AlwaysStoppedAnimation<Color>(progressColor),
-                  ),
-                ),
+                ArtworkProgressOverlay(progress: progress),
               ],
             ),
           ),

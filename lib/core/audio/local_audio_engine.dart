@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
-import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../api/stream_resolver.dart';
+import '../logging/app_logger.dart';
 import '../models/media_models.dart';
 import 'playback_engine.dart';
 
@@ -220,8 +220,9 @@ class LocalAudioEngine implements PlaybackEngine {
       );
       final fallbackUrl = resolved.fallbackUrl;
       if (fallbackUrl != null && fallbackUrl != resolved.url) {
-        debugPrint(
+        AppLogger.instance.log(
           'Janthina local primary load failed, trying fallback: $primaryErr',
+          level: 'W',
         );
         try {
           final fallbackSources = [
@@ -298,7 +299,11 @@ class LocalAudioEngine implements PlaybackEngine {
     try {
       await _player.insertAudioSource(index, _buildAudioSource(track));
     } catch (e) {
-      debugPrint('Janthina insertTrack player sync error: $e');
+      AppLogger.instance.log(
+        'Janthina insertTrack player sync error: $e',
+        level: 'W',
+      );
+      rethrow;
     }
   }
 
@@ -307,7 +312,11 @@ class LocalAudioEngine implements PlaybackEngine {
     try {
       await _player.addAudioSource(_buildAudioSource(track));
     } catch (e) {
-      debugPrint('Janthina appendTrack player sync error: $e');
+      AppLogger.instance.log(
+        'Janthina appendTrack player sync error: $e',
+        level: 'W',
+      );
+      rethrow;
     }
   }
 
@@ -316,7 +325,10 @@ class LocalAudioEngine implements PlaybackEngine {
     try {
       await _player.moveAudioSource(oldIndex, newIndex);
     } catch (e) {
-      debugPrint('Janthina moveTrack player sync error: $e');
+      AppLogger.instance.log(
+        'Janthina moveTrack player sync error: $e',
+        level: 'W',
+      );
     }
   }
 
@@ -325,7 +337,10 @@ class LocalAudioEngine implements PlaybackEngine {
     try {
       await _player.removeAudioSourceAt(index);
     } catch (e) {
-      debugPrint('Janthina removeTrackAt player sync error: $e');
+      AppLogger.instance.log(
+        'Janthina removeTrackAt player sync error: $e',
+        level: 'W',
+      );
     }
   }
 
@@ -363,7 +378,7 @@ class LocalAudioEngine implements PlaybackEngine {
         );
       }
     } catch (e) {
-      debugPrint('Janthina queue order sync error: $e');
+      AppLogger.instance.log('Janthina queue order sync error: $e', level: 'W');
     } finally {
       _isLoadingSource = false;
     }

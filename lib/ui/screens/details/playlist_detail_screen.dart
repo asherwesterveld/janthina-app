@@ -11,7 +11,7 @@ import '../../../core/services/offline_mutation_service.dart';
 import '../../../l10n/l10n.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/artwork_image.dart';
-import '../../widgets/edge_safe_dismissible.dart';
+import '../../widgets/detail_shared_widgets.dart';
 import '../../widgets/external_links.dart';
 import '../../widgets/inline_undo_row.dart';
 import '../../widgets/media_track_tile.dart';
@@ -267,15 +267,17 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
       }
     } catch (e) {
       AppLogger.instance.log('Remove playlist entry failed: $e', level: 'W');
-      final message = _navigator.mounted
-          ? l10nOf(_navigator.context).playlistCouldNotRemoveTrack
-          : 'Could not remove track from playlist.';
       if (mounted && _sameSession) {
         setState(() => _writing.remove(id));
         showAppToast(context, ref, l10nOf(context).playlistCouldNotRemoveTrack);
       } else if (_navigator.mounted && identical(_client.session, _session)) {
-        ScaffoldMessenger.maybeOf(_navigator.context)
-            ?.showSnackBar(SnackBar(content: Text(message)));
+        ScaffoldMessenger.maybeOf(_navigator.context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              l10nOf(_navigator.context).playlistCouldNotRemoveTrack,
+            ),
+          ),
+        );
       }
       return;
     }
@@ -362,11 +364,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
       Duration.zero,
       (sum, t) => sum + t.duration,
     );
-    if (total <= Duration.zero) return '';
-    final h = total.inHours;
-    final m = total.inMinutes.remainder(60);
-    if (h > 0) return '${h}h ${m}m';
-    return '${m}m';
+    return formatHumanDuration(total);
   }
 
   @override
@@ -378,15 +376,18 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
     final scheme = Theme.of(context).colorScheme;
 
+    final favorites = widget.isFavorites
+        ? ref.watch(favoritesProvider)
+        : const <AudioTrack>[];
     final rawEntries = widget.isFavorites
         ? [
-            for (var i = 0; i < ref.watch(favoritesProvider).length; i++)
+            for (var i = 0; i < favorites.length; i++)
               (
-                track: ref.watch(favoritesProvider)[i],
-                entryId: ref.watch(favoritesProvider)[i].id,
+                track: favorites[i],
+                entryId: favorites[i].id,
                 originalIndex: i,
-                dateAdded: ref.watch(favoritesProvider)[i].publishedAt,
-                releaseDate: ref.watch(favoritesProvider)[i].publishedAt,
+                dateAdded: favorites[i].publishedAt,
+                releaseDate: favorites[i].publishedAt,
               ),
           ]
         : _entries.where((e) => !_writing.contains(e.entryId)).toList();
@@ -401,21 +402,6 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
     final headerTint =
         artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         scheme.primaryContainer.withValues(alpha: 0.35);
-
-    final allDownloaded =
-        tracks.isNotEmpty &&
-        ref.watch(
-          downloadsProvider.select(
-            (s) => tracks.every((t) => s.isDownloaded(t.id)),
-          ),
-        );
-    final anyDownloading =
-        tracks.isNotEmpty &&
-        ref.watch(
-          downloadProgressProvider.select(
-            (m) => tracks.any((t) => m.containsKey(t.id)),
-          ),
-        );
 
     final runtime = _formatRuntime(tracks);
     final count = isLoading ? (widget.playlist.trackCount ?? 0) : tracks.length;
@@ -473,67 +459,12 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                 ],
               ),
               if (tracks.isNotEmpty)
-                IconButton(
-                  icon: anyDownloading
-                      ? const Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                            Icon(Icons.close_rounded, size: 12),
-                          ],
-                        )
-                      : Icon(
-                          allDownloaded
-                              ? Icons.download_done_rounded
-                              : Icons.download_for_offline_outlined,
-                          color: allDownloaded ? scheme.primary : null,
-                        ),
-                  style: allDownloaded
-                      ? IconButton.styleFrom(
-                          backgroundColor: scheme.primary.withValues(
-                            alpha: 0.18,
-                          ),
-                        )
-                      : null,
-                  tooltip: anyDownloading
-                      ? l10n.downloadCancelTooltip
-                      : (allDownloaded
-                            ? l10n.downloadedLabel
-                            : l10n.downloadPlaylistTooltip),
-                  onPressed: allDownloaded
-                      ? null
-                      : anyDownloading
-                      ? () {
-                          unawaited(
-                            ref
-                                .read(downloadManagerProvider)
-                                .cancelDownloads(tracks.map((t) => t.id)),
-                          );
-                          showAppToast(
-                            context,
-                            ref,
-                            l10n.downloadCancelledToast,
-                          );
-                        }
-                      : () {
-                          final cap = ref
-                              .read(settingsProvider)
-                              .smartDownloadCapMb;
-                          unawaited(
-                            ref
-                                .read(downloadManagerProvider)
-                                .downloadTracks(tracks, maxCapMb: cap),
-                          );
-                          showAppToast(
-                            context,
-                            ref,
-                            l10n.downloadingTracksCount(tracks.length),
-                          );
-                        },
+                CollectionDownloadButton(
+                  tracks: tracks,
+                  downloadTooltip: l10n.downloadPlaylistTooltip,
+                  downloadingToastMessage: l10n.downloadingTracksCount(
+                    tracks.length,
+                  ),
                 ),
               if (_owner && _canEdit)
                 IconButton(
@@ -620,7 +551,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                           ),
                         const SizedBox(height: 12),
                         Text(
-                          widget.playlist.name,
+                          widget.isFavorites
+                              ? l10n.playlistLikedMusicTitle
+                              : widget.playlist.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -732,7 +665,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.only(bottom: 150),
+              padding: const EdgeInsets.only(
+                bottom: AppSpacing.playerBottomClearance,
+              ),
               sliver: SliverList.builder(
                 itemCount: displayedEntries.length,
                 itemBuilder: (context, i) {
@@ -754,90 +689,49 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                           .playQueue(tracks, initialIndex: i),
                     ),
                   );
-                  final playNextBg = Container(
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.only(left: 16),
-                    color: scheme.primary.withValues(alpha: 0.22),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.queue_play_next_rounded,
-                          color: scheme.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          l10n.playNextLabel,
-                          style: TextStyle(
-                            color: scheme.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
                   if (!removable) {
-                    return EdgeSafeDismissible(
+                    return QueueSwipeDismissible(
+                      key: ValueKey('pl_${entry.entryId}_$i'),
                       direction: widget.isFavorites
                           ? DismissDirection.horizontal
                           : DismissDirection.startToEnd,
-                      key: ValueKey('pl_${entry.entryId}_$i'),
-                      background: playNextBg,
-                      secondaryBackground: Container(
-                        alignment: Alignment.centerRight,
-                        padding: const EdgeInsets.only(right: 16),
-                        color: scheme.secondary.withValues(alpha: 0.25),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              l10n.addToQueueLabel,
-                              style: TextStyle(
-                                color: scheme.secondary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(
-                              Icons.add_to_queue_rounded,
-                              color: scheme.secondary,
-                            ),
-                          ],
-                        ),
-                      ),
-                      confirmDismiss: (direction) async {
-                        if (direction == DismissDirection.startToEnd) {
-                          await ref
-                              .read(audioHandlerProvider)
-                              .enqueueNext(track);
-                          if (context.mounted) {
-                            showAppToast(
-                              context,
-                              ref,
-                              l10n.playingTrackNext(track.title),
-                            );
-                          }
-                        } else {
-                          await ref
-                              .read(audioHandlerProvider)
-                              .enqueueLast(track);
-                          if (context.mounted) {
-                            showAppToast(
-                              context,
-                              ref,
-                              l10n.addedTrackToQueue(track.title),
-                            );
-                          }
+                      hapticFeedback: false,
+                      onPlayNext: () async {
+                        await ref.read(audioHandlerProvider).enqueueNext(track);
+                        if (context.mounted) {
+                          showAppToast(
+                            context,
+                            ref,
+                            l10n.playingTrackNext(track.title),
+                          );
                         }
-                        return false;
                       },
+                      onAddToQueue: widget.isFavorites
+                          ? () async {
+                              await ref
+                                  .read(audioHandlerProvider)
+                                  .enqueueLast(track);
+                              if (context.mounted) {
+                                showAppToast(
+                                  context,
+                                  ref,
+                                  l10n.addedTrackToQueue(track.title),
+                                );
+                              }
+                            }
+                          : null,
                       child: trackTile,
                     );
                   }
                   return SwipeWithInlineUndo(
                     key: ValueKey('pl_$id'),
                     undoLabel: l10n.playlistRemovedUndo(track.title),
-                    rightBackground: playNextBg,
+                    rightBackground: SwipeActionBackground(
+                      icon: Icons.queue_play_next_rounded,
+                      label: l10n.playNextLabel,
+                      color: scheme.primary,
+                      alignment: Alignment.centerLeft,
+                    ),
                     onSwipeRight: () async {
                       await ref.read(audioHandlerProvider).enqueueNext(track);
                       if (context.mounted) {

@@ -10,9 +10,9 @@ import '../../../core/providers/app_providers.dart';
 import '../../../l10n/l10n.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
-import '../../widgets/download_helpers.dart';
 import '../../theme/adaptive_layout.dart';
 import '../../widgets/artwork_image.dart';
+import '../../widgets/detail_shared_widgets.dart';
 import '../../widgets/edge_safe_dismissible.dart';
 import '../../widgets/external_links.dart';
 import 'podcast_episode_detail_screen.dart';
@@ -84,6 +84,7 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
 
   Future<void> _showPodcastSettings() async {
     final db = ref.read(libraryDbProvider);
+    final storage = ref.read(appStorageProvider);
     final cfg = await db.getShowSettings(widget.show.feedUrl);
     if (!mounted) return;
     final speed = cfg.defaultSpeed.clamp(0.5, 3.0);
@@ -100,9 +101,9 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
         builder: (_) => _PodcastSettingsSheet(
           title: widget.show.title,
           initialAutoInbox: cfg.autoAddToInbox,
-          initialDisableAdSkip: ref
-              .read(appStorageProvider)
-              .isAdSkipDisabledForFeed(widget.show.feedUrl),
+          initialDisableAdSkip: storage.isAdSkipDisabledForFeed(
+            widget.show.feedUrl,
+          ),
           initialSpeed: speed,
           onSave:
               ({
@@ -116,35 +117,27 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                   autoDownload: false,
                   defaultSpeed: defaultSpeed,
                 );
-                await ref
-                    .read(appStorageProvider)
-                    .setAdSkipDisabledForFeed(
-                      widget.show.feedUrl,
-                      disableAdSkip,
-                    );
-                ref.invalidate(podcastInboxProvider);
+                await storage.setAdSkipDisabledForFeed(
+                  widget.show.feedUrl,
+                  disableAdSkip,
+                );
+                if (mounted) ref.invalidate(podcastInboxProvider);
               },
           onKeepLatest3: () async {
             await db.clearShowInbox(widget.show.feedUrl, keepLatest: 3);
+            if (!mounted) return;
             ref.invalidate(podcastInboxProvider);
-            if (mounted) {
-              showAppToast(
-                context,
-                ref,
-                l10nOf(context).podcastKeepLatest3Toast,
-              );
-            }
+            showAppToast(context, ref, l10nOf(context).podcastKeepLatest3Toast);
           },
           onClearInbox: () async {
             await db.clearShowInbox(widget.show.feedUrl);
+            if (!mounted) return;
             ref.invalidate(podcastInboxProvider);
-            if (mounted) {
-              showAppToast(
-                context,
-                ref,
-                l10nOf(context).podcastClearedInboxToast,
-              );
-            }
+            showAppToast(
+              context,
+              ref,
+              l10nOf(context).podcastClearedInboxToast,
+            );
           },
         ),
       ),
@@ -157,6 +150,12 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
     final subs = ref.watch(podcastsProvider);
     final isSubscribed = subs.any((s) => s.feedUrl == widget.show.feedUrl);
     final episodeStates = ref.watch(episodeStatesProvider).value ?? const {};
+    final inboxList =
+        ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[];
+    final inboxIds = {for (final e in inboxList) e.id};
+    final downloads = _filter == _EpisodeFilter.downloaded
+        ? ref.watch(downloadsProvider)
+        : null;
     final displayShow = _showMeta ?? widget.show;
     final artUrl = displayShow.artworkUrl ?? widget.show.artworkUrl;
     final scheme = Theme.of(context).colorScheme;
@@ -172,13 +171,7 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
             .where((e) => !(episodeStates[e.id]?.played ?? false))
             .toList(),
       _EpisodeFilter.downloaded =>
-        _episodes
-            .where(
-              (e) => ref.watch(
-                downloadsProvider.select((s) => s.isDownloaded(e.id)),
-              ),
-            )
-            .toList(),
+        _episodes.where((e) => downloads!.isDownloaded(e.id)).toList(),
     };
 
     final textScale = MediaQuery.textScalerOf(context)
@@ -402,18 +395,18 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 150),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.xs,
+                AppSpacing.lg,
+                AppSpacing.playerBottomClearance,
+              ),
               sliver: SliverList.separated(
                 itemCount: filteredEpisodes.length,
                 separatorBuilder: (_, _) => const Divider(height: 16),
                 itemBuilder: (context, index) {
                   final ep = filteredEpisodes[index];
                   final fullIdx = _episodes.indexWhere((e) => e.id == ep.id);
-                  final inboxIds =
-                      (ref.watch(podcastInboxProvider).value ??
-                              const <AudioTrack>[])
-                          .map((e) => e.id)
-                          .toSet();
                   final isInInbox =
                       inboxIds.contains(ep.id) ||
                       episodeStates[ep.id]?.inboxState == 1;
@@ -456,69 +449,28 @@ class _PodcastEpisodeRow extends ConsumerWidget {
     final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
     final db = ref.read(libraryDbProvider);
-    final isDownloaded = ref.watch(
-      downloadsProvider.select((s) => s.isDownloaded(episode.id)),
+    final livePos = ref.watch(
+      resumePositionsProvider.select((a) => a.value?[episode.id]?.position),
     );
-    final dlProgress = ref.watch(
-      downloadProgressProvider.select((m) => m[episode.id]),
-    );
-    final savedPos = ref
-        .read(audioHandlerProvider)
-        .getSavedResumePosition(episode.id);
+    final savedPos =
+        livePos ??
+        ref.read(audioHandlerProvider).getSavedResumePosition(episode.id);
 
     return EdgeSafeDismissible(
       key: ValueKey('pod_${episode.id}_$isHiddenFromInbox'),
-      background: Container(
+      background: SwipeActionBackground(
+        icon: Icons.check_circle_outline_rounded,
+        label: isPlayed ? l10n.tileUnplayed : l10n.tilePlayed,
+        color: AppTheme.statusSuccess,
         alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.only(left: 16),
-        color: AppTheme.statusSuccess.withValues(alpha: 0.22),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.check_circle_outline_rounded,
-              color: AppTheme.statusSuccess,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              isPlayed ? l10n.tileUnplayed : l10n.tilePlayed,
-              style: const TextStyle(
-                color: AppTheme.statusSuccess,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
       ),
-      secondaryBackground: Container(
+      secondaryBackground: SwipeActionBackground(
+        icon: !isHiddenFromInbox ? Icons.inbox_outlined : Icons.inbox_rounded,
+        label: !isHiddenFromInbox
+            ? l10n.playerRemoveFromInbox
+            : l10n.playerAddToInbox,
+        color: !isHiddenFromInbox ? AppTheme.statusDanger : AppTheme.statusInfo,
         alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 16),
-        color:
-            (!isHiddenFromInbox ? AppTheme.statusDanger : AppTheme.statusInfo)
-                .withValues(alpha: 0.25),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              !isHiddenFromInbox
-                  ? l10n.playerRemoveFromInbox
-                  : l10n.playerAddToInbox,
-              style: TextStyle(
-                color: !isHiddenFromInbox
-                    ? AppTheme.statusDanger
-                    : AppTheme.statusInfo,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(
-              !isHiddenFromInbox ? Icons.inbox_outlined : Icons.inbox_rounded,
-              color: !isHiddenFromInbox
-                  ? AppTheme.statusDanger
-                  : AppTheme.statusInfo,
-            ),
-          ],
-        ),
       ),
       confirmDismiss: (direction) async {
         if (direction == DismissDirection.startToEnd) {
@@ -638,60 +590,12 @@ class _PodcastEpisodeRow extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    IconButton(
+                    DownloadActionButton(
+                      track: episode,
+                      showActivePill: false,
                       constraints: const BoxConstraints(
                         minWidth: 48,
                         minHeight: 48,
-                      ),
-                      icon: dlProgress != null
-                          ? Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    value: dlProgress,
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                                const Icon(Icons.close_rounded, size: 11),
-                              ],
-                            )
-                          : Icon(
-                              downloadIconFor(
-                                isDownloaded: isDownloaded,
-                                isSmart: ref.watch(
-                                  downloadsProvider.select(
-                                    (s) =>
-                                        s.items[episode.id]?.isSmart ?? false,
-                                  ),
-                                ),
-                              ),
-                              size: 20,
-                              color: downloadIconColorFor(
-                                context,
-                                isDownloaded: isDownloaded,
-                                isSmart: ref.watch(
-                                  downloadsProvider.select(
-                                    (s) =>
-                                        s.items[episode.id]?.isSmart ?? false,
-                                  ),
-                                ),
-                              ),
-                            ),
-                      tooltip: downloadTooltipFor(
-                        isDownloaded: isDownloaded,
-                        isSmart: ref.watch(
-                          downloadsProvider.select(
-                            (s) => s.items[episode.id]?.isSmart ?? false,
-                          ),
-                        ),
-                        isDownloading: dlProgress != null,
-                        l10n: l10n,
-                      ),
-                      onPressed: () => unawaited(
-                        handleTrackDownloadTap(context, ref, episode),
                       ),
                     ),
                     IconButton(

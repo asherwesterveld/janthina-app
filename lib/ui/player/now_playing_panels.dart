@@ -67,12 +67,13 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
                         final l10n = l10nOf(context);
                         final adSkip = ref.read(adSkipServiceProvider);
                         if (adSkip == null) return;
-                        _showPlayerToast(l10n.playerAnalyzingEpisodeToast);
                         final svc = ref.read(podcastServiceProvider);
+                        final podcasts = ref.read(podcastsProvider);
+                        final dlMgr = ref.read(downloadManagerProvider);
+                        _showPlayerToast(l10n.playerAnalyzingEpisodeToast);
                         var extras = svc.extrasForEpisode(track.id);
                         if (extras == null) {
-                          final show = ref
-                              .read(podcastsProvider)
+                          final show = podcasts
                               .where(
                                 (s) =>
                                     s.title.toLowerCase() ==
@@ -87,9 +88,7 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
                           }
                         }
                         final cues = await svc.fetchTranscript(extras);
-                        final localPath = ref
-                            .read(downloadManagerProvider)
-                            .getLocalPath(track.id);
+                        final localPath = dlMgr.getLocalPath(track.id);
                         final report = await adSkip.analyzeEpisodeDetailed(
                           track,
                           localFilePath: localPath,
@@ -198,6 +197,8 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
     Color fg,
     Color fgMuted,
     AdaptiveLayout layout, {
+    required _PlayerPanel activeTab,
+    required Widget panelChild,
     required Color topColor,
     required Color midColor,
     required Color botColor,
@@ -209,19 +210,6 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
     final isLongForm = track.kind.isLongForm;
     final compact = layout.isShortLandscape;
     final topInset = MediaQuery.paddingOf(context).top;
-    final activeTab = switch ((isLongForm, _activeTab)) {
-      (
-        true,
-        _PlayerPanel.details || _PlayerPanel.queue || _PlayerPanel.lyrics,
-      ) =>
-        _PlayerPanel.chapters,
-      (
-        false,
-        _PlayerPanel.info || _PlayerPanel.chapters || _PlayerPanel.bookmarks,
-      ) =>
-        _PlayerPanel.queue,
-      _ => _activeTab,
-    };
     final l10n = l10nOf(context);
     final tabs = isLongForm
         ? [
@@ -259,86 +247,90 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
             fit: StackFit.expand,
             children: [
               if (showArt)
-                ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (bounds) => const LinearGradient(
-                    colors: [
-                      AppTheme.mediaOverlayFg,
-                      AppTheme.mediaOverlayFg,
-                      AppTheme.transparent,
-                    ],
-                    stops: [0.0, 0.80, 1.0],
-                  ).createShader(bounds),
-                  child: ClipRect(
-                    child: LayoutBuilder(
-                      builder: (context, c) {
-                        final artSide = math.min(c.maxWidth, c.maxHeight);
-                        return (!isLongForm && playback.queue.length > 1)
-                            ? _SyncedQueuePager(
-                                key: ValueKey(
-                                  'land_pv_${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}',
-                                ),
-                                currentIndex: playback.currentIndex,
-                                currentTrackId: playback.currentTrack?.id,
-                                itemCount: playback.queue.length,
-                                onUserPageSettled: handler.jumpToQueueIndex,
-                                itemBuilder: (context, idx) {
-                                  final qTrack = playback.queue[idx];
-                                  return KeyedSubtree(
-                                    key: ValueKey('land_art_${qTrack.id}_$idx'),
-                                    child: Align(
-                                      alignment: Alignment.topCenter,
-                                      child: SizedBox(
-                                        width: artSide,
-                                        height: artSide,
-                                        child: GrayscaleIf(
-                                          enabled: qTrack.isUnowned,
-                                          child: ArtworkImage(
-                                            url: highResArtworkUrl(
-                                              qTrack.artworkUrl,
+                RepaintBoundary(
+                  child: ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (bounds) => const LinearGradient(
+                      colors: [
+                        AppTheme.mediaOverlayFg,
+                        AppTheme.mediaOverlayFg,
+                        AppTheme.transparent,
+                      ],
+                      stops: [0.0, 0.80, 1.0],
+                    ).createShader(bounds),
+                    child: ClipRect(
+                      child: LayoutBuilder(
+                        builder: (context, c) {
+                          final artSide = math.min(c.maxWidth, c.maxHeight);
+                          return (!isLongForm && playback.queue.length > 1)
+                              ? _SyncedQueuePager(
+                                  key: ValueKey(
+                                    'land_pv_${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}',
+                                  ),
+                                  currentIndex: playback.currentIndex,
+                                  currentTrackId: playback.currentTrack?.id,
+                                  itemCount: playback.queue.length,
+                                  onUserPageSettled: handler.jumpToQueueIndex,
+                                  itemBuilder: (context, idx) {
+                                    final qTrack = playback.queue[idx];
+                                    return KeyedSubtree(
+                                      key: ValueKey(
+                                        'land_art_${qTrack.id}_$idx',
+                                      ),
+                                      child: Align(
+                                        alignment: Alignment.topCenter,
+                                        child: SizedBox(
+                                          width: artSide,
+                                          height: artSide,
+                                          child: GrayscaleIf(
+                                            enabled: qTrack.isUnowned,
+                                            child: ArtworkImage(
+                                              url: highResArtworkUrl(
+                                                qTrack.artworkUrl,
+                                              ),
+                                              size: artSide,
+                                              radius: 0,
+                                              kind: qTrack.kind,
+                                              fadeInDuration: Duration.zero,
+                                              cacheWidth: 1024,
                                             ),
-                                            size: artSide,
-                                            radius: 0,
-                                            kind: qTrack.kind,
-                                            fadeInDuration: Duration.zero,
-                                            cacheWidth: 1024,
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  );
-                                },
-                              )
-                            : _SpokenWordSwipeWrapper(
-                                enabled: isLongForm,
-                                accent: accent,
-                                fg: fg,
-                                onBack10: () => _backTenSeconds(handler),
-                                onForward30: () =>
-                                    _forwardThirtySeconds(handler),
-                                child: Align(
-                                  alignment: Alignment.topCenter,
-                                  child: SizedBox(
-                                    width: artSide,
-                                    height: artSide,
-                                    child: GrayscaleIf(
-                                      enabled: track.isUnowned,
-                                      child: ArtworkImage(
-                                        key: ValueKey('land_art_${track.id}'),
-                                        url: highResArtworkUrl(
-                                          track.artworkUrl,
+                                    );
+                                  },
+                                )
+                              : _SpokenWordSwipeWrapper(
+                                  enabled: isLongForm,
+                                  accent: accent,
+                                  fg: fg,
+                                  onBack10: () => _backTenSeconds(handler),
+                                  onForward30: () =>
+                                      _forwardThirtySeconds(handler),
+                                  child: Align(
+                                    alignment: Alignment.topCenter,
+                                    child: SizedBox(
+                                      width: artSide,
+                                      height: artSide,
+                                      child: GrayscaleIf(
+                                        enabled: track.isUnowned,
+                                        child: ArtworkImage(
+                                          key: ValueKey('land_art_${track.id}'),
+                                          url: highResArtworkUrl(
+                                            track.artworkUrl,
+                                          ),
+                                          size: artSide,
+                                          radius: 0,
+                                          kind: track.kind,
+                                          fadeInDuration: Duration.zero,
+                                          cacheWidth: 1024,
                                         ),
-                                        size: artSide,
-                                        radius: 0,
-                                        kind: track.kind,
-                                        fadeInDuration: Duration.zero,
-                                        cacheWidth: 1024,
                                       ),
                                     ),
                                   ),
-                                ),
-                              );
-                      },
+                                );
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -538,19 +530,7 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 6, 16, 4),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 180),
-                      child: _buildActivePanelWidget(
-                        context,
-                        playback,
-                        handler,
-                        track,
-                        activeTab,
-                        accent,
-                        fg,
-                        fgMuted,
-                      ),
-                    ),
+                    child: panelChild,
                   ),
                 ),
               ],
@@ -572,23 +552,12 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
     Color drawerTintBase,
     bool isLight,
     double fullArtSize,
-    double maxTravel,
-  ) {
+    double maxTravel, {
+    required _PlayerPanel activeTab,
+    required Widget panelChild,
+  }) {
     final handler = ref.read(audioHandlerProvider);
     final isLongForm = track.kind.isLongForm;
-    final activeTab = switch ((isLongForm, _activeTab)) {
-      (
-        true,
-        _PlayerPanel.details || _PlayerPanel.queue || _PlayerPanel.lyrics,
-      ) =>
-        _PlayerPanel.chapters,
-      (
-        false,
-        _PlayerPanel.info || _PlayerPanel.chapters || _PlayerPanel.bookmarks,
-      ) =>
-        _PlayerPanel.queue,
-      _ => _activeTab,
-    };
 
     final mediaSize = MediaQuery.sizeOf(context);
     final screenHeight = mediaSize.height;
@@ -779,38 +748,40 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
                   20,
                   lerpDouble(4, 10, midProgress)!,
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildTrackMetadataBlock(
-                      context,
-                      handler,
-                      track,
-                      accent,
-                      fg,
-                      fgMuted,
-                    ),
-                    const SizedBox(height: 10),
-                    FullPlayerSeekBar(fg: fg, fgMuted: fgMuted),
-                    const SizedBox(height: 12),
-                    if (isLongForm)
-                      _buildLongFormControls(
+                child: RepaintBoundary(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildTrackMetadataBlock(
                         context,
-                        playback,
                         handler,
-                        accent,
-                        fg,
-                      )
-                    else
-                      _buildMusicControls(
-                        context,
-                        playback,
-                        handler,
+                        track,
                         accent,
                         fg,
                         fgMuted,
                       ),
-                  ],
+                      const SizedBox(height: 10),
+                      FullPlayerSeekBar(fg: fg, fgMuted: fgMuted),
+                      const SizedBox(height: 12),
+                      if (isLongForm)
+                        _buildLongFormControls(
+                          context,
+                          playback,
+                          handler,
+                          accent,
+                          fg,
+                        )
+                      else
+                        _buildMusicControls(
+                          context,
+                          playback,
+                          handler,
+                          accent,
+                          fg,
+                          fgMuted,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -951,19 +922,7 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset),
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 180),
-                          child: _buildActivePanelWidget(
-                            context,
-                            playback,
-                            handler,
-                            track,
-                            activeTab,
-                            accent,
-                            fg,
-                            fgMuted,
-                          ),
-                        ),
+                        child: panelChild,
                       ),
                     ),
                   ] else

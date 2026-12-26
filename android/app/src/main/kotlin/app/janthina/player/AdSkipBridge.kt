@@ -52,6 +52,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -794,11 +795,12 @@ object AdSkipBridge {
             val zcrPer5Sec = DoubleArray(buckets)
 
             val mime = format.getString(MediaFormat.KEY_MIME)!!
-            val codec = MediaCodec.createDecoderByType(mime)
-            codec.configure(format, null, null, 0)
-            codec.start()
-            val bufferInfo = MediaCodec.BufferInfo()
+            var codec: MediaCodec? = null
             try {
+                codec = MediaCodec.createDecoderByType(mime)
+                codec.configure(format, null, null, 0)
+                codec.start()
+                val bufferInfo = MediaCodec.BufferInfo()
                 for (b in 0 until buckets) {
                     val seekUs = b * 5_000_000L
                     extractor.seekTo(seekUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
@@ -810,25 +812,42 @@ object AdSkipBridge {
                     var prev = 0.0
                     var queued = 0
                     var drained = 0
-                    while (queued < 3 && drained < 3) {
-                        if (queued < 3) {
+                    var inputEos = false
+                    var emptyIterations = 0
+                    var totalIterations = 0
+                    while (queued < 3 && drained < 3 && emptyIterations < 100 && totalIterations < 300) {
+                        totalIterations++
+                        var progressed = false
+                        if (queued < 3 && !inputEos) {
                             val inIdx = codec.dequeueInputBuffer(5_000L)
                             if (inIdx >= 0) {
                                 val inBuf = codec.getInputBuffer(inIdx)
                                 if (inBuf != null) {
                                     val read = extractor.readSampleData(inBuf, 0)
                                     if (read < 0) {
-                                        break
+                                        codec.queueInputBuffer(
+                                            inIdx,
+                                            0,
+                                            0,
+                                            0L,
+                                            MediaCodec.BUFFER_FLAG_END_OF_STREAM,
+                                        )
+                                        inputEos = true
+                                        progressed = true
                                     } else {
                                         codec.queueInputBuffer(inIdx, 0, read, extractor.sampleTime, 0)
                                         extractor.advance()
                                         queued++
+                                        progressed = true
                                     }
                                 }
                             }
                         }
                         val outIdx = codec.dequeueOutputBuffer(bufferInfo, 5_000L)
-                        if (outIdx >= 0) {
+                        if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                            progressed = true
+                        } else if (outIdx >= 0) {
+                            progressed = true
                             val outBuf = codec.getOutputBuffer(outIdx)
                             if (outBuf != null && bufferInfo.size > 0) {
                                 outBuf.position(bufferInfo.offset)
@@ -845,8 +864,16 @@ object AdSkipBridge {
                                     i += 4 * channels
                                 }
                             }
+                            val outputEos = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
                             codec.releaseOutputBuffer(outIdx, false)
                             drained++
+                            if (outputEos) break
+                        }
+                        if (progressed) {
+                            emptyIterations = 0
+                        } else {
+                            emptyIterations++
+                            if (inputEos && queued == 0) break
                         }
                     }
                     if (count > 0) {
@@ -855,8 +882,8 @@ object AdSkipBridge {
                     }
                 }
             } finally {
-                codec.stop()
-                codec.release()
+                try { codec?.stop() } catch (_: Throwable) {}
+                try { codec?.release() } catch (_: Throwable) {}
             }
 
             val silenceBoundaries = mutableListOf<Int>()
@@ -948,9 +975,7 @@ object AdSkipBridge {
             extractor.seekTo(startMs * 1000L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
 
             val mime = format.getString(MediaFormat.KEY_MIME)!!
-            val codec = MediaCodec.createDecoderByType(mime)
-            codec.configure(format, null, null, 0)
-            codec.start()
+            var codec: MediaCodec? = null
 
             val bins = 32
             val sumSq = DoubleArray(bins)
@@ -962,11 +987,19 @@ object AdSkipBridge {
             val bufferInfo = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
+            var emptyIterations = 0
+            var totalIterations = 0
             try {
-                while (!outputDone) {
+                codec = MediaCodec.createDecoderByType(mime)
+                codec.configure(format, null, null, 0)
+                codec.start()
+                while (!outputDone && emptyIterations < 250 && totalIterations < 50_000) {
+                    totalIterations++
+                    var progressed = false
                     if (!inputDone) {
                         val inIdx = codec.dequeueInputBuffer(10_000L)
                         if (inIdx >= 0) {
+                            progressed = true
                             val inBuf = codec.getInputBuffer(inIdx)
                             if (inBuf != null) {
                                 val read = extractor.readSampleData(inBuf, 0)
@@ -986,7 +1019,10 @@ object AdSkipBridge {
                     }
 
                     val outIdx = codec.dequeueOutputBuffer(bufferInfo, 10_000L)
-                    if (outIdx >= 0) {
+                    if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        progressed = true
+                    } else if (outIdx >= 0) {
+                        progressed = true
                         if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                             outputDone = true
                         }
@@ -1010,10 +1046,15 @@ object AdSkipBridge {
                         }
                         codec.releaseOutputBuffer(outIdx, false)
                     }
+                    if (progressed) {
+                        emptyIterations = 0
+                    } else {
+                        emptyIterations++
+                    }
                 }
             } finally {
-                codec.stop()
-                codec.release()
+                try { codec?.stop() } catch (_: Throwable) {}
+                try { codec?.release() } catch (_: Throwable) {}
             }
 
             val raw = DoubleArray(bins) { idx ->
@@ -1235,12 +1276,17 @@ object AdSkipBridge {
                 val bufferInfo = MediaCodec.BufferInfo()
                 var inputDone = false
                 var outputDone = false
+                var emptyIterations = 0
+                var totalIterations = 0
                 var fos = openNextChunk()
 
-                while (!outputDone && curIdx < totalChunks + 1) {
+                while (!outputDone && curIdx < totalChunks + 1 && emptyIterations < 250 && totalIterations < 500_000) {
+                    totalIterations++
+                    var progressed = false
                     if (!inputDone) {
                         val inIdx = codec.dequeueInputBuffer(10_000L)
                         if (inIdx >= 0) {
+                            progressed = true
                             val inBuf = codec.getInputBuffer(inIdx)
                             if (inBuf != null) {
                                 val read = extractor.readSampleData(inBuf, 0)
@@ -1261,6 +1307,7 @@ object AdSkipBridge {
 
                     val outIdx = codec.dequeueOutputBuffer(bufferInfo, 10_000L)
                     if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        progressed = true
                         val outFmt = codec.outputFormat
                         if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
                             sampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
@@ -1269,6 +1316,7 @@ object AdSkipBridge {
                             channels = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                         }
                     } else if (outIdx >= 0) {
+                        progressed = true
                         if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                             outputDone = true
                         }
@@ -1339,6 +1387,12 @@ object AdSkipBridge {
                             }
                         }
                         codec.releaseOutputBuffer(outIdx, false)
+                    }
+                    if (!isActive) break
+                    if (progressed) {
+                        emptyIterations = 0
+                    } else {
+                        emptyIterations++
                     }
                 }
                 finishCurrentChunk(true)
@@ -1564,9 +1618,7 @@ object AdSkipBridge {
             }
 
             val mime = format.getString(MediaFormat.KEY_MIME)!!
-            val codec = MediaCodec.createDecoderByType(mime)
-            codec.configure(format, null, null, 0)
-            codec.start()
+            var codec: MediaCodec? = null
 
             val targetRate = 16_000.0
             var resamplePhase = 0.0
@@ -1576,13 +1628,21 @@ object AdSkipBridge {
             var outputDone = false
             val maxBytes = ((durationMs.toLong() * 16_000L * 2L) / 1000L) + 32_000L
             var totalWritten = 0L
+            var emptyIterations = 0
+            var totalIterations = 0
 
             FileOutputStream(outFile).use { fos ->
                 try {
-                    while (!outputDone && totalWritten < maxBytes) {
+                    codec = MediaCodec.createDecoderByType(mime)
+                    codec.configure(format, null, null, 0)
+                    codec.start()
+                    while (!outputDone && totalWritten < maxBytes && emptyIterations < 250 && totalIterations < 100_000) {
+                        totalIterations++
+                        var progressed = false
                         if (!inputDone) {
                             val inIdx = codec.dequeueInputBuffer(10_000L)
                             if (inIdx >= 0) {
+                                progressed = true
                                 val inBuf = codec.getInputBuffer(inIdx)
                                 if (inBuf != null) {
                                     val read = extractor.readSampleData(inBuf, 0)
@@ -1603,6 +1663,7 @@ object AdSkipBridge {
 
                         val outIdx = codec.dequeueOutputBuffer(bufferInfo, 10_000L)
                         if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                            progressed = true
                             val outFmt = codec.outputFormat
                             if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
                                 sampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
@@ -1611,6 +1672,7 @@ object AdSkipBridge {
                                 channels = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                             }
                         } else if (outIdx >= 0) {
+                            progressed = true
                             if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                                 outputDone = true
                             }
@@ -1665,10 +1727,15 @@ object AdSkipBridge {
                             }
                             codec.releaseOutputBuffer(outIdx, false)
                         }
+                        if (progressed) {
+                            emptyIterations = 0
+                        } else {
+                            emptyIterations++
+                        }
                     }
                 } finally {
-                    codec.stop()
-                    codec.release()
+                    try { codec?.stop() } catch (_: Throwable) {}
+                    try { codec?.release() } catch (_: Throwable) {}
                 }
             }
             return totalWritten > 0L

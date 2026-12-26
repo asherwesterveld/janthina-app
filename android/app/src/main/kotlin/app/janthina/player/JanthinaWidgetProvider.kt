@@ -23,10 +23,13 @@ import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
@@ -174,13 +177,30 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             if (artworkUrl.isNotEmpty() && changed) {
                 val generation = artGeneration
                 executor.execute {
+                    var conn: HttpURLConnection? = null
+                    var raw: Bitmap? = null
                     try {
-                        val stream = URL(artworkUrl).openStream()
-                        val raw = BitmapFactory.decodeStream(stream)
-                        stream.close()
-                        if (raw != null) {
-                            val accent = extractDominantColor(raw)
-                            val rounded = roundBitmap(raw, 36f, 224)
+                        val url = URL(artworkUrl)
+                        val scheme = url.protocol.lowercase()
+                        if (scheme != "http" && scheme != "https") return@execute
+                        conn = (url.openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 5000
+                            readTimeout = 8000
+                            instanceFollowRedirects = true
+                        }
+                        if (conn.responseCode in 200..299) {
+                            val bytes = conn.inputStream.use { readBoundedBytes(it) }
+                            if (bytes != null) {
+                                raw = decodeSampledBitmap(bytes, 256)
+                            }
+                        }
+                        val decoded = raw
+                        if (decoded != null) {
+                            val accent = extractDominantColor(decoded)
+                            val rounded = roundBitmap(decoded, 36f, 224)
+                            if (decoded !== rounded && !decoded.isRecycled) {
+                                decoded.recycle()
+                            }
                             synchronized(this) {
                                 if (artGeneration == generation) {
                                     cachedArt = rounded
@@ -190,16 +210,72 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                             }
                         }
                     } catch (_: Exception) {
+                    } finally {
+                        try {
+                            conn?.disconnect()
+                        } catch (_: Exception) {
+                        }
                     }
                 }
             }
         }
 
+        private fun sha256Hex(input: String): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+            val sb = StringBuilder(digest.size * 2)
+            for (b in digest) {
+                val v = b.toInt() and 0xFF
+                if (v < 16) sb.append('0')
+                sb.append(Integer.toHexString(v))
+            }
+            return sb.toString()
+        }
+
+        private fun readBoundedBytes(stream: InputStream, maxBytes: Int = 8 * 1024 * 1024): ByteArray? {
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val read = stream.read(buf)
+                if (read < 0) break
+                total += read
+                if (total > maxBytes) return null
+                out.write(buf, 0, read)
+            }
+            return out.toByteArray()
+        }
+
+        private fun calculateInSampleSize(
+            width: Int,
+            height: Int,
+            reqWidth: Int,
+            reqHeight: Int
+        ): Int {
+            var inSampleSize = 1
+            if (height > reqHeight || width > reqWidth) {
+                val halfHeight = height / 2
+                val halfWidth = width / 2
+                while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+                    inSampleSize *= 2
+                }
+            }
+            return inSampleSize.coerceAtLeast(1)
+        }
+
+        private fun decodeSampledBitmap(bytes: ByteArray, targetSize: Int): Bitmap? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, targetSize, targetSize)
+            }
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        }
+
         private fun tileCacheFile(context: Context, url: String): File {
             val dir = File(context.cacheDir, "widget_tiles")
             if (!dir.exists()) dir.mkdirs()
-            val safe = url.hashCode().toUInt().toString(16)
-            return File(dir, "$safe.png")
+            return File(dir, "${sha256Hex(url)}.png")
         }
 
         private fun loadTileFromDisk(context: Context, url: String): Bitmap? {
@@ -230,9 +306,12 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             executor.execute {
                 var conn: HttpURLConnection? = null
                 try {
-                    conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    val parsed = URL(url)
+                    val scheme = parsed.protocol.lowercase()
+                    if (scheme != "http" && scheme != "https") return@execute
+                    conn = (parsed.openConnection() as HttpURLConnection).apply {
                         connectTimeout = 5000
-                        readTimeout = 5000
+                        readTimeout = 8000
                         instanceFollowRedirects = true
                     }
                     val code = conn.responseCode
@@ -242,9 +321,13 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                         return@execute
                     }
                     if (code in 200..299) {
-                        val raw = conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                        val bytes = conn.inputStream.use { readBoundedBytes(it) }
+                        val raw = if (bytes != null) decodeSampledBitmap(bytes, 256) else null
                         if (raw != null) {
                             val rounded = roundBitmap(raw, 32f, 180)
+                            if (raw !== rounded && !raw.isRecycled) {
+                                raw.recycle()
+                            }
                             cachedTileArt[url] = rounded
                             saveTileToDisk(context, url, rounded)
                             failedTileUrls.remove(url)
@@ -294,20 +377,44 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun refreshAll(context: Context) {
+        private fun parseValidTiles(tilesJson: String): List<JSONObject> {
+            val parsedTiles = try {
+                JSONArray(tilesJson)
+            } catch (_: Exception) {
+                JSONArray()
+            }
+            val validTiles = mutableListOf<JSONObject>()
+            for (i in 0 until parsedTiles.length()) {
+                val obj = parsedTiles.optJSONObject(i) ?: continue
+                val artUrl = obj.optString("artworkUrl")
+                if (artUrl.isNotEmpty() && !failedTileUrls.contains(artUrl)) {
+                    validTiles.add(obj)
+                }
+            }
+            return validTiles
+        }
+
+        private fun refreshAll(context: Context, preParsedTiles: List<JSONObject>? = null) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(
                 ComponentName(context, JanthinaWidgetProvider::class.java)
             )
+            if (ids.isEmpty()) return
+            val validTiles = preParsedTiles ?: run {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val tilesJson = prefs.getString("tilesJson", "[]") ?: "[]"
+                parseValidTiles(tilesJson)
+            }
             for (id in ids) {
-                updateAppWidget(context, manager, id)
+                updateAppWidget(context, manager, id, validTiles)
             }
         }
 
         private fun updateAppWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
-            appWidgetId: Int
+            appWidgetId: Int,
+            preParsedTiles: List<JSONObject>? = null
         ) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val title = prefs.getString("title", "Janthina") ?: "Janthina"
@@ -315,7 +422,9 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             val isPlaying = prefs.getBoolean("isPlaying", false)
             val isFavorite = prefs.getBoolean("isFavorite", false)
             val isLongForm = prefs.getBoolean("isLongForm", false)
-            val tilesJson = prefs.getString("tilesJson", "[]") ?: "[]"
+            val validTiles = preParsedTiles ?: parseValidTiles(
+                prefs.getString("tilesJson", "[]") ?: "[]"
+            )
 
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
             val isLandscape = context.resources.configuration.orientation ==
@@ -459,20 +568,6 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_btn_favorite, secondaryPending)
 
-            val parsedTiles = try {
-                JSONArray(tilesJson)
-            } catch (_: Exception) {
-                JSONArray()
-            }
-            val validTiles = mutableListOf<JSONObject>()
-            for (i in 0 until parsedTiles.length()) {
-                val obj = parsedTiles.optJSONObject(i) ?: continue
-                val artUrl = obj.optString("artworkUrl")
-                if (artUrl.isNotEmpty() && !failedTileUrls.contains(artUrl)) {
-                    validTiles.add(obj)
-                }
-            }
-
             for (r in 0 until MAX_ROWS) {
                 views.setViewVisibility(ROW_IDS[r], if (r < rows) View.VISIBLE else View.GONE)
                 for (c in 0 until MAX_COLS) {
@@ -533,27 +628,33 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
 
         private fun extractDominantColor(source: Bitmap): Int {
             val scaled = Bitmap.createScaledBitmap(source, 16, 16, true)
-            var rSum = 0L
-            var gSum = 0L
-            var bSum = 0L
-            var count = 0L
-            for (x in 0 until scaled.width) {
-                for (y in 0 until scaled.height) {
-                    val c = scaled.getPixel(x, y)
-                    val r = Color.red(c)
-                    val g = Color.green(c)
-                    val b = Color.blue(c)
-                    val luma = (0.299 * r + 0.587 * g + 0.114 * b)
-                    if (luma > 25 && luma < 235) {
-                        rSum += r
-                        gSum += g
-                        bSum += b
-                        count++
+            try {
+                var rSum = 0L
+                var gSum = 0L
+                var bSum = 0L
+                var count = 0L
+                for (x in 0 until scaled.width) {
+                    for (y in 0 until scaled.height) {
+                        val c = scaled.getPixel(x, y)
+                        val r = Color.red(c)
+                        val g = Color.green(c)
+                        val b = Color.blue(c)
+                        val luma = (0.299 * r + 0.587 * g + 0.114 * b)
+                        if (luma > 25 && luma < 235) {
+                            rSum += r
+                            gSum += g
+                            bSum += b
+                            count++
+                        }
                     }
                 }
+                if (count == 0L) return Color.parseColor("#6B5335")
+                return Color.rgb((rSum / count).toInt(), (gSum / count).toInt(), (bSum / count).toInt())
+            } finally {
+                if (scaled !== source && !scaled.isRecycled) {
+                    scaled.recycle()
+                }
             }
-            if (count == 0L) return Color.parseColor("#6B5335")
-            return Color.rgb((rSum / count).toInt(), (gSum / count).toInt(), (bSum / count).toInt())
         }
 
         private fun roundBitmap(source: Bitmap, radiusPx: Float, targetSize: Int): Bitmap {
@@ -563,14 +664,23 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             val square = Bitmap.createBitmap(source, cropX, cropY, minDim, minDim)
             val size = minDim.coerceAtMost(targetSize)
             val scaled = Bitmap.createScaledBitmap(square, size, size, true)
-            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(out)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            val rect = Rect(0, 0, size, size)
-            canvas.drawRoundRect(RectF(rect), radiusPx, radiusPx, paint)
-            paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-            canvas.drawBitmap(scaled, rect, rect, paint)
-            return out
+            try {
+                val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(out)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                val rect = Rect(0, 0, size, size)
+                canvas.drawRoundRect(RectF(rect), radiusPx, radiusPx, paint)
+                paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+                canvas.drawBitmap(scaled, rect, rect, paint)
+                return out
+            } finally {
+                if (scaled !== square && scaled !== source && !scaled.isRecycled) {
+                    scaled.recycle()
+                }
+                if (square !== source && !square.isRecycled) {
+                    square.recycle()
+                }
+            }
         }
     }
 }

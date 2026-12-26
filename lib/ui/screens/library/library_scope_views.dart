@@ -210,100 +210,22 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
   }
 
   Future<void> _showNewRequestDialog() async {
-    final titleCtrl = TextEditingController();
-    final artistCtrl = TextEditingController();
-    final notesCtrl = TextEditingController();
-    var kind = 'album';
-    try {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (dCtx) => StatefulBuilder(
-          builder: (dCtx, setLocal) {
-            final dL10n = l10nOf(dCtx);
-            return AlertDialog(
-              title: Text(dL10n.requestsNew),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SegmentedButton<String>(
-                      segments: [
-                        ButtonSegment(
-                          value: 'music',
-                          label: Text(dL10n.libraryRequestSong),
-                        ),
-                        ButtonSegment(
-                          value: 'album',
-                          label: Text(dL10n.libraryRequestAlbum),
-                        ),
-                        ButtonSegment(
-                          value: 'audiobook',
-                          label: Text(dL10n.libraryRequestBook),
-                        ),
-                      ],
-                      selected: {kind},
-                      onSelectionChanged: (s) => setLocal(() => kind = s.first),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: titleCtrl,
-                      autofocus: true,
-                      decoration: InputDecoration(
-                        labelText: dL10n.detailsTitleLabel,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: artistCtrl,
-                      decoration: InputDecoration(
-                        labelText: kind == 'audiobook'
-                            ? dL10n.infoAuthorLabel
-                            : dL10n.detailsArtistLabel,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: notesCtrl,
-                      decoration: InputDecoration(
-                        labelText: dL10n.libraryNotesOptional,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dCtx, false),
-                  child: Text(dL10n.commonCancel),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(dCtx, true),
-                  child: Text(dL10n.commonSubmit),
-                ),
-              ],
-            );
-          },
-        ),
-      );
-      if (ok == true && titleCtrl.text.trim().isNotEmpty && mounted) {
-        await ref
-            .read(mediaRequestsProvider.notifier)
-            .toggleRequest(
-              title: titleCtrl.text.trim(),
-              artist: artistCtrl.text.trim(),
-              kind: kind,
-              notes: notesCtrl.text.trim().isEmpty
-                  ? null
-                  : notesCtrl.text.trim(),
-            );
-        if (mounted) {
-          showAppToast(context, ref, l10nOf(context).libraryRequestSubmitted);
-        }
+    final result =
+        await showDialog<
+          ({String title, String artist, String kind, String? notes})
+        >(context: context, builder: (_) => const _NewLibraryRequestDialog());
+    if (result != null && result.title.isNotEmpty && mounted) {
+      await ref
+          .read(mediaRequestsProvider.notifier)
+          .toggleRequest(
+            title: result.title,
+            artist: result.artist,
+            kind: result.kind,
+            notes: result.notes,
+          );
+      if (mounted) {
+        showAppToast(context, ref, l10nOf(context).libraryRequestSubmitted);
       }
-    } finally {
-      titleCtrl.dispose();
-      artistCtrl.dispose();
-      notesCtrl.dispose();
     }
   }
 
@@ -368,11 +290,13 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
             onTap: () {
               unawaited(ref.read(audioHandlerProvider).playSingle(s));
             },
-            onPlayNext: () {
-              unawaited(ref.read(audioHandlerProvider).enqueueNext(s));
+            onPlayNext: () async {
+              await ref.read(audioHandlerProvider).enqueueNext(s);
+              return true;
             },
-            onAddToQueue: () {
-              unawaited(ref.read(audioHandlerProvider).enqueueLast(s));
+            onAddToQueue: () async {
+              await ref.read(audioHandlerProvider).enqueueLast(s);
+              return true;
             },
           ),
         ),
@@ -398,23 +322,23 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
                 ),
               );
             },
-            onPlayNext: () {
-              unawaited(() async {
-                final tracks = await ref
-                    .read(libraryRepositoryProvider)
-                    .getAlbumTracks(a.id);
-                for (final t in tracks.reversed) {
-                  await ref.read(audioHandlerProvider).enqueueNext(t);
-                }
-              }());
+            onPlayNext: () async {
+              final tracks = await ref
+                  .read(libraryRepositoryProvider)
+                  .getAlbumTracks(a.id);
+              if (tracks.isEmpty) return false;
+              for (final t in tracks.reversed) {
+                await ref.read(audioHandlerProvider).enqueueNext(t);
+              }
+              return true;
             },
-            onAddToQueue: () {
-              unawaited(() async {
-                final tracks = await ref
-                    .read(libraryRepositoryProvider)
-                    .getAlbumTracks(a.id);
-                await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
-              }());
+            onAddToQueue: () async {
+              final tracks = await ref
+                  .read(libraryRepositoryProvider)
+                  .getAlbumTracks(a.id);
+              if (tracks.isEmpty) return false;
+              await ref.read(audioHandlerProvider).enqueueAllLast(tracks);
+              return true;
             },
           ),
         ),
@@ -547,7 +471,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
             final pos = Duration(milliseconds: m.positionMs.clamp(0, 1 << 30));
             final badgeText = isWhole
                 ? l10n.libraryBookmarkSavedBadge
-                : _formatTs(pos);
+                : formatDuration(pos);
 
             return SwipeWithInlineUndo(
               key: ValueKey('bm_${m.id}'),
@@ -679,42 +603,79 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
             itemCount: filtered.length,
             itemBuilder: (context, i) {
               final r = filtered[i];
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AspectRatio(
-                    aspectRatio: 1,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Center(
-                        child: Icon(
-                          r.kind == 'audiobook'
-                              ? Icons.menu_book_rounded
-                              : Icons.album_rounded,
-                          size: 32,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+              return Semantics(
+                button: true,
+                label: l10n.libraryCancelRequestPrompt(r.title),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                  onLongPress: () => unawaited(_confirmCancelRequest(r)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: 1,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Container(
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(
+                                  AppSpacing.radiusSm,
+                                ),
+                              ),
+                              child: Center(
+                                child: Icon(
+                                  r.kind == 'audiobook'
+                                      ? Icons.menu_book_rounded
+                                      : Icons.album_rounded,
+                                  size: 32,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              top: 0,
+                              right: 0,
+                              child: IconButton(
+                                tooltip: l10n.commonDelete,
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                icon: Icon(
+                                  Icons.close_rounded,
+                                  size: 18,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                                onPressed: () =>
+                                    unawaited(_confirmCancelRequest(r)),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 6),
+                      Text(
+                        r.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      _buildStatusPill(r.status),
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    r.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  _buildStatusPill(r.status),
-                ],
+                ),
               );
             },
           );
@@ -753,6 +714,33 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
         );
       },
     );
+  }
+
+  Future<void> _confirmCancelRequest(MediaRequestItem request) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) {
+        final dL10n = l10nOf(dCtx);
+        return AlertDialog(
+          content: Text(dL10n.libraryCancelRequestPrompt(request.title)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dCtx, false),
+              child: Text(dL10n.commonCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dCtx, true),
+              child: Text(dL10n.commonDelete),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+    await ref.read(mediaRequestsProvider.notifier).deleteRequest(request.id);
+    if (mounted) {
+      showAppToast(context, ref, l10nOf(context).libraryRequestCancelledUndo);
+    }
   }
 
   Widget _buildStatusPill(String status) {
@@ -850,6 +838,102 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
           ),
         );
       },
+    );
+  }
+}
+
+class _NewLibraryRequestDialog extends StatefulWidget {
+  const _NewLibraryRequestDialog();
+
+  @override
+  State<_NewLibraryRequestDialog> createState() =>
+      _NewLibraryRequestDialogState();
+}
+
+class _NewLibraryRequestDialogState extends State<_NewLibraryRequestDialog> {
+  final _titleCtrl = TextEditingController();
+  final _artistCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
+  String _kind = 'album';
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _artistCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dL10n = l10nOf(context);
+    return AlertDialog(
+      title: Text(dL10n.requestsNew),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(
+                  value: 'music',
+                  label: Text(dL10n.libraryRequestSong),
+                ),
+                ButtonSegment(
+                  value: 'album',
+                  label: Text(dL10n.libraryRequestAlbum),
+                ),
+                ButtonSegment(
+                  value: 'audiobook',
+                  label: Text(dL10n.libraryRequestBook),
+                ),
+              ],
+              selected: {_kind},
+              onSelectionChanged: (s) => setState(() => _kind = s.first),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _titleCtrl,
+              autofocus: true,
+              decoration: InputDecoration(labelText: dL10n.detailsTitleLabel),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              controller: _artistCtrl,
+              decoration: InputDecoration(
+                labelText: _kind == 'audiobook'
+                    ? dL10n.infoAuthorLabel
+                    : dL10n.detailsArtistLabel,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              controller: _notesCtrl,
+              decoration: InputDecoration(
+                labelText: dL10n.libraryNotesOptional,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(dL10n.commonCancel),
+        ),
+        FilledButton(
+          onPressed: () {
+            final notes = _notesCtrl.text.trim();
+            Navigator.pop(context, (
+              title: _titleCtrl.text.trim(),
+              artist: _artistCtrl.text.trim(),
+              kind: _kind,
+              notes: notes.isEmpty ? null : notes,
+            ));
+          },
+          child: Text(dL10n.commonSubmit),
+        ),
+      ],
     );
   }
 }

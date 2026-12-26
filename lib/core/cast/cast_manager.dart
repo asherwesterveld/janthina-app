@@ -394,7 +394,7 @@ class CastManager {
         stateNotifier.value = state.copyWith(isScanning: false);
       }
     } catch (e) {
-      debugPrint('Cast scan error: $e');
+      AppLogger.instance.log('Cast scan error: $e', level: 'W');
       stateNotifier.value = state.copyWith(isScanning: false);
     }
   }
@@ -422,7 +422,7 @@ class CastManager {
     try {
       await _channel.invokeMethod<bool>('connect', {'routeId': device.id});
     } catch (e) {
-      debugPrint('Cast connect error: $e');
+      AppLogger.instance.log('Cast connect error: $e', level: 'W');
       stateNotifier.value = state.copyWith(isConnecting: false);
     }
   }
@@ -482,7 +482,7 @@ class CastManager {
         'playbackRate': speed,
       });
     } catch (e) {
-      debugPrint('Cast loadQueue error: $e');
+      AppLogger.instance.log('Cast loadQueue error: $e', level: 'W');
     }
   }
 
@@ -509,7 +509,7 @@ class CastManager {
     try {
       await _channel.invokeMethod<void>('setPlaybackRate', {'rate': speed});
     } catch (e) {
-      debugPrint('Cast setPlaybackRate error: $e');
+      AppLogger.instance.log('Cast setPlaybackRate error: $e', level: 'W');
     }
   }
 
@@ -591,14 +591,14 @@ class CastManager {
     }
   }
 
-  Future<void> _syncUpcomingAfterFallback() async {
-    if (_activeQueue.isEmpty) return;
+  Future<bool> _syncUpcomingAfterFallback() async {
+    if (_activeQueue.isEmpty) return true;
     final curId = state.currentTrackId;
     final curIdx = curId != null
         ? _activeQueue.indexWhere((t) => t.id == curId)
         : 0;
     final safeIdx = curIdx >= 0 ? curIdx : 0;
-    await replaceUpcoming(
+    return replaceUpcoming(
       _activeQueue[safeIdx],
       _activeQueue.sublist(safeIdx + 1),
     );
@@ -606,37 +606,56 @@ class CastManager {
 
   Future<void> insertTrack(int index, AudioTrack track) async {
     if (!_isCastSupported || !state.isConnected) return;
-    final beforeTrackId = (index >= 0 && index < _activeQueue.length)
-        ? _activeQueue[index].id
+    final previousQueue = _activeQueue;
+    final beforeTrackId = (index >= 0 && index < previousQueue.length)
+        ? previousQueue[index].id
         : null;
-    final safeIdx = index.clamp(0, _activeQueue.length);
-    _activeQueue = List<AudioTrack>.from(_activeQueue)..insert(safeIdx, track);
+    final safeIdx = index.clamp(0, previousQueue.length);
+    final nextQueue = List<AudioTrack>.from(previousQueue)
+      ..insert(safeIdx, track);
     try {
       final ok = await _channel.invokeMethod<bool>('insertTrack', {
         'track': _serializeTrack(track),
         'beforeTrackId': beforeTrackId,
       });
       if (ok != true) {
-        await _syncUpcomingAfterFallback();
+        _activeQueue = nextQueue;
+        final synced = await _syncUpcomingAfterFallback();
+        if (!synced) {
+          throw StateError('Cast insertTrack fallback sync failed');
+        }
+        return;
       }
+      _activeQueue = nextQueue;
     } catch (e) {
+      _activeQueue = previousQueue;
       AppLogger.instance.log('Cast insertTrack failed: $e', level: 'W');
+      rethrow;
     }
   }
 
   Future<void> appendTrack(AudioTrack track) async {
     if (!_isCastSupported || !state.isConnected) return;
-    _activeQueue = [..._activeQueue, track];
+    final previousQueue = _activeQueue;
+    final nextQueue = [...previousQueue, track];
     try {
       final ok = await _channel.invokeMethod<bool>('insertTrack', {
         'track': _serializeTrack(track),
         'beforeTrackId': null,
       });
       if (ok != true) {
-        await _syncUpcomingAfterFallback();
+        _activeQueue = nextQueue;
+        final synced = await _syncUpcomingAfterFallback();
+        if (!synced) {
+          throw StateError('Cast appendTrack fallback sync failed');
+        }
+        return;
       }
+      _activeQueue = nextQueue;
     } catch (e) {
+      _activeQueue = previousQueue;
       AppLogger.instance.log('Cast appendTrack failed: $e', level: 'W');
+      rethrow;
     }
   }
 

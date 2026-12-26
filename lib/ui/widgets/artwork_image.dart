@@ -56,6 +56,7 @@ class ArtworkImage extends StatelessWidget {
     super.key,
     required this.url,
     this.size = 56,
+    this.height,
     this.radius = 8,
     this.kind = MediaKind.music,
     this.circular = false,
@@ -65,6 +66,7 @@ class ArtworkImage extends StatelessWidget {
 
   final String? url;
   final double size;
+  final double? height;
   final double radius;
   final MediaKind kind;
   final bool circular;
@@ -77,12 +79,25 @@ class ArtworkImage extends StatelessWidget {
     MediaKind.podcast => Icons.podcasts_rounded,
   };
 
+  int _bucketCachePx(double logicalPx, double dpr) {
+    final raw = (logicalPx * dpr).round();
+    return raw <= 192
+        ? 192
+        : raw <= 384
+        ? 384
+        : raw <= 768
+        ? 768
+        : 1200;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final effectiveHeight = height ?? size;
+    final minDim = size < effectiveHeight ? size : effectiveHeight;
     final scheme = Theme.of(context).colorScheme;
     final placeholder = Container(
       width: size,
-      height: size,
+      height: effectiveHeight,
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHigh,
         shape: circular ? BoxShape.circle : BoxShape.rectangle,
@@ -90,7 +105,7 @@ class ArtworkImage extends StatelessWidget {
       ),
       child: Icon(
         _placeholderIcon,
-        size: size * 0.42,
+        size: minDim * 0.42,
         color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
       ),
     );
@@ -98,22 +113,19 @@ class ArtworkImage extends StatelessWidget {
     if (url == null || url!.isEmpty) return placeholder;
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final rawPx = (size * dpr).round();
-    final cachePx =
+    final cacheW =
         cacheWidth ??
-        (rawPx <= 192
-            ? 192
-            : rawPx <= 384
-            ? 384
-            : rawPx <= 768
-            ? 768
-            : 1200);
+        (effectiveHeight > size ? null : _bucketCachePx(size, dpr));
+    final cacheH = (cacheWidth == null && effectiveHeight > size)
+        ? _bucketCachePx(effectiveHeight, dpr)
+        : null;
 
     final image = CachedNetworkImage(
       imageUrl: url!,
       width: size,
-      height: size,
-      memCacheWidth: cachePx,
+      height: effectiveHeight,
+      memCacheWidth: cacheW,
+      memCacheHeight: cacheH,
       fit: BoxFit.cover,
       fadeInDuration: fadeInDuration,
       fadeOutDuration: Duration.zero,

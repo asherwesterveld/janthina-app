@@ -1,4 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+abstract final class AppSpacing {
+  static const double xs = 4.0;
+  static const double sm = 8.0;
+  static const double md = 12.0;
+  static const double lg = 16.0;
+  static const double xl = 20.0;
+  static const double xxl = 24.0;
+  static const double playerBottomClearance = 150.0;
+
+  static const double radiusSm = 8.0;
+  static const double radiusMd = 12.0;
+  static const double radiusLg = 16.0;
+  static const double radiusSheet = 20.0;
+  static const double radiusPill = 24.0;
+
+  static const Duration animFast = Duration(milliseconds: 180);
+  static const Duration animNormal = Duration(milliseconds: 260);
+  static const Duration animSlow = Duration(milliseconds: 350);
+}
 
 class AppTheme {
   static const Color bgBase = Color(0xFF0B0A10);
@@ -67,6 +88,23 @@ class AppTheme {
 
   static Color externalServiceColor(String key) =>
       externalServiceColors[key] ?? brandVioletDark;
+
+  static Color progressOverlayColor(ColorScheme scheme) =>
+      ThemeData.estimateBrightnessForColor(scheme.primary) == Brightness.dark
+      ? mediaOverlayFg
+      : scheme.primary;
+
+  static SystemUiOverlayStyle systemOverlayStyleFor(Brightness brightness) {
+    final isLight = brightness == Brightness.light;
+    final iconBrightness = isLight ? Brightness.dark : Brightness.light;
+    return SystemUiOverlayStyle(
+      statusBarColor: transparent,
+      systemNavigationBarColor: transparent,
+      statusBarIconBrightness: iconBrightness,
+      systemNavigationBarIconBrightness: iconBrightness,
+      statusBarBrightness: isLight ? Brightness.light : Brightness.dark,
+    );
+  }
 
   static ThemeData buildTheme(
     Color? dynamicSeed, {
@@ -153,11 +191,12 @@ class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: bg,
       splashFactory: InkSparkle.splashFactory,
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
+        systemOverlayStyle: systemOverlayStyleFor(brightness),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: navBg,
@@ -207,7 +246,9 @@ class AppTheme {
         ),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {TargetPlatform.android: ZoomPageTransitionsBuilder()},
+        builders: {
+          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        },
       ),
     );
   }
@@ -222,4 +263,14 @@ String formatDuration(Duration d) {
     return '$hours:${mins.toString().padLeft(2, '0')}:$secs';
   }
   return '$mins:$secs';
+}
+
+String formatHumanDuration(Duration d) {
+  if (d <= Duration.zero) return '';
+  final hours = d.inHours;
+  final mins = d.inMinutes.remainder(60);
+  if (hours > 0 && mins > 0) return '$hours hr $mins min';
+  if (hours > 0) return '$hours hr';
+  if (mins > 0) return '$mins min';
+  return '${d.inSeconds} sec';
 }

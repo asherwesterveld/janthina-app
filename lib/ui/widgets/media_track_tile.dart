@@ -125,27 +125,11 @@ class MediaTrackTile extends ConsumerWidget {
           ref.watch(episodeStatesProvider).value ??
           const <String, EpisodeStateRecord>{};
       final isPlayed = epStates[track.id]?.played ?? false;
-      final rightBg = Container(
+      final rightBg = SwipeActionBackground(
+        icon: Icons.check_circle_outline_rounded,
+        label: isPlayed ? l10n.tileUnplayed : l10n.tilePlayed,
+        color: AppTheme.statusSuccess,
         alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.only(left: 16),
-        color: AppTheme.statusSuccess.withValues(alpha: 0.22),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.check_circle_outline_rounded,
-              color: AppTheme.statusSuccess,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              isPlayed ? l10n.tileUnplayed : l10n.tilePlayed,
-              style: const TextStyle(
-                color: AppTheme.statusSuccess,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
       );
       if (isPodcastInbox) {
         return SwipeWithInlineUndo(
@@ -187,27 +171,11 @@ class MediaTrackTile extends ConsumerWidget {
       return EdgeSafeDismissible(
         key: ValueKey('mtt_book_${track.id}'),
         direction: DismissDirection.startToEnd,
-        background: Container(
+        background: SwipeActionBackground(
+          icon: Icons.check_circle_outline_rounded,
+          label: isPlayed ? l10n.tileUnplayed : l10n.tilePlayed,
+          color: AppTheme.statusSuccess,
           alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.only(left: 16),
-          color: AppTheme.statusSuccess.withValues(alpha: 0.22),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.check_circle_outline_rounded,
-                color: AppTheme.statusSuccess,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                isPlayed ? l10n.tileUnplayed : l10n.tilePlayed,
-                style: const TextStyle(
-                  color: AppTheme.statusSuccess,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
         ),
         confirmDismiss: (_) async {
           unawaited(HapticFeedback.lightImpact());
@@ -221,60 +189,19 @@ class MediaTrackTile extends ConsumerWidget {
       );
     }
 
-    return EdgeSafeDismissible(
+    return QueueSwipeDismissible(
       key: ValueKey('mtt_${track.id}_std'),
-      background: Container(
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.only(left: 16),
-        color: scheme.primary.withValues(alpha: 0.22),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.queue_play_next_rounded, color: scheme.primary),
-            const SizedBox(width: 8),
-            Text(
-              l10n.playNextLabel,
-              style: TextStyle(
-                color: scheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-      secondaryBackground: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 16),
-        color: scheme.secondary.withValues(alpha: 0.25),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              l10n.addToQueueLabel,
-              style: TextStyle(
-                color: scheme.secondary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(Icons.add_to_queue_rounded, color: scheme.secondary),
-          ],
-        ),
-      ),
-      confirmDismiss: (direction) async {
-        unawaited(HapticFeedback.lightImpact());
-        if (direction == DismissDirection.startToEnd) {
-          await ref.read(audioHandlerProvider).enqueueNext(track);
-          if (context.mounted) {
-            showAppToast(context, ref, l10n.playingTrackNext(track.title));
-          }
-          return false;
+      onPlayNext: () async {
+        await ref.read(audioHandlerProvider).enqueueNext(track);
+        if (context.mounted) {
+          showAppToast(context, ref, l10n.playingTrackNext(track.title));
         }
+      },
+      onAddToQueue: () async {
         await ref.read(audioHandlerProvider).enqueueLast(track);
         if (context.mounted) {
           showAppToast(context, ref, l10n.addedTrackToQueue(track.title));
         }
-        return false;
       },
       child: wrapped,
     );

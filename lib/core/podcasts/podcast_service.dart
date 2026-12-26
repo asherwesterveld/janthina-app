@@ -130,13 +130,31 @@ class PodcastService {
       options: Options(responseType: ResponseType.plain),
     );
     final rawText = res.data;
-    if (rawText == null || rawText.isEmpty) return [];
-    final decoded = jsonDecode(rawText) as Map<String, dynamic>;
-    final results = (decoded['results'] as List<dynamic>?) ?? [];
+    if (rawText == null || rawText.trim().isEmpty) return const [];
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(rawText);
+    } on FormatException catch (e) {
+      AppLogger.instance.log(
+        'Podcast searchPodcasts invalid JSON: $e',
+        level: 'W',
+      );
+      return const [];
+    }
+    if (decoded is! Map<dynamic, dynamic>) {
+      AppLogger.instance.log(
+        'Podcast searchPodcasts unexpected JSON root: ${decoded.runtimeType}',
+        level: 'W',
+      );
+      return const [];
+    }
+    final rawResults = decoded['results'];
+    if (rawResults is! List<dynamic>) return const [];
     final shows = <PodcastShow>[];
-    for (final raw in results) {
-      final item = raw as Map<String, dynamic>;
-      final feedUrl = item['feedUrl'] as String?;
+    for (final raw in rawResults) {
+      if (raw is! Map<dynamic, dynamic>) continue;
+      final item = Map<String, dynamic>.from(raw);
+      final feedUrl = (item['feedUrl'] as String?)?.trim();
       if (feedUrl == null || feedUrl.isEmpty) continue;
       shows.add(
         PodcastShow(
@@ -226,8 +244,25 @@ class PodcastService {
   }
 
   static PodcastFeedResult _parseFeedXml(String rawXml, String feedUrl) {
-    final doc = XmlDocument.parse(rawXml);
-    final channel = doc.findAllElements('channel').first;
+    if (rawXml.trim().isEmpty) {
+      throw const FormatException('Empty podcast feed');
+    }
+    final XmlDocument doc;
+    try {
+      doc = XmlDocument.parse(rawXml);
+    } on XmlException catch (e) {
+      throw FormatException('Malformed podcast XML: ${e.message}');
+    }
+    final channel = doc.findAllElements('channel').firstOrNull;
+    if (channel == null) {
+      final atomFeed = doc.findAllElements('feed').firstOrNull;
+      if (atomFeed != null) {
+        return _parseAtomFeed(atomFeed, feedUrl);
+      }
+      throw const FormatException(
+        'Invalid podcast feed: missing RSS <channel> or Atom <feed> element',
+      );
+    }
 
     final title = _textOf(channel, 'title') ?? 'Podcast';
     final author =
@@ -331,6 +366,7 @@ class PodcastService {
           title: epTitle,
           artist: title,
           album: title,
+          albumId: feedUrl,
           source: MediaSource.podcast,
           externalUrl: audioUrl,
           artworkUrl: epArt,
@@ -338,6 +374,113 @@ class PodcastService {
           kind: MediaKind.podcast,
           description: epDesc,
           publishedAt: parseRfc822Date(pubDateStr),
+        ),
+      );
+    }
+
+    return PodcastFeedResult(show: show, episodes: episodes, extras: extras);
+  }
+
+  static PodcastFeedResult _parseAtomFeed(XmlElement feed, String feedUrl) {
+    final title = _textOf(feed, 'title') ?? 'Podcast';
+    var author = '';
+    for (final el in feed.childElements) {
+      if (el.name.local == 'author') {
+        author = _textOf(el, 'name') ?? el.innerText.trim();
+        if (author.isNotEmpty) break;
+      }
+    }
+    final description = _stripHtml(
+      _textOf(feed, 'subtitle') ?? _textOf(feed, 'tagline') ?? '',
+    );
+
+    String? showArt;
+    for (final el in feed.childElements) {
+      final local = el.name.local;
+      if (local == 'image') {
+        final href = el.getAttribute('href');
+        if (href != null && href.isNotEmpty) {
+          showArt = href;
+          break;
+        }
+      } else if (local == 'logo' || local == 'icon') {
+        final txt = el.innerText.trim();
+        if (txt.isNotEmpty) {
+          showArt = txt;
+          break;
+        }
+      }
+    }
+
+    final show = PodcastShow(
+      feedUrl: feedUrl,
+      title: title,
+      author: author,
+      artworkUrl: showArt,
+      description: description,
+    );
+
+    final episodes = <AudioTrack>[];
+    final extras = <String, Podcast20Extras>{};
+    for (final entry in feed.childElements.where(
+      (el) => el.name.local == 'entry',
+    )) {
+      String? audioUrl;
+      String? epArt = showArt;
+      for (final el in entry.childElements) {
+        final local = el.name.local;
+        if (local == 'link') {
+          final rel = (el.getAttribute('rel') ?? '').toLowerCase();
+          final type = (el.getAttribute('type') ?? '').toLowerCase();
+          final href = el.getAttribute('href');
+          if (href != null &&
+              href.isNotEmpty &&
+              (rel == 'enclosure' || type.startsWith('audio/'))) {
+            audioUrl ??= href;
+          }
+        } else if (local == 'enclosure' && audioUrl == null) {
+          final url = el.getAttribute('url');
+          if (url != null && url.isNotEmpty) {
+            audioUrl = url;
+          }
+        } else if (local == 'image' && epArt == showArt) {
+          final href = el.getAttribute('href');
+          if (href != null && href.isNotEmpty) {
+            epArt = href;
+          }
+        }
+      }
+      if (audioUrl == null || audioUrl.isEmpty) continue;
+
+      final epTitle = _textOf(entry, 'title') ?? 'Untitled Episode';
+      final rawId = _textOf(entry, 'id')?.trim();
+      final idSeed = (rawId != null && rawId.isNotEmpty) ? rawId : audioUrl;
+      final epId = stableEpisodeId('$feedUrl|$idSeed');
+      final rawDesc =
+          _textOf(entry, 'content') ?? _textOf(entry, 'summary') ?? '';
+      final epDesc = _formatShowNotesHtml(rawDesc);
+      final durationStr = _textOf(entry, 'duration');
+      final pubStr = _textOf(entry, 'published') ?? _textOf(entry, 'updated');
+
+      extras[epId] = Podcast20Extras(
+        formattedDescription: epDesc.isNotEmpty ? epDesc : null,
+      );
+      episodes.add(
+        AudioTrack(
+          id: epId,
+          title: epTitle,
+          artist: title,
+          album: title,
+          albumId: feedUrl,
+          source: MediaSource.podcast,
+          externalUrl: audioUrl,
+          artworkUrl: epArt,
+          duration: _parseDuration(durationStr),
+          kind: MediaKind.podcast,
+          description: epDesc,
+          publishedAt: pubStr != null
+              ? DateTime.tryParse(pubStr)?.toUtc()
+              : null,
         ),
       );
     }

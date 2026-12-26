@@ -660,15 +660,15 @@ class _MediaContextMenuSheetState
           hidden ? l10n.menuAllowInSuggestions : l10n.menuDontSuggest,
         ),
         onTap: () async {
-          final messenger = ScaffoldMessenger.of(context);
+          final parent = widget.parentContext;
           Navigator.pop(context);
           final ok = await exclusions.toggle(
             id,
             itemKind: kind,
             exclude: !hidden,
           );
-          if (!ok && messenger.mounted) {
-            messenger.showSnackBar(
+          if (!ok && parent.mounted) {
+            ScaffoldMessenger.of(parent).showSnackBar(
               SnackBar(content: Text(l10n.menuCouldNotUpdateRecommendations)),
             );
           }
@@ -777,8 +777,10 @@ class _MediaContextMenuSheetState
                     : l10n.downloadAction,
               ),
               onTap: () {
+                final parent = widget.parentContext;
+                final parentRef = widget.parentRef;
                 Navigator.pop(context);
-                unawaited(handleTrackDownloadTap(context, ref, tr));
+                unawaited(handleTrackDownloadTap(parent, parentRef, tr));
               },
             ),
           );
@@ -793,15 +795,17 @@ class _MediaContextMenuSheetState
                 isFav ? l10n.menuRemoveFromFavorites : l10n.playerFavorite,
               ),
               onTap: () async {
+                final parent = widget.parentContext;
+                final parentRef = widget.parentRef;
                 Navigator.pop(context);
-                ref.read(favoritesProvider.notifier).toggleOptimistic(tr);
-                final synced = await ref
+                parentRef.read(favoritesProvider.notifier).toggleOptimistic(tr);
+                final synced = await parentRef
                     .read(offlineMutationServiceProvider)
                     .toggleFavorite(tr.id, !isFav);
-                if (!synced && widget.parentContext.mounted) {
+                if (!synced && parent.mounted) {
                   showAppToast(
-                    widget.parentContext,
-                    ref,
+                    parent,
+                    parentRef,
                     l10n.menuSavedOfflineSyncWhenConnected,
                   );
                 }
@@ -827,8 +831,11 @@ class _MediaContextMenuSheetState
                 style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
               onTap: () async {
+                final parentRef = widget.parentRef;
                 Navigator.pop(context);
-                await ref.read(dislikedTracksProvider.notifier).toggle(tr.id);
+                await parentRef
+                    .read(dislikedTracksProvider.notifier)
+                    .toggle(tr.id);
                 await exclusions.toggle(tr.id, exclude: !isDisliked);
               },
             ),
@@ -842,14 +849,13 @@ class _MediaContextMenuSheetState
             leading: const Icon(Icons.playlist_add_rounded),
             title: Text(l10n.playerAddToPlaylist),
             onTap: () async {
+              final parent = widget.parentContext;
+              final parentRef = widget.parentRef;
+              final pendingTracks = _resolveMusicTracks();
               Navigator.pop(context);
-              final tracks = await _resolveMusicTracks();
-              if (tracks.isNotEmpty && widget.parentContext.mounted) {
-                await showAddToPlaylistSheet(
-                  widget.parentContext,
-                  ref,
-                  tracks.first,
-                );
+              final tracks = await pendingTracks;
+              if (tracks.isNotEmpty && parent.mounted) {
+                await showAddToPlaylistSheet(parent, parentRef, tracks.first);
               }
             },
           ),
@@ -865,9 +871,10 @@ class _MediaContextMenuSheetState
               isDownloaded ? l10n.downloadRemoveTooltip : l10n.downloadAction,
             ),
             onTap: () async {
+              final mgr = widget.parentRef.read(downloadManagerProvider);
+              final pendingTracks = _resolveMusicTracks();
               Navigator.pop(context);
-              final tracks = await _resolveMusicTracks();
-              final mgr = ref.read(downloadManagerProvider);
+              final tracks = await pendingTracks;
               for (final tr in tracks) {
                 if (isDownloaded) {
                   await mgr.deleteDownload(tr.id);
@@ -889,15 +896,18 @@ class _MediaContextMenuSheetState
               isFav ? l10n.menuRemoveFromFavorites : l10n.playerFavorite,
             ),
             onTap: () async {
+              final parent = widget.parentContext;
+              final parentRef = widget.parentRef;
               Navigator.pop(context);
-              final synced = await ref
+              final synced = await parentRef
                   .read(offlineMutationServiceProvider)
                   .toggleFavorite(al.id, !isFav);
-              ref.invalidate(albumsProvider);
-              if (!synced && widget.parentContext.mounted) {
+              if (!parent.mounted) return;
+              parentRef.invalidate(albumsProvider);
+              if (!synced) {
                 showAppToast(
-                  widget.parentContext,
-                  ref,
+                  parent,
+                  parentRef,
                   l10n.menuSavedOfflineSyncWhenConnected,
                 );
               }
@@ -916,9 +926,10 @@ class _MediaContextMenuSheetState
               isDownloaded ? l10n.downloadRemoveTooltip : l10n.downloadAction,
             ),
             onTap: () async {
+              final mgr = widget.parentRef.read(downloadManagerProvider);
+              final pendingTracks = _resolveMusicTracks();
               Navigator.pop(context);
-              final tracks = await _resolveMusicTracks();
-              final mgr = ref.read(downloadManagerProvider);
+              final tracks = await pendingTracks;
               for (final tr in tracks) {
                 if (isDownloaded) {
                   await mgr.deleteDownload(tr.id);
@@ -1015,9 +1026,13 @@ class _MediaContextMenuSheetState
             ),
             title: Text(marked ? l10n.menuRemoveBookmark : l10n.menuBookmark),
             onTap: () async {
+              final parent = widget.parentContext;
+              final parentRef = widget.parentRef;
               Navigator.pop(context);
-              await ref.read(libraryDbProvider).toggleWholeItemBookmark(t.id);
-              ref.invalidate(allBookmarksProvider);
+              await parentRef
+                  .read(libraryDbProvider)
+                  .toggleWholeItemBookmark(t.id);
+              if (parent.mounted) parentRef.invalidate(allBookmarksProvider);
             },
           ),
         );
@@ -1033,14 +1048,19 @@ class _MediaContextMenuSheetState
               played ? l10n.menuMarkAsUnplayed : l10n.menuMarkAsPlayed,
             ),
             onTap: () async {
+              final parent = widget.parentContext;
+              final parentRef = widget.parentRef;
               Navigator.pop(context);
               final dur = bookTrack?.duration ?? Duration.zero;
               final pos = played ? Duration.zero : dur;
-              await ref.read(libraryDbProvider).saveResumePosition(t.id, pos);
-              if (!ref.read(settingsProvider).offlineMode &&
-                  ref.read(authProvider) != null) {
+              await parentRef
+                  .read(libraryDbProvider)
+                  .saveResumePosition(t.id, pos);
+              if (!parent.mounted) return;
+              if (!parentRef.read(settingsProvider).offlineMode &&
+                  parentRef.read(authProvider) != null) {
                 try {
-                  await ref
+                  await parentRef
                       .read(jellyfinClientProvider)
                       .reportProgress(
                         itemId: t.id,
@@ -1054,7 +1074,7 @@ class _MediaContextMenuSheetState
                   );
                 }
               }
-              ref.invalidate(audiobooksProvider);
+              if (parent.mounted) parentRef.invalidate(audiobooksProvider);
             },
           ),
         );
@@ -1145,9 +1165,13 @@ class _MediaContextMenuSheetState
             ),
             title: Text(marked ? l10n.menuRemoveBookmark : l10n.menuBookmark),
             onTap: () async {
+              final parent = widget.parentContext;
+              final parentRef = widget.parentRef;
               Navigator.pop(context);
-              await ref.read(libraryDbProvider).toggleWholeItemBookmark(ep.id);
-              ref.invalidate(allBookmarksProvider);
+              await parentRef
+                  .read(libraryDbProvider)
+                  .toggleWholeItemBookmark(ep.id);
+              if (parent.mounted) parentRef.invalidate(allBookmarksProvider);
             },
           ),
           ListTile(
@@ -1160,8 +1184,9 @@ class _MediaContextMenuSheetState
               isPlayed ? l10n.menuMarkAsUnplayed : l10n.menuMarkAsPlayed,
             ),
             onTap: () async {
+              final parentRef = widget.parentRef;
               Navigator.pop(context);
-              await ref
+              await parentRef
                   .read(libraryDbProvider)
                   .setEpisodePlayed(ep.id, !isPlayed);
             },
@@ -1174,8 +1199,9 @@ class _MediaContextMenuSheetState
               inInbox ? l10n.menuRemoveFromInbox : l10n.menuAddToInbox,
             ),
             onTap: () async {
+              final parentRef = widget.parentRef;
               Navigator.pop(context);
-              await setPodcastEpisodeInInbox(ref, ep.id, !inInbox);
+              await setPodcastEpisodeInInbox(parentRef, ep.id, !inInbox);
             },
           ),
           ListTile(
@@ -1201,8 +1227,10 @@ class _MediaContextMenuSheetState
                   : l10n.downloadAction,
             ),
             onTap: () {
+              final parent = widget.parentContext;
+              final parentRef = widget.parentRef;
               Navigator.pop(context);
-              unawaited(handleTrackDownloadTap(context, ref, ep));
+              unawaited(handleTrackDownloadTap(parent, parentRef, ep));
             },
           ),
         ]);

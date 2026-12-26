@@ -7,6 +7,7 @@ import '../../core/logging/app_logger.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/media_context_menu.dart';
 
@@ -91,17 +92,6 @@ class HistoryScreen extends ConsumerStatefulWidget {
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   _HistoryFilter _filter = _HistoryFilter.all;
 
-  String _formatDuration(Duration d) {
-    if (d <= Duration.zero) return '';
-    final h = d.inHours;
-    final m = d.inMinutes.remainder(60);
-    final s = d.inSeconds.remainder(60);
-    if (h > 0) {
-      return '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-    }
-    return '$m:${s.toString().padLeft(2, '0')}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
@@ -183,9 +173,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     itemBuilder: (context, index) {
                       final track = filtered[index];
                       final resume = track.resumePosition;
-                      final timeText = resume > Duration.zero
-                          ? _formatDuration(resume)
-                          : _formatDuration(track.duration);
+                      final target = resume > Duration.zero
+                          ? resume
+                          : track.duration;
+                      final timeText = target > Duration.zero
+                          ? formatDuration(target)
+                          : '';
                       return ListTile(
                         leading: ArtworkImage(
                           url: track.artworkUrl,
