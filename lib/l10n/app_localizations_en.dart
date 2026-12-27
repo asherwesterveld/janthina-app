@@ -2911,4 +2911,79 @@ class AppLocalizationsEn extends AppLocalizations {
   String libraryCancelRequestPrompt(String title) {
     return 'Cancel request for \"$title\"?';
   }
+
+  @override
+  String playerUndoSeek(String time) {
+    return 'Back to $time';
+  }
+
+  @override
+  String playerRemainingAtSpeed(String remaining, String speed) {
+    return '$remaining left at ${speed}x';
+  }
+
+  @override
+  String get playerSleepExtend => '+15m';
+
+  @override
+  String get bookmarkEditTooltip => 'Edit bookmark label';
+
+  @override
+  String get bookmarkLabelAction => 'Label';
+
+  @override
+  String get bookmarkLabelTitle => 'Bookmark label';
+
+  @override
+  String get bookmarkLabelHint => 'e.g. Recipe or Start of chapter';
+
+  @override
+  String get transcriptSearchHint => 'Search transcript…';
+
+  @override
+  String get transcriptSearchEmpty => 'No matching lines found';
+
+  @override
+  String get radioBiasFamiliar => 'Familiar';
+
+  @override
+  String get radioBiasBalanced => 'Balanced';
+
+  @override
+  String get radioBiasExplore => 'Explore';
+
+  @override
+  String get statsTitle => 'Listening Statistics';
+
+  @override
+  String get statsSubtitle =>
+      'Top tracks, artists & listening time from plugin history';
+
+  @override
+  String get statsPeriodMonth => 'Month';
+
+  @override
+  String get statsPeriodYear => 'Year';
+
+  @override
+  String get statsPeriodAll => 'All time';
+
+  @override
+  String get statsPartialNote =>
+      'Based on events recorded since the plugin started tracking';
+
+  @override
+  String get statsTotalPlays => 'Plays';
+
+  @override
+  String get statsTotalMinutes => 'Minutes';
+
+  @override
+  String get statsTopTracks => 'Top tracks';
+
+  @override
+  String get statsTopArtists => 'Top artists';
+
+  @override
+  String get statsEmpty => 'No listening history recorded for this period yet.';
 }

@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/audio/app_audio_handler.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/app_database.dart';
+import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 
 class _AdSegmentSliderTrackShape extends RoundedRectSliderTrackShape {
@@ -153,7 +155,9 @@ class _FullPlayerSeekBarState extends ConsumerState<FullPlayerSeekBar> {
                 max: durationMs > 0 ? durationMs : 1.0,
                 onChanged: (v) => setState(() => _scrubValue = v),
                 onChangeEnd: (v) {
-                  unawaited(handler.seek(Duration(milliseconds: v.round())));
+                  unawaited(
+                    handler.userSeek(Duration(milliseconds: v.round())),
+                  );
                   setState(() => _scrubValue = null);
                 },
               ),
@@ -169,12 +173,64 @@ class _FullPlayerSeekBarState extends ConsumerState<FullPlayerSeekBar> {
                 formatDuration(Duration(milliseconds: positionMs.round())),
                 style: TextStyle(fontSize: 12, color: widget.fgMuted),
               ),
-              Text(
-                formatDuration(dur),
-                style: TextStyle(fontSize: 12, color: widget.fgMuted),
+              Consumer(
+                builder: (context, ref, _) {
+                  final track = ref.watch(
+                    playbackProvider.select((s) => s.currentTrack),
+                  );
+                  final speed = ref.watch(
+                    playbackProvider.select((s) => s.speed),
+                  );
+                  if (track != null &&
+                      track.kind.isLongForm &&
+                      dur > Duration.zero &&
+                      (speed - 1.0).abs() > 0.01) {
+                    final rem = effectiveRemainingDuration(
+                      Duration(milliseconds: positionMs.round()),
+                      dur,
+                      speed,
+                    );
+                    final speedStr = speed == speed.roundToDouble()
+                        ? speed.toStringAsFixed(0)
+                        : speed
+                              .toStringAsFixed(2)
+                              .replaceFirst(RegExp(r'0+$'), '');
+                    return Text(
+                      l10nOf(
+                        context,
+                      ).playerRemainingAtSpeed(formatDuration(rem), speedStr),
+                      style: TextStyle(fontSize: 11, color: widget.fgMuted),
+                    );
+                  }
+                  return Text(
+                    formatDuration(dur),
+                    style: TextStyle(fontSize: 12, color: widget.fgMuted),
+                  );
+                },
               ),
             ],
           ),
+        ),
+        ValueListenableBuilder<({String trackId, Duration position})?>(
+          valueListenable: handler.undoSeekNotifier,
+          builder: (context, undo, _) {
+            final curId = ref.watch(
+              playbackProvider.select((s) => s.currentTrack?.id),
+            );
+            if (undo == null || undo.trackId != curId) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: ActionChip(
+                avatar: const Icon(Icons.undo_rounded, size: 16),
+                label: Text(
+                  l10nOf(context).playerUndoSeek(formatDuration(undo.position)),
+                ),
+                onPressed: () => unawaited(handler.undoLastSeek()),
+              ),
+            );
+          },
         ),
       ],
     );

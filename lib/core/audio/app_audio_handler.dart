@@ -30,6 +30,19 @@ part 'audio_handler_cast.dart';
 part 'audio_handler_progress.dart';
 part 'audio_handler_queue.dart';
 
+/// Pure helper computing remaining wall-clock listening time at [speed].
+Duration effectiveRemainingDuration(
+  Duration position,
+  Duration duration,
+  double speed,
+) {
+  if (duration <= position) return Duration.zero;
+  final clamped = speed.clamp(0.5, 3.0);
+  return Duration(
+    milliseconds: ((duration - position).inMilliseconds / clamped).round(),
+  );
+}
+
 class SkippedAdNotice {
   const SkippedAdNotice({
     required this.episodeId,
@@ -221,6 +234,38 @@ abstract class _AppAudioHandlerCore extends BaseAudioHandler
   final ValueNotifier<Duration> positionNotifier = ValueNotifier<Duration>(
     Duration.zero,
   );
+  final ValueNotifier<({String trackId, Duration position})?> undoSeekNotifier =
+      ValueNotifier<({String trackId, Duration position})?>(null);
+  Timer? _undoSeekTimer;
+  DateTime? _lastSleepExtendAt;
+
+  /// User-initiated seek (scrub or chapter jump). For long-form media, records
+  /// the prior position for 10s so accidental seeks can be undone.
+  Future<void> userSeek(Duration target) async {
+    final track = _snapshot.currentTrack;
+    final before = currentPosition;
+    if (track != null &&
+        track.kind.isLongForm &&
+        (target - before).abs() >= const Duration(seconds: 5)) {
+      _undoSeekTimer?.cancel();
+      undoSeekNotifier.value = (trackId: track.id, position: before);
+      _undoSeekTimer = Timer(const Duration(seconds: 10), () {
+        undoSeekNotifier.value = null;
+      });
+    }
+    await seek(target);
+  }
+
+  Future<void> undoLastSeek() async {
+    final saved = undoSeekNotifier.value;
+    if (saved == null) return;
+    _undoSeekTimer?.cancel();
+    undoSeekNotifier.value = null;
+    if (_snapshot.currentTrack?.id == saved.trackId) {
+      await seek(saved.position);
+    }
+  }
+
   PlaybackSnapshot _snapshot = const PlaybackSnapshot();
   AppSettings get _settings => _storage.loadSettings();
 

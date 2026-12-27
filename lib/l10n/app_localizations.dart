@@ -4845,6 +4845,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cancel request for \"{title}\"?'**
   String libraryCancelRequestPrompt(String title);
+
+  /// Chip label to undo an accidental seek or chapter jump
+  ///
+  /// In en, this message translates to:
+  /// **'Back to {time}'**
+  String playerUndoSeek(String time);
+
+  /// Remaining listening time adjusted for playback speed
+  ///
+  /// In en, this message translates to:
+  /// **'{remaining} left at {speed}x'**
+  String playerRemainingAtSpeed(String remaining, String speed);
+
+  /// Button to extend active sleep timer by 15 minutes
+  ///
+  /// In en, this message translates to:
+  /// **'+15m'**
+  String get playerSleepExtend;
+
+  /// Tooltip for editing a bookmark note
+  ///
+  /// In en, this message translates to:
+  /// **'Edit bookmark label'**
+  String get bookmarkEditTooltip;
+
+  /// Snackbar action to add a label to a new bookmark
+  ///
+  /// In en, this message translates to:
+  /// **'Label'**
+  String get bookmarkLabelAction;
+
+  /// Dialog title for naming a bookmark
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark label'**
+  String get bookmarkLabelTitle;
+
+  /// Hint text for bookmark label input
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Recipe or Start of chapter'**
+  String get bookmarkLabelHint;
+
+  /// Hint text for searching the current podcast transcript
+  ///
+  /// In en, this message translates to:
+  /// **'Search transcript…'**
+  String get transcriptSearchHint;
+
+  /// Shown when transcript search returns no results
+  ///
+  /// In en, this message translates to:
+  /// **'No matching lines found'**
+  String get transcriptSearchEmpty;
+
+  /// Radio preset favoring well-known tracks
+  ///
+  /// In en, this message translates to:
+  /// **'Familiar'**
+  String get radioBiasFamiliar;
+
+  /// Default radio ranking preset
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced'**
+  String get radioBiasBalanced;
+
+  /// Radio preset favoring lesser-played tracks
+  ///
+  /// In en, this message translates to:
+  /// **'Explore'**
+  String get radioBiasExplore;
+
+  /// Title for the listening statistics screen
+  ///
+  /// In en, this message translates to:
+  /// **'Listening Statistics'**
+  String get statsTitle;
+
+  /// Subtitle for settings tile linking to listening statistics
+  ///
+  /// In en, this message translates to:
+  /// **'Top tracks, artists & listening time from plugin history'**
+  String get statsSubtitle;
+
+  /// Monthly listening stats period
+  ///
+  /// In en, this message translates to:
+  /// **'Month'**
+  String get statsPeriodMonth;
+
+  /// Yearly listening stats period
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get statsPeriodYear;
+
+  /// All-time listening stats period
+  ///
+  /// In en, this message translates to:
+  /// **'All time'**
+  String get statsPeriodAll;
+
+  /// Note shown when stats cover a partial period
+  ///
+  /// In en, this message translates to:
+  /// **'Based on events recorded since the plugin started tracking'**
+  String get statsPartialNote;
+
+  /// Label for total play count
+  ///
+  /// In en, this message translates to:
+  /// **'Plays'**
+  String get statsTotalPlays;
+
+  /// Label for estimated listening minutes
+  ///
+  /// In en, this message translates to:
+  /// **'Minutes'**
+  String get statsTotalMinutes;
+
+  /// Section header for top tracks
+  ///
+  /// In en, this message translates to:
+  /// **'Top tracks'**
+  String get statsTopTracks;
+
+  /// Section header for top artists
+  ///
+  /// In en, this message translates to:
+  /// **'Top artists'**
+  String get statsTopArtists;
+
+  /// Empty state for listening statistics
+  ///
+  /// In en, this message translates to:
+  /// **'No listening history recorded for this period yet.'**
+  String get statsEmpty;
 }
 
 class _AppLocalizationsDelegate

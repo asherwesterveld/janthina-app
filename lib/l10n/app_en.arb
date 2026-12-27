@@ -3655,5 +3655,104 @@
     "placeholders": {
       "title": { "type": "String" }
     }
+  },
+  "playerUndoSeek": "Back to {time}",
+  "@playerUndoSeek": {
+    "description": "Chip label to undo an accidental seek or chapter jump",
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "playerRemainingAtSpeed": "{remaining} left at {speed}x",
+  "@playerRemainingAtSpeed": {
+    "description": "Remaining listening time adjusted for playback speed",
+    "placeholders": {
+      "remaining": { "type": "String" },
+      "speed": { "type": "String" }
+    }
+  },
+  "playerSleepExtend": "+15m",
+  "@playerSleepExtend": {
+    "description": "Button to extend active sleep timer by 15 minutes"
+  },
+  "bookmarkEditTooltip": "Edit bookmark label",
+  "@bookmarkEditTooltip": {
+    "description": "Tooltip for editing a bookmark note"
+  },
+  "bookmarkLabelAction": "Label",
+  "@bookmarkLabelAction": {
+    "description": "Snackbar action to add a label to a new bookmark"
+  },
+  "bookmarkLabelTitle": "Bookmark label",
+  "@bookmarkLabelTitle": {
+    "description": "Dialog title for naming a bookmark"
+  },
+  "bookmarkLabelHint": "e.g. Recipe or Start of chapter",
+  "@bookmarkLabelHint": {
+    "description": "Hint text for bookmark label input"
+  },
+  "transcriptSearchHint": "Search transcript…",
+  "@transcriptSearchHint": {
+    "description": "Hint text for searching the current podcast transcript"
+  },
+  "transcriptSearchEmpty": "No matching lines found",
+  "@transcriptSearchEmpty": {
+    "description": "Shown when transcript search returns no results"
+  },
+  "radioBiasFamiliar": "Familiar",
+  "@radioBiasFamiliar": {
+    "description": "Radio preset favoring well-known tracks"
+  },
+  "radioBiasBalanced": "Balanced",
+  "@radioBiasBalanced": {
+    "description": "Default radio ranking preset"
+  },
+  "radioBiasExplore": "Explore",
+  "@radioBiasExplore": {
+    "description": "Radio preset favoring lesser-played tracks"
+  },
+  "statsTitle": "Listening Statistics",
+  "@statsTitle": {
+    "description": "Title for the listening statistics screen"
+  },
+  "statsSubtitle": "Top tracks, artists & listening time from plugin history",
+  "@statsSubtitle": {
+    "description": "Subtitle for settings tile linking to listening statistics"
+  },
+  "statsPeriodMonth": "Month",
+  "@statsPeriodMonth": {
+    "description": "Monthly listening stats period"
+  },
+  "statsPeriodYear": "Year",
+  "@statsPeriodYear": {
+    "description": "Yearly listening stats period"
+  },
+  "statsPeriodAll": "All time",
+  "@statsPeriodAll": {
+    "description": "All-time listening stats period"
+  },
+  "statsPartialNote": "Based on events recorded since the plugin started tracking",
+  "@statsPartialNote": {
+    "description": "Note shown when stats cover a partial period"
+  },
+  "statsTotalPlays": "Plays",
+  "@statsTotalPlays": {
+    "description": "Label for total play count"
+  },
+  "statsTotalMinutes": "Minutes",
+  "@statsTotalMinutes": {
+    "description": "Label for estimated listening minutes"
+  },
+  "statsTopTracks": "Top tracks",
+  "@statsTopTracks": {
+    "description": "Section header for top tracks"
+  },
+  "statsTopArtists": "Top artists",
+  "@statsTopArtists": {
+    "description": "Section header for top artists"
+  },
+  "statsEmpty": "No listening history recorded for this period yet.",
+  "@statsEmpty": {
+    "description": "Empty state for listening statistics"
   }
 }

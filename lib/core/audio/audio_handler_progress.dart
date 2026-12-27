@@ -444,4 +444,22 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
     }
     _emit(_snapshot.copyWith(clearSleepTimer: true, sleepAtEndOfTrack: true));
   }
+
+  /// Extends an active sleep timer by [delta] (default +15m), debounced to
+  /// prevent duplicate triggers from shakes or repeated taps.
+  void extendSleepTimer([Duration delta = const Duration(minutes: 15)]) {
+    final now = DateTime.now();
+    final last = _lastSleepExtendAt;
+    if (last != null &&
+        now.difference(last) < const Duration(milliseconds: 1500)) {
+      return;
+    }
+    final currentEnd = _snapshot.sleepTimerEndsAt;
+    if (currentEnd == null) return;
+    _lastSleepExtendAt = now;
+    final remaining = currentEnd.isAfter(now)
+        ? currentEnd.difference(now) + delta
+        : delta;
+    setSleepTimer(remaining);
+  }
 }

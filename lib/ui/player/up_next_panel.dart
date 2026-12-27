@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/audio/app_audio_handler.dart';
@@ -224,6 +225,17 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                 ),
                 style: playback.hasSleepTimer ? activePillStyle : pillStyle,
               ),
+              if (playback.sleepTimerEndsAt != null) ...[
+                const SizedBox(width: 6),
+                FilledButton.tonal(
+                  onPressed: () {
+                    unawaited(HapticFeedback.mediumImpact());
+                    handler.extendSleepTimer();
+                  },
+                  style: pillStyle,
+                  child: Text(l10n.playerSleepExtend),
+                ),
+              ],
               if (playback.queue.length > 1) ...[
                 const SizedBox(width: 8),
                 FilledButton.tonalIcon(

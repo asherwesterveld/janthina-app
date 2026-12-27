@@ -7,6 +7,7 @@ import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
+import '../widgets/simple_input_dialog.dart';
 
 class BookmarksPanel extends ConsumerStatefulWidget {
   const BookmarksPanel({
@@ -58,14 +59,32 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                 FilledButton.tonalIcon(
                   onPressed: () async {
                     final pos = ref.read(audioHandlerProvider).currentPosition;
+                    final newId =
+                        '${widget.track.id}_${DateTime.now().microsecondsSinceEpoch}';
+                    final defaultNote = l10n.bookmarkAtTimestamp(
+                      formatDuration(pos),
+                    );
                     await db.saveBookmark(
-                      id: '${widget.track.id}_${DateTime.now().microsecondsSinceEpoch}',
+                      id: newId,
                       trackId: widget.track.id,
                       position: pos,
-                      note: l10n.bookmarkAtTimestamp(formatDuration(pos)),
+                      note: defaultNote,
                     );
                     ref.invalidate(allBookmarksProvider);
                     if (mounted) setState(() {});
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(defaultNote),
+                          action: SnackBarAction(
+                            label: l10n.bookmarkLabelAction,
+                            onPressed: () => unawaited(
+                              _editNote(context, newId, defaultNote),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
                   },
                   icon: const Icon(Icons.bookmark_add_outlined, size: 18),
                   label: Text(l10n.commonAdd),
@@ -110,25 +129,49 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                             ),
                           ),
                           trailing: id != null
-                              ? IconButton(
-                                  tooltip: l10n.bookmarkDeleteTooltip,
-                                  constraints: const BoxConstraints(
-                                    minWidth: 48,
-                                    minHeight: 48,
-                                  ),
-                                  icon: Icon(
-                                    Icons.delete_outline,
-                                    color: widget.fgMuted,
-                                    size: 20,
-                                  ),
-                                  onPressed: () async {
-                                    await db.deleteBookmark(id);
-                                    ref.invalidate(allBookmarksProvider);
-                                    if (mounted) setState(() {});
-                                  },
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: l10n.bookmarkEditTooltip,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 48,
+                                        minHeight: 48,
+                                      ),
+                                      icon: Icon(
+                                        Icons.edit_outlined,
+                                        color: widget.fgMuted,
+                                        size: 20,
+                                      ),
+                                      onPressed: () => unawaited(
+                                        _editNote(
+                                          context,
+                                          id,
+                                          m['note'] as String? ?? '',
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: l10n.bookmarkDeleteTooltip,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 48,
+                                        minHeight: 48,
+                                      ),
+                                      icon: Icon(
+                                        Icons.delete_outline,
+                                        color: widget.fgMuted,
+                                        size: 20,
+                                      ),
+                                      onPressed: () async {
+                                        await db.deleteBookmark(id);
+                                        ref.invalidate(allBookmarksProvider);
+                                        if (mounted) setState(() {});
+                                      },
+                                    ),
+                                  ],
                                 )
                               : null,
-                          onTap: () => unawaited(handler.seek(pos)),
+                          onTap: () => unawaited(handler.userSeek(pos)),
                         );
                       },
                     ),
@@ -137,5 +180,26 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
         );
       },
     );
+  }
+
+  Future<void> _editNote(
+    BuildContext context,
+    String id,
+    String initialNote,
+  ) async {
+    final l10n = l10nOf(context);
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (_) => SimpleInputDialog(
+        title: l10n.bookmarkLabelTitle,
+        hintText: l10n.bookmarkLabelHint,
+        initialText: initialNote,
+        actionLabel: l10n.commonSave,
+      ),
+    );
+    if (updated == null || updated.trim().isEmpty) return;
+    await ref.read(libraryDbProvider).updateBookmarkNote(id, updated.trim());
+    ref.invalidate(allBookmarksProvider);
+    if (mounted) setState(() {});
   }
 }

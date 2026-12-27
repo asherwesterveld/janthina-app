@@ -194,6 +194,12 @@ mixin _LibraryDbPlaybackMixin on _LibraryDbCore {
         .toList();
   }
 
+  Future<void> updateBookmarkNote(String id, String note) async {
+    await (_db.update(_db.bookmarks)..where((t) => t.id.equals(id))).write(
+      BookmarksCompanion(note: Value(note)),
+    );
+  }
+
   Future<void> deleteBookmark(String id) async {
     await (_db.delete(_db.bookmarks)..where((t) => t.id.equals(id))).go();
   }
