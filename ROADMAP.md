@@ -289,3 +289,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 
 ### F-Droid / FOSS Flavor
 - [ ] Re-introduce proprietary-free `foss` Android flavor (exclude Google Cast SDK & ML Kit GenAI) for F-Droid / IzzyOnDroid submission
+
+### Server-Hosted Podcasting & Ad Analysis *(Potential — Reconsider in P8)*
+- [ ] **Optional server-hosted podcasting & server-side ad analysis**: Jellyfin companion plugin downloads/hosts podcast episode MP3s locally so a single canonical audio file can be analyzed server-side without DAI timestamp drift across devices
+- [ ] **Cross-device ad-skip learning sync (lightweight alternative)**: sync position-independent per-show learning tables (`PodcastAdExamples`, `PodcastAdFingerprints`, `PodcastShowPriors`) via the companion plugin while keeping exact `[startMs, endMs]` resolution on-device
