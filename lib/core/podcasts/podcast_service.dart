@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
@@ -182,6 +184,74 @@ class PodcastService {
     return shows;
   }
 
+  /// Decodes raw RSS bytes, transparently gunzipping only when bytes carry
+  /// the gzip magic header (`0x1F 0x8B`), with UTF-8 fallback on bad data.
+  static String decodeFeedBytes(List<int> bytes) {
+    if (bytes.length >= 2 && bytes[0] == 0x1F && bytes[1] == 0x8B) {
+      try {
+        return utf8.decode(gzip.decode(bytes), allowMalformed: true);
+      } catch (e) {
+        AppLogger.instance.log(
+          'Podcast feed gzip decode failed, falling back to raw UTF-8: $e',
+          level: 'W',
+        );
+      }
+    }
+    return utf8.decode(bytes, allowMalformed: true);
+  }
+
+  Future<({int statusCode, String body, String? etag, String? lastModified})>
+  _fetchFeedRawIdentity(
+    String url, {
+    String? etag,
+    String? ifModifiedSince,
+  }) async {
+    final client = HttpClient()..autoUncompress = false;
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      req.followRedirects = true;
+      req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+      req.headers.set(HttpHeaders.userAgentHeader, 'Janthina/1.0');
+      if (etag != null && etag.isNotEmpty) {
+        req.headers.set(HttpHeaders.ifNoneMatchHeader, etag);
+      }
+      if (ifModifiedSince != null && ifModifiedSince.isNotEmpty) {
+        req.headers.set(HttpHeaders.ifModifiedSinceHeader, ifModifiedSince);
+      }
+      final resp = await req.close();
+      final resEtag = resp.headers.value(HttpHeaders.etagHeader);
+      final resLastMod = resp.headers.value(HttpHeaders.lastModifiedHeader);
+      if (resp.statusCode == 304) {
+        await resp.drain<void>();
+        return (
+          statusCode: 304,
+          body: '',
+          etag: resEtag,
+          lastModified: resLastMod,
+        );
+      }
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        await resp.drain<void>();
+        throw HttpException(
+          'HTTP ${resp.statusCode}',
+          uri: Uri.tryParse(url),
+        );
+      }
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in resp) {
+        builder.add(chunk);
+      }
+      return (
+        statusCode: resp.statusCode,
+        body: decodeFeedBytes(builder.takeBytes()),
+        etag: resEtag,
+        lastModified: resLastMod,
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<PodcastFeedResult> fetchFeed(
     String feedUrl, {
     String? etag,
@@ -195,24 +265,53 @@ class PodcastService {
     if (ifModifiedSince != null && ifModifiedSince.isNotEmpty) {
       headers['If-Modified-Since'] = ifModifiedSince;
     }
-    final res = await _dio.get<String>(
-      trimmedUrl,
-      options: Options(
-        responseType: ResponseType.plain,
-        headers: headers.isEmpty ? null : headers,
-        validateStatus: (s) => s != null && ((s >= 200 && s < 300) || s == 304),
-      ),
-    );
-    final resEtag = res.headers.value('etag');
-    final resLastMod = res.headers.value('last-modified');
-    if (res.statusCode == 304) {
-      return PodcastFeedResult(
-        notModified: true,
-        etag: resEtag ?? etag,
-        lastModified: resLastMod ?? ifModifiedSince,
+    late final String rawXml;
+    String? resEtag;
+    String? resLastMod;
+    try {
+      final res = await _dio.get<String>(
+        trimmedUrl,
+        options: Options(
+          responseType: ResponseType.plain,
+          headers: headers.isEmpty ? null : headers,
+          validateStatus: (s) =>
+              s != null && ((s >= 200 && s < 300) || s == 304),
+        ),
       );
+      resEtag = res.headers.value('etag');
+      resLastMod = res.headers.value('last-modified');
+      if (res.statusCode == 304) {
+        return PodcastFeedResult(
+          notModified: true,
+          etag: resEtag ?? etag,
+          lastModified: resLastMod ?? ifModifiedSince,
+        );
+      }
+      rawXml = res.data ?? '';
+    } on DioException catch (e) {
+      final isFilterError =
+          e.error is FormatException || e.toString().contains('Filter error');
+      if (!isFilterError) rethrow;
+      AppLogger.instance.log(
+        'RSS feed gzip/filter error for ${AppLogger.sanitizeUrlForLog(trimmedUrl)}, retrying uncompressed',
+        level: 'W',
+      );
+      final fallback = await _fetchFeedRawIdentity(
+        trimmedUrl,
+        etag: etag,
+        ifModifiedSince: ifModifiedSince,
+      );
+      resEtag = fallback.etag;
+      resLastMod = fallback.lastModified;
+      if (fallback.statusCode == 304) {
+        return PodcastFeedResult(
+          notModified: true,
+          etag: resEtag ?? etag,
+          lastModified: resLastMod ?? ifModifiedSince,
+        );
+      }
+      rawXml = fallback.body;
     }
-    final rawXml = res.data ?? '';
     final parsed = await Isolate.run(() => _parseFeedXml(rawXml, trimmedUrl));
     if (parsed.extras.isNotEmpty) {
       _extrasByEpisodeId.addAll(parsed.extras);

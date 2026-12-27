@@ -162,7 +162,7 @@ extension _SearchResultsView on _SearchScreenState {
     required Future<void> Function() onPlayNext,
     required Future<void> Function() onAddToQueue,
   }) {
-    if (_filter == null) return child;
+    if (_effectiveFilter == null) return child;
     return QueueSwipeDismissible(
       key: key,
       playNextIcon: Icons.playlist_play_rounded,
@@ -185,12 +185,13 @@ extension _SearchResultsView on _SearchScreenState {
     required List<PodcastShow> subs,
   }) {
     final l10n = l10nOf(context);
-    final tilePadding = _filter == null
+    final activeFilter = _effectiveFilter;
+    final tilePadding = activeFilter == null
         ? EdgeInsets.zero
         : const EdgeInsets.symmetric(horizontal: 16);
 
     final songTiles = <Widget>[
-      if (_filter == null || _filter == SearchCategory.songs) ...[
+      if (activeFilter == null || activeFilter == SearchCategory.songs) ...[
         for (final song in displayedResults.songs)
           _wrapFilteredQueueSwipe(
             key: ValueKey('search_swipe_song_${song.id}'),
@@ -338,7 +339,7 @@ extension _SearchResultsView on _SearchScreenState {
     ];
 
     final albumTiles = <Widget>[
-      if (_filter == null || _filter == SearchCategory.albums) ...[
+      if (activeFilter == null || activeFilter == SearchCategory.albums) ...[
         for (final album in displayedResults.albums)
           _wrapFilteredQueueSwipe(
             key: ValueKey('search_swipe_album_${album.id}'),
@@ -484,7 +485,7 @@ extension _SearchResultsView on _SearchScreenState {
     ];
 
     final artistTiles = <Widget>[
-      if (_filter == null || _filter == SearchCategory.artists) ...[
+      if (activeFilter == null || activeFilter == SearchCategory.artists) ...[
         for (final artist in displayedResults.artists)
           ListTile(
             contentPadding: tilePadding,
@@ -590,7 +591,7 @@ extension _SearchResultsView on _SearchScreenState {
     ];
 
     final bookTiles = <Widget>[
-      if (_filter == null || _filter == SearchCategory.books) ...[
+      if (activeFilter == null || activeFilter == SearchCategory.books) ...[
         for (final book in displayedResults.audiobooks)
           ListTile(
             contentPadding: tilePadding,
@@ -697,7 +698,7 @@ extension _SearchResultsView on _SearchScreenState {
     ];
 
     final podcastTiles = <Widget>[
-      if (_filter == null || _filter == SearchCategory.podcasts) ...[
+      if (activeFilter == null || activeFilter == SearchCategory.podcasts) ...[
         for (final show in displayedResults.podcasts)
           ListTile(
             contentPadding: tilePadding,
@@ -786,8 +787,8 @@ extension _SearchResultsView on _SearchScreenState {
       SearchCategory.podcasts: l10n.commonPodcasts,
     };
 
-    if (_filter != null) {
-      final selected = _filter!;
+    if (activeFilter != null) {
+      final selected = activeFilter;
       final tiles = tilesByCategory[selected] ?? const <Widget>[];
       if (tiles.isEmpty) {
         return Center(

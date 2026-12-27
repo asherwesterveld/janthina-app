@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/models/app_settings.dart';
 import '../../core/providers/app_providers.dart';
@@ -29,6 +30,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _syncing = false;
+  late final Future<PackageInfo> _packageInfoFuture =
+      PackageInfo.fromPlatform();
 
   Future<void> _syncNow() async {
     setState(() => _syncing = true);
@@ -178,6 +181,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             leading: const Icon(Icons.info_outline_rounded),
             title: Text(l10n.appTitle),
             subtitle: Text(l10n.settingsAboutSubtitle),
+            trailing: FutureBuilder<PackageInfo>(
+              future: _packageInfoFuture,
+              builder: (context, snap) {
+                final info = snap.data;
+                if (info == null) return const SizedBox.shrink();
+                final label = info.buildNumber.isNotEmpty
+                    ? 'v${info.version} (${info.buildNumber})'
+                    : 'v${info.version}';
+                return Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                );
+              },
+            ),
             onTap: () =>
                 unawaited(safeLaunchUrl(_kWebsiteUrl, context: context)),
           ),

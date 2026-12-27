@@ -63,6 +63,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   bool _loading = false;
   bool _libraryOnly = false;
   SearchCategory? _filter;
+  SearchCategory? _effectiveFilter;
   SearchResults _results = const SearchResults();
   DiscoveryBundle _discovery = const DiscoveryBundle();
   List<String> _recentQueries = const [];
@@ -377,6 +378,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       if (visibility.showPodcasts)
         (SearchCategory.podcasts, l10n.commonPodcasts),
     ];
+    _effectiveFilter = searchCategories.length == 1
+        ? searchCategories.single.$1
+        : _filter;
     if (_filter != null && !searchCategories.any((e) => e.$1 == _filter)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted &&
@@ -617,7 +621,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ),
             ),
-          if (query.isNotEmpty)
+          if (query.isNotEmpty && searchCategories.length > 1)
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Row(

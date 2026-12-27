@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -171,4 +172,12 @@ void main() {
       expect(hits[shared], 1);
     },
   );
+
+  test('decodeFeedBytes handles plain UTF-8 XML and valid gzip bytes', () {
+    const sample = '<rss version="2.0"><channel><title>Hi</title></channel></rss>';
+    final plain = utf8.encode(sample);
+    final gzipped = gzip.encode(plain);
+    expect(PodcastService.decodeFeedBytes(plain), sample);
+    expect(PodcastService.decodeFeedBytes(gzipped), sample);
+  });
 }
