@@ -798,10 +798,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _canContinue(AudioTrack track) {
     if (!ref.read(settingsProvider).offlineMode) return true;
     final item = ref.read(downloadsProvider).items[track.id];
+    return item != null && item.kind == track.kind && item.trackId == track.id;
+  }
+
+  Future<bool> _canPlayOffline(AudioTrack track) async {
+    if (!ref.read(settingsProvider).offlineMode) return true;
+    final item = ref.read(downloadsProvider).items[track.id];
     if (item == null || item.kind != track.kind || item.trackId != track.id) {
       return false;
     }
-    final stat = FileStat.statSync(item.localPath);
+    final stat = await FileStat.stat(item.localPath);
     return stat.type == FileSystemEntityType.file && stat.size > 0;
   }
 
@@ -843,19 +849,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ? (saved.position.inMilliseconds / duration).clamp(0.0, 1.0)
                 : null,
             onTap: () {
-              if (!_canContinue(track)) {
-                setState(() {});
-                return;
-              }
-              unawaited(
-                ref
+              unawaited(() async {
+                if (!await _canPlayOffline(track)) {
+                  if (mounted) setState(() {});
+                  return;
+                }
+                if (!mounted) return;
+                await ref
                     .read(audioHandlerProvider)
                     .playQueue(
                       saved.queue,
                       initialIndex: saved.currentIndex,
                       startPosition: saved.position,
-                    ),
-              );
+                    );
+              }());
             },
             onLongPress: () => showTrackOptionsSheet(context, ref, track),
           ),
@@ -878,19 +885,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ? (saved.position.inMilliseconds / duration).clamp(0.0, 1.0)
                   : null,
               onTap: () {
-                if (!_canContinue(track)) {
-                  setState(() {});
-                  return;
-                }
-                unawaited(
-                  ref
+                unawaited(() async {
+                  if (!await _canPlayOffline(track)) {
+                    if (mounted) setState(() {});
+                    return;
+                  }
+                  if (!mounted) return;
+                  await ref
                       .read(audioHandlerProvider)
                       .playQueue(
                         saved.queue,
                         initialIndex: saved.currentIndex,
                         startPosition: saved.position,
-                      ),
-                );
+                      );
+                }());
               },
               onLongPress: () => showTrackOptionsSheet(context, ref, track),
             ),
@@ -901,12 +909,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     final inProgressPods = <({AudioTrack ep, Duration pos, int updatedAt})>[];
     for (final ep in allEpisodes) {
-      if (!_canContinue(ep)) continue;
       if (epStates[ep.id]?.played == true) continue;
       final rec = resumeMap[ep.id];
       final pos = rec?.position ?? ep.resumePosition;
       if (pos <= Duration.zero) continue;
       if (ep.duration > Duration.zero && pos >= ep.duration) continue;
+      if (!_canContinue(ep)) continue;
       inProgressPods.add((ep: ep, pos: pos, updatedAt: rec?.updatedAt ?? 0));
     }
     inProgressPods.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));

@@ -12,6 +12,41 @@ import '../../core/storage/library_db.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 
+/// Computes contiguous `[startIndex, endIndex)` cue slices for each chapter
+/// in a single linear pass (assuming cues are ordered by timestamp).
+@visibleForTesting
+List<({int startIndex, int endIndex})> indexTranscriptChapters(
+  List<PodcastChapter> chapters,
+  List<TranscriptCue> cues,
+) {
+  if (chapters.isEmpty) return const [];
+  if (cues.isEmpty) {
+    return List<({int startIndex, int endIndex})>.filled(chapters.length, (
+      startIndex: 0,
+      endIndex: 0,
+    ));
+  }
+  final sortedCues = cues;
+  final out = <({int startIndex, int endIndex})>[];
+  var cursor = 0;
+  for (var i = 0; i < chapters.length; i++) {
+    final start = chapters[i].startTime;
+    final end = i + 1 < chapters.length ? chapters[i + 1].startTime : null;
+    while (cursor < sortedCues.length && sortedCues[cursor].startTime < start) {
+      cursor++;
+    }
+    final sliceStart = cursor;
+    var sliceEnd = cursor;
+    while (sliceEnd < sortedCues.length &&
+        (end == null || sortedCues[sliceEnd].startTime < end)) {
+      sliceEnd++;
+    }
+    out.add((startIndex: sliceStart, endIndex: sliceEnd));
+    cursor = sliceEnd;
+  }
+  return out;
+}
+
 class ChaptersTranscriptPanel extends ConsumerStatefulWidget {
   const ChaptersTranscriptPanel({
     super.key,
@@ -44,6 +79,11 @@ class _ChaptersTranscriptPanelState
   int? _manualExpandedChapter;
   int _lastSyncedChapter = -1;
   int _lastSyncedCue = -1;
+  List<PodcastChapter>? _cachedChaptersRef;
+  List<TranscriptCue>? _cachedCuesRef;
+  int _cachedChaptersLen = -1;
+  int _cachedCuesLen = -1;
+  List<({int startIndex, int endIndex})> _cachedChapterRanges = const [];
 
   @override
   void initState() {
@@ -142,16 +182,22 @@ class _ChaptersTranscriptPanelState
     int index,
     List<TranscriptCue> allCues,
   ) {
-    if (allCues.isEmpty) return const [];
-    final start = chapters[index].startTime;
-    final end = index + 1 < chapters.length
-        ? chapters[index + 1].startTime
-        : null;
-    return allCues.where((c) {
-      if (c.startTime < start) return false;
-      if (end != null && c.startTime >= end) return false;
-      return true;
-    }).toList();
+    if (allCues.isEmpty || index < 0 || index >= chapters.length) {
+      return const [];
+    }
+    if (!identical(_cachedChaptersRef, chapters) ||
+        !identical(_cachedCuesRef, allCues) ||
+        _cachedChaptersLen != chapters.length ||
+        _cachedCuesLen != allCues.length) {
+      _cachedChaptersRef = chapters;
+      _cachedCuesRef = allCues;
+      _cachedChaptersLen = chapters.length;
+      _cachedCuesLen = allCues.length;
+      _cachedChapterRanges = indexTranscriptChapters(chapters, allCues);
+    }
+    final range = _cachedChapterRanges[index];
+    if (range.endIndex <= range.startIndex) return const [];
+    return allCues.sublist(range.startIndex, range.endIndex);
   }
 
   Widget _buildCueTile(TranscriptCue cue, {bool isActive = false}) {

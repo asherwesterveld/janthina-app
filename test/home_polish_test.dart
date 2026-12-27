@@ -207,7 +207,7 @@ void main() {
     );
   });
 
-  testWidgets('offline requires the selected file at render and tap', (
+  testWidgets('offline verifies downloaded file asynchronously on tap', (
     tester,
   ) async {
     final dir = Directory.systemTemp.createTempSync('home-continue-');
@@ -226,23 +226,23 @@ void main() {
     await open(
       tester,
       files: {
-        for (final t in [song, book])
-          t.id: DownloadedItem(
-            trackId: t.id,
-            title: 'Download ${t.id}',
-            artist: '',
-            localPath: '${dir.path}/${t.id}',
-            relativePath: t.id,
-            sizeBytes: 7,
-            kind: t.kind,
-            downloadedAt: DateTime(2026),
-          ),
+        song.id: DownloadedItem(
+          trackId: song.id,
+          title: 'Download ${song.id}',
+          artist: '',
+          localPath: '${dir.path}/${song.id}',
+          relativePath: song.id,
+          sizeBytes: 7,
+          kind: song.kind,
+          downloadedAt: DateTime(2026),
+        ),
       },
     );
     expect(find.text(song.title), findsOneWidget);
     expect(find.text(book.title), findsNothing);
     file.deleteSync();
     await tester.tap(find.text(song.title));
+    await tester.pump();
     expect(audio.played, isNull);
   });
 
