@@ -14,6 +14,7 @@ import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/detail_shared_widgets.dart';
 import '../../widgets/external_links.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../widgets/media_track_tile.dart';
 import 'album_detail_screen.dart';
 
@@ -189,6 +190,9 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
           SliverAppBar(
             expandedHeight: 248 + 80 * (textScale - 1.0),
             pinned: true,
+            leading: LiquidGlassBackButton(
+              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
+            ),
             actions: [
               IconButton(
                 icon: const Icon(Icons.open_in_new_rounded),

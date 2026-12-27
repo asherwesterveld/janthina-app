@@ -155,7 +155,7 @@ class AppStorage {
     if (cached != null) return cached;
     final raw = _prefs.getString(_settingsKey);
     if (raw == null || raw.isEmpty) {
-      return _cachedSettings = const AppSettings();
+      return _cachedSettings = AppSettings.defaultsForPlatform();
     }
     try {
       return _cachedSettings = AppSettings.fromJson(

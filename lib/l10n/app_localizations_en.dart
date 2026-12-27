@@ -1345,11 +1345,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use Android wallpaper colors instead of Janthina violet & blue';
 
   @override
-  String get settingsLiquidGlassTitle => 'Liquid Glass chrome (experimental)';
+  String get settingsLiquidGlassTitle => 'Liquid Glass';
 
   @override
   String get settingsLiquidGlassSubtitle =>
-      'Frosted translucent mini-player, nav bar, and filter pills';
+      'Floating glass navigation, Search island, translucent sheets & controls';
 
   @override
   String get settingsSectionPlayback => 'Playback';

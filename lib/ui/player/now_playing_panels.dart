@@ -943,60 +943,68 @@ void showSleepTimerSheet(
   PlaybackSnapshot playback,
 ) {
   const options = [15, 30, 45, 60];
+  final liquidGlass = ProviderScope.containerOf(context)
+      .read(settingsProvider)
+      .liquidGlassUi;
   unawaited(
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       constraints: modalSheetConstraints(context),
+      backgroundColor: liquidGlass ? Colors.transparent : null,
+      elevation: liquidGlass ? 0 : null,
       builder: (ctx) {
         final l10n = l10nOf(ctx);
-        return MediaQuery.removePadding(
-          context: ctx,
-          removeLeft: true,
-          removeRight: true,
-          child: SafeArea(
-            top: false,
-            left: false,
-            right: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  title: Text(
-                    l10n.playerSleepTimer,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.skip_next_rounded),
-                  title: Text(l10n.playerSleepEndOfTrack),
-                  trailing: playback.sleepAtEndOfTrack
-                      ? const Icon(Icons.check_rounded)
-                      : null,
-                  onTap: () {
-                    handler.setSleepAtEndOfTrack(true);
-                    Navigator.pop(ctx);
-                  },
-                ),
-                for (final mins in options)
+        return LiquidGlassSheetContainer(
+          enabled: liquidGlass,
+          child: MediaQuery.removePadding(
+            context: ctx,
+            removeLeft: true,
+            removeRight: true,
+            child: SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   ListTile(
-                    leading: const Icon(Icons.timer_outlined),
-                    title: Text(l10n.playerSleepMinutes(mins)),
+                    title: Text(
+                      l10n.playerSleepTimer,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.skip_next_rounded),
+                    title: Text(l10n.playerSleepEndOfTrack),
+                    trailing: playback.sleepAtEndOfTrack
+                        ? const Icon(Icons.check_rounded)
+                        : null,
                     onTap: () {
-                      handler.setSleepTimer(Duration(minutes: mins));
+                      handler.setSleepAtEndOfTrack(true);
                       Navigator.pop(ctx);
                     },
                   ),
-                if (playback.hasSleepTimer)
-                  ListTile(
-                    leading: const Icon(Icons.cancel_outlined),
-                    title: Text(l10n.playerSleepCancelTimer),
-                    onTap: () {
-                      handler.setSleepTimer(null);
-                      Navigator.pop(ctx);
-                    },
-                  ),
-              ],
+                  for (final mins in options)
+                    ListTile(
+                      leading: const Icon(Icons.timer_outlined),
+                      title: Text(l10n.playerSleepMinutes(mins)),
+                      onTap: () {
+                        handler.setSleepTimer(Duration(minutes: mins));
+                        Navigator.pop(ctx);
+                      },
+                    ),
+                  if (playback.hasSleepTimer)
+                    ListTile(
+                      leading: const Icon(Icons.cancel_outlined),
+                      title: Text(l10n.playerSleepCancelTimer),
+                      onTap: () {
+                        handler.setSleepTimer(null);
+                        Navigator.pop(ctx);
+                      },
+                    ),
+                ],
+              ),
             ),
           ),
         );

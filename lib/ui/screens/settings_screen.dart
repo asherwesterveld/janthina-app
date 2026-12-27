@@ -342,7 +342,7 @@ class _AppearanceSettingsPage extends ConsumerWidget {
             ),
           ),
           if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-            SwitchListTile(
+            SwitchListTile.adaptive(
               title: Text(l10n.settingsMaterialYouTitle),
               subtitle: Text(l10n.settingsMaterialYouSubtitle),
               secondary: const Icon(Icons.palette_outlined),
@@ -351,7 +351,7 @@ class _AppearanceSettingsPage extends ConsumerWidget {
                 notifier.update(settings.copyWith(useMaterialYou: v)),
               ),
             ),
-          SwitchListTile(
+          SwitchListTile.adaptive(
             title: Text(l10n.settingsLiquidGlassTitle),
             subtitle: Text(l10n.settingsLiquidGlassSubtitle),
             secondary: const Icon(Icons.blur_on_rounded),
@@ -390,7 +390,7 @@ class _AudioSettingsPage extends ConsumerWidget {
             leading: const Icon(Icons.high_quality_rounded),
             onTap: () => _pickQuality(context, settings, notifier),
           ),
-          SwitchListTile(
+          SwitchListTile.adaptive(
             title: Text(l10n.settingsReplayGainTitle),
             subtitle: Text(l10n.settingsReplayGainSubtitle),
             secondary: const Icon(Icons.graphic_eq_rounded),
@@ -519,7 +519,7 @@ class _DownloadsSettingsPage extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 120),
         children: [
-          SwitchListTile(
+          SwitchListTile.adaptive(
             title: Text(l10n.settingsOfflineModeTitle),
             subtitle: Text(l10n.settingsOfflineModeSubtitle),
             secondary: const Icon(Icons.cloud_off_rounded),
@@ -527,7 +527,7 @@ class _DownloadsSettingsPage extends ConsumerWidget {
             onChanged: (v) =>
                 unawaited(notifier.update(settings.copyWith(offlineMode: v))),
           ),
-          SwitchListTile(
+          SwitchListTile.adaptive(
             title: Text(l10n.settingsSmartDownloadsTitle),
             subtitle: Text(l10n.settingsSmartDownloadsSubtitle),
             secondary: const Icon(Icons.auto_awesome_rounded),
@@ -548,7 +548,7 @@ class _DownloadsSettingsPage extends ConsumerWidget {
               }
             },
           ),
-          SwitchListTile(
+          SwitchListTile.adaptive(
             title: Text(l10n.settingsAutoDownloadInboxTitle),
             subtitle: Text(l10n.settingsAutoDownloadInboxSubtitle),
             secondary: const Icon(Icons.podcasts_rounded),
@@ -626,7 +626,7 @@ class _DownloadsSettingsPage extends ConsumerWidget {
             ),
             onTap: () => _pickStorageCap(context, settings, notifier),
           ),
-          SwitchListTile(
+          SwitchListTile.adaptive(
             title: Text(l10n.settingsAutoDeletePlayedTitle),
             subtitle: Text(l10n.settingsAutoDeletePlayedSubtitle),
             secondary: const Icon(Icons.auto_delete_outlined),
@@ -776,7 +776,7 @@ class _PodcastsSettingsPage extends ConsumerWidget {
             ),
           ] else ...[
             _SettingsSection(l10n.settingsSmartAdSkipSectionPixel),
-            SwitchListTile(
+            SwitchListTile.adaptive(
               title: Text(l10n.settingsSmartAdSkipSection),
               subtitle: Text(l10n.settingsSmartAdSkipSubtitle),
               secondary: const Icon(Icons.fast_forward_rounded),
@@ -785,7 +785,7 @@ class _PodcastsSettingsPage extends ConsumerWidget {
                 notifier.update(settings.copyWith(smartAdSkipEnabled: v)),
               ),
             ),
-            SwitchListTile(
+            SwitchListTile.adaptive(
               title: Text(l10n.settingsAnalyzeChargingOnlyTitle),
               subtitle: Text(l10n.settingsAnalyzeChargingOnlySubtitle),
               secondary: const Icon(Icons.battery_charging_full_rounded),
@@ -1353,7 +1353,7 @@ class _ContentSettingsPage extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Text(l10n.settingsVisibleMediaTypesNote),
           ),
-          SwitchListTile(
+          SwitchListTile.adaptive(
             secondary: const Icon(Icons.music_note_rounded),
             title: Text(l10n.commonMusic),
             subtitle: Text(l10n.settingsMusicSubtitle),
@@ -1368,7 +1368,7 @@ class _ContentSettingsPage extends ConsumerWidget {
                   )
                 : null,
           ),
-          SwitchListTile(
+          SwitchListTile.adaptive(
             secondary: const Icon(Icons.menu_book_rounded),
             title: Text(l10n.commonAudiobooks),
             subtitle: Text(l10n.settingsAudiobooksSubtitle),
@@ -1383,7 +1383,7 @@ class _ContentSettingsPage extends ConsumerWidget {
                   )
                 : null,
           ),
-          SwitchListTile(
+          SwitchListTile.adaptive(
             secondary: const Icon(Icons.podcasts_rounded),
             title: Text(l10n.commonPodcasts),
             subtitle: Text(l10n.settingsPodcastsSubtitle),
@@ -1433,7 +1433,7 @@ class _PrivacySettingsPage extends ConsumerWidget {
             ),
           ),
           _SettingsSection(l10n.settingsThirdPartyLookups),
-          SwitchListTile(
+          SwitchListTile.adaptive(
             secondary: const Icon(Icons.lyrics_outlined),
             title: Text(l10n.settingsOnlineLyricsTitle),
             subtitle: Text(l10n.settingsOnlineLyricsSubtitle),
@@ -1442,7 +1442,7 @@ class _PrivacySettingsPage extends ConsumerWidget {
               notifier.update(settings.copyWith(enableExternalLyrics: v)),
             ),
           ),
-          SwitchListTile(
+          SwitchListTile.adaptive(
             secondary: const Icon(Icons.explore_outlined),
             title: Text(l10n.settingsDiscoveryTitle),
             subtitle: Text(l10n.settingsDiscoverySubtitle),
@@ -1620,25 +1620,25 @@ class _PluginAdminConfigScreenState
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
               children: [
-                SwitchListTile(
+                SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: Text(l10n.settingsAdminPodcastSync),
                   value: _enablePodcastSync,
                   onChanged: (v) => setState(() => _enablePodcastSync = v),
                 ),
-                SwitchListTile(
+                SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: Text(l10n.settingsAdminSmartMixes),
                   value: _enableSmartMixes,
                   onChanged: (v) => setState(() => _enableSmartMixes = v),
                 ),
-                SwitchListTile(
+                SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: Text(l10n.settingsAdminPrefsSync),
                   value: _enablePreferencesSync,
                   onChanged: (v) => setState(() => _enablePreferencesSync = v),
                 ),
-                SwitchListTile(
+                SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: Text(l10n.settingsAdminMediaRequests),
                   value: _enableMediaRequests,

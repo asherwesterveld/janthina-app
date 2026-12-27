@@ -15,6 +15,7 @@ import '../../widgets/artwork_image.dart';
 import '../../widgets/detail_shared_widgets.dart';
 import '../../widgets/edge_safe_dismissible.dart';
 import '../../widgets/external_links.dart';
+import '../../widgets/liquid_glass.dart';
 import 'podcast_episode_detail_screen.dart';
 
 enum _EpisodeFilter { all, unplayed, downloaded }
@@ -191,6 +192,9 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
           SliverAppBar(
             expandedHeight: 288 + 92 * (textScale - 1.0),
             pinned: true,
+            leading: LiquidGlassBackButton(
+              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
+            ),
             actions: [
               IconButton(
                 icon: const Icon(Icons.tune_rounded),

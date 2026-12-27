@@ -13,11 +13,13 @@ import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/adaptive_layout.dart';
+import '../theme/app_theme.dart';
 import '../widgets/account_sheet.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/edge_safe_dismissible.dart';
 import '../widgets/external_links.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/media_context_menu.dart';
 import 'detail_screens.dart';
 
@@ -470,7 +472,48 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         unownedArtists.isNotEmpty ||
         unownedBooks.isNotEmpty;
 
+    final liquidGlass = settings.liquidGlassUi;
     final scheme = Theme.of(context).colorScheme;
+    final searchField = TextField(
+      controller: _ctrl,
+      focusNode: _focusNode,
+      onChanged: _onQueryChanged,
+      textInputAction: TextInputAction.search,
+      onSubmitted: (q) {
+        unawaited(_recordQuery(q));
+        unawaited(_runSearch(q));
+      },
+      decoration: InputDecoration(
+        isDense: true,
+        filled: !liquidGlass,
+        fillColor: liquidGlass ? AppTheme.transparent : null,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: 10,
+        ),
+        hintText: _libraryOnly
+            ? l10n.searchHintLibraryOnly
+            : l10n.searchHintAll,
+        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 36,
+          minHeight: 48,
+        ),
+        suffixIcon: query.isNotEmpty
+            ? IconButton(
+                tooltip: l10n.searchClearTooltip,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: () {
+                  _ctrl.clear();
+                  _onQueryChanged('');
+                  _focusNode.requestFocus();
+                },
+              )
+            : null,
+      ),
+    );
     return SafeArea(
       bottom: false,
       child: Column(
@@ -486,77 +529,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   Expanded(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 48),
-                      child: TextField(
-                        controller: _ctrl,
-                        focusNode: _focusNode,
-                        onChanged: _onQueryChanged,
-                        textInputAction: TextInputAction.search,
-                        onSubmitted: (q) {
-                          unawaited(_recordQuery(q));
-                          unawaited(_runSearch(q));
-                        },
-                        decoration: InputDecoration(
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 10,
-                          ),
-                          hintText: _libraryOnly
-                              ? l10n.searchHintLibraryOnly
-                              : l10n.searchHintAll,
-                          prefixIcon: const Icon(
-                            Icons.search_rounded,
-                            size: 20,
-                          ),
-                          prefixIconConstraints: const BoxConstraints(
-                            minWidth: 36,
-                            minHeight: 48,
-                          ),
-                          suffixIcon: query.isNotEmpty
-                              ? IconButton(
-                                  tooltip: l10n.searchClearTooltip,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(
-                                    minWidth: 48,
-                                    minHeight: 48,
-                                  ),
-                                  icon: const Icon(
-                                    Icons.close_rounded,
-                                    size: 18,
-                                  ),
-                                  onPressed: () {
-                                    _ctrl.clear();
-                                    _onQueryChanged('');
-                                    _focusNode.requestFocus();
-                                  },
-                                )
-                              : null,
-                        ),
-                      ),
+                      child: liquidGlass
+                          ? LiquidGlassSurface(
+                              radius: 999,
+                              child: searchField,
+                            )
+                          : searchField,
                     ),
                   ),
                   const SizedBox(width: 4),
-                  IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
+                  LiquidGlassIconButton(
+                    enabled: liquidGlass,
+                    active: _libraryOnly,
+                    icon: _libraryOnly
+                        ? Icons.library_music_rounded
+                        : Icons.library_music_outlined,
                     tooltip: _libraryOnly
                         ? l10n.searchLibraryOnlyActiveTooltip
                         : l10n.searchLibraryOnlyTooltip,
-                    style: _libraryOnly
-                        ? IconButton.styleFrom(
-                            backgroundColor: scheme.primaryContainer,
-                            foregroundColor: scheme.primary,
-                          )
-                        : null,
-                    icon: Icon(
-                      _libraryOnly
-                          ? Icons.library_music_rounded
-                          : Icons.library_music_outlined,
-                      size: 20,
-                    ),
+                    iconColor: _libraryOnly ? scheme.primary : null,
                     onPressed: () =>
                         setState(() => _libraryOnly = !_libraryOnly),
                   ),
@@ -640,28 +631,38 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           if (searchCategories.length > 1)
                             for (final (i, entry) in searchCategories.indexed) ...[
                               if (i > 0) const SizedBox(width: 8),
-                              FilterChip(
-                              label: Text(entry.$2),
-                              selected: _filter == entry.$1,
-                              showCheckmark: false,
-                              selectedColor: scheme.primary,
-                              labelStyle: TextStyle(
-                                color: _filter == entry.$1
-                                    ? scheme.onPrimary
-                                    : scheme.onSurface,
-                                fontWeight: _filter == entry.$1
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.padded,
-                              onSelected: (_) => setState(
-                                () => _filter = _filter == entry.$1
-                                    ? null
-                                    : entry.$1,
-                              ),
-                            ),
-                          ],
+                              liquidGlass
+                                  ? LiquidGlassPill(
+                                      label: entry.$2,
+                                      selected: _filter == entry.$1,
+                                      onTap: () => setState(
+                                        () => _filter = _filter == entry.$1
+                                            ? null
+                                            : entry.$1,
+                                      ),
+                                    )
+                                  : FilterChip(
+                                      label: Text(entry.$2),
+                                      selected: _filter == entry.$1,
+                                      showCheckmark: false,
+                                      selectedColor: scheme.primary,
+                                      labelStyle: TextStyle(
+                                        color: _filter == entry.$1
+                                            ? scheme.onPrimary
+                                            : scheme.onSurface,
+                                        fontWeight: _filter == entry.$1
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.padded,
+                                      onSelected: (_) => setState(
+                                        () => _filter = _filter == entry.$1
+                                            ? null
+                                            : entry.$1,
+                                      ),
+                                    ),
+                            ],
                         ],
                       ),
                     ),

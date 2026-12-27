@@ -16,22 +16,33 @@ extension _NowPlayingControls on _NowPlayingSheetState {
       castStateProvider.select((s) => s.isConnected),
     );
     final query = '${track.title.replaceAll(' (Preview)', '')} ${track.artist}';
+    final liquidGlass = ref.watch(
+      settingsProvider.select((s) => s.liquidGlassUi),
+    );
     const btnConstraints = BoxConstraints(minWidth: 48, minHeight: 48);
     final btnPadding = compact ? EdgeInsets.zero : null;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        IconButton(
-          constraints: btnConstraints,
-          padding: btnPadding,
-          icon: Icon(
-            Icons.keyboard_arrow_down_rounded,
-            size: compact ? 26 : 30,
-            color: fg,
-          ),
-          tooltip: l10n.playerMinimize,
-          onPressed: _collapse,
-        ),
+        liquidGlass
+            ? LiquidGlassIconButton(
+                icon: Icons.keyboard_arrow_down_rounded,
+                iconSize: compact ? 24 : 26,
+                iconColor: fg,
+                tooltip: l10n.playerMinimize,
+                onPressed: _collapse,
+              )
+            : IconButton(
+                constraints: btnConstraints,
+                padding: btnPadding,
+                icon: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: compact ? 26 : 30,
+                  color: fg,
+                ),
+                tooltip: l10n.playerMinimize,
+                onPressed: _collapse,
+              ),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -75,29 +86,60 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                 padding: btnPadding,
               ),
               SizedBox(width: compact ? 2 : AppSpacing.xs),
-              IconButton(
-                constraints: btnConstraints,
-                padding: btnPadding,
-                icon: Icon(Icons.open_in_new_rounded, color: fg),
-                tooltip: l10n.commonOpenInAnotherApp,
-                onPressed: () {
-                  showOpenInAnotherAppSheet(context, query, kind: track.kind);
-                },
-              ),
+              liquidGlass
+                  ? LiquidGlassIconButton(
+                      icon: Icons.open_in_new_rounded,
+                      iconSize: 19,
+                      iconColor: fg,
+                      tooltip: l10n.commonOpenInAnotherApp,
+                      onPressed: () {
+                        showOpenInAnotherAppSheet(
+                          context,
+                          query,
+                          kind: track.kind,
+                        );
+                      },
+                    )
+                  : IconButton(
+                      constraints: btnConstraints,
+                      padding: btnPadding,
+                      icon: Icon(Icons.open_in_new_rounded, color: fg),
+                      tooltip: l10n.commonOpenInAnotherApp,
+                      onPressed: () {
+                        showOpenInAnotherAppSheet(
+                          context,
+                          query,
+                          kind: track.kind,
+                        );
+                      },
+                    ),
             ],
             if (castSupported) ...[
               SizedBox(width: compact ? 2 : 4),
-              IconButton(
-                constraints: btnConstraints,
-                padding: btnPadding,
-                icon: Icon(
-                  castConnected
-                      ? Icons.cast_connected_rounded
-                      : Icons.cast_rounded,
-                  color: castConnected ? accent : fg,
-                ),
-                tooltip: l10n.castTooltip,
-                onPressed: () {
+              liquidGlass
+                  ? LiquidGlassIconButton(
+                      active: castConnected,
+                      icon: castConnected
+                          ? Icons.cast_connected_rounded
+                          : Icons.cast_rounded,
+                      iconSize: 19,
+                      iconColor: castConnected ? accent : fg,
+                      tooltip: l10n.castTooltip,
+                      onPressed: () {
+                        showCastPickerSheet(context, ref);
+                      },
+                    )
+                  : IconButton(
+                      constraints: btnConstraints,
+                      padding: btnPadding,
+                      icon: Icon(
+                        castConnected
+                            ? Icons.cast_connected_rounded
+                            : Icons.cast_rounded,
+                        color: castConnected ? accent : fg,
+                      ),
+                      tooltip: l10n.castTooltip,
+                      onPressed: () {
                   showCastPickerSheet(context, ref);
                 },
               ),
@@ -705,12 +747,14 @@ extension _NowPlayingControls on _NowPlayingSheetState {
       return s;
     }
 
+    final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         useRootNavigator: true,
         constraints: modalSheetConstraints(context),
-        backgroundColor: AppTheme.scrimDark,
+        backgroundColor: liquidGlass ? Colors.transparent : AppTheme.scrimDark,
+        elevation: liquidGlass ? 0 : null,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
@@ -718,8 +762,10 @@ extension _NowPlayingControls on _NowPlayingSheetState {
           final textScale = MediaQuery.textScalerOf(ctx)
               .scale(1.0)
               .clamp(1.0, 2.5);
-          return StatefulBuilder(
-            builder: (ctx, setModalState) {
+          return LiquidGlassSheetContainer(
+            enabled: liquidGlass,
+            child: StatefulBuilder(
+              builder: (ctx, setModalState) {
               final accent = Theme.of(ctx).colorScheme.primary;
               final fraction = ((speed - 0.5) / 2.5).clamp(0.0, 1.0);
               return MediaQuery.removePadding(
@@ -880,6 +926,7 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                 ),
               );
             },
+            ),
           );
         },
       ),

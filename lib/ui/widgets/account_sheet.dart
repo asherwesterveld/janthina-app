@@ -216,7 +216,7 @@ void showAccountSheet(
                           : null,
                     ),
                     const Divider(height: 12),
-                    SwitchListTile(
+                    SwitchListTile.adaptive(
                       secondary: Icon(
                         Icons.cloud_off_rounded,
                         color: settings.offlineMode ? scheme.primary : null,

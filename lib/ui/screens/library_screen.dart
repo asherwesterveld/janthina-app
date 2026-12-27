@@ -223,6 +223,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     });
 
     final l10n = l10nOf(context);
+    final liquidGlass = ref.watch(
+      settingsProvider.select((s) => s.liquidGlassUi),
+    );
     final scheme = Theme.of(context).colorScheme;
     final hasTrack = ref.watch(
       playbackProvider.select((s) => s.currentTrack != null),
@@ -358,25 +361,37 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           children: [
                             for (final (i, cat) in categories.indexed) ...[
                               if (i > 0) const SizedBox(width: 8),
-                              FilterChip(
-                                label: Text(_categoryLabel(cat)),
-                                selected: _category == cat,
-                                showCheckmark: false,
-                                selectedColor: scheme.primary,
-                                labelStyle: TextStyle(
-                                  color: _category == cat
-                                      ? scheme.onPrimary
-                                      : scheme.onSurface,
-                                  fontWeight: _category == cat
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                ),
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.padded,
-                                onSelected: (_) => setState(() {
-                                  _category = _category == cat ? null : cat;
-                                }),
-                              ),
+                              liquidGlass
+                                  ? LiquidGlassPill(
+                                      label: _categoryLabel(cat),
+                                      selected: _category == cat,
+                                      onTap: () => setState(() {
+                                        _category = _category == cat
+                                            ? null
+                                            : cat;
+                                      }),
+                                    )
+                                  : FilterChip(
+                                      label: Text(_categoryLabel(cat)),
+                                      selected: _category == cat,
+                                      showCheckmark: false,
+                                      selectedColor: scheme.primary,
+                                      labelStyle: TextStyle(
+                                        color: _category == cat
+                                            ? scheme.onPrimary
+                                            : scheme.onSurface,
+                                        fontWeight: _category == cat
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.padded,
+                                      onSelected: (_) => setState(() {
+                                        _category = _category == cat
+                                            ? null
+                                            : cat;
+                                      }),
+                                    ),
                             ],
                           ],
                         ),
@@ -561,6 +576,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }) {
     final selected = _scope == scope;
     final locked = offlineMode && scope == _LibraryScope.requests;
+    final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
+    if (liquidGlass && !locked) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: LiquidGlassPill(
+          label: label,
+          selected: selected,
+          onTap: () => _selectScope(scope),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: Semantics(

@@ -11,6 +11,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/external_links.dart';
+import '../../widgets/liquid_glass.dart';
 import 'album_detail_screen.dart';
 
 class AuthorDetailScreen extends ConsumerStatefulWidget {
@@ -110,6 +111,9 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
           SliverAppBar(
             expandedHeight: 256 + 140 * (textScale - 1.0),
             pinned: true,
+            leading: LiquidGlassBackButton(
+              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
+            ),
             actions: [
               IconButton(
                 icon: const Icon(Icons.open_in_new_rounded),

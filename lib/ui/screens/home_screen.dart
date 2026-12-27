@@ -20,6 +20,7 @@ import '../widgets/app_routes.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/detail_shared_widgets.dart';
 import '../widgets/external_links.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/media_context_menu.dart';
 import '../widgets/podcast_episode_tile.dart';
 import 'debug/mix_inspector_sheet.dart';
@@ -246,7 +247,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 pinned: true,
                 toolbarHeight: barHeight,
                 surfaceTintColor: AppTheme.transparent,
-                backgroundColor: Theme.of(context).colorScheme.surface,
+                backgroundColor: liquidGlass
+                    ? AppTheme.transparent
+                    : Theme.of(context).colorScheme.surface,
+                flexibleSpace: liquidGlass
+                    ? const LiquidGlassTopEdgeFade()
+                    : null,
                 automaticallyImplyLeading: false,
                 titleSpacing: 0,
                 title: ConstrainedBox(
@@ -266,52 +272,68 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   for (final entry in filterChips)
                                     Padding(
                                       padding: const EdgeInsets.only(right: 8),
-                                      child: Semantics(
-                                        button: true,
-                                        selected: activeFilter == entry.$1,
-                                        label: entry.$2,
-                                        child: GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: () => setState(
-                                            () => _filter = entry.$1,
-                                          ),
-                                          child: ConstrainedBox(
-                                            constraints: const BoxConstraints(
-                                              minHeight: 48,
-                                            ),
-                                            child: Center(
-                                              child: AnimatedContainer(
-                                                duration: const Duration(
-                                                  milliseconds: 180,
+                                      child: liquidGlass
+                                          ? LiquidGlassPill(
+                                              label: entry.$2,
+                                              selected:
+                                                  activeFilter == entry.$1,
+                                              onTap: () => setState(
+                                                () => _filter = entry.$1,
+                                              ),
+                                            )
+                                          : Semantics(
+                                              button: true,
+                                              selected:
+                                                  activeFilter == entry.$1,
+                                              label: entry.$2,
+                                              child: GestureDetector(
+                                                behavior:
+                                                    HitTestBehavior.opaque,
+                                                onTap: () => setState(
+                                                  () => _filter = entry.$1,
                                                 ),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 14,
-                                                      vertical: 7,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color:
-                                                      activeFilter == entry.$1
-                                                      ? (liquidGlass
+                                                child: ConstrainedBox(
+                                                  constraints:
+                                                      const BoxConstraints(
+                                                        minHeight: 48,
+                                                      ),
+                                                  child: Center(
+                                                    child: AnimatedContainer(
+                                                      duration: const Duration(
+                                                        milliseconds: 180,
+                                                      ),
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 14,
+                                                            vertical: 7,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color:
+                                                            activeFilter ==
+                                                                entry.$1
                                                             ? Theme.of(context)
                                                                   .colorScheme
                                                                   .primary
-                                                                  .withValues(
-                                                                    alpha: 0.28,
-                                                                  )
                                                             : Theme.of(context)
                                                                   .colorScheme
-                                                                  .primary)
-                                                      : Theme.of(context)
-                                                            .colorScheme
-                                                            .surfaceContainerHigh
-                                                            .withValues(
-                                                              alpha: liquidGlass
-                                                                  ? 0.45
-                                                                  : 0.9,
+                                                                  .surfaceContainerHigh
+                                                                  .withValues(
+                                                                    alpha: 0.9,
+                                                                  ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              999,
                                                             ),
-                                                  border: liquidGlass
-                                                      ? Border.all(
+                                                      ),
+                                                      child: Text(
+                                                        entry.$2,
+                                                        style: TextStyle(
+                                                          fontSize: 13,
+                                                          fontWeight:
+                                                              activeFilter ==
+                                                                  entry.$1
+                                                              ? FontWeight.w700
+                                                              : FontWeight.w500,
                                                           color:
                                                               activeFilter ==
                                                                   entry.$1
@@ -319,56 +341,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                                       context,
                                                                     )
                                                                     .colorScheme
-                                                                    .primary
-                                                                    .withValues(
-                                                                      alpha:
-                                                                          0.55,
-                                                                    )
-                                                              : AppTheme
-                                                                    .glassTintLight
-                                                                    .withValues(
-                                                                      alpha:
-                                                                          0.20,
-                                                                    ),
-                                                          width: 0.6,
-                                                        )
-                                                      : null,
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                        999,
-                                                      ),
-                                                ),
-                                                child: Text(
-                                                  entry.$2,
-                                                  style: TextStyle(
-                                                    fontSize: 13,
-                                                    fontWeight:
-                                                        activeFilter == entry.$1
-                                                        ? FontWeight.w700
-                                                        : FontWeight.w500,
-                                                    color:
-                                                        activeFilter == entry.$1
-                                                        ? (liquidGlass
-                                                              ? Theme.of(
-                                                                      context,
-                                                                    )
-                                                                    .colorScheme
-                                                                    .onSurface
+                                                                    .onPrimary
                                                               : Theme.of(
                                                                       context,
                                                                     )
                                                                     .colorScheme
-                                                                    .onPrimary)
-                                                        : Theme.of(context)
-                                                              .colorScheme
-                                                              .onSurface,
+                                                                    .onSurface,
+                                                        ),
+                                                      ),
+                                                    ),
                                                   ),
                                                 ),
                                               ),
                                             ),
-                                          ),
-                                        ),
-                                      ),
                                     ),
                               ],
                             ),

@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+
 enum AppThemeMode {
   system,
   light,
@@ -253,6 +256,14 @@ class AppSettings {
     'enableExternalDiscovery': enableExternalDiscovery,
   };
 
+  /// Defaults to `true` on iOS/iPadOS so Liquid Glass feels native out of the
+  /// box, and `false` on Android/other platforms (still toggleable on both).
+  static bool get defaultLiquidGlassUi =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  factory AppSettings.defaultsForPlatform() =>
+      AppSettings(liquidGlassUi: defaultLiquidGlassUi);
+
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     final legacyPreset = json['themePreset'] as String?;
     final rawMode = json['themeMode'];
@@ -292,7 +303,8 @@ class AppSettings {
         0,
         4,
       ),
-      liquidGlassUi: (json['liquidGlassUi'] as bool?) ?? false,
+      liquidGlassUi:
+          (json['liquidGlassUi'] as bool?) ?? defaultLiquidGlassUi,
       showMusic: (json['showMusic'] as bool?) ?? true,
       showAudiobooks: (json['showAudiobooks'] as bool?) ?? true,
       showPodcasts: (json['showPodcasts'] as bool?) ?? true,

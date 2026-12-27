@@ -38,48 +38,54 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
   void _showSortSheet() {
     final available = _sortsForCurrentView();
     final active = _sort;
+    final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         useRootNavigator: true,
         constraints: modalSheetConstraints(context),
+        backgroundColor: liquidGlass ? Colors.transparent : null,
+        elevation: liquidGlass ? 0 : null,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        builder: (ctx) => MediaQuery.removePadding(
-          context: ctx,
-          removeLeft: true,
-          removeRight: true,
-          child: SafeArea(
-            top: false,
-            left: false,
-            right: false,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    title: Text(
-                      l10nOf(ctx).librarySortByTitle,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  for (final s in available)
+        builder: (ctx) => LiquidGlassSheetContainer(
+          enabled: liquidGlass,
+          child: MediaQuery.removePadding(
+            context: ctx,
+            removeLeft: true,
+            removeRight: true,
+            child: SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     ListTile(
-                      leading: Icon(
-                        active == s ? Icons.check_rounded : Icons.sort_rounded,
-                        color: active == s
-                            ? Theme.of(ctx).colorScheme.primary
-                            : null,
+                      title: Text(
+                        l10nOf(ctx).librarySortByTitle,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      title: Text(_sortLabel(s)),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        _setSortForCurrentView(s);
-                      },
                     ),
-                ],
+                    for (final s in available)
+                      ListTile(
+                        leading: Icon(
+                          active == s ? Icons.check_rounded : Icons.sort_rounded,
+                          color: active == s
+                              ? Theme.of(ctx).colorScheme.primary
+                              : null,
+                        ),
+                        title: Text(_sortLabel(s)),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _setSortForCurrentView(s);
+                        },
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -95,46 +101,52 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
       unawaited(_showAddRssDialog());
       return;
     }
+    final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         useRootNavigator: true,
         constraints: modalSheetConstraints(context),
+        backgroundColor: liquidGlass ? Colors.transparent : null,
+        elevation: liquidGlass ? 0 : null,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
-        builder: (ctx) => MediaQuery.removePadding(
-          context: ctx,
-          removeLeft: true,
-          removeRight: true,
-          child: SafeArea(
-            top: false,
-            left: false,
-            right: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.playlist_add_rounded),
-                    title: Text(l10nOf(ctx).playlistNewTitleCase),
-                    subtitle: Text(l10nOf(ctx).libraryNewPlaylistSubtitle),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      unawaited(_showCreatePlaylistDialog());
-                    },
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.rss_feed_rounded),
-                    title: Text(l10nOf(ctx).libraryAddPodcastRss),
-                    subtitle: Text(l10nOf(ctx).libraryAddPodcastRssSubtitle),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      unawaited(_showAddRssDialog());
-                    },
-                  ),
-                ],
+        builder: (ctx) => LiquidGlassSheetContainer(
+          enabled: liquidGlass,
+          child: MediaQuery.removePadding(
+            context: ctx,
+            removeLeft: true,
+            removeRight: true,
+            child: SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.playlist_add_rounded),
+                      title: Text(l10nOf(ctx).playlistNewTitleCase),
+                      subtitle: Text(l10nOf(ctx).libraryNewPlaylistSubtitle),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        unawaited(_showCreatePlaylistDialog());
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.rss_feed_rounded),
+                      title: Text(l10nOf(ctx).libraryAddPodcastRss),
+                      subtitle: Text(l10nOf(ctx).libraryAddPodcastRssSubtitle),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        unawaited(_showAddRssDialog());
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

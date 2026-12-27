@@ -1,6 +1,10 @@
+import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Material density variant matching Apple's iOS 26 Liquid Glass HIG.
 enum LiquidGlassVariant {
@@ -315,6 +319,230 @@ class LiquidGlassSheetContainer extends StatelessWidget {
             ),
             Flexible(child: child),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Floating Liquid Glass pill chip (`radius: 999`, `.clear` material) with
+/// spring press, selection haptics, and guaranteed `>=48dp` touch target.
+class LiquidGlassPill extends StatelessWidget {
+  const LiquidGlassPill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.horizontalPadding = 14,
+    this.verticalPadding = 7,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final double horizontalPadding;
+  final double verticalPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: LiquidGlassInteractive(
+        scaleOnPress: 0.94,
+        onTap: () {
+          unawaited(HapticFeedback.selectionClick());
+          onTap();
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Center(
+            child: LiquidGlassSurface(
+              variant: LiquidGlassVariant.clear,
+              radius: 999,
+              tintColor: selected ? scheme.primary : null,
+              tintOpacity: selected ? 0.42 : null,
+              borderColor: selected
+                  ? scheme.primary.withValues(alpha: isDark ? 0.65 : 0.55)
+                  : null,
+              borderWidth: selected ? 1.2 : 0.9,
+              enableShadow: selected,
+              padding: EdgeInsets.symmetric(
+                horizontal: horizontalPadding,
+                vertical: verticalPadding,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected
+                      ? (isDark ? Colors.white : scheme.primary)
+                      : scheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Circular floating Liquid Glass icon button (`40×40` visual glass inside a
+/// `>=48×48` accessible tap target).
+class LiquidGlassIconButton extends StatelessWidget {
+  const LiquidGlassIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.enabled = true,
+    this.active = false,
+    this.iconSize = 20,
+    this.visualSize = 40,
+    this.iconColor,
+    this.variant = LiquidGlassVariant.clear,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final bool enabled;
+  final bool active;
+  final double iconSize;
+  final double visualSize;
+  final Color? iconColor;
+  final LiquidGlassVariant variant;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) {
+      return IconButton(
+        tooltip: tooltip,
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        icon: Icon(icon, size: iconSize, color: iconColor),
+        onPressed: onPressed,
+      );
+    }
+
+    final scheme = Theme.of(context).colorScheme;
+    final fg =
+        iconColor ?? (active ? scheme.primary : scheme.onSurface);
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        enabled: onPressed != null,
+        label: tooltip,
+        child: LiquidGlassInteractive(
+          scaleOnPress: 0.90,
+          onTap: onPressed == null
+              ? null
+              : () {
+                  unawaited(HapticFeedback.selectionClick());
+                  onPressed!();
+                },
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: LiquidGlassSurface(
+                variant: variant,
+                radius: visualSize / 2,
+                tintColor: active ? scheme.primary : null,
+                tintOpacity: active ? 0.36 : null,
+                borderColor: active
+                    ? scheme.primary.withValues(alpha: 0.60)
+                    : null,
+                borderWidth: active ? 1.2 : 0.9,
+                child: SizedBox(
+                  width: visualSize,
+                  height: visualSize,
+                  child: Icon(
+                    icon,
+                    size: iconSize,
+                    color: onPressed == null ? fg.withValues(alpha: 0.4) : fg,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Drop-in AppBar / SliverAppBar back button adopting a circular Liquid Glass
+/// chrome and iOS chevron on Apple platforms when `enabled` is true.
+class LiquidGlassBackButton extends StatelessWidget {
+  const LiquidGlassBackButton({
+    super.key,
+    required this.enabled,
+    this.onPressed,
+    this.iconColor,
+  });
+
+  final bool enabled;
+  final VoidCallback? onPressed;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final isApple =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+    final tooltip = MaterialLocalizations.of(context).backButtonTooltip;
+    final action = onPressed ?? () => Navigator.of(context).maybePop();
+    if (!enabled) {
+      return IconButton(
+        tooltip: tooltip,
+        icon: Icon(
+          isApple ? Icons.arrow_back_ios_new_rounded : Icons.arrow_back_rounded,
+          color: iconColor,
+        ),
+        onPressed: action,
+      );
+    }
+    return LiquidGlassIconButton(
+      icon: isApple
+          ? Icons.arrow_back_ios_new_rounded
+          : Icons.arrow_back_rounded,
+      iconSize: isApple ? 18 : 20,
+      tooltip: tooltip,
+      iconColor: iconColor,
+      onPressed: action,
+    );
+  }
+}
+
+/// Subtle non-blocking top-edge fade so scrolled content glides smoothly
+/// underneath floating Liquid Glass navigation controls.
+class LiquidGlassTopEdgeFade extends StatelessWidget {
+  const LiquidGlassTopEdgeFade({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = Theme.of(context).colorScheme.surface;
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: const [0.0, 0.65, 1.0],
+            colors: [
+              surface.withValues(alpha: 0.82),
+              surface.withValues(alpha: 0.34),
+              surface.withValues(alpha: 0.0),
+            ],
+          ),
         ),
       ),
     );

@@ -1769,11 +1769,11 @@
   "@settingsMaterialYouSubtitle": {
     "description": "Material You toggle subtitle"
   },
-  "settingsLiquidGlassTitle": "Liquid Glass chrome (experimental)",
+  "settingsLiquidGlassTitle": "Liquid Glass",
   "@settingsLiquidGlassTitle": {
     "description": "Liquid Glass toggle title"
   },
-  "settingsLiquidGlassSubtitle": "Frosted translucent mini-player, nav bar, and filter pills",
+  "settingsLiquidGlassSubtitle": "Floating glass navigation, Search island, translucent sheets & controls",
   "@settingsLiquidGlassSubtitle": {
     "description": "Liquid Glass toggle subtitle"
   },

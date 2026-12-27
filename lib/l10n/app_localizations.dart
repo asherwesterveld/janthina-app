@@ -2461,13 +2461,13 @@ abstract class AppLocalizations {
   /// Liquid Glass toggle title
   ///
   /// In en, this message translates to:
-  /// **'Liquid Glass chrome (experimental)'**
+  /// **'Liquid Glass'**
   String get settingsLiquidGlassTitle;
 
   /// Liquid Glass toggle subtitle
   ///
   /// In en, this message translates to:
-  /// **'Frosted translucent mini-player, nav bar, and filter pills'**
+  /// **'Floating glass navigation, Search island, translucent sheets & controls'**
   String get settingsLiquidGlassSubtitle;
 
   /// Playback settings section

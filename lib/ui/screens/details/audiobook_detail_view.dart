@@ -11,6 +11,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/detail_shared_widgets.dart';
 import '../../widgets/external_links.dart';
+import '../../widgets/liquid_glass.dart';
 import 'author_detail_screen.dart';
 
 class AudiobookDetailView extends ConsumerStatefulWidget {
@@ -204,6 +205,9 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
           SliverAppBar(
             expandedHeight: 340 + 96 * (textScale - 1.0),
             pinned: true,
+            leading: LiquidGlassBackButton(
+              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
+            ),
             actions: [
               if (tracks.isNotEmpty)
                 CollectionDownloadButton(

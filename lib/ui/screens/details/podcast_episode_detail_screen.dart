@@ -18,6 +18,7 @@ import '../../widgets/app_routes.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/detail_shared_widgets.dart';
 import '../../widgets/external_links.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../widgets/linkified_text.dart';
 import 'podcast_detail_screen.dart';
 
@@ -195,6 +196,9 @@ class _PodcastEpisodeDetailScreenState
           SliverAppBar(
             expandedHeight: 280 + 92 * (textScale - 1.0),
             pinned: true,
+            leading: LiquidGlassBackButton(
+              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
+            ),
             actions: [
               DownloadActionButton(track: ep, showAdBadge: true),
               IconButton(

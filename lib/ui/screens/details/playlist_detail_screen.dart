@@ -13,6 +13,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/artwork_image.dart';
 import '../../widgets/detail_shared_widgets.dart';
 import '../../widgets/external_links.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../widgets/inline_undo_row.dart';
 import '../../widgets/media_track_tile.dart';
 
@@ -420,6 +421,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
           SliverAppBar(
             expandedHeight: 310 + 64 * (textScale - 1.0),
             pinned: true,
+            leading: LiquidGlassBackButton(
+              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
+            ),
             actions: [
               PopupMenuButton<_PlaylistSort>(
                 tooltip: l10n.playlistSortTooltip,

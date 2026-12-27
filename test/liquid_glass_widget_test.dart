@@ -73,4 +73,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(tapped, isTrue);
   });
+
+  testWidgets('LiquidGlassPill, IconButton, and BackButton meet 48dp targets', (
+    tester,
+  ) async {
+    var pillTapped = false;
+    var iconTapped = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              LiquidGlassPill(
+                label: 'Music',
+                selected: true,
+                onTap: () => pillTapped = true,
+              ),
+              LiquidGlassIconButton(
+                icon: Icons.search_rounded,
+                tooltip: 'Search',
+                active: true,
+                onPressed: () => iconTapped = true,
+              ),
+              const LiquidGlassBackButton(enabled: true),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.byType(LiquidGlassPill)).height, greaterThanOrEqualTo(48));
+    expect(tester.getSize(find.byType(LiquidGlassIconButton).first).height, greaterThanOrEqualTo(48));
+    expect(tester.getSize(find.byType(LiquidGlassBackButton)).height, greaterThanOrEqualTo(48));
+    await tester.tap(find.byType(LiquidGlassPill));
+    await tester.tap(find.byType(LiquidGlassIconButton).first);
+    await tester.pumpAndSettle();
+    expect(pillTapped, isTrue);
+    expect(iconTapped, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 }

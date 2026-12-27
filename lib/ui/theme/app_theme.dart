@@ -1,3 +1,6 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -185,12 +188,18 @@ class AppTheme {
       );
     }
 
+    final isApple =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS;
     return ThemeData(
       useMaterial3: true,
       brightness: isLight ? Brightness.light : Brightness.dark,
       colorScheme: scheme,
       scaffoldBackgroundColor: bg,
-      splashFactory: InkSparkle.splashFactory,
+      splashFactory: isApple
+          ? NoSplash.splashFactory
+          : InkSparkle.splashFactory,
+      highlightColor: isApple ? Colors.transparent : null,
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
@@ -249,6 +258,8 @@ class AppTheme {
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
         },
       ),
     );

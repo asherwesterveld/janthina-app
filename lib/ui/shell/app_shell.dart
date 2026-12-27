@@ -36,6 +36,8 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _skippedLogin = false;
   bool _warmedUp = false;
   bool _playerExpanded = false;
+  bool _navMinimized = false;
+  double _scrollDeltaAccum = 0;
   Timer? _podcastSyncDebounce;
   late final AnimationController _playerController;
   final ValueNotifier<int> _tabIndexNotifier = ValueNotifier<int>(0);
@@ -210,6 +212,13 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 
   void _onTabSelected(int index) {
+    if (ref.read(settingsProvider).liquidGlassUi) {
+      unawaited(HapticFeedback.selectionClick());
+    }
+    if (_navMinimized) {
+      setState(() => _navMinimized = false);
+      _scrollDeltaAccum = 0;
+    }
     if (index == _tabIndex) {
       _tabNavKeys[index].currentState?.popUntil((r) => r.isFirst);
       if (index == 0) {
@@ -358,12 +367,16 @@ class _AppShellState extends ConsumerState<AppShell>
       ],
     );
 
+    final minimizedPortraitGlass =
+        liquidGlass && !isLandscape && _navMinimized && !_playerExpanded;
     final playerSheet = NowPlayingSheet(
       controller: _playerController,
       minHeight: miniPlayerHeight,
       bottomNavHeight: isLandscape
           ? 0
-          : (liquidGlass ? _navHeight + 10 : _navHeight),
+          : (minimizedPortraitGlass
+                ? 0
+                : (liquidGlass ? _navHeight + 10 : _navHeight)),
       onOpenAlbum: (album) => _pushInActiveTab(AlbumDetailScreen(album: album)),
       onOpenArtist: (artist) =>
           _pushInActiveTab(ArtistDetailScreen(artist: artist)),
@@ -463,9 +476,43 @@ class _AppShellState extends ConsumerState<AppShell>
               )
             : Stack(
                 children: [
-                  tabStack,
+                  NotificationListener<ScrollUpdateNotification>(
+                    onNotification: (notification) {
+                      if (!liquidGlass ||
+                          _playerExpanded ||
+                          notification.metrics.axis != Axis.vertical) {
+                        return false;
+                      }
+                      final delta = notification.scrollDelta ?? 0;
+                      final pixels = notification.metrics.pixels;
+                      if (pixels <= 24) {
+                        if (_navMinimized) {
+                          setState(() => _navMinimized = false);
+                        }
+                        _scrollDeltaAccum = 0;
+                        return false;
+                      }
+                      if ((delta > 0 && _scrollDeltaAccum < 0) ||
+                          (delta < 0 && _scrollDeltaAccum > 0)) {
+                        _scrollDeltaAccum = 0;
+                      }
+                      _scrollDeltaAccum += delta;
+                      if (!_navMinimized &&
+                          _scrollDeltaAccum > 44 &&
+                          pixels > 56) {
+                        _scrollDeltaAccum = 0;
+                        setState(() => _navMinimized = true);
+                      } else if (_navMinimized && _scrollDeltaAccum < -18) {
+                        _scrollDeltaAccum = 0;
+                        setState(() => _navMinimized = false);
+                      }
+                      return false;
+                    },
+                    child: tabStack,
+                  ),
 
-                  // YouTube Music–style compact bottom bar
+                  // YouTube Music–style compact bottom bar (auto-minimizes on
+                  // scroll down in portrait Liquid Glass mode)
                   AnimatedBuilder(
                     animation: _playerController,
                     builder: (context, child) {
@@ -475,7 +522,21 @@ class _AppShellState extends ConsumerState<AppShell>
                         alignment: Alignment.bottomCenter,
                         child: Transform.translate(
                           offset: Offset(0, slide),
-                          child: child!,
+                          child: AnimatedSlide(
+                            offset: minimizedPortraitGlass
+                                ? const Offset(0, 1.35)
+                                : Offset.zero,
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            child: AnimatedOpacity(
+                              opacity: minimizedPortraitGlass ? 0.0 : 1.0,
+                              duration: const Duration(milliseconds: 190),
+                              child: IgnorePointer(
+                                ignoring: minimizedPortraitGlass,
+                                child: child!,
+                              ),
+                            ),
+                          ),
                         ),
                       );
                     },
