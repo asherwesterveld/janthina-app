@@ -1,0 +1,1517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Janthina — Comprehensive Manual Testing Checklist</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    :root {
+      --text: #111827;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --border-strong: #94a3b8;
+      --bg-subtle: #f8fafc;
+      --bg-header: #f1f5f9;
+      --accent: #312e81;
+      --deferred-bg: #fefce8;
+      --deferred-border: #ca8a04;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      color: var(--text);
+      background: #ffffff;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 9.5pt;
+      line-height: 1.38;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .page-container {
+      width: 100%;
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 18px 20px 32px;
+    }
+
+    /* Screen-only toolbar */
+    .no-print.toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      margin: 0 auto 14px;
+      max-width: 1020px;
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 0 0 8px 8px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+    }
+
+    .toolbar-info {
+      font-size: 9pt;
+      color: #cbd5e1;
+    }
+
+    .toolbar-info strong {
+      color: #ffffff;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: #f8fafc;
+      padding: 6px 12px;
+      border-radius: 5px;
+      font-size: 8.5pt;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      background: #334155;
+    }
+
+    .btn-primary {
+      background: #4f46e5;
+      border-color: #6366f1;
+    }
+
+    .btn-primary:hover {
+      background: #4338ca;
+    }
+
+    /* Header & Metadata */
+    .doc-header {
+      border-bottom: 2px solid var(--text);
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+    }
+
+    .doc-header h1 {
+      margin: 0 0 4px;
+      font-size: 16pt;
+      line-height: 1.2;
+      color: var(--text);
+    }
+
+    .doc-subtitle {
+      margin: 0;
+      font-size: 9pt;
+      color: var(--muted);
+    }
+
+    .meta-box {
+      width: 100%;
+      border: 1px solid var(--border-strong);
+      border-collapse: collapse;
+      margin-bottom: 12px;
+      table-layout: fixed;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .meta-box th,
+    .meta-box td {
+      border: 1px solid var(--border);
+      padding: 5px 7px;
+      font-size: 8.5pt;
+      vertical-align: middle;
+      overflow-wrap: anywhere;
+    }
+
+    .meta-box th {
+      width: 18%;
+      background: var(--bg-header);
+      text-align: left;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .meta-box td {
+      width: 32%;
+      height: 24px;
+    }
+
+    .meta-input {
+      width: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+      font: inherit;
+      color: var(--text);
+      padding: 0;
+    }
+
+    /* Setup Matrix */
+    .setup-card {
+      margin-bottom: 14px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .setup-card h2 {
+      margin: 0 0 6px;
+      font-size: 10.5pt;
+      color: var(--text);
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    .setup-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .setup-table th,
+    .setup-table td {
+      border: 1px solid var(--border);
+      padding: 4px 7px;
+      font-size: 8.2pt;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+      word-break: normal;
+    }
+
+    .setup-table thead th {
+      background: var(--bg-header);
+      text-align: left;
+      font-weight: 700;
+    }
+
+    .setup-table th:nth-child(1),
+    .setup-table td:nth-child(1) {
+      width: 7%;
+      text-align: center;
+    }
+
+    .setup-table th:nth-child(2),
+    .setup-table td:nth-child(2) {
+      width: 24%;
+    }
+
+    .setup-table th:nth-child(3),
+    .setup-table td:nth-child(3) {
+      width: 69%;
+    }
+
+    /* Sections & Checklist Tables */
+    .checklist-section {
+      margin-bottom: 14px;
+    }
+
+    .section-header {
+      margin: 12px 0 5px;
+      padding: 4px 8px;
+      background: var(--bg-header);
+      border-left: 3.5px solid var(--accent);
+      font-size: 10.5pt;
+      font-weight: 700;
+      color: var(--text);
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    .section-note {
+      margin: 0 0 6px;
+      font-size: 8.4pt;
+      color: var(--muted);
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    table.checklist-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    table.checklist-table thead {
+      display: table-header-group;
+    }
+
+    table.checklist-table th,
+    table.checklist-table td {
+      border: 1px solid var(--border);
+      padding: 5px 6px;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+      word-break: normal;
+    }
+
+    table.checklist-table thead th {
+      background: var(--bg-subtle);
+      font-size: 8pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+      text-align: left;
+    }
+
+    table.checklist-table tbody tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    table.checklist-table tbody tr:nth-child(even) {
+      background: #fcfdff;
+    }
+
+    .col-done {
+      width: 6.5%;
+      white-space: nowrap;
+      padding: 5px 3px !important;
+      text-align: center !important;
+      vertical-align: middle !important;
+    }
+
+    .col-id {
+      width: 7%;
+      white-space: nowrap;
+      font-weight: 700;
+    }
+
+    .col-check {
+      width: 46.5%;
+    }
+
+    .col-result {
+      width: 14%;
+      white-space: nowrap;
+    }
+
+    .col-notes {
+      width: 26%;
+    }
+
+    /* Deferred table column sizing */
+    .deferred-table .col-status {
+      width: 11.5%;
+      padding: 5px 3px !important;
+      white-space: nowrap;
+      text-align: center !important;
+    }
+
+    .deferred-table .col-id {
+      width: 7%;
+    }
+
+    .deferred-table .col-check {
+      width: 47.5%;
+    }
+
+    .deferred-table .col-target {
+      width: 11%;
+      white-space: nowrap;
+      text-align: center !important;
+    }
+
+    .deferred-table .col-notes {
+      width: 23%;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 8.2pt;
+      background: #f1f5f9;
+      padding: 0.5px 3px;
+      border-radius: 3px;
+      overflow-wrap: anywhere;
+      word-break: normal;
+    }
+
+    .setup-inline {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      margin-top: 3px;
+    }
+
+    .setup-tag {
+      display: inline-block;
+      padding: 0.5px 4px;
+      font-size: 7.4pt;
+      font-weight: 700;
+      border: 1px solid var(--border-strong);
+      border-radius: 3px;
+      background: #f8fafc;
+      color: #1e293b;
+    }
+
+    .deferred-badge {
+      display: inline-block;
+      white-space: nowrap;
+      padding: 1px 4px;
+      font-size: 7.2pt;
+      font-weight: 700;
+      border: 1px solid var(--deferred-border);
+      background: var(--deferred-bg);
+      color: #854d0e;
+      border-radius: 3px;
+    }
+
+    /* Print-visible crisp checkboxes */
+    input.chk {
+      appearance: none;
+      -webkit-appearance: none;
+      position: relative;
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      margin: 0;
+      vertical-align: middle;
+      border: 1.4px solid #334155;
+      border-radius: 2px;
+      background: #ffffff;
+      cursor: pointer;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+
+    input.chk:checked {
+      background: #1e293b;
+      border-color: #1e293b;
+    }
+
+    input.chk:checked::after {
+      content: "";
+      position: absolute;
+      left: 2.5px;
+      top: 0.5px;
+      width: 3.5px;
+      height: 6.5px;
+      border: solid #ffffff;
+      border-width: 0 1.6px 1.6px 0;
+      transform: rotate(45deg);
+    }
+
+    .pf-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding-top: 1px;
+      font-size: 8.2pt;
+      font-weight: 600;
+    }
+
+    .pf-opt {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+    }
+
+    .notes-space {
+      min-height: 22px;
+      border-bottom: 1px dotted #cbd5e1;
+    }
+
+    @media print {
+      @page {
+        size: letter;
+        margin: 0.45in 0.45in 0.55in 0.45in;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .page-container {
+        max-width: 100%;
+        padding: 0;
+      }
+
+      body {
+        font-size: 8.8pt;
+        line-height: 1.32;
+      }
+
+      .doc-header h1 {
+        font-size: 14.5pt;
+      }
+
+      .section-header {
+        font-size: 9.8pt;
+        margin-top: 10px;
+      }
+
+      h1, h2, h3, .section-header, .section-note {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+
+      tr, .meta-box, .setup-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      thead {
+        display: table-header-group;
+      }
+
+      .notes-space {
+        min-height: 19px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="no-print toolbar">
+    <div class="toolbar-info">
+      <strong>Janthina Manual QA Checklist</strong> &bull; v0.2.1+3 (<code>dev</code>) &bull; <span id="progress-counter">0 / 93 active checks completed</span>
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" class="btn" id="clear-btn">Clear Checkboxes</button>
+      <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save as PDF</button>
+    </div>
+  </div>
+
+  <main class="page-container">
+    <header class="doc-header">
+      <h1>Janthina (<code>janthina.app</code>) — Comprehensive Manual Testing Checklist</h1>
+      <p class="doc-subtitle">
+        <strong>Target Release:</strong> <code>v0.2.1+3</code> (<code>dev</code> branch) &bull;
+        <strong>Plugin Channel:</strong> <code>dev-latest</code> / <code>v0.2.1</code> (<code>Jellyfin.Plugin.Janthina</code>) &bull;
+        <strong>Cast Receiver:</strong> <code>janthina.app/cast/</code> (App ID <code>750848E1</code>)
+      </p>
+    </header>
+
+    <table class="meta-box" aria-label="Test Run Metadata">
+      <tbody>
+        <tr>
+          <th>Tester</th>
+          <td><input class="meta-input" type="text" aria-label="Tester"></td>
+          <th>Date</th>
+          <td><input class="meta-input" type="text" aria-label="Date"></td>
+        </tr>
+        <tr>
+          <th>App Build / Commit</th>
+          <td><input class="meta-input" type="text" aria-label="App Build or Commit"></td>
+          <th>Plugin Version / Channel</th>
+          <td><input class="meta-input" type="text" aria-label="Plugin Version or Channel"></td>
+        </tr>
+        <tr>
+          <th>Android Device &amp; OS</th>
+          <td><input class="meta-input" type="text" aria-label="Android Device and OS"></td>
+          <th>iOS / iPadOS Device &amp; OS</th>
+          <td><input class="meta-input" type="text" aria-label="iOS or iPadOS Device and OS"></td>
+        </tr>
+        <tr>
+          <th>Cast / Display Device(s)</th>
+          <td><input class="meta-input" type="text" aria-label="Cast or Display Devices"></td>
+          <th>Jellyfin Server Version</th>
+          <td><input class="meta-input" type="text" aria-label="Jellyfin Server Version"></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <section class="setup-card">
+      <h2>Test Setup Matrix (<code>S1</code>–<code>S7</code>)</h2>
+      <table class="setup-table">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Setup / Environment</th>
+            <th>Key Configuration &amp; Verification Scope</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>S1</code></td>
+            <td><strong>Android Pixel (Debug APK)</strong></td>
+            <td>Side-by-side <code>app.janthina.player.debug</code> (<code>Janthina Dev</code>, <code>-dev</code> suffix) alongside release <code>app.janthina.player</code>; <code>standard</code> (Cast + ML Kit GenAI) &amp; <code>foss</code> (no Cast/ML Kit) flavors, adaptive/monochrome icon, home widget, Android Auto.</td>
+          </tr>
+          <tr>
+            <td><code>S2</code></td>
+            <td><strong>iPad / iOS (Unsigned IPA)</strong></td>
+            <td>Sideloaded <code>Janthina-unsigned.ipa</code> (Sideloadly); display name <code>Janthina</code>, opaque <code>#121212</code> <code>AppIcon</code>, AirPlay (<code>AVRoutePickerView</code>), <code>GoogleCastDynamic</code> (<code>CastBridge.swift</code>), Bluetooth route changes, lock screen / Control Center, <code>BGTaskScheduler</code>.</td>
+          </tr>
+          <tr>
+            <td><code>S3</code></td>
+            <td><strong>Chromecast / Nest Hub</strong></td>
+            <td>Custom Cast Web Receiver (<code>janthina.app/cast/</code>, App ID <code>750848E1</code>): Google TV (<code>display-tv</code>, right-half <code>#lyrics-overlay</code>) &amp; Nest Hub (<code>display-touch</code>, <code>ControlsSlot</code>, Up Next/Chapters carousel, <code>#speed-pill</code> fallback).</td>
+          </tr>
+          <tr>
+            <td><code>S4</code></td>
+            <td><strong>Companion Plugin (<code>dev-latest</code>)</strong></td>
+            <td>Jellyfin with <code>Jellyfin.Plugin.Janthina</code> (<code>plugin-manifest-dev.json</code>); test both Admin &amp; Non-Admin Jellyfin users, optional <code>AudioMuseBaseUrl</code>, Google Sheets webhook sync.</td>
+          </tr>
+          <tr>
+            <td><code>S5</code></td>
+            <td><strong>Standalone / No Plugin</strong></td>
+            <td>Plain Jellyfin server without Janthina plugin (or <code>Continue with Podcasts Only</code> mode); verify 100% standalone playback, local search, downloads, RSS podcasts, and <code>"Not detected"</code> plugin card.</td>
+          </tr>
+          <tr>
+            <td><code>S6</code></td>
+            <td><strong>Strict Self-Hosted / Offline</strong></td>
+            <td><code>Privacy &amp; External Lookups -&gt; Strict Self-Hosted Mode</code> (disables LRCLIB + <code>DiscoveryService</code>; note iTunes podcast search still runs online unless <code>Offline Mode</code> or <code>Library only</code> is active) + <code>Offline Mode</code> transitions.</td>
+          </tr>
+          <tr>
+            <td><code>S7</code></td>
+            <td><strong>Form Factors &amp; Orientations</strong></td>
+            <td>Phone portrait (<code>&lt;600dp</code>), Phone short landscape (<code>height &lt; 500</code>, 64px right rail, 56px mini-player), Tablet/iPad portrait (<code>&gt;=600dp</code>), Tablet/iPad landscape (<code>&gt;=900dp</code> or <code>height &gt;= 500</code>, 76px right rail).</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 1 -->
+    <section class="checklist-section" id="sec-1">
+      <h2 class="section-header">1. Build Variants, Icons, Navigation &amp; Adaptive Layouts</h2>
+      <table class="checklist-table">
+        <thead>
+          <tr>
+            <th class="col-done">Done</th>
+            <th class="col-id">ID</th>
+            <th class="col-check">Check &amp; Expected Result</th>
+            <th class="col-result">Result</th>
+            <th class="col-notes">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-id="1.01">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 1.01"></td>
+            <td class="col-id"><code>1.01</code></td>
+            <td class="col-check"><strong>Android side-by-side debug APK</strong> — Install <code>app.janthina.player.debug</code> (<code>Janthina Dev</code>) alongside release <code>app.janthina.player</code>; both coexist with separate icons and isolated local data.<div class="setup-inline"><span class="setup-tag">S1</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="1.02">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 1.02"></td>
+            <td class="col-id"><code>1.02</code></td>
+            <td class="col-check"><strong>Android adaptive icon &amp; <code>foss</code> flavor</strong> — Verify adaptive foreground/background icon + Android 13+ monochrome themed icon (<code>ic_launcher.xml</code>); on <code>foss</code> build confirm Cast button is hidden and ad-skip uses MediaCodec/heuristic fallback.<div class="setup-inline"><span class="setup-tag">S1</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="1.03">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 1.03"></td>
+            <td class="col-id"><code>1.03</code></td>
+            <td class="col-check"><strong>iOS unsigned IPA sideload &amp; app icon</strong> — Sideload <code>Janthina-unsigned.ipa</code> via Sideloadly; verify display name <code>Janthina</code>, opaque <code>#121212</code> <code>AppIcon</code>, and local network / Bonjour discovery permission prompts.<div class="setup-inline"><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="1.04">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 1.04"></td>
+            <td class="col-id"><code>1.04</code></td>
+            <td class="col-check"><strong>3-tab nested navigation &amp; back behavior</strong> — Push subpages in <code>Home</code>, <code>Search</code>, and <code>Library</code>; switching tabs preserves each stack; system back pops stack/Now Playing before exiting; re-tapping active tab pops to root/scrolls top (and focuses Search input).<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="1.05">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 1.05"></td>
+            <td class="col-id"><code>1.05</code></td>
+            <td class="col-check"><strong>Phone portrait &amp; short landscape layouts</strong> — On phone (<code>&lt;600dp</code>), verify portrait 3x3 <code>For You</code> grid + bottom nav vs short landscape (<code>height &lt; 500</code>) 64px right nav rail, 56px mini-player, single-row <code>For You</code> scroll, and two-pane compact player.<div class="setup-inline"><span class="setup-tag">S7</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="1.06">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 1.06"></td>
+            <td class="col-id"><code>1.06</code></td>
+            <td class="col-check"><strong>Tablet / iPad portrait &amp; landscape layouts</strong> — On tablet/iPad (<code>&gt;=600dp</code>), verify portrait 5x2 <code>For You</code> grid + 440px max modal sheets vs landscape 76px right rail, 6x2 <code>For You</code> grid, two-pane album detail, and square uncropped player art.<div class="setup-inline"><span class="setup-tag">S7</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 2 -->
+    <section class="checklist-section" id="sec-2">
+      <h2 class="section-header">2. Authentication, Server Resolution &amp; Core Library Sync (P0 / P1.5)</h2>
+      <table class="checklist-table">
+        <thead>
+          <tr>
+            <th class="col-done">Done</th>
+            <th class="col-id">ID</th>
+            <th class="col-check">Check &amp; Expected Result</th>
+            <th class="col-result">Result</th>
+            <th class="col-notes">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-id="2.01">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 2.01"></td>
+            <td class="col-id"><code>2.01</code></td>
+            <td class="col-check"><strong>Welcome hero &amp; Podcasts-only entry</strong> — Fresh launch displays <code>assets/logos/janthina_snail.gif</code> hero, tagline, and working <code>Continue with Podcasts Only</code> bypass without requiring Jellyfin sign-in.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S5</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="2.02">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 2.02"></td>
+            <td class="col-id"><code>2.02</code></td>
+            <td class="col-check"><strong>Server URL resolution &amp; whitespace guard</strong> — Type server host without <code>http://</code> or <code>https://</code> (spaces/auto-space after <code>.</code> blocked); app auto-probes HTTPS then HTTP, supporting LAN HTTP (<code>network_security_config</code>) and homelab TLS user certs.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="2.03">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 2.03"></td>
+            <td class="col-id"><code>2.03</code></td>
+            <td class="col-check"><strong>Public user chips &amp; password sign-in</strong> — Public user avatars load as tappable chips (single public user auto-fills username); username/password login enters Home cleanly.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="2.04">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 2.04"></td>
+            <td class="col-id"><code>2.04</code></td>
+            <td class="col-check"><strong>Quick Connect sign-in &amp; error recovery</strong> — Start Quick Connect, approve code on Jellyfin web UI within 2s polling; verify error/retry state recovers cleanly after 5 consecutive failed poll attempts.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="2.05">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 2.05"></td>
+            <td class="col-id"><code>2.05</code></td>
+            <td class="col-check"><strong>Secure token storage &amp; <code>401</code> session expiry</strong> — Auth token persists across restarts in Keystore/Keychain (<code>flutter_secure_storage</code>, never SQLite/URLs); revoking token triggers <code>401</code> session-expired re-auth banner.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="2.06">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 2.06"></td>
+            <td class="col-id"><code>2.06</code></td>
+            <td class="col-check"><strong>Intentional logout preservation</strong> — Log out via Account Sheet; auth clears back to Login while downloaded files, podcast subscriptions, and local episode progress stay intact upon re-login.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="2.07">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 2.07"></td>
+            <td class="col-id"><code>2.07</code></td>
+            <td class="col-check"><strong>Drift local mirror &amp; incremental <code>warmSync</code></strong> — Re-launch loads cached SQLite catalog in <code>0ms</code>; <code>warmSync</code> triggers after 2s delay (2h recent <code>DateCreated</code>, 24h full sweep, paged playlists/audiobooks) and updates UI via <code>.watch()</code> streams.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="2.08">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 2.08"></td>
+            <td class="col-id"><code>2.08</code></td>
+            <td class="col-check"><strong>Manual library cache refresh &amp; legacy DB cleanup</strong> — Trigger <code>Settings -&gt; Library Cache -&gt; Refresh local SQLite cache</code> (<code>_syncNow</code>) to clear &amp; re-sync Drift DB; confirm legacy <code>janthina_library_v1.db</code> sidecars are cleaned up on launch.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="2.09">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 2.09"></td>
+            <td class="col-id"><code>2.09</code></td>
+            <td class="col-check"><strong>Podcasts-Only -&gt; Connect Server upgrade</strong> — From <code>Continue with Podcasts Only</code> mode, tap <code>Account Sheet -&gt; Connect to Jellyfin Server</code> and sign in; verify existing RSS subscriptions and local episode progress stay intact.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S5</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 3 -->
+    <section class="checklist-section" id="sec-3">
+      <h2 class="section-header">3. Core Playback, Queue, Long-Form &amp; Now Playing Sheet (P0 / P1 / Dev)</h2>
+      <table class="checklist-table">
+        <thead>
+          <tr>
+            <th class="col-done">Done</th>
+            <th class="col-id">ID</th>
+            <th class="col-check">Check &amp; Expected Result</th>
+            <th class="col-result">Result</th>
+            <th class="col-notes">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-id="3.01">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.01"></td>
+            <td class="col-id"><code>3.01</code></td>
+            <td class="col-check"><strong>Background audio &amp; OS media controls</strong> — Screen-off/background audio continues uninterrupted; notification/Control Center/lock screen expose music (<code>Prev</code>, <code>Play/Pause</code>, <code>Next</code>, <code>Favorite</code>) or spoken-word (<code>-10s</code>, <code>Play/Pause</code>, <code>+30s</code>, <code>Speed</code>).<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.02">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.02"></td>
+            <td class="col-id"><code>3.02</code></td>
+            <td class="col-check"><strong>iOS Bluetooth route changes &amp; background resume</strong> — On iPad/iOS, test Bluetooth/AirPods connect/disconnect (clean pause on disconnect, smooth speaker/Bluetooth/AirPlay switching) and background resume + <code>BGTaskScheduler</code> refresh.<div class="setup-inline"><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.03">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.03"></td>
+            <td class="col-id"><code>3.03</code></td>
+            <td class="col-check"><strong>Jellyfin <code>/Sessions/Playing/Progress</code> reporting</strong> — Stream Jellyfin music &amp; audiobooks and verify <code>/Sessions/Playing</code>, <code>/Sessions/Playing/Progress</code>, and <code>/Sessions/Playing/Stopped</code> update live session &amp; resume timestamps on Jellyfin (explicitly skipped for direct-RSS podcasts).<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.04">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.04"></td>
+            <td class="col-id"><code>3.04</code></td>
+            <td class="col-check"><strong>Gapless album playback &amp; ReplayGain</strong> — Play consecutive album tracks with zero audible gap (<code>setAudioSources</code>); toggle <code>ReplayGain</code> in Audio &amp; Streaming settings and confirm normalized loudness (<code>-18..+6 dB</code> clamp).<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.05">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.05"></td>
+            <td class="col-id"><code>3.05</code></td>
+            <td class="col-check"><strong>Streaming quality profiles</strong> — Switch <code>StreamingQuality</code> (<code>Original Direct Play</code>, <code>320</code>, <code>192</code>, <code>128 kbps</code>) and verify expected Direct Play vs Transcode output in <code>DETAILS</code>.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.06">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.06"></td>
+            <td class="col-id"><code>3.06</code></td>
+            <td class="col-check"><strong>Mini-player swipe: music vs spoken word</strong> — Swipe left/right on Mini-Player: music skips previous/next track (<code>_SyncedQueuePager</code>); podcasts and audiobooks seek <code>-10s</code> / <code>+30s</code> (<code>_SpokenWordSwipeWrapper</code>).<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.07">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.07"></td>
+            <td class="col-id"><code>3.07</code></td>
+            <td class="col-check"><strong>Expandable Now Playing sheet &amp; active indicator</strong> — Swipe up Mini-Player across <code>0.0</code> / <code>0.5</code> / <code>1.0</code> stops; confirm album-art gradient, edge-to-edge portrait mid-view art, and animated <code>PlayingBarsIndicator</code> on active track rows.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.08">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.08"></td>
+            <td class="col-id"><code>3.08</code></td>
+            <td class="col-check"><strong>Queue controls, editing &amp; persistence</strong> — Verify Play, Shuffle (un-shuffle restores original order), Repeat (<code>Off</code>/<code>All</code>/<code>One</code>), Play Next (<code>EdgeSafeDismissible</code>), Add to Queue, drag reorder, swipe remove, Clear keeping current, Save as Playlist (online &amp; offline), and Recreate Radio.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.09">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.09"></td>
+            <td class="col-id"><code>3.09</code></td>
+            <td class="col-check"><strong>Long-form resume &amp; auto-rewind</strong> — Pause an audiobook or podcast for &gt;= 60s; verify exact timestamp persists across restarts and configurable Auto-Rewind (<code>0/5/10/15s</code>) rewinds on resume.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.10">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.10"></td>
+            <td class="col-id"><code>3.10</code></td>
+            <td class="col-check"><strong>Playback speed &amp; speed-adjusted remaining time (<code>dev</code>)</strong> — Adjust speed sheet (<code>0.5x–3.0x</code> slider + <code>1.0x</code>–<code>2.0x</code> presets); when speed != <code>1.0x</code> on long-form media, seek bar displays <code>"MM:SS left at X.Xx"</code>.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.11">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.11"></td>
+            <td class="col-id"><code>3.11</code></td>
+            <td class="col-check"><strong>Undo accidental seek (<code>dev</code>)</strong> — On long-form media, jump &gt;= 5s on seek bar; verify <code>"Back to MM:SS"</code> <code>ActionChip</code> appears for 10 seconds and tapping it restores the prior timestamp.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.12">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.12"></td>
+            <td class="col-id"><code>3.12</code></td>
+            <td class="col-check"><strong>Sleep timer &amp; <code>+15m</code> extend (<code>dev</code>)</strong> — Set Sleep Timer (<code>15/30/45/60m</code> or <code>End of track / chapter</code>) in <code>UpNextPanel</code>; verify active countdown exposes <code>+15m</code> extend pill (1.5s debounce) and <code>Cancel</code> clears it.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.13">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.13"></td>
+            <td class="col-id"><code>3.13</code></td>
+            <td class="col-check"><strong>Named bookmarks (<code>dev</code>)</strong> — In <code>MARKS</code> tab, save a bookmark, tap <code>"Label"</code> on snackbar (or edit existing entry) to rename (<code>updateBookmarkNote</code>), tap to jump, delete, and verify visibility in <code>Library -&gt; Bookmarks</code>.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.14">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.14"></td>
+            <td class="col-id"><code>3.14</code></td>
+            <td class="col-check"><strong>Time-synced lyrics &amp; manual scroll sync</strong> — Open Lyrics panel on music (Jellyfin API or LRCLIB fallback); active line highlights/auto-scrolls, manual scroll pauses auto-scroll showing <code>Sync</code> button, and tapping any line seeks.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="3.15">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 3.15"></td>
+            <td class="col-id"><code>3.15</code></td>
+            <td class="col-check"><strong>Audio stream <code>DETAILS</code> panel</strong> — Open <code>DETAILS</code> tab and verify quality tier (<code>Hi-Res Lossless</code> / <code>Lossless</code> / <code>Lossy</code>), codec, container, bitrate, sample rate, bit depth, delivery badge (<code>Direct Play</code>, <code>Transcode</code>, <code>Local File</code>, <code>RSS Stream</code>, <code>30s Preview</code>), and ReplayGain status.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 4 -->
+    <section class="checklist-section" id="sec-4">
+      <h2 class="section-header">4. Chromecast, AirPlay &amp; Custom Cast Web Receiver (P1 / P2)</h2>
+      <table class="checklist-table">
+        <thead>
+          <tr>
+            <th class="col-done">Done</th>
+            <th class="col-id">ID</th>
+            <th class="col-check">Check &amp; Expected Result</th>
+            <th class="col-result">Result</th>
+            <th class="col-notes">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-id="4.01">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 4.01"></td>
+            <td class="col-id"><code>4.01</code></td>
+            <td class="col-check"><strong>Cast &amp; AirPlay discovery sheets</strong> — Open Cast picker: Android (<code>standard</code> flavor) lists <code>MediaRouter</code>/Cast targets; iPad/iOS lists native <code>GoogleCastDynamic</code> targets plus AirPlay <code>AVRoutePickerView</code> button.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S3</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="4.02">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 4.02"></td>
+            <td class="col-id"><code>4.02</code></td>
+            <td class="col-check"><strong>Local &lt;-&gt; Cast handoff &amp; session adoption</strong> — Cast mid-track/audiobook preserving live position &amp; queue (<code>loadQueue</code>); stop Cast to resume locally at same timestamp; reconnect to an already-casting speaker to adopt its active session.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S3</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="4.03">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 4.03"></td>
+            <td class="col-id"><code>4.03</code></td>
+            <td class="col-check"><strong>Cast volume &amp; hardware volume keys</strong> — Control Cast volume via in-app slider and physical device volume buttons (<code>MainActivity.dispatchKeyEvent</code> / <code>CastBridge.swift</code>) on both Android &amp; iPad.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S3</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="4.04">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 4.04"></td>
+            <td class="col-id"><code>4.04</code></td>
+            <td class="col-check"><strong>Custom Receiver on Google TV (<code>display-tv</code>, <code>750848E1</code>)</strong> — Cast music to Google TV with <code>Lyrics on Cast</code> enabled; verify Janthina splash/branding and right-half <code>#lyrics-overlay</code> synced every ~350ms (hidden when toggled off or spoken word).<div class="setup-inline"><span class="setup-tag">S3</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="4.05">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 4.05"></td>
+            <td class="col-id"><code>4.05</code></td>
+            <td class="col-check"><strong>Custom Receiver on Nest Hub (<code>display-touch</code>, <code>750848E1</code>)</strong> — Cast to Nest Hub with native overlay: music shows <code>LIKE_HEART</code>, <code>QUEUE_PREV</code>, <code>QUEUE_NEXT</code>; spoken-word shows <code>-10s</code> &amp; <code>+30s</code>; Up Next / Chapters carousel (<code>setBrowseContent</code>) jumps on tap.<div class="setup-inline"><span class="setup-tag">S3</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="4.06">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 4.06"></td>
+            <td class="col-id"><code>4.06</code></td>
+            <td class="col-check"><strong>Cast two-way favorite &amp; <code>3.0x</code> speed sync</strong> — Toggle Favorite on Nest Hub (<code>TOGGLE_FAVORITE</code>) and verify app updates (and vice versa); set speed up to <code>3.0x</code> (<code>SET_SPEED</code>) and confirm receiver reapplies speed on <code>PLAYING</code>.<div class="setup-inline"><span class="setup-tag">S3</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="4.07">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 4.07"></td>
+            <td class="col-id"><code>4.07</code></td>
+            <td class="col-check"><strong>Cast <code>#speed-pill</code> fallback (touch without native overlay)</strong> — On touch displays where <code>hasMediaControlsOverlay()</code> is false, verify <code>#speed-pill</code> displays for spoken word and cycles <code>0.75x</code>–<code>2.0x</code> on tap.<div class="setup-inline"><span class="setup-tag">S3</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 5 -->
+    <section class="checklist-section" id="sec-5">
+      <h2 class="section-header">5. Smart Downloads, Offline Mode &amp; Offline Mutation Queue (P1 / P7 / Dev)</h2>
+      <table class="checklist-table">
+        <thead>
+          <tr>
+            <th class="col-done">Done</th>
+            <th class="col-id">ID</th>
+            <th class="col-check">Check &amp; Expected Result</th>
+            <th class="col-result">Result</th>
+            <th class="col-notes">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-id="5.01">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 5.01"></td>
+            <td class="col-id"><code>5.01</code></td>
+            <td class="col-check"><strong>Manual downloads &amp; Library Downloads</strong> — Download individual tracks, full albums, audiobooks, and podcast episodes (<code>AudioSource.file</code>); play offline, delete items in <code>Library -&gt; Downloads</code>, and test <code>Clear All Downloads</code>.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="5.02">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 5.02"></td>
+            <td class="col-id"><code>5.02</code></td>
+            <td class="col-check"><strong>Smart Downloads rules, cap &amp; triggers</strong> — Set storage cap (<code>1/2/5/10 GB/Unlimited</code>), <code>Auto-download Podcast Inbox</code> (<code>autoDownloadPodcastInbox</code>), and <code>Auto-delete played podcast episodes</code>; trigger <code>Run Smart Downloads Now</code> (plus Android 6h WorkManager &amp; iOS <code>BGProcessingTask</code>) verifying priority order &amp; 95% oldest-first eviction.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="5.03">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 5.03"></td>
+            <td class="col-id"><code>5.03</code></td>
+            <td class="col-check"><strong>Offline Mode toggle &amp; Library scope swap</strong> — Enable Offline Mode (Settings or <code>AccountAvatarButton</code> sheet); verify crossed-out cloud badge on avatar, Library locked to <code>Downloads</code>, and <code>"Go Online?"</code> prompt when tapping <code>All</code> or <code>Requests</code>.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S6</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="5.04">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 5.04"></td>
+            <td class="col-id"><code>5.04</code></td>
+            <td class="col-check"><strong>Offline mutation queue (FIFO replay)</strong> — While offline or on transient network failure, favorite/unfavorite tracks, create a playlist, and add/remove playlist tracks; reconnect or resume app and confirm Drift mutations replay FIFO.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S6</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="5.05">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 5.05"></td>
+            <td class="col-id"><code>5.05</code></td>
+            <td class="col-check"><strong>Transient <code>429</code>/<code>408</code>/<code>401</code> retry &amp; <code>Retry-After</code> (<code>dev</code>)</strong> — Simulate <code>429</code> (with integer or HTTP-date <code>Retry-After</code>, clamped 1–300s), <code>408</code>, or <code>401</code> during mutation replay; verify flush pauses and preserves pending edits.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S6</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="5.06">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 5.06"></td>
+            <td class="col-id"><code>5.06</code></td>
+            <td class="col-check"><strong>Permanent 4xx mutation discard (<code>dev</code>)</strong> — Trigger a permanent <code>400</code>/<code>404</code> failure on a queued mutation; verify invalid mutation is discarded cleanly without blocking later queued edits.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S6</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 6 -->
+    <section class="checklist-section" id="sec-6">
+      <h2 class="section-header">6. Podcasts (Direct RSS), Transcript Search &amp; Smart Ad Skipping (P1 / P3 / Dev)</h2>
+      <table class="checklist-table">
+        <thead>
+          <tr>
+            <th class="col-done">Done</th>
+            <th class="col-id">ID</th>
+            <th class="col-check">Check &amp; Expected Result</th>
+            <th class="col-result">Result</th>
+            <th class="col-notes">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-id="6.01">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.01"></td>
+            <td class="col-id"><code>6.01</code></td>
+            <td class="col-check"><strong>Podcast search vs RSS URL &amp; Strict Self-Hosted note</strong> — Search podcasts via <code>itunes.apple.com/search</code> when online (note: runs whenever <code>!offlineMode</code>, not gated by <code>enableExternalDiscovery</code>) or subscribe directly via <code>Library -&gt; + -&gt; Add Podcast RSS URL</code>.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S6</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="6.02">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.02"></td>
+            <td class="col-id"><code>6.02</code></td>
+            <td class="col-check"><strong>OPML import &amp; export</strong> — Export subscriptions as OPML to clipboard; import valid OPML XML from clipboard and confirm shows subscribe without duplicates.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="6.03">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.03"></td>
+            <td class="col-id"><code>6.03</code></td>
+            <td class="col-check"><strong>Podcasts Inbox, conditional GET &amp; per-show settings</strong> — Open <code>Home -&gt; Podcasts</code> / Inbox (<code>ETag</code>/<code>If-Modified-Since</code> 304 checks); configure per-show <code>Auto-add to Inbox</code>, <code>Default playback speed (0.5x–3.0x)</code>, <code>Disable Ad Skip</code>, <code>Keep Latest 3</code>, <code>Clear Inbox</code>, and played toggle.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="6.04">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.04"></td>
+            <td class="col-id"><code>6.04</code></td>
+            <td class="col-check"><strong>Auto-delete played podcast episodes</strong> — Play an episode to completion (<code>&gt;= 95%</code> or <code>&lt;= 30s</code> remaining) with <code>Auto-delete played podcast episodes</code> enabled; confirm local download file is deleted automatically.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="6.05">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.05"></td>
+            <td class="col-id"><code>6.05</code></td>
+            <td class="col-check"><strong>Bounded refresh, zero-enclosure safety &amp; log redaction (<code>dev</code>)</strong> — Trigger concurrent feed refresh (<code>refreshFeedsBounded</code>, cap 4 + dedup); verify feeds with zero usable audio enclosures (<code>allItemsRejected</code>) keep cached episodes and <code>AppLogger</code> redacts URL queries/credentials.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="6.06">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.06"></td>
+            <td class="col-id"><code>6.06</code></td>
+            <td class="col-check"><strong>Podcast 2.0 &amp; Audiobook chapters</strong> — Play an episode or audiobook with chapters; verify sticky chapter header and tap-to-seek navigation in <code>ChaptersTranscriptPanel</code>.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="6.07">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.07"></td>
+            <td class="col-id"><code>6.07</code></td>
+            <td class="col-check"><strong>Local transcript phrase search + 2s lead-in (<code>dev</code>)</strong> — Search a phrase in <code>ChaptersTranscriptPanel</code> transcript search box; verify case-insensitive cue filtering and tapping a timed result seeks to <code>max(0, startTime - 2000ms)</code>.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="6.08">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.08"></td>
+            <td class="col-id"><code>6.08</code></td>
+            <td class="col-check"><strong>Android Smart Ad Skipping settings &amp; AICore check (P3)</strong> — On Android (<code>Settings -&gt; Podcasts &amp; Ad Skipping</code>), toggle <code>Smart Ad Skipping</code> &amp; <code>Analyze While Charging Only</code>; tap <code>Gemini Nano (Android AICore)</code> to test (<code>available</code> test prompt / <code>downloadable</code> download / <code>unavailable</code> fallback).<div class="setup-inline"><span class="setup-tag">S1</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="6.09">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.09"></td>
+            <td class="col-id"><code>6.09</code></td>
+            <td class="col-check"><strong>Background &amp; manual episode ad analysis (P3)</strong> — Download episode and run charging-only WorkManager sweep or manual <code>"Download &amp; Analyze"</code> / <code>"Analyze for Ads"</code> (diagnostic dialog); confirm colored ad segment bands render on seek bar.<div class="setup-inline"><span class="setup-tag">S1</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="6.10">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.10"></td>
+            <td class="col-id"><code>6.10</code></td>
+            <td class="col-check"><strong>Auto-skip ad &amp; <code>"Skipped ad — Undo"</code> / <code>"Skip Ad"</code> pill (P3)</strong> — Play across detected segments: high-confidence ads auto-skip with <code>"Skipped ad — Undo"</code> (tapping seeks back &amp; logs false positive); medium-confidence segments show <code>"Skip Ad"</code> pill.<div class="setup-inline"><span class="setup-tag">S1</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="6.11">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.11"></td>
+            <td class="col-id"><code>6.11</code></td>
+            <td class="col-check"><strong>Missed-ad feedback &amp; scrub learning (P3)</strong> — Tap <code>"Mark Last 45s as Ad"</code> or perform rapid <code>+30s</code> scrubs (2–5 taps within 12s, confirmed after 10s); confirm local Drift learning tables update and <code>"Reset Ad-Skip Learning Data"</code> clears them.<div class="setup-inline"><span class="setup-tag">S1</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 7 -->
+    <section class="checklist-section" id="sec-7">
+      <h2 class="section-header">7. Companion Plugin (dev-latest), Mixes, Sync &amp; Stats (P2 / Dev)</h2>
+      <table class="checklist-table">
+        <thead>
+          <tr>
+            <th class="col-done">Done</th>
+            <th class="col-id">ID</th>
+            <th class="col-check">Check &amp; Expected Result</th>
+            <th class="col-result">Result</th>
+            <th class="col-notes">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-id="7.01">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 7.01"></td>
+            <td class="col-id"><code>7.01</code></td>
+            <td class="col-check"><strong>Standalone operation without companion plugin</strong> — Connect to Jellyfin without plugin; verify <code>Settings -&gt; Companion Plugin</code> displays <code>"Not detected"</code> + Copy Plugin Repo URL card, Home falls back to Quick Picks, and search/downloads/RSS podcasts work fully.<div class="setup-inline"><span class="setup-tag">S5</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="7.02">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 7.02"></td>
+            <td class="col-id"><code>7.02</code></td>
+            <td class="col-check"><strong>Companion plugin detection (<code>dev-latest</code> / <code>v0.2.1</code>)</strong> — Install plugin from <code>plugin-manifest-dev.json</code> (<code>dev-latest</code>); confirm <code>GET /Janthina/capabilities</code> lights up <code>PodcastSync</code>, <code>SmartMixes</code>, <code>PreferencesSync</code>, <code>MediaRequests</code>, <code>AudioMuse</code>, <code>MixBias</code>, <code>ListeningStats</code>.<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="7.03">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 7.03"></td>
+            <td class="col-id"><code>7.03</code></td>
+            <td class="col-check"><strong>Home filters, actions, mood pills &amp; <code>For You</code> grid</strong> — Test Home <code>All</code>/<code>Music</code>/<code>Books</code>/<code>Podcasts</code> chips, <code>Shuffle All</code>, <code>Random Album</code>, mood pills, and paginated <code>For You</code> Speed Dial (up to 45 tiles, long-press context menu, pin/unpin).<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="7.04">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 7.04"></td>
+            <td class="col-id"><code>7.04</code></td>
+            <td class="col-check"><strong>Smart Mixes hub &amp; <code>Rediscovery</code> mix (<code>dev</code>)</strong> — Open <code>MixesHubScreen</code>; verify <code>By Mood</code>, <code>From Your Library</code> (including <code>Rediscovery</code> mix), <code>Kids</code>, and <code>Seasonal</code> sections load and play.<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="7.05">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 7.05"></td>
+            <td class="col-id"><code>7.05</code></td>
+            <td class="col-check"><strong>Radio Bias Pill (<code>dev</code>) &amp; <code>skipIds</code>/<code>saveIds</code> API note</strong> — Cycle <code>_RadioBiasPill</code> (<code>Balanced</code> -&gt; <code>Familiar</code> -&gt; <code>Explore</code>) in <code>UpNextPanel</code>, then open a mix on <code>SmartMixScreen</code> and tap <strong>Refresh</strong> (<code>refresh=true</code>, required by 15m cache key; <code>Recreate Radio</code> unaffected); verify <code>skipIds</code>/<code>saveIds</code> via <code>GET /Janthina/Recommendations/Mix/{mixId}</code> API (no app UI control yet).<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="7.06">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 7.06"></td>
+            <td class="col-id"><code>7.06</code></td>
+            <td class="col-check"><strong>Explainability Inspector (<code>"Why these?"</code> / <code>"Why this mix?"</code>)</strong> — Open <code>"Why these?"</code> on <code>For You</code> and <code>"Why this mix?"</code> on <code>SmartMixScreen</code>; inspect Funnel, Included Tracks, and Dropped Candidates (<code>?debug=true</code>).<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="7.07">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 7.07"></td>
+            <td class="col-id"><code>7.07</code></td>
+            <td class="col-check"><strong>AudioMuse-AI vs Jellyfin fallback</strong> — With <code>AudioMuseBaseUrl</code> configured, confirm sonic-similarity mixes come from AudioMuse-AI; with it blank/unreachable, verify graceful Jellyfin genre/metadata fallback.<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="7.08">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 7.08"></td>
+            <td class="col-id"><code>7.08</code></td>
+            <td class="col-check"><strong>Dislikes, Exclusions, Kids quota &amp; seasonal window</strong> — Dislike/exclude items (<code>Library -&gt; Dislikes</code>, <code>/dislikes/{id}</code>, <code>/Exclusions/{id}</code>) verifying removal from mixes; test <code>kidsSpeedDialQuota</code> (<code>0..4</code>) separation and <code>Christmas</code> MMDD window.<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="7.09">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 7.09"></td>
+            <td class="col-id"><code>7.09</code></td>
+            <td class="col-check"><strong>Cross-device LWW podcast, prefs &amp; artist sync</strong> — Pause/switch podcast or edit prefs/followed artists on Device A; verify debounced <code>podcasts/sync/v2</code>, <code>/preferences</code>, <code>/artists/followed</code>, and <code>/Telemetry/Events</code> sync onto Device B.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="7.10">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 7.10"></td>
+            <td class="col-id"><code>7.10</code></td>
+            <td class="col-check"><strong>Media Requests &amp; Google Sheets sync</strong> — Create/delete a request in app (<code>Library -&gt; Requests</code>, Search/Player action); toggle <code>Pending</code>/<code>Fulfilled</code> in Jellyfin admin dashboard and trigger <code>Sync with Google Sheet</code>.<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="7.11">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 7.11"></td>
+            <td class="col-id"><code>7.11</code></td>
+            <td class="col-check"><strong><code>Listening Statistics</code> screen (<code>dev</code>)</strong> — Open <code>Settings -&gt; Companion Plugin -&gt; Listening Statistics</code>; switch <code>Month</code> (30d) / <code>Year</code> (365d) / <code>All Time</code>, check partial-period note, total plays, estimated minutes, top 10 tracks/artists, and pull-to-refresh.<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="7.12">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 7.12"></td>
+            <td class="col-id"><code>7.12</code></td>
+            <td class="col-check"><strong>Jellyfin Scheduled Task (<code>Janthina Maintenance</code>)</strong> — Run <code>Dashboard -&gt; Scheduled Tasks -&gt; Janthina Maintenance</code>; confirm it completes cleanly, prunes expired podcast tombstones/stale caches/old telemetry, runs SQLite <code>PRAGMA optimize</code> + WAL checkpoint, and syncs Google Sheets request statuses.<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 8 -->
+    <section class="checklist-section" id="sec-8">
+      <h2 class="section-header">8. Settings, Themes, Privacy, Plugin Admin UI &amp; Logs (P6.5 / P7 / Dev)</h2>
+      <table class="checklist-table">
+        <thead>
+          <tr>
+            <th class="col-done">Done</th>
+            <th class="col-id">ID</th>
+            <th class="col-check">Check &amp; Expected Result</th>
+            <th class="col-result">Result</th>
+            <th class="col-notes">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-id="8.01">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 8.01"></td>
+            <td class="col-id"><code>8.01</code></td>
+            <td class="col-check"><strong>Settings hub badges &amp; Content/Libraries min-1 guard</strong> — Verify Settings sub-pages display <code>Synced</code> / <code>This device</code> / <code>Mixed</code> badges; toggle <code>showMusic</code>/<code>showAudiobooks</code>/<code>showPodcasts</code> and confirm disabling the last active type is blocked by snackbar.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="8.02">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 8.02"></td>
+            <td class="col-id"><code>8.02</code></td>
+            <td class="col-check"><strong>Theme auto-switching, Material You &amp; legacy note</strong> — Switch <code>Follow System</code> / <code>Light</code> / <code>Dark</code> <code>SegmentedButton</code> (Janthina/Jellyfin violet &amp; blue themes, migrating any legacy P0/P4 <code>themePreset</code> like AMOLED/Gruvbox/Nord/Catppuccin) and toggle Android <code>Material You Dynamic Color</code>.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="8.03">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 8.03"></td>
+            <td class="col-id"><code>8.03</code></td>
+            <td class="col-check"><strong>Liquid Glass UI toggle (iOS &amp; Android)</strong> — Toggle <code>Liquid Glass</code> in Appearance settings on both iOS and Android; verify floating rounded bottom nav capsule, frosted nav rail, floating mini-player card, and frosted filter pills.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="8.04">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 8.04"></td>
+            <td class="col-id"><code>8.04</code></td>
+            <td class="col-check"><strong>Privacy &amp; External Lookups / Strict Self-Hosted Mode</strong> — Toggle <code>enableExternalLyrics</code> (LRCLIB) and <code>enableExternalDiscovery</code> (30s previews, MusicBrainz concerts, related artists) separately, then tap <strong>Strict Self-Hosted Mode</strong> to turn both off together.<div class="setup-inline"><span class="setup-tag">S6</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="8.05">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 8.05"></td>
+            <td class="col-id"><code>8.05</code></td>
+            <td class="col-check"><strong>Admin-only Server Plugin Settings &amp; <code>configPage.html</code></strong> — As Jellyfin admin, edit <code>Enable*</code> flags, <code>AudioMuseBaseUrl</code>, and genre lists in <code>Server Plugin Settings</code> (<code>/Janthina/admin/config</code>) and web <code>configPage.html</code>; confirm disabling a flag updates <code>/capabilities</code> and returns HTTP <code>503</code> on that endpoint.<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="8.06">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 8.06"></td>
+            <td class="col-id"><code>8.06</code></td>
+            <td class="col-check"><strong>App Logs viewer &amp; redaction</strong> — Open <code>Settings -&gt; App Logs</code>; test filter chips (<code>All</code>/<code>Errors</code>/<code>Cast</code>/<code>Playback</code>), search, Copy, Save, Share, Clear, and confirm zero auth tokens or podcast URL credentials appear.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 9 -->
+    <section class="checklist-section" id="sec-9">
+      <h2 class="section-header">9. Search, Discovery, Library Views, Android Widget &amp; Android Auto (P1 / P2 / P6)</h2>
+      <table class="checklist-table">
+        <thead>
+          <tr>
+            <th class="col-done">Done</th>
+            <th class="col-id">ID</th>
+            <th class="col-check">Check &amp; Expected Result</th>
+            <th class="col-result">Result</th>
+            <th class="col-notes">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-id="9.01">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 9.01"></td>
+            <td class="col-id"><code>9.01</code></td>
+            <td class="col-check"><strong>Instant local + online Search &amp; filters</strong> — Search merges <code>0ms</code> Drift matches with online Jellyfin + iTunes podcasts; verify <code>Library only</code> toggle, category chips (<code>Songs</code>, <code>Albums</code>, <code>Artists</code>, <code>Books</code>, <code>Podcasts</code>), and recent queries/selections.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="9.02">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 9.02"></td>
+            <td class="col-id"><code>9.02</code></td>
+            <td class="col-check"><strong>"Music You Don't Have" discovery, overlay &amp; external links</strong> — Play 30-second unowned track previews (<code>Discover • 30s Previews</code>), verify the unowned Now Playing overlay (<code>unowned_art_overlay</code>) with one-tap <code>Request</code> and <code>Open in…</code> actions, inspect MusicBrainz concerts &amp; related artists, and test <code>Open in another app</code> (YouTube Music, YouTube, Spotify, Apple Music, etc.).<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="9.03">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 9.03"></td>
+            <td class="col-id"><code>9.03</code></td>
+            <td class="col-check"><strong>Library scopes, views, sorts &amp; <code>+</code> FAB</strong> — Verify scopes (<code>All</code>, <code>Downloads</code>, <code>Favorites</code>, <code>Bookmarks</code>, <code>Requests</code>, <code>Dislikes</code>), categories (<code>Playlists</code>..<code>Episodes</code>), persisted per-view sort &amp; Grid/List toggle, and <code>+</code> FAB (<code>Create Playlist</code>, <code>Add Podcast RSS URL</code>).<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="9.04">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 9.04"></td>
+            <td class="col-id"><code>9.04</code></td>
+            <td class="col-check"><strong>Listening History screen</strong> — Open <code>Account Sheet -&gt; History</code>; verify chronological plays and <code>All</code> / <code>Music</code> / <code>Books</code> / <code>Podcasts</code> filter chips.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="9.05">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 9.05"></td>
+            <td class="col-id"><code>9.05</code></td>
+            <td class="col-check"><strong>Android Home Screen Widget</strong> — Place Janthina widget on launcher; verify live artwork/metadata sync, Play/Pause, Favorite, <code>-10s</code> Rewind (spoken word), Next, and tapping dynamic <code>For You</code> quick-access tiles (<code>playForYouTile</code>).<div class="setup-inline"><span class="setup-tag">S1</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="9.06">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 9.06"></td>
+            <td class="col-id"><code>9.06</code></td>
+            <td class="col-check"><strong>Android Auto browse tree &amp; voice search</strong> — Connect to Android Auto / Desktop Head Unit; browse <code>For You</code>, <code>Mixes</code>, <code>Playlists</code>, <code>Podcasts Inbox</code>, <code>Audiobooks</code>, <code>Downloads</code>, and verify <code>playFromMediaId</code> resume + <code>playFromSearch</code> voice playback.<div class="setup-inline"><span class="setup-tag">S1</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="9.07">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 9.07"></td>
+            <td class="col-id"><code>9.07</code></td>
+            <td class="col-check"><strong>Detail views (Album, Artist, Author, Audiobook, Episode)</strong> — Verify Artist Follow/Unfollow + Top Songs/Albums, Author detail (audiobooks by author), Audiobook detail (chapters, bookmarks, mark played/unplayed), and Podcast Episode detail (clickable <code>LinkifiedText</code> show notes + <code>Share RSS Link</code>).<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="9.08">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 9.08"></td>
+            <td class="col-id"><code>9.08</code></td>
+            <td class="col-check"><strong>Playlist management &amp; editing</strong> — Rename a playlist (<code>Edit Playlist</code>), add/remove individual tracks, delete a playlist, and confirm changes persist on Jellyfin (or queue properly while offline).<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="9.09">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 9.09"></td>
+            <td class="col-id"><code>9.09</code></td>
+            <td class="col-check"><strong>3-dot Context Menu &amp; track-row swipe (<code>EdgeSafeDismissible</code>)</strong> — Test <code>Start Radio</code>, <code>Go to Album / Artist / Author / Podcast</code>, <code>Download Latest Episode</code>, item-level <code>Bookmark / Remove Bookmark</code>, and <code>View Details</code>; swipe track rows in Library/Album/Home lists to <code>Play Next</code> / <code>Add to Queue</code> without triggering Android edge-back.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 10 -->
+    <section class="checklist-section" id="sec-10">
+      <h2 class="section-header">10. Boundary, Fault &amp; Accessibility Edge Cases</h2>
+      <table class="checklist-table">
+        <thead>
+          <tr>
+            <th class="col-done">Done</th>
+            <th class="col-id">ID</th>
+            <th class="col-check">Check &amp; Expected Result</th>
+            <th class="col-result">Result</th>
+            <th class="col-notes">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-id="10.01">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.01"></td>
+            <td class="col-id"><code>10.01</code></td>
+            <td class="col-check"><strong>200% system font scale accessibility</strong> — Set OS font scale to 200% and check Login, Home, Library, Now Playing, Speed Sheet, and Settings for zero overlapping controls, clipped headers, or &lt;48dp touch targets.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="10.02">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.02"></td>
+            <td class="col-id"><code>10.02</code></td>
+            <td class="col-check"><strong>Unreachable / wrong server URL on login</strong> — Enter invalid hostname or offline LAN IP; verify clean timeout/error feedback without crash or stuck spinner.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="10.03">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.03"></td>
+            <td class="col-id"><code>10.03</code></td>
+            <td class="col-check"><strong>Token <code>401</code> expiry during playback or mutation flush</strong> — Revoke user session on Jellyfin mid-playback or during offline mutation replay; verify <code>401</code> re-auth banner triggers and pending offline mutations remain queued.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S6</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="10.04">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.04"></td>
+            <td class="col-id"><code>10.04</code></td>
+            <td class="col-check"><strong>Malformed / zero-enclosure RSS feed (<code>allItemsRejected</code>)</strong> — Refresh a podcast feed returning items with zero usable audio enclosures; verify cached episodes are preserved instead of wiped.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="10.05">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.05"></td>
+            <td class="col-id"><code>10.05</code></td>
+            <td class="col-check"><strong>OPML unsafe URL scheme rejection</strong> — Import OPML containing <code>javascript:</code>, <code>file:</code>, or non-HTTP(S) feed URLs; verify <code>isSafeHttpUrl</code> rejects unsafe entries without crashing.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="10.06">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.06"></td>
+            <td class="col-id"><code>10.06</code></td>
+            <td class="col-check"><strong>Empty library, zero search hits &amp; empty Listening Stats</strong> — Test empty Jellyfin user library, gibberish search query, and zero-play <code>Listening Statistics</code>; verify clean empty states.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="10.07">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.07"></td>
+            <td class="col-id"><code>10.07</code></td>
+            <td class="col-check"><strong>Out-of-season Christmas mix access</strong> — Open <code>christmas</code> mix outside configured <code>MMDD-MMDD</code> seasonal window; verify informative outside-window message instead of error screen.<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="10.08">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.08"></td>
+            <td class="col-id"><code>10.08</code></td>
+            <td class="col-check"><strong>Non-admin access to Server Plugin Settings</strong> — Open <code>Server Plugin Settings</code> as a non-admin Jellyfin user; verify <code>"Admin access required"</code> guard blocks edits cleanly.<div class="setup-inline"><span class="setup-tag">S4</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="10.09">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.09"></td>
+            <td class="col-id"><code>10.09</code></td>
+            <td class="col-check"><strong>Active-track download eviction &amp; delete guard</strong> — Trigger Smart Downloads eviction or manual deletion while a downloaded track is actively playing; verify active-track eviction guard protects playback.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="10.10">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.10"></td>
+            <td class="col-id"><code>10.10</code></td>
+            <td class="col-check"><strong>Cast disconnect mid-playback</strong> — Power off or disconnect Chromecast / Nest Hub mid-stream; verify app resumes cleanly on local audio without losing queue or timestamp.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span><span class="setup-tag">S3</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="10.11">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.11"></td>
+            <td class="col-id"><code>10.11</code></td>
+            <td class="col-check"><strong>Audio focus loss / incoming call interruption</strong> — Trigger incoming call or competing media app focus loss; verify clean pause and proper resume/ducking behavior afterward.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="10.12">
+            <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.12"></td>
+            <td class="col-id"><code>10.12</code></td>
+            <td class="col-check"><strong>iOS podcast ad-skipping platform guard</strong> — Open <code>Settings -&gt; Podcasts &amp; Ad Skipping</code> on iPad/iOS; verify clean Android-only informational card renders with no broken toggles.<div class="setup-inline"><span class="setup-tag">S2</span></div></td>
+            <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section D -->
+    <section class="checklist-section" id="sec-d">
+      <h2 class="section-header">D. Deferred / Not Currently Testable</h2>
+      <p class="section-note">Items below are intentionally out of scope for current <code>dev</code> manual QA and tracked against future milestones in <code>ROADMAP.md</code>.</p>
+      <table class="checklist-table deferred-table">
+        <thead>
+          <tr>
+            <th class="col-status">Status</th>
+            <th class="col-id">ID</th>
+            <th class="col-check">Deferred Feature &amp; Reason</th>
+            <th class="col-target">Target</th>
+            <th class="col-notes">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-id="D.01">
+            <td class="col-status"><span class="deferred-badge">DEFERRED</span></td>
+            <td class="col-id"><code>D.01</code></td>
+            <td class="col-check"><strong>Apple CarPlay</strong> — <code>ios/Runner/CarPlaySceneDelegate.swift</code> is a scaffold only; <code>Info.plist</code> scene wiring, Siri/CarPlay voice search, and <code>com.apple.developer.carplay-audio</code> entitlement are pending.</td>
+            <td class="col-target"><code>P7.2</code></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="D.02">
+            <td class="col-status"><span class="deferred-badge">DEFERRED</span></td>
+            <td class="col-id"><code>D.02</code></td>
+            <td class="col-check"><strong>iOS Home Screen Widgets (WidgetKit)</strong> — No WidgetKit extension or App Group target exists in <code>ios/</code> yet.</td>
+            <td class="col-target"><code>P7.2</code></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="D.03">
+            <td class="col-status"><span class="deferred-badge">DEFERRED</span></td>
+            <td class="col-id"><code>D.03</code></td>
+            <td class="col-check"><strong>iOS Podcast Ad Skipping Parity</strong> — On-device ad detection is Android-only (<code>MediaCodec</code> + ML Kit GenAI); Apple Speech / Foundation Models evaluation is pending.</td>
+            <td class="col-target"><code>P7.2</code></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="D.04">
+            <td class="col-status"><span class="deferred-badge">DEFERRED</span></td>
+            <td class="col-id"><code>D.04</code></td>
+            <td class="col-check"><strong>App Store / Play Store Demo Mode &amp; Store Compliance</strong> — Reviewer Demo Mode, <code>ITSAppUsesNonExemptEncryption</code> verification, automated TestFlight/Play signing, and 12-tester 14-day closed testing are pending.</td>
+            <td class="col-target"><code>P7.2–P7.4</code></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="D.05">
+            <td class="col-status"><span class="deferred-badge">DEFERRED</span></td>
+            <td class="col-id"><code>D.05</code></td>
+            <td class="col-check"><strong>Desktop Targets (Linux / macOS / Windows)</strong> — Collapsible left rail, keyboard shortcuts (<code>Space</code>, <code>J</code>/<code>L</code>, <code>Cmd/Ctrl+K</code>), MPRIS/SMTC/Now Playing, tray mode, and Discord Rich Presence are not implemented yet.</td>
+            <td class="col-target"><code>P8</code></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="D.06">
+            <td class="col-status"><span class="deferred-badge">DEFERRED</span></td>
+            <td class="col-id"><code>D.06</code></td>
+            <td class="col-check"><strong>Audio Polish Extras (Crossfade, EQ, Trim Silence)</strong> — Music crossfade, multi-band EQ presets, and spoken-word silence trimming are unimplemented.</td>
+            <td class="col-target"><code>P8</code></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="D.07">
+            <td class="col-status"><span class="deferred-badge">DEFERRED</span></td>
+            <td class="col-id"><code>D.07</code></td>
+            <td class="col-check"><strong>Scrobbling, Multi-Server Switching &amp; Year-in-Review</strong> — Last.fm / ListenBrainz scrobbling, quick multi-server switching, and "Wrapped" stats are unimplemented.</td>
+            <td class="col-target"><code>P8</code></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+          <tr data-id="D.08">
+            <td class="col-status"><span class="deferred-badge">DEFERRED</span></td>
+            <td class="col-id"><code>D.08</code></td>
+            <td class="col-check"><strong>Large Library Scaling Extras (10k+ Keyset Paging &amp; FTS5)</strong> — Optional keyset Drift pagination and SQLite FTS5 indexing are deferred.</td>
+            <td class="col-target"><code>P8</code></td>
+            <td class="col-notes"><div class="notes-space"></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const doneBoxes = Array.from(document.querySelectorAll('input.chk-done'));
+      const allBoxes = Array.from(document.querySelectorAll('input.chk'));
+      const counterEl = document.getElementById('progress-counter');
+      const clearBtn = document.getElementById('clear-btn');
+
+      function updateCounter() {
+        const checked = doneBoxes.filter((b) => b.checked).length;
+        if (counterEl) {
+          counterEl.textContent = `${checked} / ${doneBoxes.length} active checks completed`;
+        }
+      }
+
+      allBoxes.forEach((box) => box.addEventListener('change', updateCounter));
+
+      if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+          allBoxes.forEach((box) => {
+            box.checked = false;
+          });
+          document.querySelectorAll('input.meta-input').forEach((inp) => {
+            inp.value = '';
+          });
+          updateCounter();
+        });
+      }
+
+      updateCounter();
+    })();
+  </script>
+</body>
+</html>
