@@ -55,8 +55,14 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["appName"] = "Janthina Dev"
+        }
         release {
-            // Uses android/key.properties when present; falls back to debug keys for local builds.
+            manifestPlaceholders["appName"] = "Janthina"
+            // Uses env vars in CI or android/key.properties locally; falls back to debug keys for local builds.
             signingConfig = signingConfigs.findByName("release")
                 ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
