@@ -22,6 +22,7 @@ import '../widgets/detail_shared_widgets.dart';
 import '../widgets/edge_safe_dismissible.dart';
 import '../widgets/external_links.dart';
 import '../widgets/inline_undo_row.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/media_context_menu.dart';
 import '../widgets/media_track_tile.dart';
 import '../widgets/podcast_episode_tile.dart';
@@ -278,12 +279,33 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return Scaffold(
       floatingActionButton: Padding(
         padding: EdgeInsets.only(bottom: hasTrack ? 124 : 64),
-        child: FloatingActionButton(
-          heroTag: 'library_add_fab',
-          onPressed: _showNewMenu,
-          tooltip: l10n.libraryNewFabTooltip,
-          child: const Icon(Icons.add_rounded),
-        ),
+        child: ref.watch(settingsProvider.select((s) => s.liquidGlassUi))
+            ? Semantics(
+                button: true,
+                label: l10n.libraryNewFabTooltip,
+                child: LiquidGlassInteractive(
+                  scaleOnPress: 0.92,
+                  onTap: _showNewMenu,
+                  child: LiquidGlassSurface(
+                    tintColor: scheme.primary,
+                    tintOpacity: 0.24,
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: Icon(
+                        Icons.add_rounded,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : FloatingActionButton(
+                heroTag: 'library_add_fab',
+                onPressed: _showNewMenu,
+                tooltip: l10n.libraryNewFabTooltip,
+                child: const Icon(Icons.add_rounded),
+              ),
       ),
       body: SafeArea(
         bottom: false,

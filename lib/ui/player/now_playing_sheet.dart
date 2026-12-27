@@ -20,6 +20,7 @@ import '../widgets/artwork_image.dart';
 import '../widgets/cast_sheet.dart';
 import '../widgets/detail_shared_widgets.dart';
 import '../widgets/external_links.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/marquee_text.dart';
 import 'bookmarks_panel.dart';
 import 'chapters_transcript_panel.dart';
@@ -794,21 +795,12 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   }
                   _dragMode = _VerticalDragMode.none;
                 },
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(glassRadius),
-                    boxShadow: (liquidGlass && glassCollapse > 0.02)
-                        ? [
-                            BoxShadow(
-                              color: AppTheme.scrimBlack.withValues(
-                                alpha: 0.26 * glassCollapse,
-                              ),
-                              blurRadius: 18 * glassCollapse,
-                              offset: Offset(0, 5 * glassCollapse),
-                            ),
-                          ]
-                        : null,
-                  ),
+                child: LiquidGlassSurface(
+                  enabled: t < 0.15 && liquidGlass,
+                  radius: glassRadius,
+                  tintColor: accent,
+                  tintOpacity: 0.22 * glassCollapse,
+                  enableShadow: glassCollapse > 0.02,
                   child: Material(
                     color: (t < 0.15 && liquidGlass)
                         ? AppTheme.transparent
@@ -816,58 +808,45 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     borderRadius: BorderRadius.circular(glassRadius),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(glassRadius),
-                      child: BackdropFilter(
-                        enabled: t < 0.15 && liquidGlass,
-                        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(glassRadius),
-                            border: (liquidGlass && glassCollapse > 0.02)
-                                ? Border.all(
-                                    color: AppTheme.glassTintLight.withValues(
-                                      alpha: 0.15 * glassCollapse,
-                                    ),
-                                    width: 0.9,
-                                  )
-                                : null,
-                            gradient: t < 0.02
-                                ? null
-                                : LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [topColor, midColor, botColor],
-                                  ),
-                            color: t < 0.02
-                                ? (liquidGlass
-                                      ? miniSolid.withValues(alpha: 0.60)
-                                      : miniSolid)
-                                : null,
-                          ),
-                          child: Stack(
-                            children: [
-                              if (t < 0.05 && !liquidGlass)
-                                Positioned(
-                                  top: 0,
-                                  left: 0,
-                                  right: 0,
-                                  height: 1,
-                                  child: ColoredBox(
-                                    color: fg.withValues(alpha: 0.09),
-                                  ),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(glassRadius),
+                          gradient: t < 0.02
+                              ? null
+                              : LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [topColor, midColor, botColor],
                                 ),
-                              if (miniUiOpacity > 0.01)
-                                Opacity(
-                                  opacity: miniUiOpacity,
-                                  child: RepaintBoundary(
-                                    child: _buildMiniPlayer(
-                                      context,
-                                      playback,
-                                      track,
-                                      accent,
-                                      fg,
-                                      fgMuted,
-                                      miniUsesPager,
-                                      artSize: miniArtSize,
+                          color: t < 0.02
+                              ? (liquidGlass ? AppTheme.transparent : miniSolid)
+                              : null,
+                        ),
+                        child: Stack(
+                          children: [
+                            if (t < 0.05 && !liquidGlass)
+                              Positioned(
+                                top: 0,
+                                left: 0,
+                                right: 0,
+                                height: 1,
+                                child: ColoredBox(
+                                  color: fg.withValues(alpha: 0.09),
+                                ),
+                              ),
+                            if (miniUiOpacity > 0.01)
+                              Opacity(
+                                opacity: miniUiOpacity,
+                                child: RepaintBoundary(
+                                  child: _buildMiniPlayer(
+                                    context,
+                                    playback,
+                                    track,
+                                    accent,
+                                    fg,
+                                    fgMuted,
+                                    miniUsesPager,
+                                    artSize: miniArtSize,
                                       bottomInset: collapsedInset,
                                     ),
                                   ),
@@ -954,7 +933,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   ),
                 ),
               ),
-            ),
           ),
         );
       },

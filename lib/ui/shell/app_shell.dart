@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
@@ -21,6 +20,7 @@ import '../screens/search_screen.dart';
 import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/liquid_glass.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
@@ -568,38 +568,6 @@ _resolveNavChrome(
   );
 }
 
-Widget _wrapLiquidGlassNav({
-  required EdgeInsetsGeometry padding,
-  required double radius,
-  required double blurRadius,
-  required double shadowAlpha,
-  required Offset shadowOffset,
-  required Widget child,
-}) {
-  return Padding(
-    padding: padding,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.scrimBlack.withValues(alpha: shadowAlpha),
-            blurRadius: blurRadius,
-            offset: shadowOffset,
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: child,
-        ),
-      ),
-    ),
-  );
-}
-
 class _YtmBottomBar extends ConsumerWidget {
   const _YtmBottomBar({
     required this.selectedIndex,
@@ -623,19 +591,26 @@ class _YtmBottomBar extends ConsumerWidget {
     );
     final l10n = l10nOf(context);
     final items = _navDestinations(l10n);
+
+    if (liquidGlass) {
+      return _buildLiquidGlassBottomBar(
+        context,
+        items: items,
+        offlineMode: offlineMode,
+      );
+    }
+
     final chrome = _resolveNavChrome(
       context,
       offlineMode: offlineMode,
-      liquidGlass: liquidGlass,
+      liquidGlass: false,
       glassRadius: 28,
       isRail: false,
     );
 
-    final bar = Container(
-      height: liquidGlass ? height + 4 : height + bottomInset,
-      padding: liquidGlass
-          ? EdgeInsets.zero
-          : EdgeInsets.only(bottom: bottomInset),
+    return Container(
+      height: height + bottomInset,
+      padding: EdgeInsets.only(bottom: bottomInset),
       decoration: chrome.decoration,
       child: Center(
         child: ConstrainedBox(
@@ -653,53 +628,37 @@ class _YtmBottomBar extends ConsumerWidget {
                       splashColor: AppTheme.transparent,
                       highlightColor: AppTheme.transparent,
                       child: Center(
-                        child: Container(
-                          padding: liquidGlass
-                              ? const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 3,
-                                )
-                              : EdgeInsets.zero,
-                          decoration: (liquidGlass && selectedIndex == i)
-                              ? BoxDecoration(
-                                  color: AppTheme.glassTintLight.withValues(
-                                    alpha: 0.10,
-                                  ),
-                                  borderRadius: BorderRadius.circular(20),
-                                )
-                              : null,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  selectedIndex == i
-                                      ? items[i].activeIcon
-                                      : items[i].icon,
-                                  size: 22,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                selectedIndex == i
+                                    ? items[i].activeIcon
+                                    : items[i].icon,
+                                size: 22,
+                                color: selectedIndex == i
+                                    ? chrome.activeColor
+                                    : chrome.inactiveColor,
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                items[i].label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: selectedIndex == i
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
                                   color: selectedIndex == i
                                       ? chrome.activeColor
                                       : chrome.inactiveColor,
                                 ),
-                                const SizedBox(height: 1),
-                                Text(
-                                  items[i].label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: selectedIndex == i
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: selectedIndex == i
-                                        ? chrome.activeColor
-                                        : chrome.inactiveColor,
-                                  ),
-                                ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -711,14 +670,167 @@ class _YtmBottomBar extends ConsumerWidget {
         ),
       ),
     );
-    if (!liquidGlass) return bar;
-    return _wrapLiquidGlassNav(
-      padding: EdgeInsets.fromLTRB(14, 0, 14, math.max(bottomInset, 10.0)),
-      radius: 28,
-      blurRadius: 20,
-      shadowAlpha: 0.28,
-      shadowOffset: const Offset(0, 6),
-      child: bar,
+  }
+
+  /// Apple iOS 26 Liquid Glass split floating navigation cluster:
+  /// - Main floating capsule (`Home` / `Library`) with a sliding fluid lens
+  /// - Separate circular Search island beside it for one-handed reach
+  Widget _buildLiquidGlassBottomBar(
+    BuildContext context, {
+    required List<({IconData icon, IconData activeIcon, String label})> items,
+    required bool offlineMode,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activeColor = offlineMode ? scheme.primary : scheme.onSurface;
+    final inactiveColor = scheme.onSurfaceVariant.withValues(alpha: 0.78);
+    final isSearchActive = selectedIndex == 1;
+    final primaryTabs = [(0, items[0]), (2, items[2])];
+    final capsuleIndex = selectedIndex == 2 ? 1 : (selectedIndex == 0 ? 0 : -1);
+    final barHeight = height + 4;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, math.max(bottomInset, 10.0)),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Row(
+            children: [
+              Expanded(
+                child: LiquidGlassSurface(
+                  radius: 30,
+                  tintColor: offlineMode ? scheme.primary : null,
+                  borderColor: offlineMode ? scheme.primary : null,
+                  borderWidth: offlineMode ? 1.6 : 1.0,
+                  child: SizedBox(
+                    height: barHeight,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Stack(
+                        children: [
+                          if (capsuleIndex >= 0)
+                            AnimatedAlign(
+                              alignment: capsuleIndex == 0
+                                  ? Alignment.centerLeft
+                                  : Alignment.centerRight,
+                              duration: const Duration(milliseconds: 280),
+                              curve: Curves.easeOutBack,
+                              child: FractionallySizedBox(
+                                widthFactor: 0.5,
+                                heightFactor: 1.0,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(26),
+                                    color:
+                                        (isDark ? Colors.white : scheme.primary)
+                                            .withValues(alpha: 0.14),
+                                    border: Border.all(
+                                      color:
+                                          (isDark
+                                                  ? Colors.white
+                                                  : scheme.primary)
+                                              .withValues(
+                                                alpha: isDark ? 0.22 : 0.26,
+                                              ),
+                                      width: 0.7,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Row(
+                            children: [
+                              for (final (tabIdx, item) in primaryTabs)
+                                Expanded(
+                                  child: Semantics(
+                                    button: true,
+                                    selected: selectedIndex == tabIdx,
+                                    label: item.label,
+                                    child: LiquidGlassInteractive(
+                                      scaleOnPress: 0.94,
+                                      onTap: () => onSelected(tabIdx),
+                                      child: Center(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                selectedIndex == tabIdx
+                                                    ? item.activeIcon
+                                                    : item.icon,
+                                                size: 22,
+                                                color: selectedIndex == tabIdx
+                                                    ? activeColor
+                                                    : inactiveColor,
+                                              ),
+                                              const SizedBox(height: 1),
+                                              Text(
+                                                item.label,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight:
+                                                      selectedIndex == tabIdx
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                                  color: selectedIndex == tabIdx
+                                                      ? activeColor
+                                                      : inactiveColor,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Semantics(
+                button: true,
+                selected: isSearchActive,
+                label: items[1].label,
+                child: LiquidGlassInteractive(
+                  scaleOnPress: 0.92,
+                  onTap: () => onSelected(1),
+                  child: LiquidGlassSurface(
+                    radius: 30,
+                    tintColor: isSearchActive
+                        ? scheme.primary
+                        : (offlineMode ? scheme.primary : null),
+                    tintOpacity: isSearchActive ? 0.36 : null,
+                    borderColor: isSearchActive
+                        ? scheme.primary.withValues(alpha: 0.65)
+                        : (offlineMode ? scheme.primary : null),
+                    borderWidth: (isSearchActive || offlineMode) ? 1.4 : 1.0,
+                    child: SizedBox(
+                      width: barHeight,
+                      height: barHeight,
+                      child: Icon(
+                        isSearchActive ? items[1].activeIcon : items[1].icon,
+                        size: 23,
+                        color: isSearchActive ? scheme.primary : activeColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -762,7 +874,7 @@ class _YtmNavigationRail extends ConsumerWidget {
       padding: liquidGlass
           ? EdgeInsets.zero
           : EdgeInsets.only(right: rightInset),
-      decoration: chrome.decoration,
+      decoration: liquidGlass ? null : chrome.decoration,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -772,18 +884,33 @@ class _YtmNavigationRail extends ConsumerWidget {
               button: true,
               selected: selectedIndex == i,
               label: items[i].label,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
+              child: LiquidGlassInteractive(
+                scaleOnPress: liquidGlass ? 0.94 : 1.0,
                 onTap: () => onSelected(i),
-                child: Container(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
                   width: compact ? 50 : 56,
                   constraints: const BoxConstraints(minHeight: 48),
                   padding: EdgeInsets.symmetric(vertical: compact ? 7 : 10),
                   decoration: BoxDecoration(
                     color: (liquidGlass && selectedIndex == i)
-                        ? AppTheme.glassTintLight.withValues(alpha: 0.10)
+                        ? (Theme.of(context).brightness == Brightness.dark
+                                  ? Colors.white
+                                  : Theme.of(context).colorScheme.primary)
+                              .withValues(alpha: 0.14)
                         : AppTheme.transparent,
-                    borderRadius: BorderRadius.circular(16),
+                    border: (liquidGlass && selectedIndex == i)
+                        ? Border.all(
+                            color:
+                                (Theme.of(context).brightness == Brightness.dark
+                                        ? Colors.white
+                                        : Theme.of(context).colorScheme.primary)
+                                    .withValues(alpha: 0.24),
+                            width: 0.7,
+                          )
+                        : null,
+                    borderRadius: BorderRadius.circular(18),
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -822,13 +949,15 @@ class _YtmNavigationRail extends ConsumerWidget {
       ),
     );
     if (!liquidGlass) return rail;
-    return _wrapLiquidGlassNav(
+    return Padding(
       padding: EdgeInsets.fromLTRB(0, 12, math.max(rightInset, 10.0), 12),
-      radius: 26,
-      blurRadius: 18,
-      shadowAlpha: 0.24,
-      shadowOffset: const Offset(-2, 4),
-      child: rail,
+      child: LiquidGlassSurface(
+        radius: 26,
+        tintColor: offlineMode ? Theme.of(context).colorScheme.primary : null,
+        borderColor: offlineMode ? Theme.of(context).colorScheme.primary : null,
+        borderWidth: offlineMode ? 1.6 : 1.0,
+        child: rail,
+      ),
     );
   }
 }

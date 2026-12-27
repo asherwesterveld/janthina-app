@@ -9,6 +9,7 @@ import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/adaptive_layout.dart';
+import 'liquid_glass.dart';
 import '../theme/app_theme.dart';
 import '../screens/history_screen.dart';
 import '../screens/logs_screen.dart';
@@ -142,11 +143,14 @@ void showAccountSheet(
   required VoidCallback onOpenLogin,
 }) {
   final session = ref.read(authProvider);
+  final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
   unawaited(
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       constraints: modalSheetConstraints(context),
+      backgroundColor: liquidGlass ? Colors.transparent : null,
+      elevation: liquidGlass ? 0 : null,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -155,7 +159,9 @@ void showAccountSheet(
           final settings = cRef.watch(settingsProvider);
           final scheme = Theme.of(ctx).colorScheme;
           final l10n = l10nOf(ctx);
-          return MediaQuery.removePadding(
+          return LiquidGlassSheetContainer(
+            enabled: settings.liquidGlassUi,
+            child: MediaQuery.removePadding(
             context: ctx,
             removeLeft: true,
             removeRight: true,
@@ -285,6 +291,7 @@ void showAccountSheet(
                   ],
                 ),
               ),
+            ),
             ),
           );
         },

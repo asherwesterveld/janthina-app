@@ -11,6 +11,7 @@ import '../../core/logging/app_logger.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/adaptive_layout.dart';
+import 'liquid_glass.dart';
 
 const MethodChannel _airPlayChannel = MethodChannel(
   'app.janthina.player/airplay',
@@ -23,16 +24,22 @@ void showCastPickerSheet(BuildContext context, WidgetRef ref) {
   if (castState.isSupported) {
     unawaited(ref.read(castManagerProvider).scanDevices());
   }
+  final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
   unawaited(
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       constraints: modalSheetConstraints(context),
+      backgroundColor: liquidGlass ? Colors.transparent : null,
+      elevation: liquidGlass ? 0 : null,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (sheetCtx) => _CastPickerBody(sheetContext: sheetCtx),
+      builder: (sheetCtx) => LiquidGlassSheetContainer(
+        enabled: liquidGlass,
+        child: _CastPickerBody(sheetContext: sheetCtx),
+      ),
     ),
   );
 }

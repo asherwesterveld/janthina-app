@@ -11,6 +11,7 @@ import '../../core/plugin/janthina_plugin_client.dart' show MixRoute;
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/adaptive_layout.dart';
+import 'liquid_glass.dart';
 import '../../core/storage/library_db.dart' show EpisodeStateRecord;
 import '../screens/debug/mix_inspector_sheet.dart';
 import '../screens/detail_screens.dart';
@@ -185,26 +186,33 @@ Future<void> showMediaContextMenu(
   VoidCallback? onEditPlaylist,
   VoidCallback? onViewDetails,
 }) async {
+  final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
   await showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
     constraints: modalSheetConstraints(context),
-    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    backgroundColor: liquidGlass
+        ? Colors.transparent
+        : Theme.of(context).colorScheme.surfaceContainerLow,
+    elevation: liquidGlass ? 0 : null,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (ctx) => _MediaContextMenuSheet(
-      parentContext: context,
-      parentRef: ref,
-      target: target,
-      onOpenAlbum: onOpenAlbum,
-      onOpenArtist: onOpenArtist,
-      onOpenAuthor: onOpenAuthor,
-      onOpenPodcast: onOpenPodcast,
-      onRemoveFromPlaylist: onRemoveFromPlaylist,
-      onEditPlaylist: onEditPlaylist,
-      onViewDetails: onViewDetails,
+    builder: (ctx) => LiquidGlassSheetContainer(
+      enabled: liquidGlass,
+      child: _MediaContextMenuSheet(
+        parentContext: context,
+        parentRef: ref,
+        target: target,
+        onOpenAlbum: onOpenAlbum,
+        onOpenArtist: onOpenArtist,
+        onOpenAuthor: onOpenAuthor,
+        onOpenPodcast: onOpenPodcast,
+        onRemoveFromPlaylist: onRemoveFromPlaylist,
+        onEditPlaylist: onEditPlaylist,
+        onViewDetails: onViewDetails,
+      ),
     ),
   );
 }
