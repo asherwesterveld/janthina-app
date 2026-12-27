@@ -272,7 +272,7 @@ class AppLogger {
     return _entries.where((e) {
       switch (category) {
         case 'errors':
-          if (e.level != 'E') return false;
+          if (e.level != 'E' && e.level != 'W') return false;
         case 'cast':
           if (!e.message.toLowerCase().contains('cast')) return false;
         case 'playback':

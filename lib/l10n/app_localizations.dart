@@ -2077,7 +2077,7 @@ abstract class AppLocalizations {
   /// Logs errors chip
   ///
   /// In en, this message translates to:
-  /// **'Errors'**
+  /// **'Errors & Warnings'**
   String get logsCategoryErrors;
 
   /// Logs cast chip

@@ -1110,7 +1110,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logsClearFilterTooltip => 'Clear filter';
 
   @override
-  String get logsCategoryErrors => 'Errors';
+  String get logsCategoryErrors => 'Errors & Warnings';
 
   @override
   String get logsCategoryCast => 'Cast';

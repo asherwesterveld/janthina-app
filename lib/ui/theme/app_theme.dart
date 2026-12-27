@@ -215,6 +215,7 @@ class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: mid,
         selectedColor: scheme.primary,
+        showCheckmark: false,
         labelStyle: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w500,

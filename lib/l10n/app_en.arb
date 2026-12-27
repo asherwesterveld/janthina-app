@@ -1482,7 +1482,7 @@
   "@logsClearFilterTooltip": {
     "description": "Clear filter icon tooltip"
   },
-  "logsCategoryErrors": "Errors",
+  "logsCategoryErrors": "Errors & Warnings",
   "@logsCategoryErrors": {
     "description": "Logs errors chip"
   },

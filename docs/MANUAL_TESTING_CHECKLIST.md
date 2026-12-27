@@ -168,7 +168,7 @@
 | [ ] | `8.03` | **Liquid Glass UI toggle (iOS & Android)** — Toggle `Liquid Glass` in Appearance settings on both iOS and Android; verify floating rounded bottom nav capsule, frosted nav rail, floating mini-player card, and frosted filter pills. | `S1, S2` | [ ] P / [ ] F | |
 | [ ] | `8.04` | **Privacy & External Lookups / Strict Self-Hosted Mode** — Toggle `enableExternalLyrics` (LRCLIB) and `enableExternalDiscovery` (30s previews, MusicBrainz concerts, related artists) separately, then tap **Strict Self-Hosted Mode** to turn both off together. | `S6` | [ ] P / [ ] F | |
 | [ ] | `8.05` | **Admin-only Server Plugin Settings & `configPage.html`** — As Jellyfin admin, edit `Enable*` flags, `AudioMuseBaseUrl`, and genre lists in `Server Plugin Settings` (`/Janthina/admin/config`) and web `configPage.html`; confirm disabling a flag updates `/capabilities` and returns HTTP `503` on that endpoint. | `S4` | [ ] P / [ ] F | |
-| [ ] | `8.06` | **App Logs viewer & redaction** — Open `Settings -> App Logs`; test filter chips (`All`/`Errors`/`Cast`/`Playback`), search, Copy, Save, Share, Clear, and confirm zero auth tokens or podcast URL credentials appear. | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `8.06` | **App Logs viewer & redaction** — Open `Settings -> App Logs`; test filter chips (`All`/`Errors & Warnings`), search, Copy, Save, Share, Clear, and confirm zero auth tokens or podcast URL credentials appear. | `S1, S2` | [ ] P / [ ] F | |
 | [ ] | `8.07` | **About screen & external URL safety** — Open `Settings -> About`; verify displayed app version/build matches installed build and tapping GitHub repo / Privacy Policy opens cleanly via `safeLaunchUrl`. | `S1, S2` | [ ] P / [ ] F | |
 
 ---

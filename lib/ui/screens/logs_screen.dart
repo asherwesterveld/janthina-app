@@ -157,12 +157,11 @@ class _LogsScreenState extends State<LogsScreen> {
                 for (final entry in [
                   ('all', l10n.commonAll),
                   ('errors', l10n.logsCategoryErrors),
-                  ('cast', l10n.logsCategoryCast),
-                  ('playback', l10n.logsCategoryPlayback),
                 ]) ...[
                   ChoiceChip(
                     label: Text(entry.$2),
                     selected: _category == entry.$1,
+                    showCheckmark: false,
                     onSelected: (_) => setState(() => _category = entry.$1),
                   ),
                   const SizedBox(width: 8),
