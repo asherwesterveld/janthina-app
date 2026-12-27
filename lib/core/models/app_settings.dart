@@ -41,7 +41,7 @@ class AppSettings {
     this.offlineMode = false,
     this.smartDownloadsEnabled = true,
     this.smartDownloadCapMb = 2048,
-    this.autoDownloadPodcastInbox = false,
+    this.autoDownloadPodcastInbox = true,
     this.autoDeletePlayedPodcasts = true,
     this.smartAdSkipEnabled = true,
     this.adSkipChargingOnly = true,
@@ -282,7 +282,7 @@ class AppSettings {
       smartDownloadsEnabled: (json['smartDownloadsEnabled'] as bool?) ?? true,
       smartDownloadCapMb: (json['smartDownloadCapMb'] as int?) ?? 2048,
       autoDownloadPodcastInbox:
-          (json['autoDownloadPodcastInbox'] as bool?) ?? false,
+          (json['autoDownloadPodcastInbox'] as bool?) ?? true,
       autoDeletePlayedPodcasts:
           (json['autoDeletePlayedPodcasts'] as bool?) ?? true,
       smartAdSkipEnabled: (json['smartAdSkipEnabled'] as bool?) ?? true,

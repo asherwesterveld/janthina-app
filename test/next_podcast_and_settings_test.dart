@@ -108,19 +108,19 @@ void main() {
   });
 
   group('AppSettings.autoDownloadPodcastInbox', () {
-    test('defaults to false and round-trips through JSON', () {
+    test('defaults to true and round-trips through JSON', () {
       const defaults = AppSettings();
-      expect(defaults.autoDownloadPodcastInbox, isFalse);
+      expect(defaults.autoDownloadPodcastInbox, isTrue);
 
-      final enabled = defaults.copyWith(autoDownloadPodcastInbox: true);
-      expect(enabled.autoDownloadPodcastInbox, isTrue);
+      final disabled = defaults.copyWith(autoDownloadPodcastInbox: false);
+      expect(disabled.autoDownloadPodcastInbox, isFalse);
 
-      final json = enabled.toJson();
-      expect(json['autoDownloadPodcastInbox'], isTrue);
+      final json = disabled.toJson();
+      expect(json['autoDownloadPodcastInbox'], isFalse);
 
       final restored = AppSettings.fromJson(json);
-      expect(restored.autoDownloadPodcastInbox, isTrue);
-      expect(restored, equals(enabled));
+      expect(restored.autoDownloadPodcastInbox, isFalse);
+      expect(restored, equals(disabled));
     });
   });
 }
