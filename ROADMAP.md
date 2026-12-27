@@ -226,7 +226,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
   - [x] Plugin hardening (Wave 2): `SemaphoreSlim` on `requests/sync-sheet`, enforce `Enable*` feature flags, input length validation, reject `Guid.Empty`, `PRAGMA user_version = 2` + `RunMaintenanceAsync` (`PRAGMA optimize`/WAL checkpoint/tombstone pruning)
   - [x] Plugin hygiene (Wave 4): `IHttpClientFactory` optional injection in `AudioMuseClient`, `ExcludeAssets="runtime"` already set on Jellyfin packages
   - [x] Third-party lookup privacy toggles (`enableExternalLyrics`, `enableExternalDiscovery`, Strict Self-Hosted Mode) & Content/Libraries media toggles (`showMusic`, `showAudiobooks`, `showPodcasts`)
-  - [x] Localization (`ARB`/`gen_l10n`), `foss` flavor without proprietary Cast SDK, WorkManager battery/unmetered constraints
+  - [x] Localization (`ARB`/`gen_l10n`), WorkManager battery/unmetered constraints
 - [x] **Review Round 1 hardening (`dev`)**: offline mutation `429`/`408`/`401` retry & `Retry-After` handling, release APK cert fingerprint verification, podcast log URL redaction & bounded refresh concurrency, bounded Speed Dial prewarm cache, and `just contract` gate
 - [x] **Listening & discovery features (`dev`)**: undo accidental seek (`"Back to MM:SS"`), named bookmarks, speed-adjusted remaining time, sleep timer `+15m` extend, podcast transcript local search, `Familiar / Balanced / Explore` radio bias + session signals + Rediscovery mix, and Listening Statistics screen
 - [x] **Dev testing channels**: side-by-side `Janthina Dev` debug APK (`app.janthina.player.debug`) & rolling `dev-latest` Jellyfin plugin channel with auto-published `plugin-manifest-dev.json`
@@ -258,7 +258,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 ### P7.4 — Public Release & Store Listings
 - [ ] Apply for Google Play Production access after 14-day closed testing window completes
 - [ ] Submit final **Apple App Store** & **Google Play Store** production listings
-- [ ] Cut matching `v1.0.0` releases across `janthina-app`, `janthina-plugin`, and `janthina-website` (plus F-Droid / FOSS release)
+- [ ] Cut matching `v1.0.0` releases across `janthina-app`, `janthina-plugin`, and `janthina-website`
 
 ---
 
@@ -286,3 +286,6 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 ### Large Library Scaling (10k+ tracks)
 - [ ] Keyset-page large Drift library queries and batch background upserts *(optional if libraries grow large)*
 - [ ] Add FTS5 search if libraries grow large
+
+### F-Droid / FOSS Flavor
+- [ ] Re-introduce proprietary-free `foss` Android flavor (exclude Google Cast SDK & ML Kit GenAI) for F-Droid / IzzyOnDroid submission

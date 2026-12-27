@@ -1,4 +1,4 @@
-# Google Play Store Listing (`standard` Flavor)
+# Google Play Store Listing
 
 ## App Metadata
 - **App Name** (<= 30 chars): `Janthina — Jellyfin Audio`
@@ -7,7 +7,7 @@
 - **Content Rating**: Everyone / PEGI 3 (user-hosted media client)
 - **Privacy Policy URL**: `https://janthina.app/privacy.html`
 - **Source Repository**: `https://github.com/asherwesterveld/janthina-app`
-- **Build Artifact**: `flutter build appbundle --release --flavor standard` (Fastlane metadata in `fastlane/metadata/android/en-US/`)
+- **Build Artifact**: `flutter build appbundle --release` (Fastlane metadata in `fastlane/metadata/android/en-US/`)
 
 ---
 

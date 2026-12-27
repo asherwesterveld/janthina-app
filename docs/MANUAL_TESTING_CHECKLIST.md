@@ -25,7 +25,7 @@
 
 | Code | Setup / Environment | Key Configuration & Verification Scope |
 | :---: | :--- | :--- |
-| **`S1`** | **Android Pixel (Debug APK)** | Side-by-side `app.janthina.player.debug` (`Janthina Dev`, `-dev` suffix) alongside release `app.janthina.player`; test `standard` (Cast + ML Kit GenAI) & `foss` (no Cast/ML Kit) flavors, adaptive/monochrome icon, home widget, Android Auto. |
+| **`S1`** | **Android Pixel (Debug APK)** | Side-by-side `app.janthina.player.debug` (`Janthina Dev`, `-dev` suffix) alongside release `app.janthina.player`; Cast + ML Kit GenAI, adaptive/monochrome icon, home widget, Android Auto. |
 | **`S2`** | **iPad / iOS (Unsigned IPA)** | Sideloaded `Janthina-unsigned.ipa` (Sideloadly); display name `Janthina`, `#121212` opaque `AppIcon`, AirPlay (`AVRoutePickerView`), `GoogleCastDynamic` (`CastBridge.swift`), Bluetooth route changes, lock screen / Control Center, `BGTaskScheduler`. |
 | **`S3`** | **Chromecast / Nest Hub** | Custom Cast Web Receiver (`janthina.app/cast/`, App ID `750848E1`): Google TV (`display-tv`, right-half `#lyrics-overlay`) & Nest Hub (`display-touch`, `ControlsSlot`, Up Next/Chapters carousel, `#speed-pill` fallback). |
 | **`S4`** | **Companion Plugin (`dev-latest`)** | Jellyfin with `Jellyfin.Plugin.Janthina` (`plugin-manifest-dev.json`); test both Admin & Non-Admin Jellyfin users, optional `AudioMuseBaseUrl`, Google Sheets webhook sync. |
@@ -40,7 +40,7 @@
 | Done | ID | Check & Expected Result | Setup | Result | Notes |
 | :---: | :--- | :--- | :---: | :---: | :--- |
 | [ ] | `1.01` | **Android side-by-side debug APK** — Install `app.janthina.player.debug` (`Janthina Dev`) alongside release `app.janthina.player`; both coexist with separate icons and isolated local data. | `S1` | [ ] P / [ ] F | |
-| [ ] | `1.02` | **Android adaptive icon & `foss` flavor** — Verify adaptive foreground/background icon + Android 13+ monochrome themed icon (`ic_launcher.xml`); on `foss` build confirm Cast button is hidden and ad-skip uses MediaCodec/heuristic fallback. | `S1` | [ ] P / [ ] F | |
+| [ ] | `1.02` | **Android adaptive & monochrome themed icon** — Verify adaptive foreground/background icon + Android 13+ monochrome themed icon (`ic_launcher.xml`) render cleanly on the launcher. | `S1` | [ ] P / [ ] F | |
 | [ ] | `1.03` | **iOS unsigned IPA sideload & app icon** — Sideload `Janthina-unsigned.ipa` via Sideloadly; verify display name `Janthina`, opaque `#121212` `AppIcon`, and local network / Bonjour discovery permission prompts. | `S2` | [ ] P / [ ] F | |
 | [ ] | `1.04` | **3-tab nested navigation & back behavior** — Push subpages in `Home`, `Search`, and `Library`; switching tabs preserves each stack; system back pops stack/Now Playing before exiting; re-tapping active tab pops to root/scrolls top (and focuses Search input). | `S1, S2` | [ ] P / [ ] F | |
 | [ ] | `1.05` | **Phone portrait & short landscape layouts** — On phone (`<600dp`), verify portrait 3x3 `For You` grid + bottom nav vs short landscape (`height < 500`) 64px right nav rail, 56px mini-player, single-row `For You` scroll, and two-pane compact player. | `S7` | [ ] P / [ ] F | |
@@ -52,7 +52,7 @@
 
 | Done | ID | Check & Expected Result | Setup | Result | Notes |
 | :---: | :--- | :--- | :---: | :---: | :--- |
-| [ ] | `2.01` | **Welcome hero & Podcasts-only entry** — Fresh launch displays `assets/logos/janthina_snail.gif` hero, tagline, and working `Continue with Podcasts Only` bypass without requiring Jellyfin sign-in. | `S1, S2, S5` | [ ] P / [ ] F | |
+| [ ] | `2.01` | **Login branding, LAN auto-discovery, Logs & Podcasts-only entry** — Fresh launch displays the full Janthina text logo (light/dark-matched PNG), `"Music, audiobook & podcasts player for Jellyfin"` subscript only, discreet top-right Logs button (opens `LogsScreen`), LAN Jellyfin UDP auto-discovery chips (tap to connect), and `Continue with Podcasts Only` bypass. | `S1, S2, S5` | [ ] P / [ ] F | |
 | [ ] | `2.02` | **Server URL resolution & whitespace guard** — Type server host without `http://` or `https://` (spaces/auto-space after `.` blocked); app auto-probes HTTPS then HTTP, supporting LAN HTTP (`network_security_config`) and homelab TLS user certs. | `S1, S2` | [ ] P / [ ] F | |
 | [ ] | `2.03` | **Public user chips & password sign-in** — Public user avatars load as tappable chips (single public user auto-fills username); username/password login enters Home cleanly. | `S1, S2` | [ ] P / [ ] F | |
 | [ ] | `2.04` | **Quick Connect sign-in & error recovery** — Start Quick Connect, approve code on Jellyfin web UI within 2s polling; verify error/retry state recovers cleanly after 5 consecutive failed poll attempts. | `S1, S2` | [ ] P / [ ] F | |
@@ -94,7 +94,7 @@
 
 | Done | ID | Check & Expected Result | Setup | Result | Notes |
 | :---: | :--- | :--- | :---: | :---: | :--- |
-| [ ] | `4.01` | **Cast & AirPlay discovery sheets** — Open Cast picker: Android (`standard` flavor) lists `MediaRouter`/Cast targets; iPad/iOS lists native `GoogleCastDynamic` targets plus AirPlay `AVRoutePickerView` button. | `S1, S2, S3` | [ ] P / [ ] F | |
+| [ ] | `4.01` | **Cast & AirPlay discovery sheets** — Open Cast picker: Android lists `MediaRouter`/Cast targets; iPad/iOS lists native `GoogleCastDynamic` targets plus AirPlay `AVRoutePickerView` button. | `S1, S2, S3` | [ ] P / [ ] F | |
 | [ ] | `4.02` | **Local <-> Cast handoff & session adoption** — Cast mid-track/audiobook preserving live position & queue (`loadQueue`); stop Cast to resume locally at same timestamp; reconnect to an already-casting speaker to adopt its active session. | `S1, S2, S3` | [ ] P / [ ] F | |
 | [ ] | `4.03` | **Cast volume & hardware volume keys** — Control Cast volume via in-app slider and physical device volume buttons (`MainActivity.dispatchKeyEvent` / `CastBridge.swift`) on both Android & iPad. | `S1, S2, S3` | [ ] P / [ ] F | |
 | [ ] | `4.04` | **Custom Receiver on Google TV (`display-tv`, `750848E1`)** — Cast music to Google TV with `Lyrics on Cast` enabled; verify Janthina splash/branding and right-half `#lyrics-overlay` synced every ~350ms (hidden when toggled off or spoken word). | `S3` | [ ] P / [ ] F | |
@@ -237,3 +237,4 @@
 | `DEFERRED` | `D.06` | **Audio Polish Extras (Crossfade, EQ, Trim Silence)** — Music crossfade, multi-band EQ presets, and spoken-word silence trimming are unimplemented. | `P8` | |
 | `DEFERRED` | `D.07` | **Scrobbling, Multi-Server Switching & Year-in-Review** — Last.fm / ListenBrainz scrobbling, quick multi-server switching, and "Wrapped" stats are unimplemented. | `P8` | |
 | `DEFERRED` | `D.08` | **Large Library Scaling Extras (10k+ Keyset Paging & FTS5)** — Optional keyset Drift pagination and SQLite FTS5 indexing are deferred. | `P8` | |
+| `DEFERRED` | `D.09` | **F-Droid / FOSS Android Flavor** — Proprietary-free `foss` flavor (excluding Google Cast SDK & ML Kit GenAI) moved to P8 to keep builds/releases single-APK for now. | `P8` | |

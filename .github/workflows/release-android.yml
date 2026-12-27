@@ -78,39 +78,32 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          flutter build apk --release --flavor standard
-          flutter build appbundle --release --flavor standard
-          flutter build apk --release --flavor foss
+          flutter build apk --release
+          flutter build appbundle --release
 
       - name: Verify APK signing certificates
         if: env.EXPECTED_CERT_SHA256 != ''
         run: |
-          for apk in \
-            build/app/outputs/flutter-apk/app-standard-release.apk \
-            build/app/outputs/flutter-apk/app-foss-release.apk; do
-            ACTUAL=$(keytool -printcert -jarfile "$apk" | grep -m1 'SHA256:' | sed 's/.*SHA256: *//' | tr -d '[:space:]')
-            if [ "$ACTUAL" != "$EXPECTED_CERT_SHA256" ]; then
-              echo "::error::$apk signed with unexpected SHA-256 ($ACTUAL != $EXPECTED_CERT_SHA256)."
-              exit 1
-            fi
-            echo "Verified signing cert for $apk"
-          done
+          ACTUAL=$(keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -m1 'SHA256:' | sed 's/.*SHA256: *//' | tr -d '[:space:]')
+          if [ "$ACTUAL" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::app-release.apk signed with unexpected SHA-256 ($ACTUAL != $EXPECTED_CERT_SHA256)."
+            exit 1
+          fi
+          echo "Verified signing cert for app-release.apk"
 
       - uses: actions/upload-artifact@v4
         with:
           name: janthina-android
           path: |
-            build/app/outputs/flutter-apk/app-standard-release.apk
-            build/app/outputs/flutter-apk/app-foss-release.apk
-            build/app/outputs/bundle/standardRelease/app-standard-release.aab
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
 
       - name: Create or update GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            build/app/outputs/flutter-apk/app-standard-release.apk
-            build/app/outputs/flutter-apk/app-foss-release.apk
-            build/app/outputs/bundle/standardRelease/app-standard-release.aab
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
           prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true
