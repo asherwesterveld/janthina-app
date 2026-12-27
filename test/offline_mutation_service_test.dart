@@ -90,7 +90,7 @@ void main() {
       'makeFavorite': false,
     });
 
-    final t0 = DateTime.utc(2026, 12, 26, 12, 0, 0);
+    final t0 = DateTime.utc(2026, 12, 26, 12);
     jf.onToggleFavorite = (_, _) => _httpError(429, retryAfter: '10');
 
     final flushed1 = await service.flushPendingMutations(now: t0);
