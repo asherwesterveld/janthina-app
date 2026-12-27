@@ -4,17 +4,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/jellyfin_discovery.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 import '../widgets/artwork_image.dart';
+import 'logs_screen.dart';
+
+typedef ServerDiscoveryCallback =
+    Future<List<DiscoveredJellyfinServer>> Function();
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key, this.onSkip});
+  const LoginScreen({
+    super.key,
+    this.onSkip,
+    this.autoDiscover = true,
+    this.discoverServers,
+  });
 
   final VoidCallback? onSkip;
+  final bool autoDiscover;
+  final ServerDiscoveryCallback? discoverServers;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -29,6 +41,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _obscure = true;
   String? _error;
 
+  // LAN auto-discovery state
+  bool _discovering = false;
+  List<DiscoveredJellyfinServer> _discoveredServers = const [];
+
   // Step 2 state once server is resolved
   String? _resolvedServerUrl;
   String? _serverName;
@@ -40,6 +56,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Timer? _qcTimer;
   bool _qcPolling = false;
   int _qcErrorCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoDiscover) {
+      unawaited(_runDiscovery());
+    }
+  }
+
+  Future<void> _runDiscovery() async {
+    if (_discovering) return;
+    setState(() => _discovering = true);
+    try {
+      final discover = widget.discoverServers ?? discoverJellyfinServers;
+      final servers = await discover();
+      if (!mounted) return;
+      setState(() => _discoveredServers = servers);
+    } finally {
+      if (mounted) setState(() => _discovering = false);
+    }
+  }
+
+  void _selectDiscoveredServer(DiscoveredJellyfinServer server) {
+    _serverCtrl.text = server.address;
+    unawaited(_connectServer());
+  }
+
+  void _openLogs() {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const LogsScreen()),
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -245,6 +295,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final l10n = l10nOf(context);
 
     return Scaffold(
       body: Container(
@@ -260,21 +311,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ),
         child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 240),
-                  child: _qcSession != null
-                      ? _buildQuickConnectView(scheme)
-                      : _resolvedServerUrl == null
-                      ? _buildServerStep(scheme)
-                      : _buildCredentialsStep(scheme),
+          child: Stack(
+            children: [
+              Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 240),
+                      child: _qcSession != null
+                          ? _buildQuickConnectView(scheme)
+                          : _resolvedServerUrl == null
+                          ? _buildServerStep(scheme)
+                          : _buildCredentialsStep(scheme),
+                    ),
+                  ),
                 ),
               ),
-            ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: IconButton(
+                  tooltip: l10n.accountAppLogs,
+                  icon: Icon(
+                    Icons.receipt_long_outlined,
+                    size: 20,
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.65),
+                  ),
+                  onPressed: _openLogs,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -283,57 +351,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Widget _buildServerStep(ColorScheme scheme) {
     final l10n = l10nOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final logoAsset = isDark
+        ? 'assets/logos/janthina_full_logo_light.png'
+        : 'assets/logos/janthina_full_logo_dark.png';
     return Column(
       key: const ValueKey('server_step'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Center(
-          child: Container(
-            width: 112,
-            height: 112,
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [scheme.primary, scheme.secondary],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: scheme.primary.withValues(alpha: 0.28),
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: ClipOval(
-              child: ColoredBox(
-                color: AppTheme.scrimBlack,
-                child: Image.asset(
-                  'assets/logos/janthina_snail.gif',
-                  width: 106,
-                  height: 106,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => Image.asset(
-                    'assets/logos/janthina_icon.png',
-                    width: 72,
-                    height: 72,
-                    fit: BoxFit.contain,
-                  ),
-                ),
-              ),
+          child: Image.asset(
+            logoAsset,
+            height: 54,
+            fit: BoxFit.contain,
+            semanticLabel: l10n.appTitle,
+            errorBuilder: (_, _, _) => Text(
+              l10n.appTitle,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         ),
-        const SizedBox(height: 18),
-        Text(
-          l10n.appTitle,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Text(
           l10n.appTagline,
           textAlign: TextAlign.center,
@@ -355,6 +395,76 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             prefixIcon: const Icon(Icons.dns_rounded),
           ),
         ),
+        if (_discovering || _discoveredServers.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              if (_discovering) ...[
+                SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.8,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.loginDiscoveringServers,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ] else ...[
+                Expanded(
+                  child: Text(
+                    l10n.loginDiscoveredServers,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: l10n.loginRescanServers,
+                  iconSize: 18,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    Icons.refresh_rounded,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  onPressed: _runDiscovery,
+                ),
+              ],
+            ],
+          ),
+          if (_discoveredServers.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _discoveredServers
+                  .map(
+                    (server) => ActionChip(
+                      avatar: const Icon(Icons.dns_outlined, size: 16),
+                      label: Text(
+                        server.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onPressed: _loading
+                          ? null
+                          : () => _selectDiscoveredServer(server),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
+        ],
         if (_error != null) ...[
           const SizedBox(height: 14),
           Text(_error!, style: TextStyle(color: scheme.error, fontSize: 13)),

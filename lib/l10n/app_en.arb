@@ -211,7 +211,7 @@
   "@sessionExpiredMessage": {
     "description": "Snackbar shown when Jellyfin session expires"
   },
-  "appTagline": "Music, audiobooks & podcasts • Offline-first • Cast & car ready",
+  "appTagline": "Music, audiobook & podcasts player for Jellyfin",
   "@appTagline": {
     "description": "Login screen tagline"
   },
@@ -362,6 +362,18 @@
   "loginQuickConnectLost": "Quick Connect connection lost. Please try again.",
   "@loginQuickConnectLost": {
     "description": "Quick Connect polling failure message"
+  },
+  "loginDiscoveringServers": "Scanning local network…",
+  "@loginDiscoveringServers": {
+    "description": "Status text while discovering Jellyfin servers on LAN"
+  },
+  "loginDiscoveredServers": "Servers on your network",
+  "@loginDiscoveredServers": {
+    "description": "Heading for discovered Jellyfin servers on LAN"
+  },
+  "loginRescanServers": "Rescan network",
+  "@loginRescanServers": {
+    "description": "Tooltip for button to re-run LAN server discovery"
   },
   "loginQuickConnectStartFailed": "Could not start Quick Connect: {error}",
   "@loginQuickConnectStartFailed": {

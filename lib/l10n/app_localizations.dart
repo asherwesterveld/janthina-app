@@ -409,7 +409,7 @@ abstract class AppLocalizations {
   /// Login screen tagline
   ///
   /// In en, this message translates to:
-  /// **'Music, audiobooks & podcasts • Offline-first • Cast & car ready'**
+  /// **'Music, audiobook & podcasts player for Jellyfin'**
   String get appTagline;
 
   /// Semantics label for account avatar button
@@ -615,6 +615,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Quick Connect connection lost. Please try again.'**
   String get loginQuickConnectLost;
+
+  /// Status text while discovering Jellyfin servers on LAN
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning local network…'**
+  String get loginDiscoveringServers;
+
+  /// Heading for discovered Jellyfin servers on LAN
+  ///
+  /// In en, this message translates to:
+  /// **'Servers on your network'**
+  String get loginDiscoveredServers;
+
+  /// Tooltip for button to re-run LAN server discovery
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan network'**
+  String get loginRescanServers;
 
   /// Quick Connect initiation failure
   ///

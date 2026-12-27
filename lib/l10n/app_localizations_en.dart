@@ -166,8 +166,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionExpiredMessage => 'Session expired — please sign in again';
 
   @override
-  String get appTagline =>
-      'Music, audiobooks & podcasts • Offline-first • Cast & car ready';
+  String get appTagline => 'Music, audiobook & podcasts player for Jellyfin';
 
   @override
   String get accountAndSettings => 'Account and settings';
@@ -280,6 +279,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get loginQuickConnectLost =>
       'Quick Connect connection lost. Please try again.';
+
+  @override
+  String get loginDiscoveringServers => 'Scanning local network…';
+
+  @override
+  String get loginDiscoveredServers => 'Servers on your network';
+
+  @override
+  String get loginRescanServers => 'Rescan network';
 
   @override
   String loginQuickConnectStartFailed(String error) {
