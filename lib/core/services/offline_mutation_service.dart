@@ -21,6 +21,11 @@ class OfflineMutationService {
   final bool Function() isOfflineMode;
 
   bool _flushing = false;
+  DateTime? _retryAfterUntil;
+  int _lastDiscardedCount = 0;
+
+  DateTime? get retryAfterUntil => _retryAfterUntil;
+  int get lastDiscardedCount => _lastDiscardedCount;
 
   static bool isTransientNetworkError(Object error) {
     if (error is SocketException) return true;
@@ -37,12 +42,40 @@ class OfflineMutationService {
     return false;
   }
 
+  /// Returns `true` only for non-retryable client errors. HTTP 401 (reauth),
+  /// 408 (timeout), and 429 (rate limit) must pause replay and retain rows.
   static bool isPermanentClientError(Object error) {
     if (error is DioException) {
       final code = error.response?.statusCode;
-      return code != null && code >= 400 && code < 500;
+      if (code == null || code < 400 || code >= 500) return false;
+      return code != 401 && code != 408 && code != 429;
     }
     return false;
+  }
+
+  /// Extracts a bounded `Retry-After` delay from HTTP 429 / 503 responses.
+  static Duration? retryAfterDelay(Object error, {DateTime? now}) {
+    if (error is! DioException) return null;
+    final code = error.response?.statusCode;
+    if (code != 429 && code != 503) return null;
+    final raw = error.response?.headers.value('retry-after')?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    final secs = int.tryParse(raw);
+    if (secs != null) {
+      return Duration(seconds: secs.clamp(1, 300));
+    }
+    try {
+      final target = HttpDate.parse(raw);
+      final delta = target.difference(now ?? DateTime.now().toUtc());
+      if (delta.isNegative || delta == Duration.zero) {
+        return const Duration(seconds: 1);
+      }
+      return delta > const Duration(seconds: 300)
+          ? const Duration(seconds: 300)
+          : delta;
+    } on FormatException {
+      return null;
+    }
   }
 
   /// Returns `true` if synced immediately, `false` if queued for later sync.
@@ -153,11 +186,20 @@ class OfflineMutationService {
     }
   }
 
-  /// Replays queued mutations FIFO. Returns the number of mutations cleared.
-  Future<int> flushPendingMutations() async {
+  /// Replays queued mutations FIFO. Returns the number of mutations that
+  /// succeeded (discarded permanent failures are tracked separately in
+  /// [lastDiscardedCount]).
+  Future<int> flushPendingMutations({DateTime? now}) async {
+    final currentTime = now ?? DateTime.now().toUtc();
     if (_flushing || isOfflineMode() || !jellyfin.isAuthenticated) return 0;
+    final retryAt = _retryAfterUntil;
+    if (retryAt != null && currentTime.isBefore(retryAt)) {
+      return 0;
+    }
+    _retryAfterUntil = null;
     _flushing = true;
     var flushed = 0;
+    var discarded = 0;
     try {
       final rows = await db.getPendingMutations();
       for (final row in rows) {
@@ -167,6 +209,7 @@ class OfflineMutationService {
           final decoded = jsonDecode(row.payloadJson);
           if (decoded is! Map<String, dynamic>) {
             await db.deletePendingMutation(row.id);
+            discarded++;
             continue;
           }
           payload = decoded;
@@ -176,6 +219,7 @@ class OfflineMutationService {
             level: 'W',
           );
           await db.deletePendingMutation(row.id);
+          discarded++;
           continue;
         }
 
@@ -226,6 +270,9 @@ class OfflineMutationService {
                 '[sync] Dropping unknown pending mutation type: ${row.type}',
                 level: 'WARN',
               );
+              await db.deletePendingMutation(row.id);
+              discarded++;
+              continue;
           }
           await db.deletePendingMutation(row.id);
           flushed++;
@@ -236,18 +283,24 @@ class OfflineMutationService {
               level: 'WARN',
             );
             await db.deletePendingMutation(row.id);
-            flushed++;
+            discarded++;
           } else {
+            final delay = retryAfterDelay(e, now: currentTime);
+            if (delay != null) {
+              _retryAfterUntil = currentTime.add(delay);
+            }
             AppLogger.instance.log(
-              '[sync] Paused offline mutation flush at #${row.id} (${row.type}): $e',
+              '[sync] Paused offline mutation flush at #${row.id} (${row.type})'
+              '${delay != null ? ' (Retry-After: ${delay.inSeconds}s)' : ''}: $e',
             );
             break;
           }
         }
       }
-      if (flushed > 0) {
+      _lastDiscardedCount = discarded;
+      if (flushed > 0 || discarded > 0) {
         AppLogger.instance.log(
-          '[sync] Flushed $flushed pending offline mutation(s)',
+          '[sync] Flushed $flushed, discarded $discarded pending offline mutation(s)',
         );
       }
       return flushed;
