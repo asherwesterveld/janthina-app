@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,21 @@ import '../../core/storage/app_database.dart' show PodcastLocalTranscript;
 import '../../core/storage/library_db.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
+
+/// Returns indices of transcript cues whose text contains [query]
+/// (case-insensitive). Empty queries return an empty list.
+@visibleForTesting
+List<int> searchTranscriptCues(List<TranscriptCue> cues, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty || cues.isEmpty) return const [];
+  final hits = <int>[];
+  for (var i = 0; i < cues.length; i++) {
+    if (cues[i].text.toLowerCase().contains(q)) {
+      hits.add(i);
+    }
+  }
+  return hits;
+}
 
 /// Computes contiguous `[startIndex, endIndex)` cue slices for each chapter
 /// in a single linear pass (assuming cues are ordered by timestamp).
@@ -69,7 +85,9 @@ class ChaptersTranscriptPanel extends ConsumerStatefulWidget {
 class _ChaptersTranscriptPanelState
     extends ConsumerState<ChaptersTranscriptPanel> {
   final ScrollController _scrollCtrl = ScrollController();
+  final TextEditingController _searchCtrl = TextEditingController();
   final GlobalKey _activeCueKey = GlobalKey();
+  String _searchQuery = '';
   Future<(List<PodcastChapter>, List<TranscriptCue>)>? _podcastFuture;
   Future<AudiobookDetails?>? _bookFuture;
   StreamSubscription<PodcastLocalTranscript?>? _localTranscriptSub;
@@ -101,6 +119,8 @@ class _ChaptersTranscriptPanelState
       _lastSyncedCue = -1;
       _localCues = const [];
       _localAnchors = const [];
+      _searchQuery = '';
+      _searchCtrl.clear();
       _load();
     }
   }
@@ -108,6 +128,7 @@ class _ChaptersTranscriptPanelState
   @override
   void dispose() {
     unawaited(_localTranscriptSub?.cancel());
+    _searchCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
   }
@@ -210,7 +231,7 @@ class _ChaptersTranscriptPanelState
       child: InkWell(
         key: isActive ? _activeCueKey : null,
         onTap: cue.startTime > Duration.zero
-            ? () => unawaited(handler.seek(cue.startTime))
+            ? () => unawaited(handler.userSeek(cue.startTime))
             : null,
         child: Container(
           decoration: BoxDecoration(
@@ -451,7 +472,7 @@ class _ChaptersTranscriptPanelState
             ? (activeChapter >= 0 ? activeChapter : 0)
             : _manualExpandedChapter;
 
-        if (_syncToAudio) {
+        if (_syncToAudio && _searchQuery.trim().isEmpty) {
           if (activeCue >= 0 &&
               (activeCue != _lastSyncedCue ||
                   activeChapter != _lastSyncedChapter)) {
@@ -479,187 +500,335 @@ class _ChaptersTranscriptPanelState
           Theme.of(context).colorScheme.surfaceContainerHigh,
         );
 
-        return Stack(
+        final searchHits = searchTranscriptCues(cues, _searchQuery);
+        final isSearching = _searchQuery.trim().isNotEmpty;
+
+        return Column(
           children: [
-            NotificationListener<UserScrollNotification>(
-              onNotification: (n) {
-                if (n.direction.name != 'idle' && _syncToAudio) {
-                  setState(() {
-                    _syncToAudio = false;
-                    _manualExpandedChapter ??= activeChapter >= 0
-                        ? activeChapter
-                        : 0;
-                  });
-                }
-                return false;
-              },
-              child: CustomScrollView(
-                controller: _scrollCtrl,
-                slivers: [
-                  for (var i = 0; i < chapters.length; i++)
-                    Builder(
-                      builder: (context) {
-                        final ch = chapters[i];
-                        final chCues = _cuesForChapter(chapters, i, cues);
-                        final isExpanded =
-                            expandedChapter == i && chCues.isNotEmpty;
-                        final isCurrentChapter = i == activeChapter;
-                        final headerWidget = Material(
-                          color: isExpanded
-                              ? headerBg
-                              : (isCurrentChapter
-                                    ? widget.accent.withValues(alpha: 0.10)
-                                    : AppTheme.transparent),
-                          child: Semantics(
-                            button: true,
-                            label: ch.title,
-                            child: InkWell(
-                              onTap: () {
-                                if (chCues.isEmpty) {
-                                  unawaited(handler.seek(ch.startTime));
-                                  return;
-                                }
-                                setState(() {
-                                  _syncToAudio = false;
-                                  _manualExpandedChapter = isExpanded
-                                      ? null
-                                      : i;
-                                });
-                              },
-                              child: Container(
-                                constraints: const BoxConstraints(
-                                  minHeight: 54,
+            if (cues.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TextField(
+                  controller: _searchCtrl,
+                  style: TextStyle(color: widget.fg, fontSize: 13),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: l10nOf(context).transcriptSearchHint,
+                    hintStyle: TextStyle(color: widget.fgMuted, fontSize: 13),
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 18,
+                      color: widget.fgMuted,
+                    ),
+                    suffixIcon: isSearching
+                        ? IconButton(
+                            tooltip: l10nOf(context).commonClear,
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: widget.fgMuted,
+                            ),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
+                    filled: true,
+                    fillColor: widget.fg.withValues(alpha: 0.08),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  onChanged: (v) => setState(() {
+                    _searchQuery = v;
+                    if (v.trim().isNotEmpty) _syncToAudio = false;
+                  }),
+                ),
+              ),
+            Expanded(
+              child: isSearching
+                  ? (searchHits.isEmpty
+                        ? Center(
+                            child: Text(
+                              l10nOf(context).transcriptSearchEmpty,
+                              style: TextStyle(color: widget.fgMuted),
+                            ),
+                          )
+                        : ListView.builder(
+                            itemCount: searchHits.length,
+                            itemBuilder: (context, i) {
+                              final cue = cues[searchHits[i]];
+                              final timed = cue.startTime > Duration.zero;
+                              final leadIn = Duration(
+                                milliseconds: math.max(
+                                  0,
+                                  cue.startTime.inMilliseconds - 2000,
                                 ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
+                              );
+                              return ListTile(
+                                dense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
                                 ),
-                                decoration: isExpanded
-                                    ? BoxDecoration(
-                                        border: Border(
-                                          bottom: BorderSide(
-                                            color: widget.fgMuted.withValues(
-                                              alpha: 0.2,
-                                            ),
-                                          ),
+                                leading: timed
+                                    ? Text(
+                                        formatDuration(cue.startTime),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: widget.accent,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
                                         ),
                                       )
                                     : null,
-                                child: Row(
-                                  children: [
-                                    Semantics(
-                                      button: true,
-                                      label: l10nOf(context).chaptersSeekTo(
-                                        formatDuration(ch.startTime),
-                                      ),
-                                      child: InkWell(
-                                        borderRadius: BorderRadius.circular(6),
-                                        onTap: () => unawaited(
-                                          handler.seek(ch.startTime),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 12,
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                Icons.play_arrow_rounded,
-                                                size: 16,
-                                                color: widget.accent,
-                                              ),
-                                              const SizedBox(width: 2),
-                                              Text(
-                                                formatDuration(ch.startTime),
-                                                style: TextStyle(
-                                                  color: widget.accent,
-                                                  fontWeight: FontWeight.w600,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        ch.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: isCurrentChapter
-                                              ? widget.accent
-                                              : widget.fg,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                    if (chCues.isNotEmpty)
-                                      Icon(
-                                        isExpanded
-                                            ? Icons.expand_less_rounded
-                                            : Icons.expand_more_rounded,
-                                        color: widget.fgMuted,
-                                      ),
-                                  ],
+                                title: Text(
+                                  cue.text,
+                                  style: TextStyle(
+                                    color: widget.fg,
+                                    fontSize: 13,
+                                  ),
                                 ),
+                                onTap: timed
+                                    ? () => unawaited(
+                                        ref
+                                            .read(audioHandlerProvider)
+                                            .userSeek(leadIn),
+                                      )
+                                    : null,
+                              );
+                            },
+                          ))
+                  : Stack(
+                      children: [
+                        NotificationListener<UserScrollNotification>(
+                          onNotification: (n) {
+                            if (n.direction.name != 'idle' && _syncToAudio) {
+                              setState(() {
+                                _syncToAudio = false;
+                                _manualExpandedChapter ??= activeChapter >= 0
+                                    ? activeChapter
+                                    : 0;
+                              });
+                            }
+                            return false;
+                          },
+                          child: CustomScrollView(
+                            controller: _scrollCtrl,
+                            slivers: [
+                              for (var i = 0; i < chapters.length; i++)
+                                Builder(
+                                  builder: (context) {
+                                    final ch = chapters[i];
+                                    final chCues = _cuesForChapter(
+                                      chapters,
+                                      i,
+                                      cues,
+                                    );
+                                    final isExpanded =
+                                        expandedChapter == i &&
+                                        chCues.isNotEmpty;
+                                    final isCurrentChapter = i == activeChapter;
+                                    final headerWidget = Material(
+                                      color: isExpanded
+                                          ? headerBg
+                                          : (isCurrentChapter
+                                                ? widget.accent.withValues(
+                                                    alpha: 0.10,
+                                                  )
+                                                : AppTheme.transparent),
+                                      child: Semantics(
+                                        button: true,
+                                        label: ch.title,
+                                        child: InkWell(
+                                          onTap: () {
+                                            if (chCues.isEmpty) {
+                                              unawaited(
+                                                handler.seek(ch.startTime),
+                                              );
+                                              return;
+                                            }
+                                            setState(() {
+                                              _syncToAudio = false;
+                                              _manualExpandedChapter =
+                                                  isExpanded ? null : i;
+                                            });
+                                          },
+                                          child: Container(
+                                            constraints: const BoxConstraints(
+                                              minHeight: 54,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                            ),
+                                            decoration: isExpanded
+                                                ? BoxDecoration(
+                                                    border: Border(
+                                                      bottom: BorderSide(
+                                                        color: widget.fgMuted
+                                                            .withValues(
+                                                              alpha: 0.2,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  )
+                                                : null,
+                                            child: Row(
+                                              children: [
+                                                Semantics(
+                                                  button: true,
+                                                  label: l10nOf(context)
+                                                      .chaptersSeekTo(
+                                                        formatDuration(
+                                                          ch.startTime,
+                                                        ),
+                                                      ),
+                                                  child: InkWell(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          6,
+                                                        ),
+                                                    onTap: () => unawaited(
+                                                      handler.seek(
+                                                        ch.startTime,
+                                                      ),
+                                                    ),
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 6,
+                                                            vertical: 12,
+                                                          ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Icon(
+                                                            Icons
+                                                                .play_arrow_rounded,
+                                                            size: 16,
+                                                            color:
+                                                                widget.accent,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 2,
+                                                          ),
+                                                          Text(
+                                                            formatDuration(
+                                                              ch.startTime,
+                                                            ),
+                                                            style: TextStyle(
+                                                              color:
+                                                                  widget.accent,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                              fontSize: 12,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Expanded(
+                                                  child: Text(
+                                                    ch.title,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: isCurrentChapter
+                                                          ? widget.accent
+                                                          : widget.fg,
+                                                      fontSize: 14,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (chCues.isNotEmpty)
+                                                  Icon(
+                                                    isExpanded
+                                                        ? Icons
+                                                              .expand_less_rounded
+                                                        : Icons
+                                                              .expand_more_rounded,
+                                                    color: widget.fgMuted,
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+
+                                    return SliverMainAxisGroup(
+                                      slivers: [
+                                        SliverPersistentHeader(
+                                          pinned: isExpanded,
+                                          delegate:
+                                              _StickyChapterHeaderDelegate(
+                                                child: headerWidget,
+                                                height: 54,
+                                              ),
+                                        ),
+                                        if (isExpanded)
+                                          SliverList.builder(
+                                            itemCount: chCues.length,
+                                            itemBuilder: (_, ci) {
+                                              final cue = chCues[ci];
+                                              final isActive =
+                                                  activeCue >= 0 &&
+                                                  identical(
+                                                    cue,
+                                                    cues[activeCue],
+                                                  );
+                                              return _buildCueTile(
+                                                cue,
+                                                isActive: isActive,
+                                              );
+                                            },
+                                          ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              const SliverToBoxAdapter(
+                                child: SizedBox(height: 56),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (!_syncToAudio)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 8,
+                            child: Center(
+                              child: FilledButton.tonalIcon(
+                                onPressed: () {
+                                  setState(() {
+                                    _syncToAudio = true;
+                                    _manualExpandedChapter = null;
+                                    _lastSyncedChapter = -1;
+                                    _lastSyncedCue = -1;
+                                  });
+                                },
+                                icon: const Icon(
+                                  Icons.my_location_rounded,
+                                  size: 16,
+                                ),
+                                label: Text(l10nOf(context).commonSync),
                               ),
                             ),
                           ),
-                        );
-
-                        return SliverMainAxisGroup(
-                          slivers: [
-                            SliverPersistentHeader(
-                              pinned: isExpanded,
-                              delegate: _StickyChapterHeaderDelegate(
-                                child: headerWidget,
-                                height: 54,
-                              ),
-                            ),
-                            if (isExpanded)
-                              SliverList.builder(
-                                itemCount: chCues.length,
-                                itemBuilder: (_, ci) {
-                                  final cue = chCues[ci];
-                                  final isActive =
-                                      activeCue >= 0 &&
-                                      identical(cue, cues[activeCue]);
-                                  return _buildCueTile(cue, isActive: isActive);
-                                },
-                              ),
-                          ],
-                        );
-                      },
+                      ],
                     ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 56)),
-                ],
-              ),
             ),
-            if (!_syncToAudio)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 8,
-                child: Center(
-                  child: FilledButton.tonalIcon(
-                    onPressed: () {
-                      setState(() {
-                        _syncToAudio = true;
-                        _manualExpandedChapter = null;
-                        _lastSyncedChapter = -1;
-                        _lastSyncedCue = -1;
-                      });
-                    },
-                    icon: const Icon(Icons.my_location_rounded, size: 16),
-                    label: Text(l10nOf(context).commonSync),
-                  ),
-                ),
-              ),
           ],
         );
       },

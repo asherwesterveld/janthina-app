@@ -35,4 +35,18 @@ void main() {
       (startIndex: 0, endIndex: 0),
     ]);
   });
+
+  test('searchTranscriptCues matches case-insensitively across timed and untimed cues', () {
+    const cues = [
+      TranscriptCue(startTime: Duration.zero, text: 'Untimed intro note'),
+      TranscriptCue(startTime: Duration(seconds: 15), text: 'Hello World'),
+      TranscriptCue(startTime: Duration(seconds: 45), text: 'Another topic'),
+      TranscriptCue(startTime: Duration(seconds: 90), text: 'world peace'),
+    ];
+    expect(searchTranscriptCues(cues, ''), isEmpty);
+    expect(searchTranscriptCues(cues, '  '), isEmpty);
+    expect(searchTranscriptCues(cues, 'WORLD'), [1, 3]);
+    expect(searchTranscriptCues(cues, 'untimed'), [0]);
+    expect(searchTranscriptCues(cues, 'missing'), isEmpty);
+  });
 }
