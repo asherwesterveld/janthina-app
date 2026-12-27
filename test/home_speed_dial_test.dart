@@ -50,6 +50,9 @@ class _Plugin implements JanthinaPluginClient {
   Future<SmartMixResult?> getRecommendationMix(
     String mixId, {
     bool refresh = false,
+    String? bias,
+    List<String>? skipIds,
+    List<String>? saveIds,
   }) async {
     requests.add(mixId);
     return SmartMixResult(

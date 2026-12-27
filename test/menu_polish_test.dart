@@ -44,6 +44,9 @@ class _FixtureClient extends JellyfinClient {
 
 class _FixtureHandler implements AppAudioHandler {
   @override
+  final ValueNotifier<({String trackId, Duration position})?> undoSeekNotifier =
+      ValueNotifier(null);
+  @override
   final snapshotNotifier = ValueNotifier(const PlaybackSnapshot());
 
   @override

@@ -10,6 +10,7 @@ import '../../core/models/app_settings.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/utils/url_utils.dart';
 import '../../l10n/l10n.dart';
+import 'listening_stats_screen.dart';
 import 'logs_screen.dart';
 import 'media_requests_screen.dart';
 
@@ -1200,6 +1201,20 @@ class _CompanionPluginSettingsPageState
               title: Text(l10n.settingsSyncPodcastsPrefsNow),
               onTap: _syncingPlugin ? null : _syncPluginNow,
             ),
+            if (caps.features.listeningStats)
+              ListTile(
+                leading: const Icon(Icons.bar_chart_rounded),
+                title: Text(l10n.statsTitle),
+                subtitle: Text(l10n.statsSubtitle),
+                onTap: () => unawaited(
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ListeningStatsScreen(),
+                    ),
+                  ),
+                ),
+              ),
             if (caps.features.mediaRequests)
               ListTile(
                 leading: const Icon(Icons.queue_music_rounded),

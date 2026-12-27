@@ -173,40 +173,50 @@ class _FullPlayerSeekBarState extends ConsumerState<FullPlayerSeekBar> {
                 formatDuration(Duration(milliseconds: positionMs.round())),
                 style: TextStyle(fontSize: 12, color: widget.fgMuted),
               ),
-              Consumer(
-                builder: (context, ref, _) {
-                  final track = ref.watch(
-                    playbackProvider.select((s) => s.currentTrack),
-                  );
-                  final speed = ref.watch(
-                    playbackProvider.select((s) => s.speed),
-                  );
-                  if (track != null &&
-                      track.kind.isLongForm &&
-                      dur > Duration.zero &&
-                      (speed - 1.0).abs() > 0.01) {
-                    final rem = effectiveRemainingDuration(
-                      Duration(milliseconds: positionMs.round()),
-                      dur,
-                      speed,
+              const SizedBox(width: 8),
+              Flexible(
+                child: Consumer(
+                  builder: (context, ref, _) {
+                    final track = ref.watch(
+                      playbackProvider.select((s) => s.currentTrack),
                     );
-                    final speedStr = speed == speed.roundToDouble()
-                        ? speed.toStringAsFixed(0)
-                        : speed
-                              .toStringAsFixed(2)
-                              .replaceFirst(RegExp(r'0+$'), '');
+                    final speed = ref.watch(
+                      playbackProvider.select((s) => s.speed),
+                    );
+                    if (track != null &&
+                        track.kind.isLongForm &&
+                        dur > Duration.zero &&
+                        (speed - 1.0).abs() > 0.01) {
+                      final rem = effectiveRemainingDuration(
+                        Duration(milliseconds: positionMs.round()),
+                        dur,
+                        speed,
+                      );
+                      final speedStr = speed == speed.roundToDouble()
+                          ? speed.toStringAsFixed(0)
+                          : speed
+                                .toStringAsFixed(2)
+                                .replaceFirst(RegExp(r'0+$'), '');
+                      return Text(
+                        l10nOf(context).playerRemainingAtSpeed(
+                          formatDuration(rem),
+                          speedStr,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(fontSize: 11, color: widget.fgMuted),
+                      );
+                    }
                     return Text(
-                      l10nOf(
-                        context,
-                      ).playerRemainingAtSpeed(formatDuration(rem), speedStr),
-                      style: TextStyle(fontSize: 11, color: widget.fgMuted),
+                      formatDuration(dur),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: TextStyle(fontSize: 12, color: widget.fgMuted),
                     );
-                  }
-                  return Text(
-                    formatDuration(dur),
-                    style: TextStyle(fontSize: 12, color: widget.fgMuted),
-                  );
-                },
+                  },
+                ),
               ),
             ],
           ),

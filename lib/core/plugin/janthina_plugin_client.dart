@@ -23,6 +23,8 @@ class PluginFeatures {
     this.preferencesSync = false,
     this.mediaRequests = false,
     this.audioMuse = false,
+    this.mixBias = false,
+    this.listeningStats = false,
   });
 
   final bool podcastSync;
@@ -30,6 +32,8 @@ class PluginFeatures {
   final bool preferencesSync;
   final bool mediaRequests;
   final bool audioMuse;
+  final bool mixBias;
+  final bool listeningStats;
 
   factory PluginFeatures.fromJson(Map<String, dynamic> json) {
     return PluginFeatures(
@@ -40,6 +44,9 @@ class PluginFeatures {
       mediaRequests:
           _jsonVal<bool>(json, 'mediaRequests', 'MediaRequests') ?? false,
       audioMuse: _jsonVal<bool>(json, 'audioMuse', 'AudioMuse') ?? false,
+      mixBias: _jsonVal<bool>(json, 'mixBias', 'MixBias') ?? false,
+      listeningStats:
+          _jsonVal<bool>(json, 'listeningStats', 'ListeningStats') ?? false,
     );
   }
 
@@ -49,7 +56,72 @@ class PluginFeatures {
     if (mediaRequests) 'Requests',
     if (smartMixes) 'Smart Mixes',
     if (audioMuse) 'AudioMuse-AI',
+    if (listeningStats) 'Stats',
   ];
+}
+
+class ListeningStatEntry {
+  const ListeningStatEntry({
+    required this.id,
+    required this.name,
+    required this.plays,
+  });
+
+  final String id;
+  final String name;
+  final int plays;
+
+  factory ListeningStatEntry.fromJson(Map<String, dynamic> json) =>
+      ListeningStatEntry(
+        id: (_jsonVal<String>(json, 'id', 'Id')) ?? '',
+        name: (_jsonVal<String>(json, 'name', 'Name')) ?? '',
+        plays: (_jsonVal<num>(json, 'plays', 'Plays'))?.toInt() ?? 0,
+      );
+}
+
+class ListeningStatsResult {
+  const ListeningStatsResult({
+    required this.period,
+    required this.isPartialPeriod,
+    required this.totalPlays,
+    required this.estimatedMinutes,
+    required this.topTracks,
+    required this.topArtists,
+  });
+
+  final String period;
+  final bool isPartialPeriod;
+  final int totalPlays;
+  final int estimatedMinutes;
+  final List<ListeningStatEntry> topTracks;
+  final List<ListeningStatEntry> topArtists;
+
+  factory ListeningStatsResult.fromJson(Map<String, dynamic> json) {
+    List<ListeningStatEntry> parseList(String a, String b) {
+      final raw = _jsonVal<List<dynamic>>(json, a, b) ?? const [];
+      return raw
+          .whereType<Map<dynamic, dynamic>>()
+          .map((m) => ListeningStatEntry.fromJson(Map<String, dynamic>.from(m)))
+          .toList(growable: false);
+    }
+
+    return ListeningStatsResult(
+      period: (_jsonVal<String>(json, 'period', 'Period')) ?? 'month',
+      isPartialPeriod:
+          _jsonVal<bool>(json, 'isPartialPeriod', 'IsPartialPeriod') ?? false,
+      totalPlays:
+          (_jsonVal<num>(json, 'totalPlays', 'TotalPlays'))?.toInt() ?? 0,
+      estimatedMinutes:
+          (_jsonVal<num>(
+            json,
+            'estimatedMinutes',
+            'EstimatedMinutes',
+          ))?.toInt() ??
+          0,
+      topTracks: parseList('topTracks', 'TopTracks'),
+      topArtists: parseList('topArtists', 'TopArtists'),
+    );
+  }
 }
 
 class PluginCapabilities {
@@ -210,6 +282,7 @@ class JanthinaPluginClient {
   final JellyfinClient jellyfin;
   final LibraryDb db;
   final AppStorage storage;
+  String sessionMixBias = 'balanced';
 
   String? get _baseUrl => jellyfin.baseUrl;
 
@@ -756,8 +829,17 @@ class JanthinaPluginClient {
   Future<SmartMixResult?> getRecommendationMix(
     String mixId, {
     bool refresh = false,
+    String? bias,
+    List<String>? skipIds,
+    List<String>? saveIds,
   }) async {
-    final data = await _getRecommendationMix(mixId, refresh: refresh);
+    final data = await _getRecommendationMix(
+      mixId,
+      refresh: refresh,
+      bias: bias,
+      skipIds: skipIds,
+      saveIds: saveIds,
+    );
     if (data == null) return null;
     final result = _parseSmartMix(data);
     return result.mixType == mixId ? result : null;
@@ -767,12 +849,16 @@ class JanthinaPluginClient {
     String mixId, {
     bool refresh = false,
     bool debug = false,
+    String? bias,
+    List<String>? skipIds,
+    List<String>? saveIds,
   }) async {
     final url = _baseUrl;
     if (!jellyfin.isAuthenticated || url == null) return null;
     if (!RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$').hasMatch(mixId)) {
       throw ArgumentError.value(mixId, 'mixId', 'Expected a recommendation ID');
     }
+    final effectiveBias = bias ?? sessionMixBias;
     final res = await jellyfin.dio.get<Map<String, dynamic>>(
       '$url/Janthina/Recommendations/Mix/$mixId',
       queryParameters: {
@@ -780,10 +866,36 @@ class JanthinaPluginClient {
         'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
         if (refresh) 'refresh': true,
         if (debug) 'debug': true,
+        if (effectiveBias != 'balanced') 'bias': effectiveBias,
+        if (skipIds != null && skipIds.isNotEmpty) 'skipIds': skipIds.join(','),
+        if (saveIds != null && saveIds.isNotEmpty) 'saveIds': saveIds.join(','),
       },
       options: _options(),
     );
     return res.data;
+  }
+
+  Future<ListeningStatsResult?> getListeningStats({
+    String period = 'month',
+  }) async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return null;
+    try {
+      final res = await jellyfin.dio.get<Map<String, dynamic>>(
+        '$url/Janthina/Stats',
+        queryParameters: {'period': period},
+        options: _options(),
+      );
+      final data = res.data;
+      if (data == null) return null;
+      return ListeningStatsResult.fromJson(data);
+    } catch (e) {
+      AppLogger.instance.log(
+        'Plugin getListeningStats failed: ${AppLogger.summarizeErrorForLog(e)}',
+        level: 'W',
+      );
+      return null;
+    }
   }
 
   Future<SmartMixResult?> getInstantMix(

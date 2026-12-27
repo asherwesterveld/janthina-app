@@ -247,6 +247,15 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                   style: pillStyle,
                 ),
               ],
+              if (ref
+                      .watch(pluginCapabilitiesProvider)
+                      .value
+                      ?.features
+                      .mixBias ==
+                  true) ...[
+                const SizedBox(width: 8),
+                _RadioBiasPill(pillStyle: pillStyle),
+              ],
               if (ref.read(jellyfinClientProvider).isAuthenticated) ...[
                 const SizedBox(width: 8),
                 FilledButton.tonalIcon(
@@ -422,6 +431,42 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _RadioBiasPill extends ConsumerStatefulWidget {
+  const _RadioBiasPill({required this.pillStyle});
+
+  final ButtonStyle pillStyle;
+
+  @override
+  ConsumerState<_RadioBiasPill> createState() => _RadioBiasPillState();
+}
+
+class _RadioBiasPillState extends ConsumerState<_RadioBiasPill> {
+  static const _order = ['balanced', 'familiar', 'explore'];
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = l10nOf(context);
+    final client = ref.read(janthinaPluginClientProvider);
+    final current = client.sessionMixBias;
+    final label = switch (current) {
+      'familiar' => l10n.radioBiasFamiliar,
+      'explore' => l10n.radioBiasExplore,
+      _ => l10n.radioBiasBalanced,
+    };
+    return FilledButton.tonalIcon(
+      onPressed: () {
+        final nextIdx = (_order.indexOf(current) + 1) % _order.length;
+        setState(() {
+          client.sessionMixBias = _order[nextIdx];
+        });
+      },
+      icon: const Icon(Icons.tune_rounded, size: 16),
+      label: Text(label),
+      style: widget.pillStyle,
     );
   }
 }

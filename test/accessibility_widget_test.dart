@@ -59,6 +59,9 @@ class _EmptyHttpAdapter implements HttpClientAdapter {
 }
 
 class _FakeAudioHandler extends Fake implements AppAudioHandler {
+  @override
+  final ValueNotifier<({String trackId, Duration position})?> undoSeekNotifier =
+      ValueNotifier(null);
   _FakeAudioHandler(PlaybackSnapshot initial)
     : snapshotNotifier = ValueNotifier<PlaybackSnapshot>(initial);
 
