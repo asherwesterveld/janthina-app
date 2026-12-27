@@ -22,15 +22,15 @@ abstract final class AppSpacing {
 }
 
 class AppTheme {
-  static const Color bgBase = Color(0xFF0B0A10);
-  static const Color surfaceDark = Color(0xFF13121B);
-  static const Color surfaceElevated = Color(0xFF1C1A28);
+  static const Color bgBase = Color(0xFF0B0A11);
+  static const Color surfaceDark = Color(0xFF13121C);
+  static const Color surfaceElevated = Color(0xFF1B1A29);
 
-  // Signature Janthina (violet) + Jellyfin (cyan-blue) brand colors
-  static const Color brandVioletDark = Color(0xFFB084FF);
-  static const Color brandBlueDark = Color(0xFF38BDF8);
-  static const Color brandVioletLight = Color(0xFF6D3DF2);
-  static const Color brandBlueLight = Color(0xFF0086C9);
+  // Signature Janthina Spiral Amethyst (logo 45% #8A64CC) + Jellyfin cyan-blue
+  static const Color brandVioletDark = Color(0xFFA788E0);
+  static const Color brandBlueDark = Color(0xFF00A4DC);
+  static const Color brandVioletLight = Color(0xFF6F49B8);
+  static const Color brandBlueLight = Color(0xFF0086B8);
 
   // Semantic status & badge colors
   static const Color statusSuccess = Color(0xFF10B981);
@@ -147,11 +147,11 @@ class AppTheme {
         );
       }
     } else if (isLight) {
-      bg = const Color(0xFFFAF9FD);
-      low = const Color(0xFFF2EFF8);
-      mid = const Color(0xFFE8E3F3);
-      high = const Color(0xFFDCD5EB);
-      navBg = const Color(0xFFF4F1FA);
+      bg = const Color(0xFFFAF9FE);
+      low = const Color(0xFFF1EFF9);
+      mid = const Color(0xFFE7E3F4);
+      high = const Color(0xFFDAD4EC);
+      navBg = const Color(0xFFF3F1FA);
       final base = ColorScheme.fromSeed(seedColor: brandVioletLight);
       scheme = base.copyWith(
         primary: brandVioletLight,
@@ -161,27 +161,27 @@ class AppTheme {
         surfaceContainerLow: low,
         surfaceContainer: mid,
         surfaceContainerHigh: high,
-        surfaceContainerHighest: const Color(0xFFCFC6E3),
+        surfaceContainerHighest: const Color(0xFFCCC4E3),
       );
     } else {
       bg = bgBase;
       low = surfaceDark;
       mid = surfaceElevated;
-      high = const Color(0xFF262336);
-      navBg = const Color(0xFF100F17);
+      high = const Color(0xFF252338);
+      navBg = const Color(0xFF100F18);
       final base = ColorScheme.fromSeed(
-        seedColor: const Color(0xFF7C4DFF),
+        seedColor: const Color(0xFF8A64CC),
         brightness: Brightness.dark,
       );
       scheme = base.copyWith(
         primary: brandVioletDark,
         secondary: brandBlueDark,
         surface: bg,
-        surfaceContainerLowest: const Color(0xFF07060B),
+        surfaceContainerLowest: const Color(0xFF07060C),
         surfaceContainerLow: low,
         surfaceContainer: mid,
         surfaceContainerHigh: high,
-        surfaceContainerHighest: const Color(0xFF322E46),
+        surfaceContainerHighest: const Color(0xFF312E48),
       );
     }
 
