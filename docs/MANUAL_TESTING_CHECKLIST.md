@@ -3,7 +3,7 @@
 **Target Release:** `v0.2.1+3` (`dev` branch) • **Plugin Channel:** `dev-latest` / `v0.2.1` (`Jellyfin.Plugin.Janthina`) • **Cast Receiver:** `janthina.app/cast/` (`750848E1`)
 
 > **Maintenance Guide (Keep Markdown & HTML in 1:1 Sync)**
-> 1. Every section number/title (`1`–`10`, `D`) and item ID (`1.01`–`D.08`) in this file **must match** `/home/asher/janthina-app/docs/manual-testing-checklist.html` in exact order.
+> 1. Every section number/title (`1`–`11`, `D`) and item ID (`1.01`–`D.08`) in this file **must match** `/home/asher/janthina-app/docs/manual-testing-checklist.html` in exact order.
 > 2. Keep each row to **one atomic, testable check** with clear Setup tags (`S1`–`S7` or `All`) and Pass/Fail/Notes columns.
 > 3. Move implemented features out of Section `D` into their functional section (and assign sequential IDs) as soon as they land on `dev`.
 > 4. After editing either file, verify parity and render `manual-testing-checklist.html` via Chrome Print Preview / PDF (`Letter` & `A4`) to confirm clean page breaks and zero horizontal clipping.
@@ -83,6 +83,10 @@
 | [ ] | `3.13` | **Named bookmarks (`dev`)** — In `MARKS` tab, save a bookmark, tap `"Label"` on snackbar (or edit existing entry) to rename (`updateBookmarkNote`), tap to jump, delete, and verify visibility in `Library -> Bookmarks`. | `S1, S2` | [ ] P / [ ] F | |
 | [ ] | `3.14` | **Time-synced lyrics & manual scroll sync** — Open Lyrics panel on music (Jellyfin API or LRCLIB fallback); active line highlights/auto-scrolls, manual scroll pauses auto-scroll showing `Sync` button, and tapping any line seeks. | `S1, S2` | [ ] P / [ ] F | |
 | [ ] | `3.15` | **Audio stream `DETAILS` panel** — Open `DETAILS` tab and verify quality tier (`Hi-Res Lossless` / `Lossless` / `Lossy`), codec, container, bitrate, sample rate, bit depth, delivery badge (`Direct Play`, `Transcode`, `Local File`, `RSS Stream`, `30s Preview`), and ReplayGain status. | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `3.16` | **Skip-Previous `>4s` restart, headset buttons & app-kill rebind** — Tap Previous after `>4s` to restart current track at `0:00` (vs `<=4s` skips to previous); test wired/Bluetooth headset media buttons (Play/Pause/Next/Prev); swipe app away from Android Recents while paused and tap Play on notification/widget (`AudioServiceRebinder`) to confirm clean rebind. | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `3.17` | **Queue reorder safety, removal & cold-restart persistence** — Drag queue items via reorder handle *above* and *below* the active track without restarting or losing position; swipe to remove upcoming vs active track; long-press a queue row for its context menu; force-close and reopen app to verify queue, active track, shuffle/repeat, and position restore. | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `3.18` | **Endless autoplay radio & long-form completion suggestion** — Play a single song or radio queue to the last track and verify autoplay radio seamlessly appends tracks (`onFetchAutoplayRadio`); finish an audiobook or podcast episode and verify the completed long-form "Up Next" suggestion banner appears and can be played or dismissed. | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `3.19` | **Long-form `DETAILS` / show notes panel** — On podcasts and audiobooks, open `DETAILS` (`long_form_info_panel`) and verify HTML-stripped/linkified show notes/synopsis and episode/book metadata render cleanly without clipping. | `S1, S2` | [ ] P / [ ] F | |
 
 ---
 
@@ -97,6 +101,8 @@
 | [ ] | `4.05` | **Custom Receiver on Nest Hub (`display-touch`, `750848E1`)** — Cast to Nest Hub with native overlay: music shows `LIKE_HEART`, `QUEUE_PREV`, `QUEUE_NEXT`; spoken-word shows `-10s` & `+30s`; Up Next / Chapters carousel (`setBrowseContent`) jumps on tap. | `S3` | [ ] P / [ ] F | |
 | [ ] | `4.06` | **Cast two-way favorite & `3.0x` speed sync** — Toggle Favorite on Nest Hub (`TOGGLE_FAVORITE`) and verify app updates (and vice versa); set speed up to `3.0x` (`SET_SPEED`) and confirm receiver reapplies speed on `PLAYING`. | `S3` | [ ] P / [ ] F | |
 | [ ] | `4.07` | **Cast `#speed-pill` fallback (touch without native overlay)** — On touch displays where `hasMediaControlsOverlay()` is false, verify `#speed-pill` displays for spoken word and cycles `0.75x`–`2.0x` on tap. | `S3` | [ ] P / [ ] F | |
+| [ ] | `4.08` | **Seeking, scrubbing & spoken-word jumps while casting** — While casting music, audiobooks, or podcasts, scrub the seek bar (`seekConfirmed`), tap `-10s` / `+30s`, and jump to chapters/bookmarks; verify smooth seek without position snapping backward or desyncing. | `S1, S2, S3` | [ ] P / [ ] F | |
+| [ ] | `4.09` | **Live queue manipulation while casting** — While casting, test `Play Next`, `Add to Queue`, drag-to-reorder, swipe-to-remove, tapping another track in `Up Next`, Shuffle/Unshuffle (`syncQueueOrder`), and Repeat (`setLoopMode`); confirm Cast receiver and app stay in sync. | `S1, S2, S3` | [ ] P / [ ] F | |
 
 ---
 
@@ -110,6 +116,8 @@
 | [ ] | `5.04` | **Offline mutation queue (FIFO replay)** — While offline or on transient network failure, favorite/unfavorite tracks, create a playlist, and add/remove playlist tracks; reconnect or resume app and confirm Drift mutations replay FIFO. | `S1, S2, S6` | [ ] P / [ ] F | |
 | [ ] | `5.05` | **Transient `429`/`408`/`401` retry & `Retry-After` (`dev`)** — Simulate `429` (with integer or HTTP-date `Retry-After`, clamped 1–300s), `408`, or `401` during mutation replay; verify flush pauses and preserves pending edits. | `S1, S2, S6` | [ ] P / [ ] F | |
 | [ ] | `5.06` | **Permanent 4xx mutation discard (`dev`)** — Trigger a permanent `400`/`404` failure on a queued mutation; verify invalid mutation is discarded cleanly without blocking later queued edits. | `S1, S2, S6` | [ ] P / [ ] F | |
+| [ ] | `5.07` | **Download cancel & Smart-to-Manual promotion** — Cancel an in-progress single-track or full-album download mid-transfer (verify clean stop + no partial file left behind); manually tap Download on a Smart-Downloaded item (`promoteToManual`) and confirm Smart Downloads eviction no longer evicts it. | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `5.08` | **Offline Mode queue skipping (`_skipOffline`)** — In Offline Mode with a mixed queue of downloaded and undownloaded tracks, tap Next/Previous and verify playback automatically skips undownloaded tracks to the next/previous downloaded item. | `S1, S2, S6` | [ ] P / [ ] F | |
 
 ---
 
@@ -142,11 +150,12 @@
 | [ ] | `7.05` | **Radio Bias Pill (`dev`) & `skipIds`/`saveIds` API note** — Cycle `_RadioBiasPill` (`Balanced` -> `Familiar` -> `Explore`) in `UpNextPanel`, then open a mix on `SmartMixScreen` and tap **Refresh** (`refresh=true`, required by 15m cache key; `Recreate Radio` unaffected); verify `skipIds`/`saveIds` via `GET /Janthina/Recommendations/Mix/{mixId}` API (no app UI control yet). | `S4` | [ ] P / [ ] F | |
 | [ ] | `7.06` | **Explainability Inspector (`"Why these?"` / `"Why this mix?"`)** — Open `"Why these?"` on `For You` and `"Why this mix?"` on `SmartMixScreen`; inspect Funnel, Included Tracks, and Dropped Candidates (`?debug=true`). | `S4` | [ ] P / [ ] F | |
 | [ ] | `7.07` | **AudioMuse-AI vs Jellyfin fallback** — With `AudioMuseBaseUrl` configured, confirm sonic-similarity mixes come from AudioMuse-AI; with it blank/unreachable, verify graceful Jellyfin genre/metadata fallback. | `S4` | [ ] P / [ ] F | |
-| [ ] | `7.08` | **Dislikes, Exclusions, Kids quota & seasonal window** — Dislike/exclude items (`Library -> Dislikes`, `/dislikes/{id}`, `/Exclusions/{id}`) verifying removal from mixes; test `kidsSpeedDialQuota` (`0..4`) separation and `Christmas` MMDD window. | `S4` | [ ] P / [ ] F | |
+| [ ] | `7.08` | **Dislikes, Exclusions, Kids quota & seasonal window** — Dislike/exclude items (`Library -> Dislikes`, `/dislikes/{id}`, `/Exclusions/{id}`) verifying removal from mixes; test `kidsSpeedDialQuota` (`0..4`), `KidsLibraryIds` & `HolidayLibraryIds` separation, and `Christmas` MMDD window. | `S4` | [ ] P / [ ] F | |
 | [ ] | `7.09` | **Cross-device LWW podcast, prefs & artist sync** — Pause/switch podcast or edit prefs/followed artists on Device A; verify debounced `podcasts/sync/v2`, `/preferences`, `/artists/followed`, and `/Telemetry/Events` sync onto Device B. | `S1, S2, S4` | [ ] P / [ ] F | |
 | [ ] | `7.10` | **Media Requests & Google Sheets sync** — Create/delete a request in app (`Library -> Requests`, Search/Player action); toggle `Pending`/`Fulfilled` in Jellyfin admin dashboard and trigger `Sync with Google Sheet`. | `S4` | [ ] P / [ ] F | |
 | [ ] | `7.11` | **`Listening Statistics` screen (`dev`)** — Open `Settings -> Companion Plugin -> Listening Statistics`; switch `Month` (30d) / `Year` (365d) / `All Time`, check partial-period note, total plays, estimated minutes, top 10 tracks/artists, and pull-to-refresh. | `S4` | [ ] P / [ ] F | |
 | [ ] | `7.12` | **Jellyfin Scheduled Task (`Janthina Maintenance`)** — Run `Dashboard -> Scheduled Tasks -> Janthina Maintenance`; confirm it completes cleanly, prunes expired podcast tombstones/stale caches/old telemetry, runs SQLite `PRAGMA optimize` + WAL checkpoint, and syncs Google Sheets request statuses. | `S4` | [ ] P / [ ] F | |
+| [ ] | `7.13` | **Website, live plugin manifests & Cast receiver availability (`janthina.app`)** — Verify `https://janthina.app/`, `privacy.html`, `plugin-manifest.json`, `dev-latest/plugin-manifest-dev.json`, 16:9 plugin banner (`janthina_plugin_banner.png`), and `janthina.app/cast/` load cleanly with valid JSON/assets. | `S3, S4` | [ ] P / [ ] F | |
 
 ---
 
@@ -160,6 +169,7 @@
 | [ ] | `8.04` | **Privacy & External Lookups / Strict Self-Hosted Mode** — Toggle `enableExternalLyrics` (LRCLIB) and `enableExternalDiscovery` (30s previews, MusicBrainz concerts, related artists) separately, then tap **Strict Self-Hosted Mode** to turn both off together. | `S6` | [ ] P / [ ] F | |
 | [ ] | `8.05` | **Admin-only Server Plugin Settings & `configPage.html`** — As Jellyfin admin, edit `Enable*` flags, `AudioMuseBaseUrl`, and genre lists in `Server Plugin Settings` (`/Janthina/admin/config`) and web `configPage.html`; confirm disabling a flag updates `/capabilities` and returns HTTP `503` on that endpoint. | `S4` | [ ] P / [ ] F | |
 | [ ] | `8.06` | **App Logs viewer & redaction** — Open `Settings -> App Logs`; test filter chips (`All`/`Errors`/`Cast`/`Playback`), search, Copy, Save, Share, Clear, and confirm zero auth tokens or podcast URL credentials appear. | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `8.07` | **About screen & external URL safety** — Open `Settings -> About`; verify displayed app version/build matches installed build and tapping GitHub repo / Privacy Policy opens cleanly via `safeLaunchUrl`. | `S1, S2` | [ ] P / [ ] F | |
 
 ---
 
@@ -195,6 +205,21 @@
 | [ ] | `10.10` | **Cast disconnect mid-playback** — Power off or disconnect Chromecast / Nest Hub mid-stream; verify app resumes cleanly on local audio without losing queue or timestamp. | `S1, S2, S3` | [ ] P / [ ] F | |
 | [ ] | `10.11` | **Audio focus loss / incoming call interruption** — Trigger incoming call or competing media app focus loss; verify clean pause and proper resume/ducking behavior afterward. | `S1, S2` | [ ] P / [ ] F | |
 | [ ] | `10.12` | **iOS podcast ad-skipping platform guard** — Open `Settings -> Podcasts & Ad Skipping` on iPad/iOS; verify clean Android-only informational card renders with no broken toggles. | `S2` | [ ] P / [ ] F | |
+
+---
+
+## 11. Gestures, Animations, Orientation & UI Polish
+
+| Done | ID | Check & Expected Result | Setup | Result | Notes |
+| :---: | :--- | :--- | :---: | :---: | :--- |
+| [ ] | `11.01` | **Full-player album-art horizontal swipe (portrait & landscape)** — Swipe album art left/right in both portrait and landscape full player (`_SyncedQueuePager`) to skip tracks smoothly without glitches. | `S7` | [ ] P / [ ] F | |
+| [ ] | `11.02` | **Landscape player swipe-down scaling animation** — Drag down on the landscape full player to minimize; verify album art scales smoothly into the mini-player with zero ghosting, double-rendering, or sideways jump before shrinking. | `S7` | [ ] P / [ ] F | |
+| [ ] | `11.03` | **Queue & drawer handle drag smoothness (`0.0` / `0.5` / `1.0`)** — Repeatedly drag the Queue/Lyrics/Details handle up and down across all stops; verify zero freezes, stuck mid-states, crashes, or jarring layout jumps/refreshes. | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `11.04` | **Drawer tab swipe & visual micro-animations** — Swipe horizontally between `UP NEXT` / `LYRICS` / `DETAILS` / `CHAPTERS` / `MARKS` tabs; verify equal top/bottom vertical art spacing in portrait full player (phone & iPad), smooth gradient crossfade on track change, `PlayingBarsIndicator` pauses when paused, and `MarqueeText` scrolls long titles cleanly. | `S1, S2, S7` | [ ] P / [ ] F | |
+| [ ] | `11.05` | **Inline swipe-with-undo (`InlineUndoRow`) & haptics** — Swipe podcast episodes (Inbox archive / mark played) and track rows (`QueueSwipeDismissible`); verify crisp threshold haptic feedback and tapping inline `Undo` restores the item cleanly. | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `11.06` | **Long-press menus & pull-to-refresh (`RefreshIndicator`)** — Long-press Home cards (`Continue Listening`, `For You`, carousels, pinned items) and long-press a pending item in `Library -> Requests` to cancel; pull-to-refresh Home, Library, Mixes, Podcasts Inbox, and Listening Stats without losing playback/scroll stability. | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `11.07` | **Live rotation & modal sheet layout regression check** — Rotate portrait <-> landscape while Now Playing, Queue drawer, Album detail, 3-dot menu, Account sheet, Speed sheet, or Sleep timer is open; verify zero `RenderFlex` overflow warnings, full-width sheets on portrait phone, and no large gray panel on the left in landscape/tablet. | `S7` | [ ] P / [ ] F | |
+| [ ] | `11.08` | **Cold launch & scroll frame smoothness** — Cold-start app and verify matching splash color (`LaunchTheme`, no wrong-theme flash), instant cached Home render, and smooth scrolling across peeking carousels and large Library lists without stutter. | `S1, S2` | [ ] P / [ ] F | |
 
 ---
 
