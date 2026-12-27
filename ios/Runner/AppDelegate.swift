@@ -59,6 +59,12 @@ import UIKit
       }
       backgroundChannel = bgChannel
       CastBridge.shared.attach(messenger: registrar.messenger())
+      AdSkipBridge.shared.attach(
+        messenger: registrar.messenger(),
+        scheduleProcessing: { [weak self] in
+          self?.scheduleSmartDownloadProcessing()
+        }
+      )
     }
   }
 
@@ -162,7 +168,9 @@ import UIKit
         return
       }
       channel.invokeMethod("onSmartDownload", arguments: nil) { _ in
-        finish(true)
+        AdSkipBridge.shared.triggerChargingSweep { ok in
+          finish(ok)
+        }
       }
     }
   }

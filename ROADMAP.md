@@ -243,7 +243,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [ ] Submit Apple CarPlay Audio entitlement request (`com.apple.developer.carplay-audio`) on Day 1
 - [ ] Complete **Apple CarPlay** (`Info.plist` scene wiring, `CarPlaySceneDelegate.swift`, Siri/voice search & resume) *(rolled up from P6)*
 - [ ] Build **iOS Home Screen Widgets** (WidgetKit in SwiftUI + App Groups) *(rolled up from P5)*
-- [ ] Evaluate **iOS Podcast Ad Skipping parity** (Apple `Speech` framework / Foundation Models vs. transcript/heuristic fallback) *(rolled up from P5)*
+- [x] **iOS Podcast Ad Skipping parity** (`ios/Runner/AdSkipBridge.swift` — `AVAssetReader` RMS/ZCR & 32-bin fingerprints, on-device `Speech`, optional iOS 26 `FoundationModels` Apple Intelligence, charging-only `BGProcessingTask` sweep)
 - [ ] App Review readiness: add/verify **Demo Mode** (or read-only demo Jellyfin account + review notes) so Apple/Google reviewers can test without a Jellyfin server
 - [ ] Verify iOS `Info.plist` export compliance (`ITSAppUsesNonExemptEncryption = false`)
 - [ ] Configure automated CI release signing & uploads (App Store Connect API key → TestFlight; Google Play service account → Closed Testing)

@@ -2776,6 +2776,42 @@ abstract class AppLocalizations {
   /// **'AICore download failed'**
   String get settingsAiCoreDownloadFailed;
 
+  /// Smart Podcast Ad Skipping iOS section
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Podcast Ad Skipping (On-Device)'**
+  String get settingsSmartAdSkipSectionApple;
+
+  /// Apple Intelligence tile title
+  ///
+  /// In en, this message translates to:
+  /// **'Apple Intelligence (On-Device)'**
+  String get settingsAppleAiTitle;
+
+  /// Apple Intelligence available status
+  ///
+  /// In en, this message translates to:
+  /// **'Ready — tap to run a quick on-device test'**
+  String get settingsAppleAiAvailable;
+
+  /// Apple Intelligence downloading status
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing model — enable Apple Intelligence in iOS Settings'**
+  String get settingsAppleAiDownloadable;
+
+  /// Apple Intelligence checking status
+  ///
+  /// In en, this message translates to:
+  /// **'Checking Apple Intelligence...'**
+  String get settingsAppleAiChecking;
+
+  /// Apple Intelligence unavailable status
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable on this device — using local audio & transcript heuristics'**
+  String get settingsAppleAiUnavailable;
+
   /// Reset ad data title
   ///
   /// In en, this message translates to:

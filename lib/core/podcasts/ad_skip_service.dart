@@ -133,6 +133,13 @@ class AdSkipService {
   AdSkipService({required this.libraryDb, MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('app.janthina.player/ad_skip');
 
+  /// On-device podcast ad analysis is supported natively on both Android
+  /// (MediaCodec + ML Kit GenAI) and iOS (AVAssetReader + Speech + FoundationModels).
+  static bool get isSupportedPlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
   final LibraryDb libraryDb;
   final MethodChannel _channel;
   VoidCallback? onSegmentsUpdated;
@@ -169,7 +176,7 @@ class AdSkipService {
   ];
 
   void startListening() {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!isSupportedPlatform) return;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onChargingAnalysisReady') {
         await consumePendingChargingResults();
@@ -187,7 +194,7 @@ class AdSkipService {
   }
 
   Future<bool> isUnmeteredNetwork() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    if (!isSupportedPlatform) return true;
     try {
       return await _channel.invokeMethod<bool>('isUnmeteredNetwork') ?? false;
     } catch (e) {
@@ -200,7 +207,7 @@ class AdSkipService {
   }
 
   Future<bool> schedulePeriodicSmartDownloads({bool enabled = true}) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!isSupportedPlatform) return false;
     try {
       return await _channel.invokeMethod<bool>(
             'schedulePeriodicSmartDownloads',
@@ -222,7 +229,7 @@ class AdSkipService {
     int current = 0,
     int total = 0,
   }) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!isSupportedPlatform) return;
     try {
       await _channel.invokeMethod<bool>('updateSmartDownloadNotification', {
         'title': title,
@@ -239,7 +246,7 @@ class AdSkipService {
   }
 
   Future<void> stopSmartDownloadNotification() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!isSupportedPlatform) return;
     try {
       await _channel.invokeMethod<bool>('stopSmartDownloadNotification');
     } catch (e) {
@@ -254,7 +261,7 @@ class AdSkipService {
     try {
       await onSmartDownloadRequested?.call();
     } finally {
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      if (isSupportedPlatform) {
         try {
           await _channel.invokeMethod<bool>('notifySmartDownloadComplete');
         } catch (e) {
@@ -268,7 +275,7 @@ class AdSkipService {
   }
 
   Future<bool> schedulePeriodicChargingSync() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!isSupportedPlatform) return false;
     try {
       return (await _channel.invokeMethod<bool>(
             'schedulePeriodicChargingSync',
@@ -284,7 +291,7 @@ class AdSkipService {
   }
 
   Future<bool> isCharging() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!isSupportedPlatform) return false;
     try {
       return (await _channel.invokeMethod<bool>('isCharging')) ?? false;
     } catch (e) {
@@ -299,7 +306,7 @@ class AdSkipService {
     int current = 0,
     int total = 0,
   }) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!isSupportedPlatform) return;
     try {
       await _channel.invokeMethod<bool>('updateAnalysisNotification', {
         'title': title,
@@ -316,7 +323,7 @@ class AdSkipService {
   }
 
   Future<void> stopAnalysisNotification() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!isSupportedPlatform) return;
     try {
       await _channel.invokeMethod<bool>('stopAnalysisNotification');
     } catch (e) {
@@ -380,7 +387,7 @@ class AdSkipService {
   }
 
   Future<String> checkAiCoreStatus() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!isSupportedPlatform) {
       return 'unavailable';
     }
     try {
@@ -393,7 +400,7 @@ class AdSkipService {
   }
 
   Future<bool> downloadAiCoreModel() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!isSupportedPlatform) return false;
     try {
       return (await _channel.invokeMethod<bool>('downloadAiCoreModel')) ??
           false;
@@ -407,8 +414,8 @@ class AdSkipService {
   }
 
   Future<String> testGeminiNano() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return 'error:Unsupported:Android only';
+    if (!isSupportedPlatform) {
+      return 'error:Unsupported:Mobile only';
     }
     try {
       return (await _channel.invokeMethod<String>('testGeminiNano')) ??
@@ -419,7 +426,7 @@ class AdSkipService {
   }
 
   Future<bool> ensureSpeechPermission() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!isSupportedPlatform) return false;
     try {
       return (await _channel.invokeMethod<bool>('ensureSpeechPermission')) ??
           false;
@@ -433,7 +440,7 @@ class AdSkipService {
   }
 
   Future<Map<String, dynamic>> checkSpeechStatus() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!isSupportedPlatform) {
       return const {
         'available': false,
         'status': 'unsupported',
@@ -459,13 +466,13 @@ class AdSkipService {
     required int startMs,
     int durationMs = 18000,
   }) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!isSupportedPlatform) {
       return (
         ok: false,
         text: '',
         mode: 'unsupported',
         bytes: 0,
-        error: 'Android only',
+        error: 'Mobile only',
       );
     }
     try {
@@ -518,7 +525,7 @@ class AdSkipService {
     String localPath, {
     required bool chargingOnly,
   }) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!isSupportedPlatform) return;
     if (chargingOnly) {
       try {
         await _channel.invokeMethod<bool>('scheduleChargingAnalysis', {
@@ -542,7 +549,7 @@ class AdSkipService {
   }
 
   Future<void> consumePendingChargingResults() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!isSupportedPlatform) return;
     try {
       final raw = await _channel.invokeMethod<List<dynamic>>(
         'consumePendingResults',
@@ -622,8 +629,7 @@ class AdSkipService {
       var allBoundariesMs = <int>[];
 
       // Stage 1 & 2: Native audio boundary + fingerprint + RMS envelope pass
-      if (!kIsWeb &&
-          defaultTargetPlatform == TargetPlatform.android &&
+      if (isSupportedPlatform &&
           localFilePath != null &&
           localFilePath.isNotEmpty) {
         hadLocalFile = true;
@@ -1161,8 +1167,7 @@ class AdSkipService {
       endMs: endMs,
     );
 
-    if (!kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.android &&
+    if (isSupportedPlatform &&
         localFilePath != null &&
         localFilePath.isNotEmpty) {
       try {
@@ -2251,7 +2256,7 @@ class AdSkipService {
     int chunkMs = 30000,
     int maxDurationMs = 60 * 60 * 1000,
   }) async {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (isSupportedPlatform) {
       try {
         final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
           'transcribeAudioFull',

@@ -132,10 +132,10 @@
 | [ ] | `6.05` | **Bounded refresh, zero-enclosure safety & log redaction (`dev`)** — Trigger concurrent feed refresh (`refreshFeedsBounded`, cap 4 + dedup); verify feeds with zero usable audio enclosures (`allItemsRejected`) keep cached episodes and `AppLogger` redacts URL queries/credentials. | `S1, S2` | [ ] P / [ ] F | |
 | [ ] | `6.06` | **Podcast 2.0 & Audiobook chapters** — Play an episode or audiobook with chapters; verify sticky chapter header and tap-to-seek navigation in `ChaptersTranscriptPanel`. | `S1, S2` | [ ] P / [ ] F | |
 | [ ] | `6.07` | **Local transcript phrase search + 2s lead-in (`dev`)** — Search a phrase in `ChaptersTranscriptPanel` transcript search box; verify case-insensitive cue filtering and tapping a timed result seeks to `max(0, startTime - 2000ms)`. | `S1, S2` | [ ] P / [ ] F | |
-| [ ] | `6.08` | **Android Smart Ad Skipping settings & AICore check (P3)** — On Android (`Settings -> Podcasts & Ad Skipping`), toggle `Smart Ad Skipping` & `Analyze While Charging Only`; tap `Gemini Nano (Android AICore)` to test (`available` test prompt / `downloadable` download / `unavailable` fallback). | `S1` | [ ] P / [ ] F | |
-| [ ] | `6.09` | **Background & manual episode ad analysis (P3)** — Download episode and run charging-only WorkManager sweep or manual `"Download & Analyze"` / `"Analyze for Ads"` (diagnostic dialog); confirm colored ad segment bands render on seek bar. | `S1` | [ ] P / [ ] F | |
-| [ ] | `6.10` | **Auto-skip ad & `"Skipped ad — Undo"` / `"Skip Ad"` pill (P3)** — Play across detected segments: high-confidence ads auto-skip with `"Skipped ad — Undo"` (tapping seeks back & logs false positive); medium-confidence segments show `"Skip Ad"` pill. | `S1` | [ ] P / [ ] F | |
-| [ ] | `6.11` | **Missed-ad feedback & scrub learning (P3)** — Tap `"Mark Last 45s as Ad"` or perform rapid `+30s` scrubs (2–5 taps within 12s, confirmed after 10s); confirm local Drift learning tables update and `"Reset Ad-Skip Learning Data"` clears them. | `S1` | [ ] P / [ ] F | |
+| [ ] | `6.08` | **Smart Ad Skipping settings & on-device AI check (P3 / iOS)** — In `Settings -> Podcasts & Ad Skipping`, toggle `Smart Ad Skipping` & `Analyze While Charging Only`; test `Gemini Nano (Android AICore)` on Android or `Apple Intelligence (On-Device)` on iOS 26+ (verifying graceful fallback when unavailable). | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `6.09` | **Background & manual episode ad analysis (P3 / iOS)** — Download episode and run charging-only background sweep (WorkManager / iOS `BGProcessingTask`, capped at 2 episodes/wakeup on iOS) or manual `"Download & Analyze"` / `"Analyze for Ads"`; confirm colored ad segment bands render on seek bar. | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `6.10` | **Auto-skip ad & `"Skipped ad — Undo"` / `"Skip Ad"` pill (P3 / iOS)** — Play across detected segments: high-confidence ads auto-skip with `"Skipped ad — Undo"` (tapping seeks back & logs false positive); medium-confidence segments show `"Skip Ad"` pill. | `S1, S2` | [ ] P / [ ] F | |
+| [ ] | `6.11` | **Missed-ad feedback & scrub learning (P3 / iOS)** — Tap `"Mark Last 45s as Ad"` or perform rapid `+30s` scrubs (2–5 taps within 12s, confirmed after 10s); confirm local Drift learning tables update and `"Reset Ad-Skip Learning Data"` clears them. | `S1, S2` | [ ] P / [ ] F | |
 
 ---
 
@@ -204,7 +204,7 @@
 | [ ] | `10.09` | **Active-track download eviction & delete guard** — Trigger Smart Downloads eviction or manual deletion while a downloaded track is actively playing; verify active-track eviction guard protects playback. | `S1, S2` | [ ] P / [ ] F | |
 | [ ] | `10.10` | **Cast disconnect mid-playback** — Power off or disconnect Chromecast / Nest Hub mid-stream; verify app resumes cleanly on local audio without losing queue or timestamp. | `S1, S2, S3` | [ ] P / [ ] F | |
 | [ ] | `10.11` | **Audio focus loss / incoming call interruption** — Trigger incoming call or competing media app focus loss; verify clean pause and proper resume/ducking behavior afterward. | `S1, S2` | [ ] P / [ ] F | |
-| [ ] | `10.12` | **iOS podcast ad-skipping platform guard** — Open `Settings -> Podcasts & Ad Skipping` on iPad/iOS; verify clean Android-only informational card renders with no broken toggles. | `S2` | [ ] P / [ ] F | |
+| [ ] | `10.12` | **iOS ad-skipping permission & Apple Intelligence fallback** — On iPad/iOS, deny Speech permission or run on a device without Apple Intelligence; verify ad analysis gracefully falls back to `AVAssetReader` boundaries, fingerprints, and RSS/show-notes heuristics without crashing. | `S2` | [ ] P / [ ] F | |
 
 ---
 
@@ -231,7 +231,6 @@
 | :---: | :--- | :--- | :---: | :--- |
 | `DEFERRED` | `D.01` | **Apple CarPlay** — `ios/Runner/CarPlaySceneDelegate.swift` is a scaffold only; `Info.plist` scene wiring, Siri/CarPlay voice search, and `com.apple.developer.carplay-audio` entitlement are pending. | `P7.2` | |
 | `DEFERRED` | `D.02` | **iOS Home Screen Widgets (WidgetKit)** — No WidgetKit extension or App Group target exists in `ios/` yet. | `P7.2` | |
-| `DEFERRED` | `D.03` | **iOS Podcast Ad Skipping Parity** — On-device ad detection is Android-only (`MediaCodec` + ML Kit GenAI); Apple Speech / Foundation Models evaluation is pending. | `P7.2` | |
 | `DEFERRED` | `D.04` | **App Store / Play Store Demo Mode & Store Compliance** — Reviewer Demo Mode, `ITSAppUsesNonExemptEncryption` verification, automated TestFlight/Play signing, and 12-tester 14-day closed testing are pending. | `P7.2–P7.4` | |
 | `DEFERRED` | `D.05` | **Desktop Targets (Linux / macOS / Windows)** — Collapsible left rail, keyboard shortcuts (`Space`, `J`/`L`, `Cmd/Ctrl+K`), MPRIS/SMTC/Now Playing, tray mode, and Discord Rich Presence are not implemented yet. | `P8` | |
 | `DEFERRED` | `D.06` | **Audio Polish Extras (Crossfade, EQ, Trim Silence)** — Music crossfade, multi-band EQ presets, and spoken-word silence trimming are unimplemented. | `P8` | |

@@ -1088,28 +1088,28 @@
           <tr data-id="6.08">
             <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.08"></td>
             <td class="col-id"><code>6.08</code></td>
-            <td class="col-check"><strong>Android Smart Ad Skipping settings &amp; AICore check (P3)</strong> — On Android (<code>Settings -&gt; Podcasts &amp; Ad Skipping</code>), toggle <code>Smart Ad Skipping</code> &amp; <code>Analyze While Charging Only</code>; tap <code>Gemini Nano (Android AICore)</code> to test (<code>available</code> test prompt / <code>downloadable</code> download / <code>unavailable</code> fallback).<div class="setup-inline"><span class="setup-tag">S1</span></div></td>
+            <td class="col-check"><strong>Smart Ad Skipping settings &amp; on-device AI check (P3 / iOS)</strong> — In <code>Settings -&gt; Podcasts &amp; Ad Skipping</code>, toggle <code>Smart Ad Skipping</code> &amp; <code>Analyze While Charging Only</code>; test <code>Gemini Nano (Android AICore)</code> on Android or <code>Apple Intelligence (On-Device)</code> on iOS 26+ (verifying graceful fallback when unavailable).<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
             <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
             <td class="col-notes"><div class="notes-space"></div></td>
           </tr>
           <tr data-id="6.09">
             <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.09"></td>
             <td class="col-id"><code>6.09</code></td>
-            <td class="col-check"><strong>Background &amp; manual episode ad analysis (P3)</strong> — Download episode and run charging-only WorkManager sweep or manual <code>"Download &amp; Analyze"</code> / <code>"Analyze for Ads"</code> (diagnostic dialog); confirm colored ad segment bands render on seek bar.<div class="setup-inline"><span class="setup-tag">S1</span></div></td>
+            <td class="col-check"><strong>Background &amp; manual episode ad analysis (P3 / iOS)</strong> — Download episode and run charging-only background sweep (WorkManager / iOS <code>BGProcessingTask</code>, capped at 2 episodes/wakeup on iOS) or manual <code>"Download &amp; Analyze"</code> / <code>"Analyze for Ads"</code>; confirm colored ad segment bands render on seek bar.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
             <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
             <td class="col-notes"><div class="notes-space"></div></td>
           </tr>
           <tr data-id="6.10">
             <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.10"></td>
             <td class="col-id"><code>6.10</code></td>
-            <td class="col-check"><strong>Auto-skip ad &amp; <code>"Skipped ad — Undo"</code> / <code>"Skip Ad"</code> pill (P3)</strong> — Play across detected segments: high-confidence ads auto-skip with <code>"Skipped ad — Undo"</code> (tapping seeks back &amp; logs false positive); medium-confidence segments show <code>"Skip Ad"</code> pill.<div class="setup-inline"><span class="setup-tag">S1</span></div></td>
+            <td class="col-check"><strong>Auto-skip ad &amp; <code>"Skipped ad — Undo"</code> / <code>"Skip Ad"</code> pill (P3 / iOS)</strong> — Play across detected segments: high-confidence ads auto-skip with <code>"Skipped ad — Undo"</code> (tapping seeks back &amp; logs false positive); medium-confidence segments show <code>"Skip Ad"</code> pill.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
             <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
             <td class="col-notes"><div class="notes-space"></div></td>
           </tr>
           <tr data-id="6.11">
             <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 6.11"></td>
             <td class="col-id"><code>6.11</code></td>
-            <td class="col-check"><strong>Missed-ad feedback &amp; scrub learning (P3)</strong> — Tap <code>"Mark Last 45s as Ad"</code> or perform rapid <code>+30s</code> scrubs (2–5 taps within 12s, confirmed after 10s); confirm local Drift learning tables update and <code>"Reset Ad-Skip Learning Data"</code> clears them.<div class="setup-inline"><span class="setup-tag">S1</span></div></td>
+            <td class="col-check"><strong>Missed-ad feedback &amp; scrub learning (P3 / iOS)</strong> — Tap <code>"Mark Last 45s as Ad"</code> or perform rapid <code>+30s</code> scrubs (2–5 taps within 12s, confirmed after 10s); confirm local Drift learning tables update and <code>"Reset Ad-Skip Learning Data"</code> clears them.<div class="setup-inline"><span class="setup-tag">S1</span><span class="setup-tag">S2</span></div></td>
             <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
             <td class="col-notes"><div class="notes-space"></div></td>
           </tr>
@@ -1468,7 +1468,7 @@
           <tr data-id="10.12">
             <td class="col-done"><input type="checkbox" class="chk chk-done" aria-label="Done 10.12"></td>
             <td class="col-id"><code>10.12</code></td>
-            <td class="col-check"><strong>iOS podcast ad-skipping platform guard</strong> — Open <code>Settings -&gt; Podcasts &amp; Ad Skipping</code> on iPad/iOS; verify clean Android-only informational card renders with no broken toggles.<div class="setup-inline"><span class="setup-tag">S2</span></div></td>
+            <td class="col-check"><strong>iOS ad-skipping permission &amp; Apple Intelligence fallback</strong> — On iPad/iOS, deny Speech permission or run on a device without Apple Intelligence; verify ad analysis gracefully falls back to <code>AVAssetReader</code> boundaries, fingerprints, and RSS/show-notes heuristics without crashing.<div class="setup-inline"><span class="setup-tag">S2</span></div></td>
             <td class="col-result"><div class="pf-wrap"><label class="pf-opt"><input type="checkbox" class="chk"> P</label><label class="pf-opt"><input type="checkbox" class="chk"> F</label></div></td>
             <td class="col-notes"><div class="notes-space"></div></td>
           </tr>
@@ -1576,13 +1576,6 @@
             <td class="col-status"><span class="deferred-badge">DEFERRED</span></td>
             <td class="col-id"><code>D.02</code></td>
             <td class="col-check"><strong>iOS Home Screen Widgets (WidgetKit)</strong> — No WidgetKit extension or App Group target exists in <code>ios/</code> yet.</td>
-            <td class="col-target"><code>P7.2</code></td>
-            <td class="col-notes"><div class="notes-space"></div></td>
-          </tr>
-          <tr data-id="D.03">
-            <td class="col-status"><span class="deferred-badge">DEFERRED</span></td>
-            <td class="col-id"><code>D.03</code></td>
-            <td class="col-check"><strong>iOS Podcast Ad Skipping Parity</strong> — On-device ad detection is Android-only (<code>MediaCodec</code> + ML Kit GenAI); Apple Speech / Foundation Models evaluation is pending.</td>
             <td class="col-target"><code>P7.2</code></td>
             <td class="col-notes"><div class="notes-space"></div></td>
           </tr>

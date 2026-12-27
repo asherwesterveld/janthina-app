@@ -78,6 +78,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final podcastCount = ref.watch(podcastsProvider).length;
     final isAndroid =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final isAdSkipSupported =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
     final mediaLabels = <String>[
       if (settings.showMusic) l10n.commonMusic,
       if (settings.showAudiobooks) l10n.commonBooks,
@@ -140,7 +144,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             title: l10n.settingsPodcastsAdSkipping,
             subtitle: !settings.showPodcasts
                 ? l10n.settingsHiddenInContent
-                : isAndroid
+                : isAdSkipSupported
                 ? l10n.settingsPodcastsSummaryAndroid(
                     podcastCount,
                     settings.smartAdSkipEnabled
@@ -755,13 +759,15 @@ class _PodcastsSettingsPage extends ConsumerWidget {
     final notifier = ref.read(settingsProvider.notifier);
     final isAndroid =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final isIos = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    final isAdSkipSupported = isAndroid || isIos;
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsPodcastsAdSkipping)),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 120),
         children: [
-          if (!isAndroid) ...[
+          if (!isAdSkipSupported) ...[
             _SettingsSection(l10n.settingsSmartAdSkipSection),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -775,7 +781,11 @@ class _PodcastsSettingsPage extends ConsumerWidget {
               ),
             ),
           ] else ...[
-            _SettingsSection(l10n.settingsSmartAdSkipSectionPixel),
+            _SettingsSection(
+              isIos
+                  ? l10n.settingsSmartAdSkipSectionApple
+                  : l10n.settingsSmartAdSkipSectionPixel,
+            ),
             SwitchListTile.adaptive(
               title: Text(l10n.settingsSmartAdSkipSection),
               subtitle: Text(l10n.settingsSmartAdSkipSubtitle),
@@ -801,19 +811,31 @@ class _PodcastsSettingsPage extends ConsumerWidget {
               builder: (context, snap) {
                 final status = snap.data ?? 'checking...';
                 final isError = status.startsWith('error:');
-                final label = switch (status) {
-                  'available' => l10n.settingsAiCoreAvailable,
-                  'downloadable' => l10n.settingsAiCoreDownloadable,
-                  'downloading' => l10n.settingsAiCoreDownloading,
-                  'checking...' => l10n.settingsAiCoreChecking,
-                  _ when isError => l10n.settingsAiCoreError(
-                    status.substring('error:'.length),
-                  ),
-                  _ => l10n.settingsAiCoreUnavailable,
-                };
+                final label = isIos
+                    ? switch (status) {
+                        'available' => l10n.settingsAppleAiAvailable,
+                        'downloadable' => l10n.settingsAppleAiDownloadable,
+                        'checking...' => l10n.settingsAppleAiChecking,
+                        _ when isError => status.substring('error:'.length),
+                        _ => l10n.settingsAppleAiUnavailable,
+                      }
+                    : switch (status) {
+                        'available' => l10n.settingsAiCoreAvailable,
+                        'downloadable' => l10n.settingsAiCoreDownloadable,
+                        'downloading' => l10n.settingsAiCoreDownloading,
+                        'checking...' => l10n.settingsAiCoreChecking,
+                        _ when isError => l10n.settingsAiCoreError(
+                          status.substring('error:'.length),
+                        ),
+                        _ => l10n.settingsAiCoreUnavailable,
+                      };
                 return ListTile(
                   leading: const Icon(Icons.memory_rounded),
-                  title: Text(l10n.settingsAiCoreTitle),
+                  title: Text(
+                    isIos
+                        ? l10n.settingsAppleAiTitle
+                        : l10n.settingsAiCoreTitle,
+                  ),
                   subtitle: Text(label),
                   onTap: switch (status) {
                     'available' => () async {

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:device_info_plus/device_info_plus.dart';
@@ -306,7 +307,13 @@ class _RuntimeHost {
           final feedUrl = show?.feedUrl ?? ep.albumId ?? '';
           return !disabledFeeds.contains(feedUrl);
         }).toList();
-        for (var i = 0; i < pending.length; i++) {
+        final maxSweepCount =
+            (!ignoreCharging &&
+                !kIsWeb &&
+                defaultTargetPlatform == TargetPlatform.iOS)
+            ? math.min(2, pending.length)
+            : pending.length;
+        for (var i = 0; i < maxSweepCount; i++) {
           final dl = pending[i];
           if (!ignoreCharging &&
               cfg.adSkipChargingOnly &&
@@ -316,10 +323,10 @@ class _RuntimeHost {
           }
           final ep = dl.toAudioTrack();
           await adSkipService.updateAnalysisNotification(
-            title: 'Analyzing ads (${i + 1}/${pending.length})',
+            title: 'Analyzing ads (${i + 1}/$maxSweepCount)',
             body: ep.title,
             current: i,
-            total: pending.length,
+            total: maxSweepCount,
           );
           final show = showsByTitle[ep.artist.toLowerCase()];
           Podcast20Extras? extras;

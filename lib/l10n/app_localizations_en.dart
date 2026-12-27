@@ -1567,6 +1567,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAiCoreDownloadFailed => 'AICore download failed';
 
   @override
+  String get settingsSmartAdSkipSectionApple =>
+      'Smart Podcast Ad Skipping (On-Device)';
+
+  @override
+  String get settingsAppleAiTitle => 'Apple Intelligence (On-Device)';
+
+  @override
+  String get settingsAppleAiAvailable =>
+      'Ready — tap to run a quick on-device test';
+
+  @override
+  String get settingsAppleAiDownloadable =>
+      'Preparing model — enable Apple Intelligence in iOS Settings';
+
+  @override
+  String get settingsAppleAiChecking => 'Checking Apple Intelligence...';
+
+  @override
+  String get settingsAppleAiUnavailable =>
+      'Unavailable on this device — using local audio & transcript heuristics';
+
+  @override
   String get settingsResetAdDataTitle => 'Reset learned ad data';
 
   @override

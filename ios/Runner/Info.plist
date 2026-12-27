@@ -44,6 +44,8 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Janthina uses your local network to connect to your Jellyfin server and cast to nearby speakers and TVs.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Janthina uses on-device speech recognition to detect and skip podcast ad reads when a show does not provide a transcript.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

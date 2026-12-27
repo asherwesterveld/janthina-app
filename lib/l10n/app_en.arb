@@ -2020,6 +2020,30 @@
   "@settingsAiCoreDownloadFailed": {
     "description": "AICore download failure snackbar"
   },
+  "settingsSmartAdSkipSectionApple": "Smart Podcast Ad Skipping (On-Device)",
+  "@settingsSmartAdSkipSectionApple": {
+    "description": "Smart Podcast Ad Skipping iOS section"
+  },
+  "settingsAppleAiTitle": "Apple Intelligence (On-Device)",
+  "@settingsAppleAiTitle": {
+    "description": "Apple Intelligence tile title"
+  },
+  "settingsAppleAiAvailable": "Ready — tap to run a quick on-device test",
+  "@settingsAppleAiAvailable": {
+    "description": "Apple Intelligence available status"
+  },
+  "settingsAppleAiDownloadable": "Preparing model — enable Apple Intelligence in iOS Settings",
+  "@settingsAppleAiDownloadable": {
+    "description": "Apple Intelligence downloading status"
+  },
+  "settingsAppleAiChecking": "Checking Apple Intelligence...",
+  "@settingsAppleAiChecking": {
+    "description": "Apple Intelligence checking status"
+  },
+  "settingsAppleAiUnavailable": "Unavailable on this device — using local audio & transcript heuristics",
+  "@settingsAppleAiUnavailable": {
+    "description": "Apple Intelligence unavailable status"
+  },
   "settingsResetAdDataTitle": "Reset learned ad data",
   "@settingsResetAdDataTitle": {
     "description": "Reset ad data title"
