@@ -34,6 +34,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       PackageInfo.fromPlatform();
 
   Future<void> _syncNow() async {
+    if (ref.read(settingsProvider).offlineMode) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10nOf(context).offlineModeActionBlocked)),
+      );
+      return;
+    }
     setState(() => _syncing = true);
     try {
       final db = ref.read(libraryDbProvider);

@@ -1828,9 +1828,13 @@
   "@settingsOfflineModeTitle": {
     "description": "Offline Mode title"
   },
-  "settingsOfflineModeSubtitle": "Prioritize downloaded media and reduce network calls",
+  "settingsOfflineModeSubtitle": "Downloaded media only — disable network requests",
   "@settingsOfflineModeSubtitle": {
     "description": "Offline Mode subtitle"
+  },
+  "offlineModeActionBlocked": "Turn off Offline Mode to perform this action.",
+  "@offlineModeActionBlocked": {
+    "description": "Toast or snackbar shown when a manual network action is blocked in Offline Mode"
   },
   "settingsSmartDownloadsTitle": "Smart Downloads",
   "@settingsSmartDownloadsTitle": {

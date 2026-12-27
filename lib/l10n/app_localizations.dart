@@ -2533,8 +2533,14 @@ abstract class AppLocalizations {
   /// Offline Mode subtitle
   ///
   /// In en, this message translates to:
-  /// **'Prioritize downloaded media and reduce network calls'**
+  /// **'Downloaded media only — disable network requests'**
   String get settingsOfflineModeSubtitle;
+
+  /// Toast or snackbar shown when a manual network action is blocked in Offline Mode
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off Offline Mode to perform this action.'**
+  String get offlineModeActionBlocked;
 
   /// Smart Downloads toggle title
   ///

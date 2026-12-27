@@ -183,6 +183,10 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
 
   Future<void> _showAddRssDialog() async {
     final l10n = l10nOf(context);
+    if (ref.read(settingsProvider).offlineMode) {
+      showAppToast(context, ref, l10n.offlineModeActionBlocked);
+      return;
+    }
     final url = await showDialog<String>(
       context: context,
       builder: (_) => SimpleInputDialog(

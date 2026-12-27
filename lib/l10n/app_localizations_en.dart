@@ -1396,7 +1396,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsOfflineModeSubtitle =>
-      'Prioritize downloaded media and reduce network calls';
+      'Downloaded media only — disable network requests';
+
+  @override
+  String get offlineModeActionBlocked =>
+      'Turn off Offline Mode to perform this action.';
 
   @override
   String get settingsSmartDownloadsTitle => 'Smart Downloads';

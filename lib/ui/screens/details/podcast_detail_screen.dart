@@ -60,6 +60,13 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
       AppLogger.instance.log('Load cached episodes failed: $e', level: 'D');
     }
 
+    if (ref.read(settingsProvider).offlineMode) {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+      return;
+    }
+
     try {
       final result = await svc.refreshFeedIntoDb(widget.show.feedUrl, db);
       if (!mounted) return;
