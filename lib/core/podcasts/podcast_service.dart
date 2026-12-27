@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 
@@ -56,6 +57,7 @@ class PodcastFeedResult {
     this.episodes = const [],
     this.extras = const {},
     this.notModified = false,
+    this.totalItemCount = 0,
     this.etag,
     this.lastModified,
   });
@@ -64,8 +66,14 @@ class PodcastFeedResult {
   final List<AudioTrack> episodes;
   final Map<String, Podcast20Extras> extras;
   final bool notModified;
+  final int totalItemCount;
   final String? etag;
   final String? lastModified;
+
+  /// True when the feed contained items/entries, yet none had a usable audio
+  /// enclosure — signalling a likely broken feed update rather than an empty
+  /// podcast.
+  bool get allItemsRejected => totalItemCount > 0 && episodes.isEmpty;
 }
 
 class PodcastService {
@@ -82,6 +90,7 @@ class PodcastService {
 
   final Dio _dio;
   final Map<String, Podcast20Extras> _extrasByEpisodeId = {};
+  final Map<String, Future<PodcastFeedResult?>> _inFlightRefreshes = {};
 
   Podcast20Extras? extrasForEpisode(String episodeId) =>
       _extrasByEpisodeId[episodeId];
@@ -212,12 +221,31 @@ class PodcastService {
       show: parsed.show,
       episodes: parsed.episodes,
       extras: parsed.extras,
+      totalItemCount: parsed.totalItemCount,
       etag: resEtag,
       lastModified: resLastMod,
     );
   }
 
   Future<PodcastFeedResult?> refreshFeedIntoDb(
+    String feedUrl,
+    LibraryDb db,
+  ) async {
+    final key = feedUrl.trim();
+    final existing = _inFlightRefreshes[key];
+    if (existing != null) return existing;
+    final future = _refreshFeedIntoDbImpl(key, db);
+    _inFlightRefreshes[key] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlightRefreshes[key], future)) {
+        unawaited(_inFlightRefreshes.remove(key));
+      }
+    }
+  }
+
+  Future<PodcastFeedResult?> _refreshFeedIntoDbImpl(
     String feedUrl,
     LibraryDb db,
   ) async {
@@ -228,6 +256,14 @@ class PodcastService {
       ifModifiedSince: cache.lastModified,
     );
     if (result.notModified) return result;
+    if (result.allItemsRejected) {
+      AppLogger.instance.log(
+        'Podcast feed returned ${result.totalItemCount} item(s) with no usable '
+        'enclosures (${AppLogger.sanitizeUrlForLog(feedUrl)}); keeping cached episodes',
+        level: 'W',
+      );
+      return result;
+    }
     final subscribed = await db.hasPodcast(feedUrl);
     if (subscribed) {
       if (result.show != null) {
@@ -241,6 +277,44 @@ class PodcastService {
       );
     }
     return result;
+  }
+
+  /// Refreshes multiple feeds with bounded concurrency (default 4) while
+  /// sharing in-flight requests per feed URL and logging redacted errors.
+  Future<void> refreshFeedsBounded(
+    List<String> feedUrls,
+    LibraryDb db, {
+    int maxConcurrency = 4,
+  }) async {
+    if (feedUrls.isEmpty) return;
+    final unique = feedUrls
+        .map((u) => u.trim())
+        .where((u) => u.isNotEmpty)
+        .toSet()
+        .toList();
+    if (unique.isEmpty) return;
+    final limit = maxConcurrency < 1
+        ? 1
+        : (maxConcurrency > unique.length ? unique.length : maxConcurrency);
+    var nextIdx = 0;
+
+    Future<void> worker() async {
+      while (true) {
+        if (nextIdx >= unique.length) return;
+        final url = unique[nextIdx++];
+        try {
+          await refreshFeedIntoDb(url, db);
+        } catch (e) {
+          AppLogger.instance.log(
+            'Podcast inbox refresh failed (${AppLogger.sanitizeUrlForLog(url)}): '
+            '${AppLogger.summarizeErrorForLog(e)}',
+            level: 'W',
+          );
+        }
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < limit; i++) worker()]);
   }
 
   static PodcastFeedResult _parseFeedXml(String rawXml, String feedUrl) {
@@ -297,7 +371,9 @@ class PodcastService {
 
     final episodes = <AudioTrack>[];
     final extras = <String, Podcast20Extras>{};
+    var totalItemCount = 0;
     for (final item in channel.findElements('item')) {
+      totalItemCount++;
       final enclosure = item.findElements('enclosure').firstOrNull;
       final audioUrl = enclosure?.getAttribute('url');
       if (audioUrl == null || audioUrl.isEmpty) continue;
@@ -378,7 +454,12 @@ class PodcastService {
       );
     }
 
-    return PodcastFeedResult(show: show, episodes: episodes, extras: extras);
+    return PodcastFeedResult(
+      show: show,
+      episodes: episodes,
+      extras: extras,
+      totalItemCount: totalItemCount,
+    );
   }
 
   static PodcastFeedResult _parseAtomFeed(XmlElement feed, String feedUrl) {
@@ -422,9 +503,11 @@ class PodcastService {
 
     final episodes = <AudioTrack>[];
     final extras = <String, Podcast20Extras>{};
+    var totalEntryCount = 0;
     for (final entry in feed.childElements.where(
       (el) => el.name.local == 'entry',
     )) {
+      totalEntryCount++;
       String? audioUrl;
       String? epArt = showArt;
       for (final el in entry.childElements) {
@@ -485,7 +568,12 @@ class PodcastService {
       );
     }
 
-    return PodcastFeedResult(show: show, episodes: episodes, extras: extras);
+    return PodcastFeedResult(
+      show: show,
+      episodes: episodes,
+      extras: extras,
+      totalItemCount: totalEntryCount,
+    );
   }
 
   static String? _textOf(
@@ -665,7 +753,8 @@ class PodcastService {
         }
       } catch (e) {
         AppLogger.instance.log(
-          'Podcast fetchChapters failed ($url): $e',
+          'Podcast fetchChapters failed (${AppLogger.sanitizeUrlForLog(url)}): '
+          '${AppLogger.summarizeErrorForLog(e)}',
           level: 'D',
         );
       }
@@ -768,7 +857,8 @@ class PodcastService {
           .toList();
     } catch (e) {
       AppLogger.instance.log(
-        'Podcast fetchTranscript failed ($url): $e',
+        'Podcast fetchTranscript failed (${AppLogger.sanitizeUrlForLog(url)}): '
+        '${AppLogger.summarizeErrorForLog(e)}',
         level: 'D',
       );
       return const [];

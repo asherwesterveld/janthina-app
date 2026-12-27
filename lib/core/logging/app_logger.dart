@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -190,7 +191,37 @@ class AppLogger {
       RegExp(r'(Authorization\s*[:=]\s*)[^\r\n]+', caseSensitive: false),
       (m) => '${m[1]}[REDACTED]',
     );
+    out = out.replaceAllMapped(
+      RegExp(
+        r'([?&](?:sig|signature|token|key|auth|access_token)=)[^&\s]+',
+        caseSensitive: false,
+      ),
+      (m) => '${m[1]}[REDACTED]',
+    );
     return out;
+  }
+
+  /// Strips scheme userinfo, path segments, and query parameters so private
+  /// podcast feed URLs never leak subscriber tokens into support logs.
+  static String sanitizeUrlForLog(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || uri.host.isEmpty) return '<invalid-url>';
+    return uri.host;
+  }
+
+  /// Summarizes an error for support logs without embedding raw request URLs
+  /// or query strings.
+  static String summarizeErrorForLog(Object error) {
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      return status != null
+          ? 'DioException(${error.type.name}, status=$status)'
+          : 'DioException(${error.type.name})';
+    }
+    if (error is FormatException) {
+      return 'FormatException';
+    }
+    return error.runtimeType.toString();
   }
 
   void log(String message, {String? level}) {

@@ -932,7 +932,9 @@ class PodcastsNotifier extends Notifier<List<PodcastShow>> {
             })
             .catchError((Object e) {
               AppLogger.instance.log(
-                'Podcast initial feed refresh failed (${show.feedUrl}): $e',
+                'Podcast initial feed refresh failed '
+                '(${AppLogger.sanitizeUrlForLog(show.feedUrl)}): '
+                '${AppLogger.summarizeErrorForLog(e)}',
                 level: 'W',
               );
               return null;
@@ -1143,16 +1145,9 @@ final podcastInboxRefreshProvider = FutureProvider<void>((ref) async {
       .where((s) => showSettings[s.feedUrl]?.autoAddToInbox ?? true)
       .toList();
   if (enabledShows.isEmpty) return;
-  await Future.wait(
-    enabledShows.map(
-      (s) => svc.refreshFeedIntoDb(s.feedUrl, db).catchError((Object e) {
-        AppLogger.instance.log(
-          'Podcast inbox refresh failed (${s.feedUrl}): $e',
-          level: 'D',
-        );
-        return null;
-      }),
-    ),
+  await svc.refreshFeedsBounded(
+    enabledShows.map((s) => s.feedUrl).toList(),
+    db,
   );
 });
 
