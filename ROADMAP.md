@@ -170,7 +170,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 
 ---
 
-## P5 — iOS Builds & Platform Parity
+## P5 — iOS Builds & Platform Parity (Core Complete — Remaining Items Rolled Into P7)
 *Bring Janthina to iOS/iPadOS with full daily-driver parity alongside Android.*
 
 - [x] **Bundle ID & full rename** to `app.janthina.player` (Android + iOS)
@@ -179,21 +179,20 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [x] **AirPlay picker foundation** (`AVRoutePickerView` via method channel from `showCastPickerSheet`)
 - [x] **iPadOS / iOS adaptive polish (Wave 1)**: two-pane landscape album detail, square uncropped landscape player art, edge-to-edge portrait art, consistent nav rail (no active pill), debounced podcast sync on pause/refresh
 - [x] **Optional iOS Liquid Glass aesthetic** (toggle in Settings — floating rounded nav capsule, nav rail, mini-player, and frosted pills)
-- [~] **Native Google Cast iOS SDK bridge** (`GoogleCastDynamic` Swift Package + `CastBridge.swift`) alongside AirPlay for Chromecast / Nest Hub discovery — implemented, pending iPad verification
-- [~] **Live iOS verification**: audio playback, Google Cast, lock screen / Control Center controls, Bluetooth route changes, and background resume (*LaunchScreen branding & icon completed*)
-- [ ] **iOS Home Screen Widgets** (WidgetKit in SwiftUI) — *deferred until paid Apple Developer account (Sideloadly free signing doesn't support App Groups + extension App IDs)*
+- [x] **Native Google Cast iOS SDK bridge** (`GoogleCastDynamic` Swift Package + `CastBridge.swift`) alongside AirPlay for Chromecast / Nest Hub discovery *(live iPad verification tracked in P7.1)*
 - [x] **iOS Background Refresh** (`BGTaskScheduler` wired on both Swift & Dart sides) for podcast feeds & smart downloads
-- [ ] **iOS Podcast Ad Skipping parity** (evaluate Apple `Speech` framework + Foundation Models vs. heuristic/transcript-only fallback)
-- [ ] TestFlight / App Store build signing & distribution
+
+*Rolled into P7: live iOS/iPadOS verification → P7.1; iOS Home Screen Widgets (WidgetKit) & iOS Podcast Ad Skipping parity → P7.2; TestFlight / App Store signing & distribution → P7.2–P7.4.*
 
 ---
 
-## P6 — Android Auto & CarPlay
+## P6 — Android Auto & CarPlay (Android Auto Done — CarPlay Rolled Into P7.2)
 *Dedicated car browsing, voice playback, and safe driver controls.*
 
 - [x] **Android Auto** `MediaBrowserService` browse tree (For You, Mixes, Playlists, Podcasts Inbox, Audiobooks, Downloads) + `automotive_app_desc.xml`
-- [~] **Apple CarPlay** `CPTemplateApplicationSceneDelegate` scaffold added (`CarPlaySceneDelegate.swift`, pending paid Apple Developer CarPlay entitlement to wire `Info.plist`)
-- [~] Voice search & resume playback integration (*Android Auto `playFromMediaId`/`playFromSearch` implemented; Siri/CarPlay pending*)
+- [x] **Android Auto voice search & resume playback** (`playFromMediaId` / `playFromSearch` implemented)
+
+*Rolled into P7.2: Apple CarPlay `Info.plist` scene wiring, `CarPlaySceneDelegate.swift` completion, and Siri/CarPlay voice search.*
 
 ---
 
@@ -208,8 +207,9 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 ---
 
 ## P7 — Public Release
-*Serious code review, settings lock-in, first-run experience, and documentation.*
+*Serious code review, full QA pass, developer accounts & store compliance, closed testing, and public launch.*
 
+### P7.0 — Pre-Release Hardening, Docs & `dev` Polish (Done)
 - [x] **First-run welcome hero** (`janthina_snail.gif` branded login screen with server discovery & Quick Connect)
 - [x] **Documentation & release prep**: `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue/PR templates, aligned `README.md` across all 3 repos, `janthina.app` landing page (`janthina_snail.gif` hero), `plugin-manifest.json`, and store listings (Google Play, F-Droid, App Store, Fastlane metadata, & privacy policy) added
 - [x] **Competitive polish vs. Jellybox / Finamp / Manet / Mornye**:
@@ -227,6 +227,38 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
   - [x] Plugin hygiene (Wave 4): `IHttpClientFactory` optional injection in `AudioMuseClient`, `ExcludeAssets="runtime"` already set on Jellyfin packages
   - [x] Third-party lookup privacy toggles (`enableExternalLyrics`, `enableExternalDiscovery`, Strict Self-Hosted Mode) & Content/Libraries media toggles (`showMusic`, `showAudiobooks`, `showPodcasts`)
   - [x] Localization (`ARB`/`gen_l10n`), `foss` flavor without proprietary Cast SDK, WorkManager battery/unmetered constraints
+- [x] **Review Round 1 hardening (`dev`)**: offline mutation `429`/`408`/`401` retry & `Retry-After` handling, release APK cert fingerprint verification, podcast log URL redaction & bounded refresh concurrency, bounded Speed Dial prewarm cache, and `just contract` gate
+- [x] **Listening & discovery features (`dev`)**: undo accidental seek (`"Back to MM:SS"`), named bookmarks, speed-adjusted remaining time, sleep timer `+15m` extend, podcast transcript local search, `Familiar / Balanced / Explore` radio bias + session signals + Rediscovery mix, and Listening Statistics screen
+- [x] **Dev testing channels**: side-by-side `Janthina Dev` debug APK (`app.janthina.player.debug`) & rolling `dev-latest` Jellyfin plugin channel with auto-published `plugin-manifest-dev.json`
+
+### P7.1 — Master Feature Testing & Bug-Squash
+- [ ] Create & maintain printable end-to-end QA testing checklist covering all features, setups, and edge cases
+- [ ] Complete full feature testing pass across Android (`Janthina Dev`), iPad/iOS, Jellyfin plugin (`dev` channel), Cast Web Receiver, Android Auto, and offline/edge cases
+- [ ] Live iOS/iPadOS verification: Google Cast (`GoogleCastDynamic` / `CastBridge.swift`), AirPlay, lock screen / Control Center controls, Bluetooth route changes, and background resume *(rolled up from P5)*
+- [ ] Fix all issues found during personal testing pass
+- [ ] Merge `dev` → `main` on `janthina-app` & `janthina-plugin`, cut matching release (`v0.3.0`), and sync stable `plugin-manifest.json` on `janthina.app`
+
+### P7.2 — Developer Accounts, iOS Platform Parity & Store Compliance
+- [ ] Set up paid Apple Developer account & Google Play Developer account
+- [ ] Submit Apple CarPlay Audio entitlement request (`com.apple.developer.carplay-audio`) on Day 1
+- [ ] Complete **Apple CarPlay** (`Info.plist` scene wiring, `CarPlaySceneDelegate.swift`, Siri/voice search & resume) *(rolled up from P6)*
+- [ ] Build **iOS Home Screen Widgets** (WidgetKit in SwiftUI + App Groups) *(rolled up from P5)*
+- [ ] Evaluate **iOS Podcast Ad Skipping parity** (Apple `Speech` framework / Foundation Models vs. transcript/heuristic fallback) *(rolled up from P5)*
+- [ ] App Review readiness: add/verify **Demo Mode** (or read-only demo Jellyfin account + review notes) so Apple/Google reviewers can test without a Jellyfin server
+- [ ] Verify iOS `Info.plist` export compliance (`ITSAppUsesNonExemptEncryption = false`)
+- [ ] Configure automated CI release signing & uploads (App Store Connect API key → TestFlight; Google Play service account → Closed Testing)
+- [ ] Publish live Privacy Policy & Support URLs on `janthina.app`, complete App Privacy / Play Data Safety forms, capture required store screenshots (iPhone 6.9"/6.7", iPad 13", Android phone + tablet) & Play 1024×500 feature graphic, and document Play App Signing vs. GitHub APK signing key difference
+
+### P7.3 — Closed Testing (TestFlight & Google Play)
+- [ ] Launch **Google Play Closed Testing** early with **12+ Android testers opted in continuously for 14 days** (target 14–15+ for buffer)
+- [ ] Distribute **iOS TestFlight** builds to friends & volunteer testers
+- [ ] Share tester onboarding guide (in-app diagnostic log export + GitHub Issue template)
+- [ ] Triage and fix issues reported by closed-testing volunteers
+
+### P7.4 — Public Release & Store Listings
+- [ ] Apply for Google Play Production access after 14-day closed testing window completes
+- [ ] Submit final **Apple App Store** & **Google Play Store** production listings
+- [ ] Cut matching `v1.0.0` releases across `janthina-app`, `janthina-plugin`, and `janthina-website` (plus F-Droid / FOSS release)
 
 ---
 
