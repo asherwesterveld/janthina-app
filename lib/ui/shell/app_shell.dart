@@ -260,6 +260,13 @@ class _AppShellState extends ConsumerState<AppShell>
       }
     });
 
+    ref.listen<int>(openLoginRequestProvider, (prev, next) {
+      if (prev != null && next != prev && mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        setState(() => _skippedLogin = false);
+      }
+    });
+
     ref.listen<bool>(settingsProvider.select((s) => s.offlineMode), (
       prev,
       next,

@@ -229,13 +229,31 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final offlineMode = ref.watch(
       settingsProvider.select((s) => s.offlineMode),
     );
-    final showMusic = ref.watch(settingsProvider.select((s) => s.showMusic));
-    final showAudiobooks = ref.watch(
-      settingsProvider.select((s) => s.showAudiobooks),
-    );
-    final showPodcasts = ref.watch(
-      settingsProvider.select((s) => s.showPodcasts),
-    );
+    final visibility = ref.watch(effectiveMediaVisibilityProvider);
+    final isConnected = visibility.isConnected;
+    final showMusic = visibility.showMusic;
+    final showAudiobooks = visibility.showAudiobooks;
+    final showPodcasts = visibility.showPodcasts;
+
+    final scopeChips = <(_LibraryScope, String)>[
+      (_LibraryScope.all, l10n.commonAll),
+      (_LibraryScope.downloads, l10n.libraryScopeDownloads),
+      if (isConnected && showMusic)
+        (_LibraryScope.favorites, l10n.libraryScopeFavorites),
+      if (showAudiobooks || showPodcasts)
+        (_LibraryScope.bookmarks, l10n.libraryScopeBookmarks),
+      if (isConnected && (showMusic || showAudiobooks))
+        (_LibraryScope.requests, l10n.libraryScopeRequests),
+      if (isConnected && showMusic)
+        (_LibraryScope.dislikes, l10n.playerDislikesLabel),
+    ];
+    if (!scopeChips.any((e) => e.$1 == _scope)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !scopeChips.any((e) => e.$1 == _scope)) {
+          setState(() => _scope = _LibraryScope.all);
+        }
+      });
+    }
 
     final categories = _categoriesForScope(
       _scope,
@@ -284,29 +302,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         scrollDirection: Axis.horizontal,
                         child: Row(
                           children: [
-                            for (final entry in [
-                              (_LibraryScope.all, l10n.commonAll),
-                              (
-                                _LibraryScope.downloads,
-                                l10n.libraryScopeDownloads,
-                              ),
-                              (
-                                _LibraryScope.favorites,
-                                l10n.libraryScopeFavorites,
-                              ),
-                              (
-                                _LibraryScope.bookmarks,
-                                l10n.libraryScopeBookmarks,
-                              ),
-                              (
-                                _LibraryScope.requests,
-                                l10n.libraryScopeRequests,
-                              ),
-                              (
-                                _LibraryScope.dislikes,
-                                l10n.playerDislikesLabel,
-                              ),
-                            ])
+                            for (final entry in scopeChips)
                               _buildScopePill(
                                 context,
                                 scope: entry.$1,

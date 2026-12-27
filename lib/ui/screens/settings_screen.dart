@@ -1273,6 +1273,8 @@ class _ContentSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
     final settings = ref.watch(settingsProvider);
+    final isConnected = ref.watch(authProvider) != null;
+    final scheme = Theme.of(context).colorScheme;
     final enabledCount =
         (settings.showMusic ? 1 : 0) +
         (settings.showAudiobooks ? 1 : 0) +
@@ -1283,6 +1285,43 @@ class _ContentSettingsPage extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 120),
         children: [
+          if (!isConnected)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Card(
+                margin: EdgeInsets.zero,
+                color: scheme.surfaceContainerHigh,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Icon(Icons.dns_rounded, color: scheme.primary),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          l10n.homeWelcomeBody,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        style: FilledButton.styleFrom(
+                          shape: const StadiumBorder(),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () {
+                          ref.read(openLoginRequestProvider.notifier).request();
+                        },
+                        child: Text(l10n.loginConnect),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           _SettingsSection(l10n.settingsVisibleMediaTypes),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -1292,40 +1331,46 @@ class _ContentSettingsPage extends ConsumerWidget {
             secondary: const Icon(Icons.music_note_rounded),
             title: Text(l10n.commonMusic),
             subtitle: Text(l10n.settingsMusicSubtitle),
-            value: settings.showMusic,
-            onChanged: (v) => _toggle(
-              context,
-              ref,
-              nextValue: v,
-              enabledCount: enabledCount,
-              updater: (s) => s.copyWith(showMusic: v),
-            ),
+            value: isConnected && settings.showMusic,
+            onChanged: isConnected
+                ? (v) => _toggle(
+                    context,
+                    ref,
+                    nextValue: v,
+                    enabledCount: enabledCount,
+                    updater: (s) => s.copyWith(showMusic: v),
+                  )
+                : null,
           ),
           SwitchListTile(
             secondary: const Icon(Icons.menu_book_rounded),
             title: Text(l10n.commonAudiobooks),
             subtitle: Text(l10n.settingsAudiobooksSubtitle),
-            value: settings.showAudiobooks,
-            onChanged: (v) => _toggle(
-              context,
-              ref,
-              nextValue: v,
-              enabledCount: enabledCount,
-              updater: (s) => s.copyWith(showAudiobooks: v),
-            ),
+            value: isConnected && settings.showAudiobooks,
+            onChanged: isConnected
+                ? (v) => _toggle(
+                    context,
+                    ref,
+                    nextValue: v,
+                    enabledCount: enabledCount,
+                    updater: (s) => s.copyWith(showAudiobooks: v),
+                  )
+                : null,
           ),
           SwitchListTile(
             secondary: const Icon(Icons.podcasts_rounded),
             title: Text(l10n.commonPodcasts),
             subtitle: Text(l10n.settingsPodcastsSubtitle),
-            value: settings.showPodcasts,
-            onChanged: (v) => _toggle(
-              context,
-              ref,
-              nextValue: v,
-              enabledCount: enabledCount,
-              updater: (s) => s.copyWith(showPodcasts: v),
-            ),
+            value: !isConnected || settings.showPodcasts,
+            onChanged: isConnected
+                ? (v) => _toggle(
+                    context,
+                    ref,
+                    nextValue: v,
+                    enabledCount: enabledCount,
+                    updater: (s) => s.copyWith(showPodcasts: v),
+                  )
+                : null,
           ),
         ],
       ),

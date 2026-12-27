@@ -1066,6 +1066,83 @@ final audiobooksProvider = StreamProvider<List<AlbumItem>>((ref) {
   return repo.watchAudiobooks();
 });
 
+typedef EffectiveMediaVisibility = ({
+  bool isConnected,
+  bool hasMusic,
+  bool hasAudiobooks,
+  bool showMusic,
+  bool showAudiobooks,
+  bool showPodcasts,
+});
+
+/// Effective media-type visibility combining connection state, synced settings,
+/// and whether music/audiobooks actually exist in the local library mirror.
+final effectiveMediaVisibilityProvider = Provider<EffectiveMediaVisibility>((
+  ref,
+) {
+  final isConnected = ref.watch(authProvider) != null;
+  if (!isConnected) {
+    return (
+      isConnected: false,
+      hasMusic: false,
+      hasAudiobooks: false,
+      showMusic: false,
+      showAudiobooks: false,
+      showPodcasts: true,
+    );
+  }
+  final settings = ref.watch(settingsProvider);
+  final hasSongs = ref.watch(
+    songsProvider.select((s) => (s.value ?? const []).isNotEmpty),
+  );
+  final hasAlbums = ref.watch(
+    albumsProvider.select((s) => (s.value ?? const []).isNotEmpty),
+  );
+  final hasPlaylists = ref.watch(
+    playlistsProvider.select((s) => (s.value ?? const []).isNotEmpty),
+  );
+  final hasHomeMusic = ref.watch(
+    homeFeedProvider.select(
+      (s) =>
+          (s.value?.quickPicks.isNotEmpty ?? false) ||
+          (s.value?.latestAlbums.isNotEmpty ?? false),
+    ),
+  );
+  final hasBooks = ref.watch(
+    audiobooksProvider.select((s) => (s.value ?? const []).isNotEmpty),
+  );
+  final hasHomeAudiobooks = ref.watch(
+    homeFeedProvider.select((s) => s.value?.audiobooks.isNotEmpty ?? false),
+  );
+  final hasMusic = hasSongs || hasAlbums || hasPlaylists || hasHomeMusic;
+  final hasAudiobooks = hasBooks || hasHomeAudiobooks;
+
+  final showMusic = settings.showMusic && hasMusic;
+  final showAudiobooks = settings.showAudiobooks && hasAudiobooks;
+  final showPodcasts = settings.showPodcasts || (!showMusic && !showAudiobooks);
+
+  return (
+    isConnected: true,
+    hasMusic: hasMusic,
+    hasAudiobooks: hasAudiobooks,
+    showMusic: showMusic,
+    showAudiobooks: showAudiobooks,
+    showPodcasts: showPodcasts,
+  );
+});
+
+class OpenLoginRequestNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void request() => state++;
+}
+
+final openLoginRequestProvider =
+    NotifierProvider<OpenLoginRequestNotifier, int>(
+      OpenLoginRequestNotifier.new,
+    );
+
 class FavoritesNotifier extends Notifier<List<AudioTrack>> {
   final Map<String, ({AudioTrack track, DateTime at})> _pendingAdds = {};
   final Map<String, DateTime> _pendingRemoves = {};

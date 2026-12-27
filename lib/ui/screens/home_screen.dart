@@ -65,11 +65,13 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   _HomeFilter _filter = _HomeFilter.all;
   String? _activeMood;
+  bool _welcomeDismissed = false;
   final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    _welcomeDismissed = ref.read(appStorageProvider).loadWelcomeBannerDismissed();
     widget.resetTickListenable?.addListener(_onHomeReset);
   }
 
@@ -176,13 +178,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final liquidGlass = ref.watch(
       settingsProvider.select((s) => s.liquidGlassUi),
     );
-    final showMusic = ref.watch(settingsProvider.select((s) => s.showMusic));
-    final showAudiobooks = ref.watch(
-      settingsProvider.select((s) => s.showAudiobooks),
-    );
-    final showPodcasts = ref.watch(
-      settingsProvider.select((s) => s.showPodcasts),
-    );
+    final visibility = ref.watch(effectiveMediaVisibilityProvider);
+    final showMusic = visibility.showMusic;
+    final showAudiobooks = visibility.showAudiobooks;
+    final showPodcasts = visibility.showPodcasts;
     final activeFilter = _effectiveFilter(
       showMusic: showMusic,
       showAudiobooks: showAudiobooks,
@@ -584,13 +583,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final podcasts = ref.watch(podcastsProvider);
     final inboxEpisodes =
         ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[];
-    final showMusic = ref.watch(settingsProvider.select((s) => s.showMusic));
-    final showAudiobooks = ref.watch(
-      settingsProvider.select((s) => s.showAudiobooks),
-    );
-    final showPodcasts = ref.watch(
-      settingsProvider.select((s) => s.showPodcasts),
-    );
+    final visibility = ref.watch(effectiveMediaVisibilityProvider);
+    final showMusic = visibility.showMusic;
+    final showAudiobooks = visibility.showAudiobooks;
+    final showPodcasts = visibility.showPodcasts;
     final activeFilter = _effectiveFilter(
       showMusic: showMusic,
       showAudiobooks: showAudiobooks,
@@ -750,7 +746,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return SliverList(
       delegate: SliverChildListDelegate([
-        if (session == null && podcasts.isEmpty) _buildEmptyBanner(context),
+        if (session == null && podcasts.isEmpty && !_welcomeDismissed)
+          _buildEmptyBanner(context),
         _continueListening(),
         if (showMusic)
           _ForYouGridSection(quickPicks: data.quickPicks, showHeading: true),
@@ -1293,12 +1290,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                l10n.homeWelcomeTitle,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.homeWelcomeTitle,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.commonClose,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () {
+                      setState(() => _welcomeDismissed = true);
+                      unawaited(
+                        ref
+                            .read(appStorageProvider)
+                            .saveWelcomeBannerDismissed(true),
+                      );
+                    },
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               Text(

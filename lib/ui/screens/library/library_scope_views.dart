@@ -89,6 +89,12 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
   }
 
   void _showNewMenu() {
+    final visibility = ref.read(effectiveMediaVisibilityProvider);
+    final canCreatePlaylist = visibility.isConnected && visibility.showMusic;
+    if (!canCreatePlaylist) {
+      unawaited(_showAddRssDialog());
+      return;
+    }
     unawaited(
       showModalBottomSheet<void>(
         context: context,

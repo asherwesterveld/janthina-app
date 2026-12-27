@@ -88,9 +88,18 @@ class AppStorage {
       scope.key('recent_search_selections_v1');
   String get _pinnedItemsKey => scope.key('pinned_items_v1');
   String get _lastPlaybackStateKey => scope.key('last_playback_state_v1');
+  String get _welcomeBannerDismissedKey =>
+      scope.key('welcome_banner_dismissed_v1');
   String _continueKey(MediaKind kind) => scope.key('continue_${kind.name}_v1');
   final _continueRevision = ValueNotifier(0);
   Listenable get continueChanges => _continueRevision;
+
+  bool loadWelcomeBannerDismissed() =>
+      _prefs.getBool(_welcomeBannerDismissedKey) ?? false;
+
+  Future<void> saveWelcomeBannerDismissed(bool dismissed) async {
+    await _prefs.setBool(_welcomeBannerDismissedKey, dismissed);
+  }
 
   List<PinnedItem> loadPinnedItems() {
     final raw = _prefs.getStringList(_pinnedItemsKey) ?? const [];

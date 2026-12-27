@@ -191,6 +191,23 @@ void showAccountSheet(
                                   ? l10n.accountConnected
                                   : l10n.accountLocalPodcastsOnly),
                       ),
+                      trailing: session == null
+                          ? FilledButton.tonal(
+                              style: FilledButton.styleFrom(
+                                shape: const StadiumBorder(),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                onOpenLogin();
+                              },
+                              child: Text(l10n.loginConnect),
+                            )
+                          : null,
                     ),
                     const Divider(height: 12),
                     SwitchListTile(
@@ -254,8 +271,8 @@ void showAccountSheet(
                         );
                       },
                     ),
-                    const Divider(height: 12),
-                    if (session != null)
+                    if (session != null) ...[
+                      const Divider(height: 12),
                       ListTile(
                         leading: const Icon(Icons.logout_rounded),
                         title: Text(l10n.accountSignOut),
@@ -263,16 +280,8 @@ void showAccountSheet(
                           Navigator.pop(ctx);
                           unawaited(ref.read(authProvider.notifier).logout());
                         },
-                      )
-                    else
-                      ListTile(
-                        leading: const Icon(Icons.dns_rounded),
-                        title: Text(l10n.accountConnectServer),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          onOpenLogin();
-                        },
                       ),
+                    ],
                   ],
                 ),
               ),

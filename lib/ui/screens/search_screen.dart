@@ -228,7 +228,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     if (offlineMode) return;
 
     var jfDone = !jf.isAuthenticated;
-    var podDone = false;
+    final visibility = ref.read(effectiveMediaVisibilityProvider);
+    var podDone = !visibility.showPodcasts;
 
     if (jf.isAuthenticated) {
       unawaited(
@@ -265,43 +266,51 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       );
     }
 
-    unawaited(
-      podcastSvc
-          .searchPodcasts(query)
-          .then((podRes) {
-            if (!mounted || gen != _searchGen) return;
-            podDone = true;
-            setState(() {
-              _results = SearchResults(
-                songs: _results.songs,
-                albums: _results.albums,
-                artists: _results.artists,
-                audiobooks: _results.audiobooks,
-                podcasts: podRes,
+    if (visibility.showPodcasts) {
+      unawaited(
+        podcastSvc
+            .searchPodcasts(query)
+            .then((podRes) {
+              if (!mounted || gen != _searchGen) return;
+              podDone = true;
+              setState(() {
+                _results = SearchResults(
+                  songs: _results.songs,
+                  albums: _results.albums,
+                  artists: _results.artists,
+                  audiobooks: _results.audiobooks,
+                  podcasts: podRes,
+                );
+                _loading = !(jfDone && podDone) && _results.isEmpty;
+              });
+            })
+            .catchError((Object e) {
+              AppLogger.instance.log('Podcast search failed: $e', level: 'W');
+              if (!mounted || gen != _searchGen) return;
+              podDone = true;
+              setState(
+                () => _loading = !(jfDone && podDone) && _results.isEmpty,
               );
-              _loading = !(jfDone && podDone) && _results.isEmpty;
-            });
-          })
-          .catchError((Object e) {
-            AppLogger.instance.log('Podcast search failed: $e', level: 'W');
-            if (!mounted || gen != _searchGen) return;
-            podDone = true;
-            setState(() => _loading = !(jfDone && podDone) && _results.isEmpty);
-          }),
-    );
+            }),
+      );
+    }
 
-    unawaited(
-      ref
-          .read(discoveryServiceProvider)
-          .searchAll(query)
-          .then((bundle) {
-            if (!mounted || gen != _searchGen) return;
-            setState(() => _discovery = bundle);
-          })
-          .catchError((Object e) {
-            AppLogger.instance.log('Discovery search failed: $e', level: 'D');
-          }),
-    );
+    if (visibility.showMusic) {
+      unawaited(
+        ref
+            .read(discoveryServiceProvider)
+            .searchAll(query)
+            .then((bundle) {
+              if (!mounted || gen != _searchGen) return;
+              setState(() => _discovery = bundle);
+            })
+            .catchError((Object e) {
+              AppLogger.instance.log('Discovery search failed: $e', level: 'D');
+            }),
+      );
+    } else {
+      setState(() => _discovery = const DiscoveryBundle());
+    }
   }
 
   void _openRecentSelection(RecentSearchSelection item) {
@@ -352,12 +361,35 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final query = _ctrl.text.trim();
     final subs = ref.watch(podcastsProvider);
     final settings = ref.watch(settingsProvider);
+    final visibility = ref.watch(effectiveMediaVisibilityProvider);
     final offlineMode = settings.offlineMode;
     final dlState = ref.watch(downloadsProvider);
+    final l10n = l10nOf(context);
+
+    final searchCategories = <(SearchCategory, String)>[
+      if (visibility.showMusic) ...[
+        (SearchCategory.songs, l10n.commonSongs),
+        (SearchCategory.albums, l10n.commonAlbums),
+        (SearchCategory.artists, l10n.commonArtists),
+      ],
+      if (visibility.showAudiobooks)
+        (SearchCategory.books, l10n.commonBooks),
+      if (visibility.showPodcasts)
+        (SearchCategory.podcasts, l10n.commonPodcasts),
+    ];
+    if (_filter != null && !searchCategories.any((e) => e.$1 == _filter)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _filter != null &&
+            !searchCategories.any((e) => e.$1 == _filter)) {
+          setState(() => _filter = null);
+        }
+      });
+    }
 
     final hideExternal = offlineMode || _libraryOnly;
     final subFeedUrls = subs.map((s) => s.feedUrl).toSet();
-    final displayedResults = offlineMode
+    final baseResults = offlineMode
         ? _buildOfflineSearchResults(
             query,
             _results,
@@ -375,6 +407,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       .toList(),
                 )
               : _results);
+    final displayedResults = SearchResults(
+      songs: visibility.showMusic ? baseResults.songs : const [],
+      albums: visibility.showMusic ? baseResults.albums : const [],
+      artists: visibility.showMusic ? baseResults.artists : const [],
+      audiobooks: visibility.showAudiobooks ? baseResults.audiobooks : const [],
+      podcasts: visibility.showPodcasts ? baseResults.podcasts : const [],
+    );
 
     final unownedTracks = hideExternal
         ? const <DiscoveryTrack>[]
@@ -427,7 +466,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         unownedArtists.isNotEmpty ||
         unownedBooks.isNotEmpty;
 
-    final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
     return SafeArea(
       bottom: false,
@@ -595,15 +633,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       ),
                       child: Row(
                         children: [
-                          for (final (i, entry) in [
-                            (SearchCategory.songs, l10n.commonSongs),
-                            (SearchCategory.albums, l10n.commonAlbums),
-                            (SearchCategory.artists, l10n.commonArtists),
-                            (SearchCategory.books, l10n.commonBooks),
-                            (SearchCategory.podcasts, l10n.commonPodcasts),
-                          ].indexed) ...[
-                            if (i > 0) const SizedBox(width: 8),
-                            FilterChip(
+                          if (searchCategories.length > 1)
+                            for (final (i, entry) in searchCategories.indexed) ...[
+                              if (i > 0) const SizedBox(width: 8),
+                              FilterChip(
                               label: Text(entry.$2),
                               selected: _filter == entry.$1,
                               showCheckmark: false,
