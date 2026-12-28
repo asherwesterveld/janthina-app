@@ -13,31 +13,6 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     return screenWidth;
   }
 
-  Widget _wrapPureAlphaDissolve(Widget child, {required double strength}) {
-    if (strength <= 0.01) return child;
-    final topEnd = (0.14 * strength).clamp(0.02, 0.16);
-    final topMid = topEnd * 0.45;
-    final botStart = (1.0 - 0.22 * strength).clamp(0.74, 0.98);
-    final botMid = botStart + (1.0 - botStart) * 0.55;
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (bounds) => LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: [0.0, topMid, topEnd, botStart, botMid, 1.0],
-        colors: [
-          Colors.transparent,
-          Colors.white.withValues(alpha: 0.32),
-          Colors.white,
-          Colors.white,
-          Colors.white.withValues(alpha: 0.32),
-          Colors.transparent,
-        ],
-      ).createShader(bounds),
-      child: child,
-    );
-  }
-
   Widget _buildQueueArtworkPager({
     required String qKey,
     required PlaybackSnapshot playback,
@@ -51,9 +26,6 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     required double midProgress,
   }) {
     final liquidGlass = watchLiquidGlassUi(ref);
-    final dissolveStrength = liquidGlass
-        ? (1.0 - midProgress).clamp(0.0, 1.0)
-        : 0.0;
     return Positioned(
       left: d <= 0.52 ? 0 : drawerArtLeft,
       right: d <= 0.52 ? 0 : null,
@@ -91,26 +63,23 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                           ]
                         : null,
                   ),
-                  child: _wrapPureAlphaDissolve(
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(drawerArtRadius),
-                      child: FittedBox(
-                        fit: BoxFit.cover,
-                        child: GrayscaleIf(
-                          enabled: isUnowned,
-                          child: ArtworkImage(
-                            key: ValueKey('pv_art_${qTrack.id}'),
-                            url: highResArtworkUrl(qTrack.artworkUrl),
-                            size: math.max(drawerArtW, drawerArtH),
-                            radius: 0,
-                            kind: qTrack.kind,
-                            fadeInDuration: Duration.zero,
-                            cacheWidth: 1024,
-                          ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(drawerArtRadius),
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      child: GrayscaleIf(
+                        enabled: isUnowned,
+                        child: ArtworkImage(
+                          key: ValueKey('pv_art_${qTrack.id}'),
+                          url: highResArtworkUrl(qTrack.artworkUrl),
+                          size: math.max(drawerArtW, drawerArtH),
+                          radius: 0,
+                          kind: qTrack.kind,
+                          fadeInDuration: Duration.zero,
+                          cacheWidth: 1024,
                         ),
                       ),
                     ),
-                    strength: dissolveStrength,
                   ),
                 ),
               ),
@@ -144,9 +113,6 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     required double midProgress,
   }) {
     final liquidGlass = watchLiquidGlassUi(ref);
-    final morphDissolve = (liquidGlass && !isLandscape)
-        ? (t * (1.0 - midProgress)).clamp(0.0, 1.0)
-        : 0.0;
     return Positioned(
       left: isLandscape
           ? lerpDouble(
@@ -227,26 +193,23 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                                   ]
                                 : null,
                           ),
-                          child: _wrapPureAlphaDissolve(
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(artRadius),
-                              child: FittedBox(
-                                fit: BoxFit.cover,
-                                child: GrayscaleIf(
-                                  enabled: track.isUnowned,
-                                  child: ArtworkImage(
-                                    key: ValueKey('morph_${track.id}'),
-                                    url: highResArtworkUrl(track.artworkUrl),
-                                    size: math.max(artW, artH),
-                                    radius: 0,
-                                    kind: track.kind,
-                                    fadeInDuration: Duration.zero,
-                                    cacheWidth: 1024,
-                                  ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(artRadius),
+                            child: FittedBox(
+                              fit: BoxFit.cover,
+                              child: GrayscaleIf(
+                                enabled: track.isUnowned,
+                                child: ArtworkImage(
+                                  key: ValueKey('morph_${track.id}'),
+                                  url: highResArtworkUrl(track.artworkUrl),
+                                  size: math.max(artW, artH),
+                                  radius: 0,
+                                  kind: track.kind,
+                                  fadeInDuration: Duration.zero,
+                                  cacheWidth: 1024,
                                 ),
                               ),
                             ),
-                            strength: morphDissolve,
                           ),
                         ),
                         if (t > 0.85 &&

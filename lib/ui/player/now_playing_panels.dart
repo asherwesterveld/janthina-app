@@ -929,7 +929,10 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
         Positioned(
           left: 0,
           right: 0,
-          bottom: controlsBottom,
+          bottom: (controlsBottom - 26.0 * midProgress).clamp(
+            0.0,
+            screenHeight,
+          ),
           child: IgnorePointer(
             ignoring: controlsOpacity < 0.1,
             child: Opacity(
@@ -957,7 +960,7 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
                   20,
                   24,
                   20,
-                  lerpDouble(4, 10, midProgress)!,
+                  lerpDouble(4, 10, midProgress)! + 26.0 * midProgress,
                 ),
                 child: RepaintBoundary(
                   child: Column(

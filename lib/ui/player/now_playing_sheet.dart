@@ -27,6 +27,7 @@ import 'chapters_transcript_panel.dart';
 import 'long_form_info_panel.dart';
 import 'lyrics_panel.dart';
 import 'player_seek_bar.dart';
+import 'progressive_bleed_artwork.dart';
 import 'track_details_panel.dart';
 import 'up_next_panel.dart';
 
@@ -863,143 +864,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                         ),
                         child: Stack(
                           children: [
-                            if (useFullBleedArt && t > 0.05)
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: Opacity(
-                                    opacity: ((t - 0.05) / 0.35).clamp(
-                                      0.0,
-                                      1.0,
-                                    ),
-                                    child: Builder(
-                                      builder: (_) {
-                                        final baseCover = ArtworkImage(
-                                          url: highResArtworkUrl(
-                                            track.artworkUrl,
-                                          ),
-                                          size: 256,
-                                          radius: 0,
-                                          kind: track.kind,
-                                          fadeInDuration: Duration.zero,
-                                          cacheWidth: 256,
-                                        );
-                                        final topStretchH =
-                                            (fullArtTop + 36).clamp(
-                                              24.0,
-                                              screenHeight,
-                                            );
-                                        final botStretchTop =
-                                            (fullArtTop + fullArtSize - 36)
-                                                .clamp(0.0, screenHeight);
-                                        return Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            Positioned(
-                                              top: 0,
-                                              left: 0,
-                                              right: 0,
-                                              height: topStretchH,
-                                              child: ImageFiltered(
-                                                imageFilter: ImageFilter.blur(
-                                                  sigmaX: 48,
-                                                  sigmaY: 24,
-                                                ),
-                                                child: SizedBox.expand(
-                                                  child: FittedBox(
-                                                    fit: BoxFit.fill,
-                                                    child: ClipRect(
-                                                      child: Align(
-                                                        alignment:
-                                                            Alignment.topCenter,
-                                                        heightFactor: 0.06,
-                                                        child: baseCover,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            Positioned(
-                                              top: botStretchTop,
-                                              left: 0,
-                                              right: 0,
-                                              bottom: 0,
-                                              child: ImageFiltered(
-                                                imageFilter: ImageFilter.blur(
-                                                  sigmaX: 48,
-                                                  sigmaY: 28,
-                                                ),
-                                                child: SizedBox.expand(
-                                                  child: FittedBox(
-                                                    fit: BoxFit.fill,
-                                                    child: ClipRect(
-                                                      child: Align(
-                                                        alignment: Alignment
-                                                            .bottomCenter,
-                                                        heightFactor: 0.06,
-                                                        child: baseCover,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            Positioned.fill(
-                                              child: DecoratedBox(
-                                                decoration: BoxDecoration(
-                                                  gradient: LinearGradient(
-                                                    begin: Alignment.topCenter,
-                                                    end: Alignment.bottomCenter,
-                                                    stops: const [
-                                                      0.0,
-                                                      0.32,
-                                                      0.72,
-                                                      1.0,
-                                                    ],
-                                                    colors: isLight
-                                                        ? [
-                                                            solidBase
-                                                                .withValues(
-                                                                  alpha: 0.42,
-                                                                ),
-                                                            solidBase
-                                                                .withValues(
-                                                                  alpha: 0.56,
-                                                                ),
-                                                            solidBase
-                                                                .withValues(
-                                                                  alpha: 0.84,
-                                                                ),
-                                                            solidBase
-                                                                .withValues(
-                                                                  alpha: 0.96,
-                                                                ),
-                                                          ]
-                                                        : [
-                                                            topColor.withValues(
-                                                              alpha: 0.12,
-                                                            ),
-                                                            midColor.withValues(
-                                                              alpha: 0.26,
-                                                            ),
-                                                            botColor.withValues(
-                                                              alpha: 0.68,
-                                                            ),
-                                                            botColor.withValues(
-                                                              alpha: 0.90,
-                                                            ),
-                                                          ],
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ),
-                              ),
                             if (t < 0.05 && !liquidGlass)
                               Positioned(
                                 top: 0,
@@ -1028,7 +892,64 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                   ),
                                   ),
                                 ),
-                              if (useFullPager)
+                              if (useFullBleedArt && t > 0.15 && d < 0.99)
+                                Positioned.fill(
+                                  child: ProgressiveBleedArtwork(
+                                    normalizedArtRect: Rect.fromLTWH(
+                                      artLeft / screenWidth,
+                                      artTop / screenHeight,
+                                      artW / screenWidth,
+                                      artH / screenHeight,
+                                    ),
+                                    bgColor: solidBase,
+                                    isLight: isLight,
+                                    strength:
+                                        (((t - 0.15) / 0.35).clamp(0.0, 1.0) *
+                                                (1.0 - midProgress))
+                                            .clamp(0.0, 1.0),
+                                    child: Stack(
+                                      children: [
+                                        if (useFullPager)
+                                          _buildQueueArtworkPager(
+                                            qKey: qKey,
+                                            playback: playback,
+                                            handler: handler,
+                                            d: d,
+                                            drawerArtLeft: drawerArtLeft,
+                                            drawerArtTop: drawerArtTop,
+                                            drawerArtW: drawerArtW,
+                                            drawerArtH: drawerArtH,
+                                            drawerArtRadius: drawerArtRadius,
+                                            midProgress: midProgress,
+                                          )
+                                        else if (showMorphArt)
+                                          _buildMorphArtwork(
+                                            context: context,
+                                            playback: playback,
+                                            handler: handler,
+                                            track: track,
+                                            accent: accent,
+                                            fg: fg,
+                                            isLandscape: isLandscape,
+                                            t: t,
+                                            d: d,
+                                            screenWidth: screenWidth,
+                                            screenHeight: screenHeight,
+                                            miniArtSize: miniArtSize,
+                                            miniArtLeft: miniArtLeft,
+                                            miniArtTop: miniArtTop,
+                                            artLeft: artLeft,
+                                            artTop: artTop,
+                                            artW: artW,
+                                            artH: artH,
+                                            artRadius: artRadius,
+                                            midProgress: midProgress,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              else if (useFullPager)
                                 _buildQueueArtworkPager(
                                   qKey: qKey,
                                   playback: playback,
