@@ -515,6 +515,20 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final accent = isLight
         ? liquidGlassPrimaryForeground(context, accentColor: rawAccent)
         : rawAccent;
+    final tintAccent = isLight
+        ? () {
+            final hsl = HSLColor.fromColor(rawAccent);
+            return hsl
+                .withSaturation(
+                  (hsl.saturation < 0.45 ? 0.55 : hsl.saturation).clamp(
+                    0.45,
+                    0.78,
+                  ),
+                )
+                .withLightness(hsl.lightness.clamp(0.42, 0.56))
+                .toColor();
+          }()
+        : rawAccent;
     final fg = themeScheme.onSurface;
     final fgMuted = themeScheme.onSurfaceVariant;
 
@@ -645,12 +659,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
           screenHeight,
         );
         final midArtW = screenWidth;
-        final midArtH = _portraitMidArtHeight(
+        final baseMidArtH = _portraitMidArtHeight(
           screenWidth,
           screenHeight,
           layout,
         );
-        final midDrawerH = (screenHeight - midArtH).clamp(
+        final midArtH = math.min(screenHeight, baseMidArtH + 28.0);
+        final midDrawerH = (screenHeight - baseMidArtH).clamp(
           collapsedDrawerH + 120.0,
           math.max(collapsedDrawerH + 120.0, fullDrawerH - 80.0),
         );
@@ -822,7 +837,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                 child: LiquidGlassSurface(
                   enabled: t < 0.15 && liquidGlass,
                   radius: glassRadius,
-                  tintColor: accent,
+                  tintColor: tintAccent,
                   tintOpacity: 0.22 * glassCollapse,
                   enableShadow: glassCollapse > 0.02,
                   child: Material(
@@ -869,12 +884,12 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                           cacheWidth: 256,
                                         );
                                         final topStretchH =
-                                            (fullArtTop + 20).clamp(
+                                            (fullArtTop + 36).clamp(
                                               24.0,
                                               screenHeight,
                                             );
                                         final botStretchTop =
-                                            (fullArtTop + fullArtSize - 20)
+                                            (fullArtTop + fullArtSize - 36)
                                                 .clamp(0.0, screenHeight);
                                         return Stack(
                                           fit: StackFit.expand,
@@ -886,8 +901,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                               height: topStretchH,
                                               child: ImageFiltered(
                                                 imageFilter: ImageFilter.blur(
-                                                  sigmaX: 24,
-                                                  sigmaY: 16,
+                                                  sigmaX: 48,
+                                                  sigmaY: 24,
                                                 ),
                                                 child: SizedBox.expand(
                                                   child: FittedBox(
@@ -911,8 +926,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                               bottom: 0,
                                               child: ImageFiltered(
                                                 imageFilter: ImageFilter.blur(
-                                                  sigmaX: 24,
-                                                  sigmaY: 22,
+                                                  sigmaX: 48,
+                                                  sigmaY: 28,
                                                 ),
                                                 child: SizedBox.expand(
                                                   child: FittedBox(
@@ -1008,8 +1023,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                     fgMuted,
                                     miniUsesPager,
                                     artSize: miniArtSize,
-                                      bottomInset: collapsedInset,
-                                    ),
+                                    bottomInset: collapsedInset,
+                                    progressAccent: tintAccent,
+                                  ),
                                   ),
                                 ),
                               if (useFullPager)

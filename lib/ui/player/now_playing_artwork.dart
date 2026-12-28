@@ -15,18 +15,22 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
 
   Widget _wrapPureAlphaDissolve(Widget child, {required double strength}) {
     if (strength <= 0.01) return child;
-    final topStop = (0.10 * strength).clamp(0.01, 0.12);
-    final bottomStart = (1.0 - 0.20 * strength).clamp(0.76, 0.99);
+    final topEnd = (0.14 * strength).clamp(0.02, 0.16);
+    final topMid = topEnd * 0.45;
+    final botStart = (1.0 - 0.22 * strength).clamp(0.74, 0.98);
+    final botMid = botStart + (1.0 - botStart) * 0.55;
     return ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (bounds) => LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        stops: [0.0, topStop, bottomStart, 1.0],
-        colors: const [
+        stops: [0.0, topMid, topEnd, botStart, botMid, 1.0],
+        colors: [
           Colors.transparent,
+          Colors.white.withValues(alpha: 0.32),
           Colors.white,
           Colors.white,
+          Colors.white.withValues(alpha: 0.32),
           Colors.transparent,
         ],
       ).createShader(bounds),

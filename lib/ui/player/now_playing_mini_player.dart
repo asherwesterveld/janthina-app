@@ -274,6 +274,7 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
     bool usePager, {
     double artSize = 50,
     double bottomInset = 0,
+    Color? progressAccent,
   }) {
     final liquidGlass = watchLiquidGlassUi(ref);
     final bar = _buildCompactPlayerBar(
@@ -294,7 +295,9 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
         fit: StackFit.expand,
         children: [
           Positioned.fill(
-            child: MiniPlayerLiquidProgressFill(accent: accent),
+            child: MiniPlayerLiquidProgressFill(
+              accent: progressAccent ?? accent,
+            ),
           ),
           Column(
             children: [
