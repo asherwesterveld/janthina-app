@@ -176,9 +176,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final offlineMode = ref.watch(
       settingsProvider.select((s) => s.offlineMode),
     );
-    final liquidGlass = ref.watch(
-      settingsProvider.select((s) => s.liquidGlassUi),
-    );
+    final liquidGlass = watchLiquidGlassUi(ref);
     final visibility = ref.watch(effectiveMediaVisibilityProvider);
     final showMusic = visibility.showMusic;
     final showAudiobooks = visibility.showAudiobooks;
@@ -258,7 +256,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 title: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: barHeight),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                     child: Row(
                       children: [
                         AccountAvatarButton(onOpenLogin: widget.onOpenLogin),
@@ -383,9 +381,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         children: [
                           Text(l10n.homeCouldNotLoadFeed('$err')),
                           const SizedBox(height: 12),
-                          FilledButton.tonal(
+                          LiquidGlassButton(
+                            enabled: liquidGlass,
+                            style: LiquidGlassButtonStyle.tonal,
                             onPressed: () => ref.invalidate(homeFeedProvider),
-                            child: Text(l10n.commonRetry),
+                            label: Text(l10n.commonRetry),
                           ),
                         ],
                       ),
@@ -421,6 +421,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (xmasActive) ('christmas', l10n.homeMoodChristmas),
     ];
     final scheme = Theme.of(context).colorScheme;
+    final liquidGlass = watchLiquidGlassUi(ref);
 
     return [
       if (online != null)
@@ -460,38 +461,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     children: [
                       for (final (i, entry) in moodPills.indexed) ...[
                         if (i > 0) const SizedBox(width: 8),
-                        FilterChip(
-                          label: Text(entry.$2),
-                          selected: mood == entry.$1,
-                          showCheckmark: false,
-                          selectedColor: scheme.primary,
-                          labelStyle: TextStyle(
-                            color: mood == entry.$1
-                                ? scheme.onPrimary
-                                : scheme.onSurface,
-                            fontWeight: mood == entry.$1
-                                ? FontWeight.w700
-                                : FontWeight.w500,
+                        if (liquidGlass)
+                          LiquidGlassPill(
+                            label: entry.$2,
+                            selected: mood == entry.$1,
+                            onTap: () => setState(() {
+                              _activeMood =
+                                  mood == entry.$1 ? null : entry.$1;
+                            }),
+                          )
+                        else
+                          FilterChip(
+                            label: Text(entry.$2),
+                            selected: mood == entry.$1,
+                            showCheckmark: false,
+                            selectedColor: scheme.primary,
+                            labelStyle: TextStyle(
+                              color: mood == entry.$1
+                                  ? scheme.onPrimary
+                                  : scheme.onSurface,
+                              fontWeight: mood == entry.$1
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            onSelected: (_) => setState(() {
+                              _activeMood =
+                                  mood == entry.$1 ? null : entry.$1;
+                            }),
                           ),
-                          materialTapTargetSize: MaterialTapTargetSize.padded,
-                          onSelected: (_) => setState(() {
-                            _activeMood = mood == entry.$1 ? null : entry.$1;
-                          }),
-                        ),
                       ],
                     ],
                   ),
                 ),
               ),
               if (mood != null)
-                IconButton(
+                LiquidGlassIconButton(
+                  enabled: liquidGlass,
                   tooltip: l10n.homeClearMoodTooltip,
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                  ),
                   onPressed: () => setState(() => _activeMood = null),
-                  icon: const Icon(Icons.close_rounded, size: 20),
+                  icon: Icons.close_rounded,
                 ),
             ],
           ),
@@ -511,27 +520,54 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
             if (!offline)
-              TextButton.icon(
-                onPressed: () {
-                  unawaited(
-                    showForYouInspectorSheet(
-                      context,
-                      mood: mood,
-                      moodLabel: moodPills
-                          .where((entry) => entry.$1 == mood)
-                          .firstOrNull
-                          ?.$2,
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.query_stats_rounded, size: 17),
-                label: Text(l10n.homeWhyThese),
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+              if (liquidGlass)
+                LiquidGlassButton(
+                  enabled: true,
+                  style: LiquidGlassButtonStyle.tonal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  onPressed: () {
+                    unawaited(
+                      showForYouInspectorSheet(
+                        context,
+                        mood: mood,
+                        moodLabel: moodPills
+                            .where((entry) => entry.$1 == mood)
+                            .firstOrNull
+                            ?.$2,
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.query_stats_rounded, size: 17),
+                  label: Text(
+                    l10n.homeWhyThese,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                )
+              else
+                TextButton.icon(
+                  onPressed: () {
+                    unawaited(
+                      showForYouInspectorSheet(
+                        context,
+                        mood: mood,
+                        moodLabel: moodPills
+                            .where((entry) => entry.$1 == mood)
+                            .firstOrNull
+                            ?.$2,
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.query_stats_rounded, size: 17),
+                  label: Text(l10n.homeWhyThese),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
                 ),
-              ),
           ],
         ),
       ),
@@ -546,6 +582,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Widget _buildOnlineMusic(BuildContext context, HomeFeedData data) {
     final l10n = l10nOf(context);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return SliverList(
       delegate: SliverChildListDelegate([
         ..._musicControls(context, offline: false, online: data),
@@ -554,7 +591,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           _SectionTitle(l10n.homeRecentMusicAdditions),
           _SquareAlbumCarousel(albums: data.latestAlbums),
         ],
-        const SizedBox(height: 160),
+        SizedBox(height: AppSpacing.playerBottomClearance + bottomInset),
       ]),
     );
   }
@@ -565,6 +602,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     JellyfinSession? session,
   ) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     final podcasts = ref.watch(podcastsProvider);
     final inboxEpisodes =
         ref.watch(podcastInboxProvider).value ?? const <AudioTrack>[];
@@ -597,7 +636,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             _SectionTitle(l10n.homeBrowseAudiobooks),
             _BookRectCarousel(books: otherBooks),
           ],
-          const SizedBox(height: 160),
+          SizedBox(height: AppSpacing.playerBottomClearance + bottomInset),
         ]),
       );
     }
@@ -626,73 +665,77 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 20, 12, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.homePodcastInbox,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                  ),
-                  if (inboxEpisodes.isNotEmpty)
-                    Builder(
-                      builder: (context) {
-                        final adSkip = ref.read(adSkipServiceProvider);
-                        if (adSkip == null) return const SizedBox.shrink();
-                        return ValueListenableBuilder<bool>(
-                          valueListenable: adSkip.sweepRunningNotifier,
-                          builder: (context, running, _) {
-                            return FilledButton.tonalIcon(
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                                tapTargetSize: MaterialTapTargetSize.padded,
+              child: Builder(
+                builder: (context) {
+                  final adSkip = inboxEpisodes.isNotEmpty
+                      ? ref.read(adSkipServiceProvider)
+                      : null;
+                  return SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          l10n.homePodcastInbox,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        if (adSkip != null)
+                          ValueListenableBuilder<bool>(
+                            valueListenable: adSkip.sweepRunningNotifier,
+                            builder: (context, running, _) {
+                              return LiquidGlassButton(
+                                enabled: liquidGlass,
+                                style: LiquidGlassButtonStyle.tonal,
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
+                                  horizontal: 12,
+                                  vertical: 8,
                                 ),
-                              ),
-                              onPressed: running
-                                  ? null
-                                  : () {
-                                      unawaited(
-                                        adSkip.runChargingSweep(
-                                          ignoreCharging: true,
+                                onPressed: running
+                                    ? null
+                                    : () {
+                                        unawaited(
+                                          adSkip.runChargingSweep(
+                                            ignoreCharging: true,
+                                          ),
+                                        );
+                                        showAppToast(
+                                          context,
+                                          ref,
+                                          l10n.homeDownloadingAnalyzingInbox,
+                                        );
+                                      },
+                                icon: running
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
                                         ),
-                                      );
-                                      showAppToast(
-                                        context,
-                                        ref,
-                                        l10n.homeDownloadingAnalyzingInbox,
-                                      );
-                                    },
-                              icon: running
-                                  ? const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                                      )
+                                    : const Icon(
+                                        Icons.download_for_offline_rounded,
+                                        size: 16,
                                       ),
-                                    )
-                                  : const Icon(
-                                      Icons.download_for_offline_rounded,
-                                      size: 16,
-                                    ),
-                              label: Text(
-                                running
-                                    ? l10n.homeAnalyzingButton
-                                    : l10n.homeDownloadAnalyzeButton,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            );
-                          },
-                        );
-                      },
+                                label: Text(
+                                  running
+                                      ? l10n.homeAnalyzingButton
+                                      : l10n.homeDownloadAnalyzeButton,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              );
+                            },
+                          ),
+                      ],
                     ),
-                ],
+                  );
+                },
               ),
             ),
           ),
@@ -722,8 +765,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 );
               },
             ),
-          const SliverToBoxAdapter(
-            child: SizedBox(height: AppSpacing.playerBottomClearance),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: AppSpacing.playerBottomClearance + bottomInset,
+            ),
           ),
         ],
       );
@@ -754,7 +799,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           _SectionTitle(l10n.commonAudiobooks),
           _BookRectCarousel(books: data.audiobooks),
         ],
-        const SizedBox(height: 160),
+        SizedBox(height: AppSpacing.playerBottomClearance + bottomInset),
       ]),
     );
   }
@@ -1062,6 +1107,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Widget _buildOfflineSliver(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     final dlState = ref.watch(downloadsProvider);
     final allPodcasts = ref.watch(podcastsProvider);
     final podcasts = allPodcasts
@@ -1189,7 +1236,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                FilledButton.tonalIcon(
+                LiquidGlassButton(
+                  enabled: liquidGlass,
+                  style: LiquidGlassButtonStyle.tonal,
                   icon: const Icon(Icons.cloud_off_rounded),
                   label: Text(l10n.homeTurnOffOfflineMode),
                   onPressed: () {
@@ -1256,8 +1305,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               );
             },
           ),
-        const SliverToBoxAdapter(
-          child: SizedBox(height: AppSpacing.playerBottomClearance),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: AppSpacing.playerBottomClearance + bottomInset,
+          ),
         ),
       ],
     );
@@ -1266,62 +1317,60 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _buildEmptyBanner(BuildContext context) {
     final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
+    final liquidGlass = watchLiquidGlassUi(ref);
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Card(
-        color: scheme.surfaceContainerHigh,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.homeWelcomeTitle,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
+      child: LiquidGlassCard(
+        enabled: liquidGlass,
+        fallbackColor: scheme.surfaceContainerHigh,
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.homeWelcomeTitle,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  IconButton(
-                    tooltip: l10n.commonClose,
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 36,
-                      minHeight: 36,
-                    ),
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                    onPressed: () {
-                      setState(() => _welcomeDismissed = true);
-                      unawaited(
-                        ref
-                            .read(appStorageProvider)
-                            .saveWelcomeBannerDismissed(true),
-                      );
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                l10n.homeWelcomeBody,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
+                LiquidGlassIconButton(
+                  enabled: liquidGlass,
+                  visualSize: 34,
+                  iconSize: 18,
+                  tooltip: l10n.commonClose,
+                  icon: Icons.close_rounded,
+                  onPressed: () {
+                    setState(() => _welcomeDismissed = true);
+                    unawaited(
+                      ref
+                          .read(appStorageProvider)
+                          .saveWelcomeBannerDismissed(true),
+                    );
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l10n.homeWelcomeBody,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: widget.onOpenLogin,
-                icon: const Icon(Icons.dns_rounded),
-                label: Text(l10n.homeConnectJellyfin),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 14),
+            LiquidGlassButton(
+              enabled: liquidGlass,
+              onPressed: widget.onOpenLogin,
+              icon: const Icon(Icons.dns_rounded),
+              label: Text(l10n.homeConnectJellyfin),
+            ),
+          ],
         ),
       ),
     );

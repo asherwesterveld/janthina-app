@@ -12,6 +12,7 @@ import '../../core/storage/app_database.dart' show PodcastLocalTranscript;
 import '../../core/storage/library_db.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
+import '../widgets/liquid_glass.dart';
 
 /// Returns indices of transcript cues whose text contains [query]
 /// (case-insensitive). Empty queries return an empty list.
@@ -326,6 +327,7 @@ class _ChaptersTranscriptPanelState
   @override
   Widget build(BuildContext context) {
     final handler = ref.read(audioHandlerProvider);
+    final liquidGlass = watchLiquidGlassUi(ref);
 
     if (widget.track.kind == MediaKind.audiobook) {
       return FutureBuilder<AudiobookDetails?>(
@@ -452,7 +454,9 @@ class _ChaptersTranscriptPanelState
                   right: 0,
                   bottom: 8,
                   child: Center(
-                    child: FilledButton.tonalIcon(
+                    child: LiquidGlassButton(
+                      enabled: liquidGlass,
+                      style: LiquidGlassButtonStyle.tonal,
                       onPressed: () {
                         setState(() {
                           _syncToAudio = true;
@@ -503,49 +507,61 @@ class _ChaptersTranscriptPanelState
         final searchHits = searchTranscriptCues(cues, _searchQuery);
         final isSearching = _searchQuery.trim().isNotEmpty;
 
+        final searchField = TextField(
+          controller: _searchCtrl,
+          style: TextStyle(color: widget.fg, fontSize: 13),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: l10nOf(context).transcriptSearchHint,
+            hintStyle: TextStyle(color: widget.fgMuted, fontSize: 13),
+            prefixIcon: Icon(
+              Icons.search_rounded,
+              size: 18,
+              color: widget.fgMuted,
+            ),
+            suffixIcon: isSearching
+                ? IconButton(
+                    tooltip: l10nOf(context).commonClear,
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: widget.fgMuted,
+                    ),
+                    onPressed: () {
+                      _searchCtrl.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                  )
+                : null,
+            filled: !liquidGlass,
+            fillColor: liquidGlass
+                ? AppTheme.transparent
+                : widget.fg.withValues(alpha: 0.08),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(liquidGlass ? 14 : 10),
+              borderSide: BorderSide.none,
+            ),
+          ),
+          onChanged: (v) => setState(() {
+            _searchQuery = v;
+            if (v.trim().isNotEmpty) _syncToAudio = false;
+          }),
+        );
+
         return Column(
           children: [
             if (cues.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: TextField(
-                  controller: _searchCtrl,
-                  style: TextStyle(color: widget.fg, fontSize: 13),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: l10nOf(context).transcriptSearchHint,
-                    hintStyle: TextStyle(color: widget.fgMuted, fontSize: 13),
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      size: 18,
-                      color: widget.fgMuted,
-                    ),
-                    suffixIcon: isSearching
-                        ? IconButton(
-                            tooltip: l10nOf(context).commonClear,
-                            icon: Icon(
-                              Icons.close_rounded,
-                              size: 18,
-                              color: widget.fgMuted,
-                            ),
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                    filled: true,
-                    fillColor: widget.fg.withValues(alpha: 0.08),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                  onChanged: (v) => setState(() {
-                    _searchQuery = v;
-                    if (v.trim().isNotEmpty) _syncToAudio = false;
-                  }),
-                ),
+                child: liquidGlass
+                    ? LiquidGlassSurface(
+                        enableBlur: false,
+                        variant: LiquidGlassVariant.clear,
+                        radius: 14,
+                        enableShadow: false,
+                        child: searchField,
+                      )
+                    : searchField,
               ),
             Expanded(
               child: isSearching
@@ -631,140 +647,154 @@ class _ChaptersTranscriptPanelState
                                         expandedChapter == i &&
                                         chCues.isNotEmpty;
                                     final isCurrentChapter = i == activeChapter;
-                                    final headerWidget = Material(
-                                      color: isExpanded
-                                          ? headerBg
-                                          : (isCurrentChapter
-                                                ? widget.accent.withValues(
-                                                    alpha: 0.10,
-                                                  )
-                                                : AppTheme.transparent),
-                                      child: Semantics(
-                                        button: true,
-                                        label: ch.title,
-                                        child: InkWell(
-                                          onTap: () {
-                                            if (chCues.isEmpty) {
-                                              unawaited(
-                                                handler.seek(ch.startTime),
-                                              );
-                                              return;
-                                            }
-                                            setState(() {
-                                              _syncToAudio = false;
-                                              _manualExpandedChapter =
-                                                  isExpanded ? null : i;
-                                            });
-                                          },
-                                          child: Container(
-                                            constraints: const BoxConstraints(
-                                              minHeight: 54,
-                                            ),
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                            ),
-                                            decoration: isExpanded
-                                                ? BoxDecoration(
-                                                    border: Border(
-                                                      bottom: BorderSide(
-                                                        color: widget.fgMuted
-                                                            .withValues(
-                                                              alpha: 0.2,
-                                                            ),
-                                                      ),
+                                    final headerInner = Semantics(
+                                      button: true,
+                                      label: ch.title,
+                                      child: InkWell(
+                                        onTap: () {
+                                          if (chCues.isEmpty) {
+                                            unawaited(
+                                              handler.seek(ch.startTime),
+                                            );
+                                            return;
+                                          }
+                                          setState(() {
+                                            _syncToAudio = false;
+                                            _manualExpandedChapter = isExpanded
+                                                ? null
+                                                : i;
+                                          });
+                                        },
+                                        child: Container(
+                                          constraints: const BoxConstraints(
+                                            minHeight: 54,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                          ),
+                                          decoration:
+                                              (!liquidGlass && isExpanded)
+                                              ? BoxDecoration(
+                                                  border: Border(
+                                                    bottom: BorderSide(
+                                                      color: widget.fgMuted
+                                                          .withValues(
+                                                            alpha: 0.2,
+                                                          ),
                                                     ),
-                                                  )
-                                                : null,
-                                            child: Row(
-                                              children: [
-                                                Semantics(
-                                                  button: true,
-                                                  label: l10nOf(context)
-                                                      .chaptersSeekTo(
-                                                        formatDuration(
-                                                          ch.startTime,
-                                                        ),
-                                                      ),
-                                                  child: InkWell(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          6,
-                                                        ),
-                                                    onTap: () => unawaited(
-                                                      handler.seek(
+                                                  ),
+                                                )
+                                              : null,
+                                          child: Row(
+                                            children: [
+                                              Semantics(
+                                                button: true,
+                                                label: l10nOf(context)
+                                                    .chaptersSeekTo(
+                                                      formatDuration(
                                                         ch.startTime,
                                                       ),
                                                     ),
-                                                    child: Padding(
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 6,
-                                                            vertical: 12,
+                                                child: InkWell(
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                  onTap: () => unawaited(
+                                                    handler.seek(ch.startTime),
+                                                  ),
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 8,
+                                                        ),
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(
+                                                          Icons
+                                                              .play_arrow_rounded,
+                                                          size: 16,
+                                                          color: widget.accent,
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 2,
+                                                        ),
+                                                        Text(
+                                                          formatDuration(
+                                                            ch.startTime,
                                                           ),
-                                                      child: Row(
-                                                        mainAxisSize:
-                                                            MainAxisSize.min,
-                                                        children: [
-                                                          Icon(
-                                                            Icons
-                                                                .play_arrow_rounded,
-                                                            size: 16,
+                                                          style: TextStyle(
                                                             color:
                                                                 widget.accent,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            fontSize: 12,
                                                           ),
-                                                          const SizedBox(
-                                                            width: 2,
-                                                          ),
-                                                          Text(
-                                                            formatDuration(
-                                                              ch.startTime,
-                                                            ),
-                                                            style: TextStyle(
-                                                              color:
-                                                                  widget.accent,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w600,
-                                                              fontSize: 12,
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
+                                                        ),
+                                                      ],
                                                     ),
                                                   ),
                                                 ),
-                                                const SizedBox(width: 6),
-                                                Expanded(
-                                                  child: Text(
-                                                    ch.title,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      color: isCurrentChapter
-                                                          ? widget.accent
-                                                          : widget.fg,
-                                                      fontSize: 14,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                    ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  ch.title,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: isCurrentChapter
+                                                        ? widget.accent
+                                                        : widget.fg,
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w600,
                                                   ),
                                                 ),
-                                                if (chCues.isNotEmpty)
-                                                  Icon(
-                                                    isExpanded
-                                                        ? Icons
-                                                              .expand_less_rounded
-                                                        : Icons
-                                                              .expand_more_rounded,
-                                                    color: widget.fgMuted,
-                                                  ),
-                                              ],
-                                            ),
+                                              ),
+                                              if (chCues.isNotEmpty)
+                                                Icon(
+                                                  isExpanded
+                                                      ? Icons
+                                                            .expand_less_rounded
+                                                      : Icons
+                                                            .expand_more_rounded,
+                                                  color: widget.fgMuted,
+                                                ),
+                                            ],
                                           ),
                                         ),
                                       ),
                                     );
+                                    final headerWidget = liquidGlass
+                                        ? LiquidGlassSurface(
+                                            enabled:
+                                                isExpanded || isCurrentChapter,
+                                            enableBlur: false,
+                                            variant: LiquidGlassVariant.clear,
+                                            radius: 12,
+                                            tintColor: widget.accent,
+                                            tintOpacity: isExpanded
+                                                ? 0.24
+                                                : 0.14,
+                                            enableShadow: false,
+                                            child: Material(
+                                              type: MaterialType.transparency,
+                                              child: headerInner,
+                                            ),
+                                          )
+                                        : Material(
+                                            color: isExpanded
+                                                ? headerBg
+                                                : (isCurrentChapter
+                                                      ? widget.accent
+                                                            .withValues(
+                                                              alpha: 0.10,
+                                                            )
+                                                      : AppTheme.transparent),
+                                            child: headerInner,
+                                          );
 
                                     return SliverMainAxisGroup(
                                       slivers: [
@@ -809,7 +839,9 @@ class _ChaptersTranscriptPanelState
                             right: 0,
                             bottom: 8,
                             child: Center(
-                              child: FilledButton.tonalIcon(
+                              child: LiquidGlassButton(
+                                enabled: liquidGlass,
+                                style: LiquidGlassButtonStyle.tonal,
                                 onPressed: () {
                                   setState(() {
                                     _syncToAudio = true;

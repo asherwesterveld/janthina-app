@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -223,9 +224,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     });
 
     final l10n = l10nOf(context);
-    final liquidGlass = ref.watch(
-      settingsProvider.select((s) => s.liquidGlassUi),
-    );
+    final liquidGlass = watchLiquidGlassUi(ref);
     final scheme = Theme.of(context).colorScheme;
     final hasTrack = ref.watch(
       playbackProvider.select((s) => s.currentTrack != null),
@@ -233,6 +232,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final offlineMode = ref.watch(
       settingsProvider.select((s) => s.offlineMode),
     );
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final effectiveBottomInset =
+        liquidGlass ? math.max(bottomInset, 10.0) : bottomInset;
     final visibility = ref.watch(effectiveMediaVisibilityProvider);
     final isConnected = visibility.isConnected;
     final showMusic = visibility.showMusic;
@@ -281,241 +283,211 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     return Scaffold(
       floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: hasTrack ? 124 : 64),
-        child: ref.watch(settingsProvider.select((s) => s.liquidGlassUi))
-            ? Semantics(
-                button: true,
-                label: l10n.libraryNewFabTooltip,
-                child: LiquidGlassInteractive(
-                  scaleOnPress: 0.92,
-                  onTap: _showNewMenu,
-                  child: LiquidGlassSurface(
-                    tintColor: scheme.primary,
-                    tintOpacity: 0.24,
-                    child: SizedBox(
-                      width: 56,
-                      height: 56,
-                      child: Icon(
-                        Icons.add_rounded,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                  ),
-                ),
-              )
-            : FloatingActionButton(
-                heroTag: 'library_add_fab',
-                onPressed: _showNewMenu,
-                tooltip: l10n.libraryNewFabTooltip,
-                child: const Icon(Icons.add_rounded),
-              ),
+        padding: EdgeInsets.only(
+          bottom: (hasTrack ? 128 : 68) + effectiveBottomInset,
+        ),
+        child: LiquidGlassFloatingActionButton(
+          enabled: liquidGlass,
+          heroTag: 'library_add_fab',
+          onPressed: _showNewMenu,
+          tooltip: l10n.libraryNewFabTooltip,
+          icon: const Icon(Icons.add_rounded),
+        ),
       ),
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 52),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                child: Row(
+      body: Column(
+        children: [
+          Stack(
+            children: [
+              if (liquidGlass)
+                const Positioned.fill(child: LiquidGlassTopEdgeFade()),
+              SafeArea(
+                bottom: false,
+                child: Column(
                   children: [
-                    AccountAvatarButton(onOpenLogin: widget.onOpenLogin),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 52),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
                         child: Row(
                           children: [
-                            for (final entry in scopeChips)
-                              _buildScopePill(
-                                context,
-                                scope: entry.$1,
-                                label: entry.$2,
-                                offlineMode: offlineMode,
-                                scheme: scheme,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (categories.isNotEmpty)
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          2,
-                          _category != null ? 2 : 16,
-                          4,
-                        ),
-                        child: Row(
-                          children: [
-                            for (final (i, cat) in categories.indexed) ...[
-                              if (i > 0) const SizedBox(width: 8),
-                              liquidGlass
-                                  ? LiquidGlassPill(
-                                      label: _categoryLabel(cat),
-                                      selected: _category == cat,
-                                      onTap: () => setState(() {
-                                        _category = _category == cat
-                                            ? null
-                                            : cat;
-                                      }),
-                                    )
-                                  : FilterChip(
-                                      label: Text(_categoryLabel(cat)),
-                                      selected: _category == cat,
-                                      showCheckmark: false,
-                                      selectedColor: scheme.primary,
-                                      labelStyle: TextStyle(
-                                        color: _category == cat
-                                            ? scheme.onPrimary
-                                            : scheme.onSurface,
-                                        fontWeight: _category == cat
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                      ),
-                                      materialTapTargetSize:
-                                          MaterialTapTargetSize.padded,
-                                      onSelected: (_) => setState(() {
-                                        _category = _category == cat
-                                            ? null
-                                            : cat;
-                                      }),
-                                    ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (_category != null)
-                      IconButton(
-                        tooltip: l10n.libraryClearCategoryTooltip,
-                        constraints: const BoxConstraints(
-                          minWidth: 48,
-                          minHeight: 48,
-                        ),
-                        onPressed: () => setState(() => _category = null),
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                      ),
-                  ],
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-              child: Builder(
-                builder: (context) {
-                  final countLabel = _currentItemCountLabel();
-                  final showRequestBtn = _scope == _LibraryScope.requests;
-                  final showViewToggle =
-                      !forceList && _scope != _LibraryScope.bookmarks;
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Semantics(
-                          button: true,
-                          label: l10n.librarySortBySemantics(_sortLabel(_sort)),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: _showSortSheet,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 48),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 8,
-                                ),
+                            AccountAvatarButton(
+                              onOpenLogin: widget.onOpenLogin,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
                                 child: Row(
-                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Flexible(
-                                      child: Text(
-                                        _sortLabel(_sort),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: scheme.onSurfaceVariant,
-                                        ),
+                                    for (final entry in scopeChips)
+                                      _buildScopePill(
+                                        context,
+                                        scope: entry.$1,
+                                        label: entry.$2,
+                                        offlineMode: offlineMode,
+                                        liquidGlass: liquidGlass,
+                                        scheme: scheme,
                                       ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.keyboard_arrow_down_rounded,
-                                      size: 18,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
                                   ],
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
                       ),
-                      if (countLabel != null &&
-                          _scope != _LibraryScope.dislikes)
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Text(
-                              countLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.primary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (_scope == _LibraryScope.dislikes)
-                        Flexible(
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: Text(
-                              countLabel ?? l10n.librarySongsOnly,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.end,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.primary,
-                              ),
-                            ),
-                          ),
-                        )
-                      else if (showRequestBtn || showViewToggle)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                    ),
+                    if (categories.isNotEmpty)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Row(
                           children: [
-                            if (showRequestBtn)
-                              Padding(
-                                padding: EdgeInsets.only(
-                                  right: showViewToggle ? 6 : 0,
+                            Expanded(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  2,
+                                  _category != null ? 2 : 16,
+                                  4,
                                 ),
-                                child: FilledButton.tonalIcon(
-                                  style: FilledButton.styleFrom(
-                                    visualDensity: VisualDensity.standard,
-                                    tapTargetSize: MaterialTapTargetSize.padded,
-                                    minimumSize: const Size(48, 48),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
+                                child: Row(
+                                  children: [
+                                    for (final (i, cat) in categories.indexed) ...[
+                                      if (i > 0) const SizedBox(width: 8),
+                                      liquidGlass
+                                          ? LiquidGlassPill(
+                                              label: _categoryLabel(cat),
+                                              selected: _category == cat,
+                                              onTap: () => setState(() {
+                                                _category = _category == cat
+                                                    ? null
+                                                    : cat;
+                                              }),
+                                            )
+                                          : FilterChip(
+                                              label: Text(_categoryLabel(cat)),
+                                              selected: _category == cat,
+                                              showCheckmark: false,
+                                              selectedColor: scheme.primary,
+                                              labelStyle: TextStyle(
+                                                color: _category == cat
+                                                    ? scheme.onPrimary
+                                                    : scheme.onSurface,
+                                                fontWeight: _category == cat
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                              ),
+                                              materialTapTargetSize:
+                                                  MaterialTapTargetSize.padded,
+                                              onSelected: (_) => setState(() {
+                                                _category = _category == cat
+                                                    ? null
+                                                    : cat;
+                                              }),
+                                            ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (_category != null)
+                              LiquidGlassIconButton(
+                                enabled: liquidGlass,
+                                tooltip: l10n.libraryClearCategoryTooltip,
+                                onPressed: () =>
+                                    setState(() => _category = null),
+                                icon: Icons.close_rounded,
+                              ),
+                          ],
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                      child: Builder(
+                        builder: (context) {
+                          final countLabel = _currentItemCountLabel();
+                          final showRequestBtn =
+                              _scope == _LibraryScope.requests;
+                          final showViewToggle =
+                              !forceList && _scope != _LibraryScope.bookmarks;
+                          final sortChild = Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  _sortLabel(_sort),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: liquidGlass
+                                        ? scheme.onSurface
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 18,
+                                color: liquidGlass
+                                    ? scheme.onSurface
+                                    : scheme.onSurfaceVariant,
+                              ),
+                            ],
+                          );
+                          final sortButton = Semantics(
+                            button: true,
+                            label: l10n.librarySortBySemantics(
+                              _sortLabel(_sort),
+                            ),
+                            child: liquidGlass
+                                ? LiquidGlassInteractive(
+                                    onTap: _showSortSheet,
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 48,
+                                      ),
+                                      child: Center(
+                                        widthFactor: 1.0,
+                                        heightFactor: 1.0,
+                                        child: LiquidGlassSurface(
+                                          variant: LiquidGlassVariant.clear,
+                                          radius: 999,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 7,
+                                          ),
+                                          child: sortChild,
+                                        ),
+                                      ),
                                     ),
+                                  )
+                                : InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: _showSortSheet,
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 48,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                          vertical: 8,
+                                        ),
+                                        child: sortChild,
+                                      ),
+                                    ),
+                                  ),
+                          );
+                          final requestBtn = showRequestBtn
+                              ? LiquidGlassButton(
+                                  enabled: liquidGlass,
+                                  style: LiquidGlassButtonStyle.tonal,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
                                   ),
                                   onPressed: () {
                                     unawaited(_showNewRequestDialog());
@@ -525,44 +497,161 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                     l10n.commonRequest,
                                     style: const TextStyle(fontSize: 12),
                                   ),
-                                ),
-                              ),
-                            if (showViewToggle)
-                              IconButton(
-                                constraints: const BoxConstraints(
-                                  minWidth: 48,
-                                  minHeight: 48,
-                                ),
-                                tooltip: _isGridView
-                                    ? l10n.libraryListViewTooltip
-                                    : l10n.libraryGridViewTooltip,
-                                icon: Icon(
-                                  _isGridView
+                                )
+                              : null;
+                          final viewToggleBtn = showViewToggle
+                              ? LiquidGlassIconButton(
+                                  enabled: liquidGlass,
+                                  tooltip: _isGridView
+                                      ? l10n.libraryListViewTooltip
+                                      : l10n.libraryGridViewTooltip,
+                                  icon: _isGridView
                                       ? Icons.view_list_rounded
                                       : Icons.grid_view_rounded,
-                                  size: 20,
-                                ),
-                                onPressed: _toggleGridForCurrentView,
-                              ),
-                          ],
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _refreshLibrary,
-                child: _buildScopeBody(
-                  context,
-                  isGrid: effectiveGrid,
-                  bottomPadding: hasTrack ? 140 : 80,
+                                  onPressed: _toggleGridForCurrentView,
+                                )
+                              : null;
+                          final textScale = MediaQuery.textScalerOf(
+                            context,
+                          ).scale(1.0);
+                          return LayoutBuilder(
+                            builder: (context, constraints) {
+                              final useCompactWrap =
+                                  textScale > 1.35 ||
+                                  constraints.maxWidth < 340;
+                              if (useCompactWrap) {
+                                return SizedBox(
+                                  width: double.infinity,
+                                  child: Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      sortButton,
+                                      if (_scope == _LibraryScope.dislikes)
+                                        Text(
+                                          countLabel ?? l10n.librarySongsOnly,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: scheme.primary,
+                                          ),
+                                        )
+                                      else ...[
+                                        if (countLabel != null)
+                                          Text(
+                                            countLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: scheme.primary,
+                                            ),
+                                          ),
+                                        if (requestBtn != null ||
+                                            viewToggleBtn != null)
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            children: [
+                                              ?requestBtn,
+                                              ?viewToggleBtn,
+                                            ],
+                                          ),
+                                      ],
+                                    ],
+                                  ),
+                                );
+                              }
+                              return Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Flexible(child: sortButton),
+                                  if (countLabel != null &&
+                                      _scope != _LibraryScope.dislikes)
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        child: Text(
+                                          countLabel,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: scheme.primary,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (_scope == _LibraryScope.dislikes)
+                                    Flexible(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(left: 8),
+                                        child: Text(
+                                          countLabel ?? l10n.librarySongsOnly,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.end,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: scheme.primary,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  else if (requestBtn != null ||
+                                      viewToggleBtn != null)
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (requestBtn != null)
+                                          Padding(
+                                            padding: EdgeInsets.only(
+                                              right: viewToggleBtn != null
+                                                  ? 6
+                                                  : 0,
+                                            ),
+                                            child: requestBtn,
+                                          ),
+                                        ?viewToggleBtn,
+                                      ],
+                                    ),
+                                ],
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
+            ],
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _refreshLibrary,
+              child: _buildScopeBody(
+                context,
+                isGrid: effectiveGrid,
+                bottomPadding: (hasTrack ? 144 : 84) + effectiveBottomInset,
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -572,17 +661,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required _LibraryScope scope,
     required String label,
     required bool offlineMode,
+    required bool liquidGlass,
     required ColorScheme scheme,
   }) {
     final selected = _scope == scope;
     final locked = offlineMode && scope == _LibraryScope.requests;
-    final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
-    if (liquidGlass && !locked) {
+    if (liquidGlass) {
       return Padding(
         padding: const EdgeInsets.only(right: 8),
         child: LiquidGlassPill(
           label: label,
           selected: selected,
+          locked: locked,
           onTap: () => _selectScope(scope),
         ),
       );

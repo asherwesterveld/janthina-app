@@ -7,6 +7,7 @@ import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/simple_input_dialog.dart';
 
 class BookmarksPanel extends ConsumerStatefulWidget {
@@ -32,6 +33,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
   Widget build(BuildContext context) {
     final db = ref.read(libraryDbProvider);
     final handler = ref.read(audioHandlerProvider);
+    final liquidGlass = watchLiquidGlassUi(ref);
 
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: db.getBookmarks(widget.track.id),
@@ -56,7 +58,14 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                     ),
                   ),
                 ),
-                FilledButton.tonalIcon(
+                LiquidGlassButton(
+                  enabled: liquidGlass,
+                  style: LiquidGlassButtonStyle.tonal,
+                  enableBlur: false,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   onPressed: () async {
                     final pos = ref.read(audioHandlerProvider).currentPosition;
                     final newId =
@@ -74,14 +83,13 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                     if (mounted) setState(() {});
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(defaultNote),
-                          action: SnackBarAction(
-                            label: l10n.bookmarkLabelAction,
-                            onPressed: () => unawaited(
-                              _editNote(context, newId, defaultNote),
-                            ),
-                          ),
+                        buildLiquidGlassSnackBar(
+                          context,
+                          liquidGlass: readLiquidGlassUi(ref),
+                          message: defaultNote,
+                          actionLabel: l10n.bookmarkLabelAction,
+                          onAction: () =>
+                              unawaited(_editNote(context, newId, defaultNote)),
                         ),
                       );
                     }
@@ -108,9 +116,14 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                           milliseconds: (m['positionMs'] as int?) ?? 0,
                         );
                         final id = m['id'] as String?;
-                        return ListTile(
+                        final tile = ListTile(
                           dense: true,
-                          contentPadding: EdgeInsets.zero,
+                          contentPadding: liquidGlass
+                              ? const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 2,
+                                )
+                              : EdgeInsets.zero,
                           leading: Icon(
                             Icons.bookmark_rounded,
                             color: widget.accent,
@@ -172,6 +185,14 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                                 )
                               : null,
                           onTap: () => unawaited(handler.userSeek(pos)),
+                        );
+                        if (!liquidGlass) return tile;
+                        return LiquidGlassCard(
+                          enabled: true,
+                          enableBlur: false,
+                          radius: 14,
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: tile,
                         );
                       },
                     ),

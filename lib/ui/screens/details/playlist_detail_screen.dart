@@ -184,11 +184,13 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
 
   Future<void> _deletePlaylist() async {
     if (!_owner || !_canEdit) return;
+    final liquidGlass = readLiquidGlassUi(ref);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dCtx) {
         final dL10n = l10nOf(dCtx);
-        return AlertDialog(
+        return LiquidGlassDialog(
+          enabled: liquidGlass,
           title: Text(dL10n.playlistDeleteDialogTitle),
           content: Text(dL10n.playlistDeleteDialogBody(widget.playlist.name)),
           actions: [
@@ -196,9 +198,10 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
               onPressed: () => Navigator.pop(dCtx, false),
               child: Text(dL10n.commonCancel),
             ),
-            FilledButton(
+            LiquidGlassButton(
+              enabled: liquidGlass,
               onPressed: () => Navigator.pop(dCtx, true),
-              child: Text(dL10n.commonDelete),
+              label: Text(dL10n.commonDelete),
             ),
           ],
         );
@@ -371,6 +374,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final currentTrackId = ref.watch(
       playbackProvider.select((s) => s.currentTrack?.id),
     );
@@ -421,18 +425,18 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
           SliverAppBar(
             expandedHeight: 310 + 64 * (textScale - 1.0),
             pinned: true,
-            leading: LiquidGlassBackButton(
-              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
-            ),
+            leading: LiquidGlassBackButton(enabled: liquidGlass),
             actions: [
               PopupMenuButton<_PlaylistSort>(
                 tooltip: l10n.playlistSortTooltip,
-                icon: Icon(
-                  Icons.sort_rounded,
-                  color: _sort != _PlaylistSort.playlistOrder
-                      ? scheme.primary
-                      : null,
-                ),
+                icon: liquidGlass
+                    ? null
+                    : Icon(
+                        Icons.sort_rounded,
+                        color: _sort != _PlaylistSort.playlistOrder
+                            ? scheme.primary
+                            : null,
+                      ),
                 initialValue: _sort,
                 onSelected: (v) => setState(() => _sort = v),
                 itemBuilder: (_) => [
@@ -461,6 +465,41 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                     child: Text(l10n.detailsAlbumLabel),
                   ),
                 ],
+                child: liquidGlass
+                    ? SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Center(
+                          child: LiquidGlassSurface(
+                            variant: LiquidGlassVariant.clear,
+                            radius: 20,
+                            tintColor: _sort != _PlaylistSort.playlistOrder
+                                ? scheme.primary
+                                : null,
+                            tintOpacity: _sort != _PlaylistSort.playlistOrder
+                                ? 0.36
+                                : null,
+                            borderColor: _sort != _PlaylistSort.playlistOrder
+                                ? scheme.primary.withValues(alpha: 0.60)
+                                : null,
+                            borderWidth: _sort != _PlaylistSort.playlistOrder
+                                ? 1.2
+                                : 0.9,
+                            child: SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Icon(
+                                Icons.sort_rounded,
+                                size: 20,
+                                color: _sort != _PlaylistSort.playlistOrder
+                                    ? scheme.primary
+                                    : scheme.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    : null,
               ),
               if (tracks.isNotEmpty)
                 CollectionDownloadButton(
@@ -469,10 +508,12 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                   downloadingToastMessage: l10n.downloadingTracksCount(
                     tracks.length,
                   ),
+                  useLiquidGlass: liquidGlass,
                 ),
               if (_owner && _canEdit)
-                IconButton(
-                  icon: const Icon(Icons.delete_outline_rounded),
+                LiquidGlassIconButton(
+                  enabled: liquidGlass,
+                  icon: Icons.delete_outline_rounded,
                   tooltip: l10n.playlistDeleteTooltip,
                   onPressed: _deletePlaylist,
                 ),
@@ -594,7 +635,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                   Row(
                     children: [
                       Expanded(
-                        child: FilledButton.icon(
+                        child: LiquidGlassButton(
+                          enabled: liquidGlass,
+                          expand: true,
                           onPressed: tracks.isEmpty
                               ? null
                               : () => unawaited(
@@ -608,7 +651,10 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: FilledButton.tonalIcon(
+                        child: LiquidGlassButton(
+                          enabled: liquidGlass,
+                          style: LiquidGlassButtonStyle.tonal,
+                          expand: true,
                           onPressed: tracks.isEmpty
                               ? null
                               : () {
@@ -628,20 +674,29 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                   ),
                   if (_sort != _PlaylistSort.playlistOrder) ...[
                     const SizedBox(height: 8),
-                    InputChip(
-                      avatar: Icon(
-                        Icons.sort_rounded,
-                        size: 16,
-                        color: scheme.primary,
+                    if (liquidGlass)
+                      LiquidGlassPill(
+                        label: l10n.playlistSortChip(_sortLabel(l10n)),
+                        icon: Icons.close_rounded,
+                        selected: true,
+                        onTap: () =>
+                            setState(() => _sort = _PlaylistSort.playlistOrder),
+                      )
+                    else
+                      InputChip(
+                        avatar: Icon(
+                          Icons.sort_rounded,
+                          size: 16,
+                          color: scheme.primary,
+                        ),
+                        label: Text(
+                          l10n.playlistSortChip(_sortLabel(l10n)),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        onDeleted: () =>
+                            setState(() => _sort = _PlaylistSort.playlistOrder),
                       ),
-                      label: Text(
-                        l10n.playlistSortChip(_sortLabel(l10n)),
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      materialTapTargetSize: MaterialTapTargetSize.padded,
-                      onDeleted: () =>
-                          setState(() => _sort = _PlaylistSort.playlistOrder),
-                    ),
                   ],
                 ],
               ),
@@ -669,8 +724,10 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.only(
-                bottom: AppSpacing.playerBottomClearance,
+              padding: EdgeInsets.only(
+                bottom:
+                    AppSpacing.playerBottomClearance +
+                    MediaQuery.paddingOf(context).bottom,
               ),
               sliver: SliverList.builder(
                 itemCount: displayedEntries.length,

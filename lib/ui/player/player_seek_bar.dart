@@ -8,6 +8,7 @@ import '../../core/providers/app_providers.dart';
 import '../../core/storage/app_database.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
+import '../widgets/liquid_glass.dart';
 
 class _AdSegmentSliderTrackShape extends RoundedRectSliderTrackShape {
   const _AdSegmentSliderTrackShape({
@@ -124,6 +125,7 @@ class _FullPlayerSeekBarState extends ConsumerState<FullPlayerSeekBar> {
   Widget build(BuildContext context) {
     final pos = ref.watch(playbackPositionProvider);
     final dur = ref.watch(playbackProvider.select((s) => s.duration));
+    final liquidGlass = watchLiquidGlassUi(ref);
     final handler = ref.read(audioHandlerProvider);
     final durationMs = dur.inMilliseconds.toDouble();
     final positionMs = (_scrubValue ?? pos.inMilliseconds.toDouble()).clamp(
@@ -232,13 +234,24 @@ class _FullPlayerSeekBarState extends ConsumerState<FullPlayerSeekBar> {
             }
             return Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: ActionChip(
-                avatar: const Icon(Icons.undo_rounded, size: 16),
-                label: Text(
-                  l10nOf(context).playerUndoSeek(formatDuration(undo.position)),
-                ),
-                onPressed: () => unawaited(handler.undoLastSeek()),
-              ),
+              child: liquidGlass
+                  ? LiquidGlassPill(
+                      icon: Icons.undo_rounded,
+                      label: l10nOf(
+                        context,
+                      ).playerUndoSeek(formatDuration(undo.position)),
+                      selected: false,
+                      onTap: () => unawaited(handler.undoLastSeek()),
+                    )
+                  : ActionChip(
+                      avatar: const Icon(Icons.undo_rounded, size: 16),
+                      label: Text(
+                        l10nOf(
+                          context,
+                        ).playerUndoSeek(formatDuration(undo.position)),
+                      ),
+                      onPressed: () => unawaited(handler.undoLastSeek()),
+                    ),
             );
           },
         ),

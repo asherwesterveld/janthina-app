@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/plugin/janthina_plugin_client.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../l10n/l10n.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/liquid_glass.dart';
 
 /// Human-readable description of what a mix aims for and how it scores tracks.
 class MixGuide {
@@ -137,19 +139,26 @@ Future<void> showMixInspectorSheet(
   bool locallyFiltered = false,
 }) async {
   if (!route.recommendation) return;
+  final liquidGlass = readLiquidGlassUiFromContext(context);
   await showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    backgroundColor: liquidGlass
+        ? AppTheme.transparent
+        : Theme.of(context).colorScheme.surfaceContainerLow,
+    elevation: liquidGlass ? 0 : null,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (ctx) => _MixInspectorBody(
-      route: route,
-      mixTitle: mixTitle,
-      selection: selection,
-      locallyFiltered: locallyFiltered,
+    builder: (ctx) => LiquidGlassSheetContainer(
+      enabled: liquidGlass,
+      child: _MixInspectorBody(
+        route: route,
+        mixTitle: mixTitle,
+        selection: selection,
+        locallyFiltered: locallyFiltered,
+      ),
     ),
   );
 }
@@ -189,27 +198,39 @@ class _MixInspectorBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
+    final liquidGlass = watchLiquidGlassUi(ref);
     final reportAsync = ref.watch(
       _mixReportProvider((route: route, selection: selection)),
     );
     return SafeArea(
+      top: false,
+      left: false,
+      right: false,
+      bottom: !liquidGlass,
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.78,
         child: DefaultTabController(
           length: 3,
           child: Column(
             children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(2),
+              if (!liquidGlass) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
-              ),
+              ],
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  liquidGlass ? 10 : 14,
+                  20,
+                  6,
+                ),
                 child: Row(
                   children: [
                     Icon(Icons.query_stats_rounded, color: scheme.primary),
@@ -290,15 +311,17 @@ class _FunnelTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final liquidGlass = readLiquidGlassUiFromContext(context);
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Container(
+        LiquidGlassCard(
+          enabled: liquidGlass,
+          enableBlur: false,
+          radius: 14,
+          fallbackColor: scheme.surfaceContainerHigh,
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(14),
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -335,24 +358,47 @@ class _FunnelTab extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   for (final m in guide.metrics)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primary.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        m,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: scheme.primary,
+                    if (liquidGlass)
+                      LiquidGlassSurface(
+                        radius: 999,
+                        variant: LiquidGlassVariant.clear,
+                        enableBlur: false,
+                        enableShadow: false,
+                        tintColor: scheme.primary,
+                        tintOpacity: 0.14,
+                        borderColor: scheme.primary.withValues(alpha: 0.35),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          m,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? Colors.white : scheme.primary,
+                          ),
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          m,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.primary,
+                          ),
                         ),
                       ),
-                    ),
                 ],
               ),
             ],
@@ -547,15 +593,22 @@ Future<void> showForYouInspectorSheet(
   String? mood,
   String? moodLabel,
 }) async {
+  final liquidGlass = readLiquidGlassUiFromContext(context);
   await showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    backgroundColor: liquidGlass
+        ? AppTheme.transparent
+        : Theme.of(context).colorScheme.surfaceContainerLow,
+    elevation: liquidGlass ? 0 : null,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (ctx) => _ForYouInspectorBody(mood: mood, moodLabel: moodLabel),
+    builder: (ctx) => LiquidGlassSheetContainer(
+      enabled: liquidGlass,
+      child: _ForYouInspectorBody(mood: mood, moodLabel: moodLabel),
+    ),
   );
 }
 
@@ -593,29 +646,41 @@ class _ForYouInspectorBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
+    final liquidGlass = watchLiquidGlassUi(ref);
     final title = moodLabel != null
         ? l10n.inspectorForYouMoodTitle(moodLabel!)
         : l10n.inspectorForYouTitle;
     final debugAsync = ref.watch(_forYouDebugProvider(mood));
 
     return SafeArea(
+      top: false,
+      left: false,
+      right: false,
+      bottom: !liquidGlass,
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.78,
         child: DefaultTabController(
           length: 3,
           child: Column(
             children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(2),
+              if (!liquidGlass) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
-              ),
+              ],
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  liquidGlass ? 10 : 14,
+                  20,
+                  6,
+                ),
                 child: Row(
                   children: [
                     Icon(Icons.query_stats_rounded, color: scheme.primary),
@@ -670,12 +735,12 @@ class _ForYouInspectorBody extends ConsumerWidget {
                         ListView(
                           padding: const EdgeInsets.all(20),
                           children: [
-                            Container(
+                            LiquidGlassCard(
+                              enabled: liquidGlass,
+                              enableBlur: false,
+                              radius: 14,
+                              fallbackColor: scheme.surfaceContainerHigh,
                               padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: scheme.surfaceContainerHigh,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -830,6 +895,8 @@ class _DroppedTab extends StatelessWidget {
     if (report.droppedCandidates.isEmpty) {
       return Center(child: Text(l10nOf(context).inspectorNoDropped));
     }
+    final scheme = Theme.of(context).colorScheme;
+    final liquidGlass = readLiquidGlassUiFromContext(context);
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: report.droppedCandidates.length,
@@ -843,21 +910,46 @@ class _DroppedTab extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.errorContainer,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              d.reason,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: Theme.of(context).colorScheme.onErrorContainer,
-              ),
-            ),
-          ),
+          trailing: liquidGlass
+              ? LiquidGlassSurface(
+                  radius: 999,
+                  variant: LiquidGlassVariant.clear,
+                  enableBlur: false,
+                  enableShadow: false,
+                  tintColor: scheme.error,
+                  tintOpacity: 0.18,
+                  borderColor: scheme.error.withValues(alpha: 0.42),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    d.reason,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.error,
+                    ),
+                  ),
+                )
+              : Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.errorContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    d.reason,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onErrorContainer,
+                    ),
+                  ),
+                ),
         );
       },
     );

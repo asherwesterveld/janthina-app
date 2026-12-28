@@ -15,6 +15,70 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
     required String pagerKeyPrefix,
   }) {
     final handler = ref.read(audioHandlerProvider);
+    final liquidGlass = watchLiquidGlassUi(ref);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    Widget buildCompactAction({
+      required IconData icon,
+      required double iconSize,
+      required Color color,
+      required String tooltip,
+      required VoidCallback onPressed,
+      bool highlighted = false,
+      bool primary = false,
+    }) {
+      if (!liquidGlass) {
+        return IconButton(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          padding: EdgeInsets.zero,
+          icon: Icon(icon, size: iconSize, color: color),
+          tooltip: tooltip,
+          onPressed: onPressed,
+        );
+      }
+      final fgColor = primary
+          ? (isDark ? Colors.white : accent)
+          : (highlighted ? accent : color);
+      return Tooltip(
+        message: tooltip,
+        child: Semantics(
+          button: true,
+          label: tooltip,
+          child: LiquidGlassInteractive(
+            scaleOnPress: 0.90,
+            onTap: () {
+              unawaited(HapticFeedback.selectionClick());
+              onPressed();
+            },
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: (primary || highlighted)
+                    ? LiquidGlassSurface(
+                        variant: LiquidGlassVariant.clear,
+                        radius: 19,
+                        enableBlur: false,
+                        enableShadow: false,
+                        tintColor: accent,
+                        tintOpacity: primary ? 0.28 : 0.22,
+                        borderColor: accent.withValues(
+                          alpha: primary ? 0.48 : 0.42,
+                        ),
+                        borderWidth: 0.9,
+                        child: SizedBox(
+                          width: 38,
+                          height: 38,
+                          child: Icon(icon, size: iconSize, color: fgColor),
+                        ),
+                      )
+                    : Icon(icon, size: iconSize, color: fgColor),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     Widget buildMeta(AudioTrack t) => Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -125,30 +189,21 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
                         ),
                 ),
                 if (track.kind.isLongForm)
-                  IconButton(
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    padding: EdgeInsets.zero,
-                    icon: Icon(Icons.replay_10_rounded, size: 26, color: fg),
+                  buildCompactAction(
+                    icon: Icons.replay_10_rounded,
+                    iconSize: 26,
+                    color: fg,
                     tooltip: l10nOf(context).playerBack10Seconds,
                     onPressed: () => _backTenSeconds(handler),
                   )
                 else
-                  IconButton(
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    padding: EdgeInsets.zero,
-                    icon: Icon(
-                      track.isFavorite
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      size: 23,
-                      color: track.isFavorite ? accent : fg,
-                    ),
+                  buildCompactAction(
+                    icon: track.isFavorite
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    iconSize: 22,
+                    color: track.isFavorite ? accent : fg,
+                    highlighted: track.isFavorite,
                     tooltip: l10nOf(context).playerFavorite,
                     onPressed: () async {
                       final wasFav = track.isFavorite;
@@ -170,19 +225,13 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
                     ),
                   )
                 else
-                  IconButton(
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    padding: EdgeInsets.zero,
-                    icon: Icon(
-                      playback.isPlaying
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      size: 30,
-                      color: fg,
-                    ),
+                  buildCompactAction(
+                    icon: playback.isPlaying
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded,
+                    iconSize: 28,
+                    color: fg,
+                    primary: true,
                     tooltip: playback.isPlaying
                         ? l10nOf(context).commonPause
                         : l10nOf(context).commonPlay,
@@ -190,19 +239,12 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
                         ? handler.pause
                         : handler.play,
                   ),
-                IconButton(
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                  ),
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    track.kind.isLongForm
-                        ? Icons.forward_30_rounded
-                        : Icons.skip_next_rounded,
-                    size: 26,
-                    color: fg,
-                  ),
+                buildCompactAction(
+                  icon: track.kind.isLongForm
+                      ? Icons.forward_30_rounded
+                      : Icons.skip_next_rounded,
+                  iconSize: 26,
+                  color: fg,
                   tooltip: track.kind.isLongForm
                       ? l10nOf(context).playerForward30Seconds
                       : l10nOf(context).playerNextTrack,

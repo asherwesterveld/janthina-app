@@ -8,6 +8,7 @@ import '../../../core/providers/app_providers.dart';
 import '../../../l10n/l10n.dart';
 import '../../theme/adaptive_layout.dart';
 import '../../widgets/artwork_image.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../widgets/media_context_menu.dart';
 import 'smart_mix_screen.dart';
 
@@ -21,6 +22,7 @@ class MixesHubScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final hubAsync = ref.watch(mixHubProvider);
     final scheme = Theme.of(context).colorScheme;
     final hasTrack = ref.watch(
@@ -28,12 +30,16 @@ class MixesHubScreen extends ConsumerWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: liquidGlass,
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
         title: Text(kidsOnly ? l10n.mixesHubKidsTitle : l10n.mixesHubTitle),
         actions: [
-          IconButton(
+          LiquidGlassIconButton(
+            enabled: liquidGlass,
             tooltip: l10n.mixesHubRefreshTooltip,
-            icon: const Icon(Icons.refresh_rounded),
+            icon: Icons.refresh_rounded,
             onPressed: () => ref.invalidate(mixHubProvider),
           ),
         ],
@@ -72,9 +78,15 @@ class MixesHubScreen extends ConsumerWidget {
           if (sections.isEmpty) {
             return Center(child: Text(l10n.mixesHubNoKidsMixes));
           }
-          return ListView.builder(
-            padding: EdgeInsets.only(bottom: hasTrack ? 120 : 32),
-            itemCount: sections.length,
+          return Builder(
+            builder: (bodyContext) => ListView.builder(
+              padding: EdgeInsets.only(
+                top: liquidGlass ? MediaQuery.paddingOf(bodyContext).top : 0,
+                bottom:
+                    (hasTrack ? 120 : 32) +
+                    MediaQuery.paddingOf(bodyContext).bottom,
+              ),
+              itemCount: sections.length,
             itemBuilder: (context, sIdx) {
               final section = sections[sIdx];
               return Padding(
@@ -197,6 +209,7 @@ class MixesHubScreen extends ConsumerWidget {
                 ),
               );
             },
+            ),
           );
         },
       ),

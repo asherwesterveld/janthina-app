@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/media_models.dart';
@@ -8,6 +9,7 @@ import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 import 'external_links.dart';
+import 'liquid_glass.dart';
 
 /// Consistent icon for download state across tracks, episodes, and sheets.
 /// - Not downloaded: `Icons.download_for_offline_outlined`
@@ -107,6 +109,7 @@ class DownloadActionButton extends ConsumerWidget {
     this.padding,
     this.showAdBadge = false,
     this.showActivePill = true,
+    this.useLiquidGlass = false,
   });
 
   final AudioTrack track;
@@ -116,6 +119,7 @@ class DownloadActionButton extends ConsumerWidget {
   final EdgeInsetsGeometry? padding;
   final bool showAdBadge;
   final bool showActivePill;
+  final bool useLiquidGlass;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -154,48 +158,93 @@ class DownloadActionButton extends ConsumerWidget {
     }
 
     final pillColor = hasAds ? AppTheme.statusAdSkip : effectiveAccent;
+    final tooltip = downloadTooltipFor(
+      isDownloaded: isDownloaded,
+      isSmart: isSmart,
+      isDownloading: dlProgress != null,
+      l10n: l10n,
+    );
+    final iconWidget = dlProgress != null
+        ? Stack(
+            alignment: Alignment.center,
+            children: [
+              SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  value: dlProgress,
+                  strokeWidth: 2,
+                  color: accentColor,
+                ),
+              ),
+              Icon(Icons.close_rounded, size: 12, color: accentColor),
+            ],
+          )
+        : Icon(
+            downloadIconFor(
+              isDownloaded: isDownloaded,
+              isSmart: isSmart,
+              isAdAnalyzed: isAdAnalyzed,
+            ),
+            size: useLiquidGlass ? 20 : null,
+            color: iconColor ?? (useLiquidGlass ? scheme.onSurface : null),
+          );
+
+    void onTap() {
+      unawaited(handleTrackDownloadTap(context, ref, track));
+    }
+
+    if (useLiquidGlass) {
+      return Tooltip(
+        message: tooltip,
+        child: Semantics(
+          button: true,
+          label: tooltip,
+          child: LiquidGlassInteractive(
+            scaleOnPress: 0.90,
+            onTap: () {
+              unawaited(HapticFeedback.selectionClick());
+              onTap();
+            },
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: LiquidGlassSurface(
+                  variant: LiquidGlassVariant.clear,
+                  radius: 20,
+                  tintColor: (showActivePill && isDownloaded)
+                      ? pillColor
+                      : null,
+                  tintOpacity: (showActivePill && isDownloaded) ? 0.30 : null,
+                  borderColor: (showActivePill && isDownloaded)
+                      ? pillColor.withValues(alpha: 0.60)
+                      : null,
+                  borderWidth: (showActivePill && isDownloaded) ? 1.2 : 0.9,
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Center(child: iconWidget),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return IconButton(
       constraints: constraints,
       padding: padding,
-      icon: dlProgress != null
-          ? Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    value: dlProgress,
-                    strokeWidth: 2,
-                    color: accentColor,
-                  ),
-                ),
-                Icon(Icons.close_rounded, size: 12, color: accentColor),
-              ],
-            )
-          : Icon(
-              downloadIconFor(
-                isDownloaded: isDownloaded,
-                isSmart: isSmart,
-                isAdAnalyzed: isAdAnalyzed,
-              ),
-              color: iconColor,
-            ),
+      icon: iconWidget,
       style: (showActivePill && isDownloaded)
           ? IconButton.styleFrom(
               backgroundColor: pillColor.withValues(alpha: 0.18),
             )
           : null,
-      tooltip: downloadTooltipFor(
-        isDownloaded: isDownloaded,
-        isSmart: isSmart,
-        isDownloading: dlProgress != null,
-        l10n: l10n,
-      ),
-      onPressed: () {
-        unawaited(handleTrackDownloadTap(context, ref, track));
-      },
+      tooltip: tooltip,
+      onPressed: onTap,
     );
   }
 }
@@ -209,12 +258,14 @@ class CollectionDownloadButton extends ConsumerWidget {
     required this.downloadTooltip,
     required this.downloadingToastMessage,
     this.downloadedTooltip,
+    this.useLiquidGlass = false,
   });
 
   final List<AudioTrack> tracks;
   final String downloadTooltip;
   final String downloadingToastMessage;
   final String? downloadedTooltip;
+  final bool useLiquidGlass;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -232,55 +283,103 @@ class CollectionDownloadButton extends ConsumerWidget {
       ),
     );
 
-    return IconButton(
-      icon: anyDownloading
-          ? const Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+    final tooltip = anyDownloading
+        ? l10n.downloadCancelTooltip
+        : (allDownloaded
+              ? (downloadedTooltip ?? l10n.downloadedLabel)
+              : downloadTooltip);
+    final iconWidget = anyDownloading
+        ? const Stack(
+            alignment: Alignment.center,
+            children: [
+              SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              Icon(Icons.close_rounded, size: 12),
+            ],
+          )
+        : Icon(
+            allDownloaded
+                ? Icons.download_done_rounded
+                : Icons.download_for_offline_outlined,
+            size: useLiquidGlass ? 20 : null,
+            color: allDownloaded
+                ? scheme.primary
+                : (useLiquidGlass ? scheme.onSurface : null),
+          );
+    final VoidCallback? onPressed = allDownloaded
+        ? null
+        : anyDownloading
+        ? () {
+            unawaited(
+              ref
+                  .read(downloadManagerProvider)
+                  .cancelDownloads(tracks.map((t) => t.id)),
+            );
+            showAppToast(context, ref, l10n.downloadCancelledToast);
+          }
+        : () {
+            final cap = ref.read(settingsProvider).smartDownloadCapMb;
+            unawaited(
+              ref
+                  .read(downloadManagerProvider)
+                  .downloadTracks(tracks, maxCapMb: cap),
+            );
+            showAppToast(context, ref, downloadingToastMessage);
+          };
+
+    if (useLiquidGlass) {
+      return Tooltip(
+        message: tooltip,
+        child: Semantics(
+          button: true,
+          enabled: onPressed != null,
+          label: tooltip,
+          child: LiquidGlassInteractive(
+            scaleOnPress: 0.90,
+            onTap: onPressed == null
+                ? null
+                : () {
+                    unawaited(HapticFeedback.selectionClick());
+                    onPressed();
+                  },
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: LiquidGlassSurface(
+                  variant: LiquidGlassVariant.clear,
+                  radius: 20,
+                  tintColor: allDownloaded ? scheme.primary : null,
+                  tintOpacity: allDownloaded ? 0.30 : null,
+                  borderColor: allDownloaded
+                      ? scheme.primary.withValues(alpha: 0.60)
+                      : null,
+                  borderWidth: allDownloaded ? 1.2 : 0.9,
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Center(child: iconWidget),
+                  ),
                 ),
-                Icon(Icons.close_rounded, size: 12),
-              ],
-            )
-          : Icon(
-              allDownloaded
-                  ? Icons.download_done_rounded
-                  : Icons.download_for_offline_outlined,
-              color: allDownloaded ? scheme.primary : null,
+              ),
             ),
+          ),
+        ),
+      );
+    }
+
+    return IconButton(
+      icon: iconWidget,
       style: allDownloaded
           ? IconButton.styleFrom(
               backgroundColor: scheme.primary.withValues(alpha: 0.18),
             )
           : null,
-      tooltip: anyDownloading
-          ? l10n.downloadCancelTooltip
-          : (allDownloaded
-                ? (downloadedTooltip ?? l10n.downloadedLabel)
-                : downloadTooltip),
-      onPressed: allDownloaded
-          ? null
-          : anyDownloading
-          ? () {
-              unawaited(
-                ref
-                    .read(downloadManagerProvider)
-                    .cancelDownloads(tracks.map((t) => t.id)),
-              );
-              showAppToast(context, ref, l10n.downloadCancelledToast);
-            }
-          : () {
-              final cap = ref.read(settingsProvider).smartDownloadCapMb;
-              unawaited(
-                ref
-                    .read(downloadManagerProvider)
-                    .downloadTracks(tracks, maxCapMb: cap),
-              );
-              showAppToast(context, ref, downloadingToastMessage);
-            },
+      tooltip: tooltip,
+      onPressed: onPressed,
     );
   }
 }

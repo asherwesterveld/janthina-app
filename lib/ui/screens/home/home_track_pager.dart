@@ -46,6 +46,11 @@ class _TrackPagerGridState extends ConsumerState<_TrackPagerGrid> {
     const rowsPerPage = 3;
     final tracks = widget.tracks;
     final isPodcastInbox = widget.isPodcastInbox;
+    final liquidGlass = watchLiquidGlassUi(ref);
+    final currentId = ref.watch(
+      playbackProvider.select((s) => s.currentTrack?.id),
+    );
+    final scheme = Theme.of(context).colorScheme;
     final pageCount = (tracks.length / rowsPerPage).ceil();
     final textScale = MediaQuery.textScalerOf(context)
         .scale(1.0)
@@ -72,54 +77,81 @@ class _TrackPagerGridState extends ConsumerState<_TrackPagerGrid> {
                   SizedBox(
                     height: rowHeight,
                     child: Center(
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                        ),
-                        leading: ArtworkImage(
-                          url: slice[i].artworkUrl,
-                          size: 48,
-                          kind: slice[i].kind,
-                        ),
-                        title: Text(
-                          slice[i].title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        subtitle: Text(
-                          slice[i].artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: IconButton(
-                          tooltip: l10nOf(context).commonMoreOptions,
-                          icon: const Icon(Icons.more_vert_rounded, size: 18),
-                          onPressed: () => showTrackOptionsSheet(
-                            context,
-                            ref,
-                            slice[i],
-                            isPodcastInbox: isPodcastInbox,
-                          ),
-                        ),
-                        onTap: () {
-                          final tapped = slice[i];
-                          if (!isPodcastInbox &&
-                              tapped.kind == MediaKind.music &&
-                              !ref.read(settingsProvider).offlineMode) {
-                            unawaited(playTrackWithRadio(ref, tapped));
-                          } else {
-                            unawaited(
-                              ref
-                                  .read(audioHandlerProvider)
-                                  .playQueue(tracks, initialIndex: start + i),
-                            );
-                          }
+                      child: Builder(
+                        builder: (context) {
+                          final isCurrent =
+                              liquidGlass && slice[i].id == currentId;
+                          final tile = ListTile(
+                            dense: true,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                            ),
+                            leading: ArtworkImage(
+                              url: slice[i].artworkUrl,
+                              size: 48,
+                              kind: slice[i].kind,
+                            ),
+                            title: Text(
+                              slice[i].title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                                color: isCurrent ? scheme.primary : null,
+                              ),
+                            ),
+                            subtitle: Text(
+                              slice[i].artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            trailing: LiquidGlassIconButton(
+                              enabled: liquidGlass,
+                              visualSize: 36,
+                              iconSize: 18,
+                              tooltip: l10nOf(context).commonMoreOptions,
+                              icon: Icons.more_vert_rounded,
+                              onPressed: () => showTrackOptionsSheet(
+                                context,
+                                ref,
+                                slice[i],
+                                isPodcastInbox: isPodcastInbox,
+                              ),
+                            ),
+                            onTap: () {
+                              final tapped = slice[i];
+                              if (!isPodcastInbox &&
+                                  tapped.kind == MediaKind.music &&
+                                  !ref.read(settingsProvider).offlineMode) {
+                                unawaited(playTrackWithRadio(ref, tapped));
+                              } else {
+                                unawaited(
+                                  ref
+                                      .read(audioHandlerProvider)
+                                      .playQueue(
+                                        tracks,
+                                        initialIndex: start + i,
+                                      ),
+                                );
+                              }
+                            },
+                          );
+                          if (!isCurrent) return tile;
+                          return LiquidGlassSurface(
+                            radius: 12,
+                            variant: LiquidGlassVariant.clear,
+                            enableBlur: false,
+                            enableShadow: false,
+                            tintColor: scheme.primary,
+                            tintOpacity: 0.16,
+                            borderColor: scheme.primary.withValues(alpha: 0.35),
+                            child: tile,
+                          );
                         },
                       ),
                     ),

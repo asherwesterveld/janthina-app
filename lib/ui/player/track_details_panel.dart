@@ -7,6 +7,7 @@ import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
+import '../widgets/liquid_glass.dart';
 
 const _losslessCodecs = <String>{
   'flac',
@@ -171,8 +172,32 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
     return isTranscoding ? l10n.detailsQualityTranscoding(detail) : detail;
   }
 
-  Widget _badgePill(String label, {required bool highlight}) {
+  Widget _badgePill(
+    String label, {
+    required bool highlight,
+    required bool liquidGlass,
+  }) {
     final base = highlight ? (widget.accent ?? widget.fg) : widget.fg;
+    if (liquidGlass) {
+      return LiquidGlassSurface(
+        enableBlur: false,
+        variant: LiquidGlassVariant.clear,
+        radius: 999,
+        tintColor: highlight ? base : null,
+        tintOpacity: highlight ? 0.24 : null,
+        borderColor: highlight ? base.withValues(alpha: 0.55) : null,
+        enableShadow: false,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: base,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -200,6 +225,7 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
       downloadsProvider.select((s) => s.items[widget.track.id]),
     );
     final settings = ref.watch(settingsProvider);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final castConnected = ref.watch(
       castStateProvider.select((s) => s.isConnected),
     );
@@ -310,10 +336,120 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
 
         final allRows = [...rows, ...extraRows];
         final showBadgeStrip = badges.isNotEmpty;
+        final isLoadingDetails = snap.connectionState == ConnectionState.waiting;
+
+        Widget buildRow(String label, String value) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 104,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: widget.fgMuted,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child:
+                      (label == l10n.detailsArtistLabel &&
+                              widget.onOpenArtist != null) ||
+                          (label == l10n.detailsAlbumLabel &&
+                              widget.onOpenAlbum != null)
+                      ? Semantics(
+                          button: true,
+                          label: l10n.detailsOpenFieldSemantics(label, value),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(4),
+                            onTap: label == l10n.detailsArtistLabel
+                                ? widget.onOpenArtist
+                                : widget.onOpenAlbum,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Text(
+                                value,
+                                style: TextStyle(
+                                  color: widget.accent ?? widget.fg,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : SelectableText(
+                          value,
+                          style: TextStyle(
+                            color: widget.fg,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        if (liquidGlass) {
+          return ListView(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            children: [
+              if (showBadgeStrip)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final (label, highlight) in badges)
+                        _badgePill(
+                          label,
+                          highlight: highlight,
+                          liquidGlass: true,
+                        ),
+                    ],
+                  ),
+                ),
+              LiquidGlassCard(
+                enabled: true,
+                enableBlur: false,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < allRows.length; i++) ...[
+                      if (i > 0)
+                        Divider(
+                          height: 12,
+                          color: widget.fgMuted.withValues(alpha: 0.14),
+                        ),
+                      buildRow(allRows[i].$1, allRows[i].$2),
+                    ],
+                  ],
+                ),
+              ),
+              if (isLoadingDetails)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+            ],
+          );
+        }
+
         final itemCount =
             allRows.length +
             (showBadgeStrip ? 1 : 0) +
-            (snap.connectionState == ConnectionState.waiting ? 1 : 0);
+            (isLoadingDetails ? 1 : 0);
 
         return ListView.separated(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -334,7 +470,11 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
                   runSpacing: 6,
                   children: [
                     for (final (label, highlight) in badges)
-                      _badgePill(label, highlight: highlight),
+                      _badgePill(
+                        label,
+                        highlight: highlight,
+                        liquidGlass: false,
+                      ),
                   ],
                 ),
               );
@@ -347,64 +487,7 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
               );
             }
             final (label, value) = allRows[rowIdx];
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 104,
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        color: widget.fgMuted,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child:
-                        (label == l10n.detailsArtistLabel &&
-                                widget.onOpenArtist != null) ||
-                            (label == l10n.detailsAlbumLabel &&
-                                widget.onOpenAlbum != null)
-                        ? Semantics(
-                            button: true,
-                            label: l10n.detailsOpenFieldSemantics(label, value),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(4),
-                              onTap: label == l10n.detailsArtistLabel
-                                  ? widget.onOpenArtist
-                                  : widget.onOpenAlbum,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                ),
-                                child: Text(
-                                  value,
-                                  style: TextStyle(
-                                    color: widget.accent ?? widget.fg,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    decoration: TextDecoration.underline,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          )
-                        : SelectableText(
-                            value,
-                            style: TextStyle(
-                              color: widget.fg,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                  ),
-                ],
-              ),
-            );
+            return buildRow(label, value);
           },
         );
       },

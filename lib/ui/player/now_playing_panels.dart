@@ -11,6 +11,7 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
     Color fg,
     Color fgMuted,
   ) {
+    final liquidGlass = watchLiquidGlassUi(ref);
     return switch (activeTab) {
       _PlayerPanel.details => TrackDetailsPanel(
         key: ValueKey('details_${track.id}'),
@@ -47,117 +48,246 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
               child: Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: fg,
-                        side: BorderSide(
-                          color: fgMuted.withValues(alpha: 0.35),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 8,
-                          horizontal: 10,
-                        ),
-                      ),
-                      icon: const Icon(Icons.auto_awesome_rounded, size: 16),
-                      label: Text(
-                        l10nOf(context).playerAnalyzeForAds,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      onPressed: () async {
-                        final l10n = l10nOf(context);
-                        final adSkip = ref.read(adSkipServiceProvider);
-                        if (adSkip == null) return;
-                        final svc = ref.read(podcastServiceProvider);
-                        final podcasts = ref.read(podcastsProvider);
-                        final dlMgr = ref.read(downloadManagerProvider);
-                        _showPlayerToast(l10n.playerAnalyzingEpisodeToast);
-                        var extras = svc.extrasForEpisode(track.id);
-                        if (extras == null) {
-                          final show = podcasts
-                              .where(
-                                (s) =>
-                                    s.title.toLowerCase() ==
-                                    track.artist.toLowerCase(),
-                              )
-                              .firstOrNull;
-                          if (show != null) {
-                            extras = await svc.fetchEpisodeExtras(
-                              show,
-                              track.id,
-                            );
-                          }
-                        }
-                        final cues = await svc.fetchTranscript(extras);
-                        final localPath = dlMgr.getLocalPath(track.id);
-                        final report = await adSkip.analyzeEpisodeDetailed(
-                          track,
-                          localFilePath: localPath,
-                          cues: cues,
-                          description: track.description,
-                          forceImmediate: true,
-                        );
-                        if (!mounted) return;
-                        _showPlayerToast(
-                          report.shortSummary,
-                          actionLabel: l10n.commonDetails,
-                          onAction: () {
-                            if (!context.mounted) return;
-                            unawaited(
-                              showDialog<void>(
-                                context: context,
-                                builder: (ctx) {
-                                  final dL10n = l10nOf(ctx);
-                                  return AlertDialog(
-                                    title: Text(
-                                      dL10n.playerAdAnalysisDiagnostics,
+                    child: liquidGlass
+                        ? LiquidGlassButton(
+                            enabled: true,
+                            style: LiquidGlassButtonStyle.outlined,
+                            expand: true,
+                            enableBlur: false,
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 8,
+                              horizontal: 10,
+                            ),
+                            icon: const Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 16,
+                            ),
+                            label: Text(
+                              l10nOf(context).playerAnalyzeForAds,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            onPressed: () async {
+                              final l10n = l10nOf(context);
+                              final adSkip = ref.read(adSkipServiceProvider);
+                              if (adSkip == null) return;
+                              final svc = ref.read(podcastServiceProvider);
+                              final podcasts = ref.read(podcastsProvider);
+                              final dlMgr = ref.read(downloadManagerProvider);
+                              _showPlayerToast(l10n.playerAnalyzingEpisodeToast);
+                              var extras = svc.extrasForEpisode(track.id);
+                              if (extras == null) {
+                                final show = podcasts
+                                    .where(
+                                      (s) =>
+                                          s.title.toLowerCase() ==
+                                          track.artist.toLowerCase(),
+                                    )
+                                    .firstOrNull;
+                                if (show != null) {
+                                  extras = await svc.fetchEpisodeExtras(
+                                    show,
+                                    track.id,
+                                  );
+                                }
+                              }
+                              final cues = await svc.fetchTranscript(extras);
+                              final localPath = dlMgr.getLocalPath(track.id);
+                              final report = await adSkip
+                                  .analyzeEpisodeDetailed(
+                                    track,
+                                    localFilePath: localPath,
+                                    cues: cues,
+                                    description: track.description,
+                                    forceImmediate: true,
+                                  );
+                              if (!mounted) return;
+                              _showPlayerToast(
+                                report.shortSummary,
+                                actionLabel: l10n.commonDetails,
+                                onAction: () {
+                                  if (!context.mounted) return;
+                                  unawaited(
+                                    showDialog<void>(
+                                      context: context,
+                                      builder: (ctx) {
+                                        final dL10n = l10nOf(ctx);
+                                        return LiquidGlassDialog(
+                                          enabled:
+                                              readLiquidGlassUiFromContext(ctx),
+                                          title: Text(
+                                            dL10n.playerAdAnalysisDiagnostics,
+                                          ),
+                                          content: SelectableText(
+                                            report.toDiagnosticText(),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              height: 1.4,
+                                              fontFamily: 'monospace',
+                                            ),
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx),
+                                              child: Text(dL10n.commonClose),
+                                            ),
+                                          ],
+                                        );
+                                      },
                                     ),
-                                    content: SingleChildScrollView(
-                                      child: SelectableText(
-                                        report.toDiagnosticText(),
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          height: 1.4,
-                                          fontFamily: 'monospace',
-                                        ),
-                                      ),
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () => Navigator.pop(ctx),
-                                        child: Text(dL10n.commonClose),
-                                      ),
-                                    ],
                                   );
                                 },
+                              );
+                            },
+                          )
+                        : OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: fg,
+                              side: BorderSide(
+                                color: fgMuted.withValues(alpha: 0.35),
                               ),
-                            );
-                          },
-                        );
-                      },
-                    ),
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 8,
+                                horizontal: 10,
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 16,
+                            ),
+                            label: Text(
+                              l10nOf(context).playerAnalyzeForAds,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            onPressed: () async {
+                              final l10n = l10nOf(context);
+                              final adSkip = ref.read(adSkipServiceProvider);
+                              if (adSkip == null) return;
+                              final svc = ref.read(podcastServiceProvider);
+                              final podcasts = ref.read(podcastsProvider);
+                              final dlMgr = ref.read(downloadManagerProvider);
+                              _showPlayerToast(l10n.playerAnalyzingEpisodeToast);
+                              var extras = svc.extrasForEpisode(track.id);
+                              if (extras == null) {
+                                final show = podcasts
+                                    .where(
+                                      (s) =>
+                                          s.title.toLowerCase() ==
+                                          track.artist.toLowerCase(),
+                                    )
+                                    .firstOrNull;
+                                if (show != null) {
+                                  extras = await svc.fetchEpisodeExtras(
+                                    show,
+                                    track.id,
+                                  );
+                                }
+                              }
+                              final cues = await svc.fetchTranscript(extras);
+                              final localPath = dlMgr.getLocalPath(track.id);
+                              final report = await adSkip
+                                  .analyzeEpisodeDetailed(
+                                    track,
+                                    localFilePath: localPath,
+                                    cues: cues,
+                                    description: track.description,
+                                    forceImmediate: true,
+                                  );
+                              if (!mounted) return;
+                              _showPlayerToast(
+                                report.shortSummary,
+                                actionLabel: l10n.commonDetails,
+                                onAction: () {
+                                  if (!context.mounted) return;
+                                  unawaited(
+                                    showDialog<void>(
+                                      context: context,
+                                      builder: (ctx) {
+                                        final dL10n = l10nOf(ctx);
+                                        return LiquidGlassDialog(
+                                          enabled:
+                                              readLiquidGlassUiFromContext(ctx),
+                                          title: Text(
+                                            dL10n.playerAdAnalysisDiagnostics,
+                                          ),
+                                          content: SelectableText(
+                                            report.toDiagnosticText(),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              height: 1.4,
+                                              fontFamily: 'monospace',
+                                            ),
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx),
+                                              child: Text(dL10n.commonClose),
+                                            ),
+                                          ],
+                                        );
+                                      },
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: accent,
-                        side: BorderSide(color: accent.withValues(alpha: 0.55)),
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 8,
-                          horizontal: 10,
-                        ),
-                      ),
-                      icon: const Icon(Icons.flag_rounded, size: 16),
-                      label: Text(
-                        l10nOf(context).playerMarkAsAd,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      onPressed: () async {
-                        await handler.markRecentPodcastWindowAsAd();
-                        if (!mounted || !context.mounted) return;
-                        _showPlayerToast(l10nOf(context).playerMarkedAsAdToast);
-                      },
-                    ),
+                    child: liquidGlass
+                        ? LiquidGlassButton(
+                            enabled: true,
+                            style: LiquidGlassButtonStyle.outlined,
+                            expand: true,
+                            enableBlur: false,
+                            accentColor: accent,
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 8,
+                              horizontal: 10,
+                            ),
+                            icon: const Icon(Icons.flag_rounded, size: 16),
+                            label: Text(
+                              l10nOf(context).playerMarkAsAd,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            onPressed: () async {
+                              await handler.markRecentPodcastWindowAsAd();
+                              if (!mounted || !context.mounted) return;
+                              _showPlayerToast(
+                                l10nOf(context).playerMarkedAsAdToast,
+                              );
+                            },
+                          )
+                        : OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: accent,
+                              side: BorderSide(
+                                color: accent.withValues(alpha: 0.55),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 8,
+                                horizontal: 10,
+                              ),
+                            ),
+                            icon: const Icon(Icons.flag_rounded, size: 16),
+                            label: Text(
+                              l10nOf(context).playerMarkAsAd,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            onPressed: () async {
+                              await handler.markRecentPodcastWindowAsAd();
+                              if (!mounted || !context.mounted) return;
+                              _showPlayerToast(
+                                l10nOf(context).playerMarkedAsAdToast,
+                              );
+                            },
+                          ),
                   ),
                 ],
               ),
@@ -207,6 +337,7 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
     bool showArt = true,
   }) {
     final handler = ref.read(audioHandlerProvider);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final isLongForm = track.kind.isLongForm;
     final compact = layout.isShortLandscape;
     final topInset = MediaQuery.paddingOf(context).top;
@@ -469,68 +600,147 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
             left: false,
             child: Column(
               children: [
-                Row(
-                  children: [
-                    for (final (tab, icon, label) in tabs)
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          selected: activeTab == tab,
-                          label: label,
-                          child: InkWell(
-                            onTap: () => _setActiveTab(tab),
-                            child: Container(
-                              constraints: const BoxConstraints(minHeight: 48),
-                              padding: EdgeInsets.symmetric(
-                                vertical: compact ? 10 : 14,
-                              ),
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  bottom: BorderSide(
-                                    color: activeTab == tab
-                                        ? accent
-                                        : AppTheme.transparent,
-                                    width: 2,
-                                  ),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    icon,
-                                    size: 16,
-                                    color: activeTab == tab ? accent : fgMuted,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.8,
-                                        color: activeTab == tab
-                                            ? accent
-                                            : fgMuted,
+                Padding(
+                  padding: liquidGlass
+                      ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
+                      : EdgeInsets.zero,
+                  child: Row(
+                    children: [
+                      for (final (tab, icon, label) in tabs)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            selected: activeTab == tab,
+                            label: label,
+                            child: liquidGlass
+                                ? LiquidGlassInteractive(
+                                    scaleOnPress: 0.96,
+                                    onTap: () {
+                                      unawaited(
+                                        HapticFeedback.selectionClick(),
+                                      );
+                                      _setActiveTab(tab);
+                                    },
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 48,
+                                      ),
+                                      child: Center(
+                                        heightFactor: 1.0,
+                                        child: LiquidGlassSurface(
+                                          enabled: activeTab == tab,
+                                          enableBlur: false,
+                                          variant: LiquidGlassVariant.clear,
+                                          radius: 999,
+                                          tintColor: accent,
+                                          tintOpacity: 0.24,
+                                          borderColor: accent.withValues(
+                                            alpha: 0.50,
+                                          ),
+                                          enableShadow: false,
+                                          child: Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: compact ? 8 : 10,
+                                            ),
+                                            child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                icon,
+                                                size: 16,
+                                                color: activeTab == tab
+                                                    ? accent
+                                                    : fgMuted,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Flexible(
+                                                child: Text(
+                                                  label,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w700,
+                                                    letterSpacing: 0.8,
+                                                    color: activeTab == tab
+                                                        ? accent
+                                                        : fgMuted,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
+                                )
+                                : InkWell(
+                                    onTap: () => _setActiveTab(tab),
+                                    child: Container(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 48,
+                                      ),
+                                      padding: EdgeInsets.symmetric(
+                                        vertical: compact ? 10 : 14,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        border: Border(
+                                          bottom: BorderSide(
+                                            color: activeTab == tab
+                                                ? accent
+                                                : AppTheme.transparent,
+                                            width: 2,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            icon,
+                                            size: 16,
+                                            color: activeTab == tab
+                                                ? accent
+                                                : fgMuted,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: Text(
+                                              label,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                letterSpacing: 0.8,
+                                                color: activeTab == tab
+                                                    ? accent
+                                                    : fgMuted,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
                 Divider(height: 1, color: fg.withValues(alpha: 0.08)),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 6, 16, 4),
-                    child: panelChild,
+                    child: LiquidGlassBlurScope(
+                      enabled: !liquidGlass,
+                      child: panelChild,
+                    ),
                   ),
                 ),
               ],
@@ -557,6 +767,7 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
     required Widget panelChild,
   }) {
     final handler = ref.read(audioHandlerProvider);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final isLongForm = track.kind.isLongForm;
 
     final mediaSize = MediaQuery.sizeOf(context);
@@ -792,144 +1003,272 @@ extension _NowPlayingPanels on _NowPlayingSheetState {
           right: 0,
           bottom: 0,
           height: drawerH,
-          child: Container(
-            decoration: BoxDecoration(
-              color: drawerSurfaceColor,
-              boxShadow: d > 0.05
-                  ? [
-                      BoxShadow(
-                        color: AppTheme.scrimBlack.withValues(
-                          alpha: 0.28 * drawerBgAlpha,
-                        ),
-                        blurRadius: 20,
-                        offset: const Offset(0, -4),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(
-                children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragStart: (details) {
-                      final screenHeight = MediaQuery.sizeOf(context).height;
-                      final bottomGuard =
-                          math.max(MediaQuery.paddingOf(context).bottom, 24.0) +
-                          20.0;
-                      if (_drawerCtrl.value < 0.05 &&
-                          details.globalPosition.dy >=
-                              screenHeight - bottomGuard) {
-                        _ignoreDrawerDrag = true;
-                        return;
-                      }
-                      _ignoreDrawerDrag = false;
-                      if (_drawerCtrl.value < 0.05) {
-                        final third = screenWidth / 3;
-                        final idx = (details.localPosition.dx / third)
-                            .floor()
-                            .clamp(0, 2);
-                        _setActiveTab(tabs[idx].$1);
-                      }
-                    },
-                    onVerticalDragUpdate: (det) {
-                      if (_ignoreDrawerDrag) return;
-                      _onDrawerDragUpdate(det, drawerTravel);
-                    },
-                    onVerticalDragEnd: (det) {
-                      if (_ignoreDrawerDrag) {
+          child: Builder(
+            builder: (context) {
+              final drawerBody = Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onVerticalDragStart: (details) {
+                        final screenHeight = MediaQuery.sizeOf(context).height;
+                        final bottomGuard =
+                            math.max(
+                              MediaQuery.paddingOf(context).bottom,
+                              24.0,
+                            ) +
+                            20.0;
+                        if (_drawerCtrl.value < 0.05 &&
+                            details.globalPosition.dy >=
+                                screenHeight - bottomGuard) {
+                          _ignoreDrawerDrag = true;
+                          return;
+                        }
                         _ignoreDrawerDrag = false;
-                        return;
-                      }
-                      _onDrawerDragEnd(det);
-                    },
-                    onVerticalDragCancel: () {
-                      if (_ignoreDrawerDrag) {
-                        _ignoreDrawerDrag = false;
-                        return;
-                      }
-                      _onDrawerDragCancel();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Semantics(
-                            button: true,
-                            label: d < 0.1
-                                ? l10n.playerExpandDrawer
-                                : l10n.playerCollapseDrawer,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                if (d < 0.1) {
-                                  _animateDrawerTo(kDrawerMidStop);
-                                } else {
-                                  _animateDrawerTo(0.0);
-                                }
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.only(
-                                  top: 10,
-                                  bottom: 4,
-                                ),
-                                child: Center(
-                                  child: Container(
-                                    width: 38,
-                                    height: 4,
-                                    decoration: BoxDecoration(
-                                      color: fg.withValues(alpha: 0.35),
-                                      borderRadius: BorderRadius.circular(2),
+                        if (_drawerCtrl.value < 0.05) {
+                          final third = screenWidth / 3;
+                          final idx = (details.localPosition.dx / third)
+                              .floor()
+                              .clamp(0, 2);
+                          _setActiveTab(tabs[idx].$1);
+                        }
+                      },
+                      onVerticalDragUpdate: (det) {
+                        if (_ignoreDrawerDrag) return;
+                        _onDrawerDragUpdate(det, drawerTravel);
+                      },
+                      onVerticalDragEnd: (det) {
+                        if (_ignoreDrawerDrag) {
+                          _ignoreDrawerDrag = false;
+                          return;
+                        }
+                        _onDrawerDragEnd(det);
+                      },
+                      onVerticalDragCancel: () {
+                        if (_ignoreDrawerDrag) {
+                          _ignoreDrawerDrag = false;
+                          return;
+                        }
+                        _onDrawerDragCancel();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Semantics(
+                              button: true,
+                              label: d < 0.1
+                                  ? l10n.playerExpandDrawer
+                                  : l10n.playerCollapseDrawer,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  if (d < 0.1) {
+                                    _animateDrawerTo(kDrawerMidStop);
+                                  } else {
+                                    _animateDrawerTo(0.0);
+                                  }
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: 10,
+                                    bottom: 4,
+                                  ),
+                                  child: Center(
+                                    child: Container(
+                                      width: 38,
+                                      height: 4,
+                                      decoration: BoxDecoration(
+                                        color: fg.withValues(alpha: 0.35),
+                                        borderRadius: BorderRadius.circular(2),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                          Row(
-                            children: [
-                              for (final tab in tabs)
-                                Expanded(
-                                  child: TextButton.icon(
-                                    onPressed: () => _onTabTapped(tab.$1),
-                                    icon: Icon(tab.$2, size: 18),
-                                    label: Text(
-                                      tab.$3,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    style: TextButton.styleFrom(
-                                      minimumSize: const Size(48, 48),
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.padded,
-                                      foregroundColor:
-                                          (d >= 0.1 && activeTab == tab.$1)
-                                          ? accent
-                                          : fgMuted,
-                                    ),
+                            Row(
+                              children: [
+                                for (final tab in tabs)
+                                  Expanded(
+                                    child: liquidGlass
+                                        ? Semantics(
+                                            button: true,
+                                            selected:
+                                                d >= 0.1 && activeTab == tab.$1,
+                                            label: tab.$3,
+                                            child: LiquidGlassInteractive(
+                                              onTap: () {
+                                                unawaited(
+                                                  HapticFeedback
+                                                      .selectionClick(),
+                                                );
+                                                _onTabTapped(tab.$1);
+                                              },
+                                              child: ConstrainedBox(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                      minHeight: 48,
+                                                    ),
+                                                child: Center(
+                                                  heightFactor: 1.0,
+                                                  child: LiquidGlassSurface(
+                                                    enabled:
+                                                        d >= 0.1 &&
+                                                        activeTab == tab.$1,
+                                                    enableBlur: false,
+                                                    variant:
+                                                        LiquidGlassVariant
+                                                            .clear,
+                                                    radius: 999,
+                                                    tintColor: accent,
+                                                    tintOpacity: 0.24,
+                                                    borderColor: accent
+                                                        .withValues(
+                                                          alpha: 0.50,
+                                                        ),
+                                                    enableShadow: false,
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 10,
+                                                            vertical: 8,
+                                                          ),
+                                                      child: Row(
+                                                      mainAxisAlignment:
+                                                          MainAxisAlignment
+                                                              .center,
+                                                      children: [
+                                                        Icon(
+                                                          tab.$2,
+                                                          size: 18,
+                                                          color:
+                                                              (d >= 0.1 &&
+                                                                  activeTab ==
+                                                                      tab.$1)
+                                                              ? accent
+                                                              : fgMuted,
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 6,
+                                                        ),
+                                                        Flexible(
+                                                          child: Text(
+                                                            tab.$3,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: TextStyle(
+                                                              fontSize: 13,
+                                                              fontWeight:
+                                                                  (d >= 0.1 &&
+                                                                      activeTab ==
+                                                                          tab.$1)
+                                                                  ? FontWeight
+                                                                        .w700
+                                                                  : FontWeight
+                                                                        .w500,
+                                                              color:
+                                                                  (d >= 0.1 &&
+                                                                      activeTab ==
+                                                                          tab.$1)
+                                                                  ? accent
+                                                                  : fgMuted,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        )
+                                        : TextButton.icon(
+                                            onPressed: () =>
+                                                _onTabTapped(tab.$1),
+                                            icon: Icon(tab.$2, size: 18),
+                                            label: Text(
+                                              tab.$3,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            style: TextButton.styleFrom(
+                                              minimumSize: const Size(48, 48),
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize.padded,
+                                              foregroundColor:
+                                                  (d >= 0.1 &&
+                                                      activeTab == tab.$1)
+                                                  ? accent
+                                                  : fgMuted,
+                                            ),
+                                          ),
                                   ),
-                                ),
-                            ],
-                          ),
-                        ],
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
+                    ),
+                    if (d > 0.14) ...[
+                      Divider(height: 1, color: fg.withValues(alpha: 0.08)),
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset),
+                          child: panelChild,
+                        ),
+                      ),
+                    ] else
+                      SizedBox(height: bottomInset + 4),
+                  ],
+                ),
+              );
+
+              if (liquidGlass && d > 0.12) {
+                return ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
+                  ),
+                  child: LiquidGlassSurface(
+                    radius: 24,
+                    tintColor: drawerTintBase,
+                    tintOpacity: 0.28,
+                    enableShadow: d > 0.05,
+                    child: LiquidGlassBlurScope(
+                      enabled: false,
+                      child: drawerBody,
                     ),
                   ),
-                  if (d > 0.14) ...[
-                    Divider(height: 1, color: fg.withValues(alpha: 0.08)),
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset),
-                        child: panelChild,
-                      ),
-                    ),
-                  ] else
-                    SizedBox(height: bottomInset + 4),
-                ],
-              ),
-            ),
+                );
+              }
+
+              return Container(
+                decoration: BoxDecoration(
+                  color: liquidGlass
+                      ? drawerSurfaceColor.withValues(
+                          alpha: 0.65 * drawerBgAlpha,
+                        )
+                      : drawerSurfaceColor,
+                  boxShadow: !liquidGlass && d > 0.05
+                      ? [
+                          BoxShadow(
+                            color: AppTheme.scrimBlack.withValues(
+                              alpha: 0.28 * drawerBgAlpha,
+                            ),
+                            blurRadius: 20,
+                            offset: const Offset(0, -4),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: drawerBody,
+              );
+            },
           ),
         ),
       ],
@@ -943,15 +1282,14 @@ void showSleepTimerSheet(
   PlaybackSnapshot playback,
 ) {
   const options = [15, 30, 45, 60];
-  final liquidGlass = ProviderScope.containerOf(context)
-      .read(settingsProvider)
-      .liquidGlassUi;
+  final liquidGlass = readLiquidGlassUiFromContext(context);
   unawaited(
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
+      isScrollControlled: true,
       constraints: modalSheetConstraints(context),
-      backgroundColor: liquidGlass ? Colors.transparent : null,
+      backgroundColor: liquidGlass ? AppTheme.transparent : null,
       elevation: liquidGlass ? 0 : null,
       builder: (ctx) {
         final l10n = l10nOf(ctx);
@@ -965,45 +1303,48 @@ void showSleepTimerSheet(
               top: false,
               left: false,
               right: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    title: Text(
-                      l10n.playerSleepTimer,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.skip_next_rounded),
-                    title: Text(l10n.playerSleepEndOfTrack),
-                    trailing: playback.sleepAtEndOfTrack
-                        ? const Icon(Icons.check_rounded)
-                        : null,
-                    onTap: () {
-                      handler.setSleepAtEndOfTrack(true);
-                      Navigator.pop(ctx);
-                    },
-                  ),
-                  for (final mins in options)
+              bottom: !liquidGlass,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     ListTile(
-                      leading: const Icon(Icons.timer_outlined),
-                      title: Text(l10n.playerSleepMinutes(mins)),
+                      title: Text(
+                        l10n.playerSleepTimer,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.skip_next_rounded),
+                      title: Text(l10n.playerSleepEndOfTrack),
+                      trailing: playback.sleepAtEndOfTrack
+                          ? const Icon(Icons.check_rounded)
+                          : null,
                       onTap: () {
-                        handler.setSleepTimer(Duration(minutes: mins));
+                        handler.setSleepAtEndOfTrack(true);
                         Navigator.pop(ctx);
                       },
                     ),
-                  if (playback.hasSleepTimer)
-                    ListTile(
-                      leading: const Icon(Icons.cancel_outlined),
-                      title: Text(l10n.playerSleepCancelTimer),
-                      onTap: () {
-                        handler.setSleepTimer(null);
-                        Navigator.pop(ctx);
-                      },
-                    ),
-                ],
+                    for (final mins in options)
+                      ListTile(
+                        leading: const Icon(Icons.timer_outlined),
+                        title: Text(l10n.playerSleepMinutes(mins)),
+                        onTap: () {
+                          handler.setSleepTimer(Duration(minutes: mins));
+                          Navigator.pop(ctx);
+                        },
+                      ),
+                    if (playback.hasSleepTimer)
+                      ListTile(
+                        leading: const Icon(Icons.cancel_outlined),
+                        title: Text(l10n.playerSleepCancelTimer),
+                        onTap: () {
+                          handler.setSleepTimer(null);
+                          Navigator.pop(ctx);
+                        },
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

@@ -96,6 +96,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
       return AudiobookDetailView(book: widget.album, heroTag: widget.heroTag);
     }
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final artScheme = ref
         .watch(albumArtSchemeProvider(widget.album.artworkUrl))
         .value;
@@ -124,10 +125,12 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
       tracks: tracks,
       downloadTooltip: l10n.downloadAllTooltip,
       downloadingToastMessage: l10n.downloadingTracksCount(tracks.length),
+      useLiquidGlass: liquidGlass,
     );
 
-    Widget buildOpenAction() => IconButton(
-      icon: const Icon(Icons.open_in_new_rounded),
+    Widget buildOpenAction() => LiquidGlassIconButton(
+      enabled: liquidGlass,
+      icon: Icons.open_in_new_rounded,
       tooltip: l10n.commonOpenInAnotherApp,
       onPressed: () => showOpenInAnotherAppSheet(
         context,
@@ -184,7 +187,10 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
-                child: FilledButton.tonalIcon(
+                child: LiquidGlassButton(
+                  enabled: liquidGlass,
+                  style: LiquidGlassButtonStyle.tonal,
+                  expand: true,
                   onPressed: () => showOpenInAnotherAppSheet(
                     context,
                     '${widget.album.title} ${widget.album.artist}',
@@ -199,7 +205,9 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
         : Row(
             children: [
               Expanded(
-                child: FilledButton.icon(
+                child: LiquidGlassButton(
+                  enabled: liquidGlass,
+                  expand: true,
                   onPressed: tracks.isEmpty
                       ? null
                       : () => unawaited(
@@ -216,7 +224,10 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
               if (widget.album.kind == MediaKind.music) ...[
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
-                  child: FilledButton.tonalIcon(
+                  child: LiquidGlassButton(
+                    enabled: liquidGlass,
+                    style: LiquidGlassButtonStyle.tonal,
+                    expand: true,
                     onPressed: tracks.isEmpty
                         ? null
                         : () {
@@ -320,11 +331,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                       padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
                       child: Row(
                         children: [
-                          IconButton(
-                            icon: const Icon(Icons.arrow_back_rounded),
-                            tooltip: l10n.commonBack,
-                            onPressed: () => Navigator.of(context).maybePop(),
-                          ),
+                          LiquidGlassBackButton(enabled: liquidGlass),
                           const Spacer(),
                           if (tracks.isNotEmpty && !_isUnowned)
                             buildDownloadAction(),
@@ -413,12 +420,12 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                 widget.album.overview != null &&
                                 widget.album.overview!.isNotEmpty) ...[
                               const SizedBox(height: 16),
-                              Container(
+                              LiquidGlassCard(
+                                enabled: liquidGlass,
+                                enableBlur: false,
+                                radius: 14,
+                                fallbackColor: scheme.surfaceContainerLow,
                                 padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: scheme.surfaceContainerLow,
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -477,9 +484,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
           SliverAppBar(
             expandedHeight: 340 + 64 * (textScale - 1.0),
             pinned: true,
-            leading: LiquidGlassBackButton(
-              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
-            ),
+            leading: LiquidGlassBackButton(enabled: liquidGlass),
             actions: [
               if (tracks.isNotEmpty && !_isUnowned) buildDownloadAction(),
               if (!_isUnowned) buildOpenAction(),
@@ -585,12 +590,12 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                child: Container(
+                child: LiquidGlassCard(
+                  enabled: liquidGlass,
+                  enableBlur: false,
+                  radius: 14,
+                  fallbackColor: scheme.surfaceContainerLow,
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -624,8 +629,12 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
               itemCount: tracks.length,
               itemBuilder: buildTrackRow,
             ),
-          const SliverToBoxAdapter(
-            child: SizedBox(height: AppSpacing.playerBottomClearance),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height:
+                  AppSpacing.playerBottomClearance +
+                  MediaQuery.paddingOf(context).bottom,
+            ),
           ),
         ],
       ),

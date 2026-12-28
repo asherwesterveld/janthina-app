@@ -9,6 +9,7 @@ import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/media_context_menu.dart';
 
 enum _HistoryFilter { all, music, books, podcasts }
@@ -95,6 +96,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final historyAsync = ref.watch(_historyTracksProvider);
     final scheme = Theme.of(context).colorScheme;
     final hasTrack = ref.watch(
@@ -102,12 +104,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
         title: Text(l10n.accountHistory),
         actions: [
-          IconButton(
+          LiquidGlassIconButton(
+            enabled: liquidGlass,
             tooltip: l10n.historyRefreshTooltip,
-            icon: const Icon(Icons.refresh_rounded),
+            icon: Icons.refresh_rounded,
             onPressed: () => ref.invalidate(_historyTracksProvider),
           ),
         ],
@@ -127,11 +132,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 ])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(entry.$2),
-                      selected: _filter == entry.$1,
-                      onSelected: (_) => setState(() => _filter = entry.$1),
-                    ),
+                    child: liquidGlass
+                        ? LiquidGlassPill(
+                            label: entry.$2,
+                            selected: _filter == entry.$1,
+                            onTap: () => setState(() => _filter = entry.$1),
+                          )
+                        : ChoiceChip(
+                            label: Text(entry.$2),
+                            selected: _filter == entry.$1,
+                            onSelected: (_) =>
+                                setState(() => _filter = entry.$1),
+                          ),
                   ),
               ],
             ),
@@ -168,7 +180,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     ref.invalidate(_historyTracksProvider);
                   },
                   child: ListView.builder(
-                    padding: EdgeInsets.only(bottom: hasTrack ? 120 : 32),
+                    padding: EdgeInsets.only(
+                      bottom:
+                          (hasTrack ? 120 : 32) +
+                          MediaQuery.paddingOf(context).bottom,
+                    ),
                     itemCount: filtered.length,
                     itemBuilder: (context, index) {
                       final track = filtered[index];

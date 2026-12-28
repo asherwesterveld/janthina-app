@@ -229,19 +229,24 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
   ) {
     final next = _resolveSuggestedNextLongForm(completed);
     final handler = ref.read(audioHandlerProvider);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: Container(
-        color: AppTheme.scrimBlack.withValues(alpha: 0.78),
-        padding: const EdgeInsets.all(20),
+    final liquidGlass = watchLiquidGlassUi(ref);
+    final scheme = Theme.of(context).colorScheme;
+    final fgColor = liquidGlass ? scheme.onSurface : AppTheme.mediaOverlayFg;
+    final mutedColor = liquidGlass
+        ? scheme.onSurfaceVariant
+        : AppTheme.mediaOverlayFgMuted;
+
+    final overlayBody = Center(
+      child: SingleChildScrollView(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               next != null
                   ? Icons.auto_awesome_rounded
                   : Icons.check_circle_outline_rounded,
-              color: AppTheme.mediaOverlayFg,
+              color: fgColor,
               size: 32,
             ),
             const SizedBox(height: 10),
@@ -249,8 +254,8 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
               next != null
                   ? l10nOf(context).playerUpNextBadge
                   : l10nOf(context).playerFinishedBadge,
-              style: const TextStyle(
-                color: AppTheme.mediaOverlayFgMuted,
+              style: TextStyle(
+                color: mutedColor,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1.1,
@@ -262,8 +267,8 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: AppTheme.mediaOverlayFg,
+              style: TextStyle(
+                color: fgColor,
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
               ),
@@ -275,10 +280,7 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: AppTheme.mediaOverlayFgMuted,
-                  fontSize: 13,
-                ),
+                style: TextStyle(color: mutedColor, fontSize: 13),
               ),
             ],
             const SizedBox(height: 16),
@@ -287,18 +289,16 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
               spacing: 10,
               runSpacing: 8,
               children: [
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.mediaOverlayFg,
-                    side: const BorderSide(
-                      color: AppTheme.mediaOverlayFgSubtle,
-                    ),
-                  ),
+                LiquidGlassButton(
+                  enabled: liquidGlass,
+                  style: LiquidGlassButtonStyle.outlined,
+                  accentColor: liquidGlass ? null : AppTheme.mediaOverlayFg,
                   onPressed: handler.dismissCompletedLongFormSuggestion,
-                  child: Text(l10nOf(context).playerDismiss),
+                  label: Text(l10nOf(context).playerDismiss),
                 ),
                 if (next != null)
-                  FilledButton.icon(
+                  LiquidGlassButton(
+                    enabled: liquidGlass,
                     onPressed: () {
                       handler.dismissCompletedLongFormSuggestion();
                       unawaited(handler.playSingle(next));
@@ -310,6 +310,29 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
             ),
           ],
         ),
+      ),
+    );
+
+    if (liquidGlass) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: LiquidGlassSurface(
+          radius: radius,
+          tintColor: scheme.surface,
+          tintOpacity: 0.22,
+          enableShadow: false,
+          padding: const EdgeInsets.all(20),
+          child: LiquidGlassBlurScope(enabled: false, child: overlayBody),
+        ),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Container(
+        color: AppTheme.scrimBlack.withValues(alpha: 0.78),
+        padding: const EdgeInsets.all(20),
+        child: overlayBody,
       ),
     );
   }

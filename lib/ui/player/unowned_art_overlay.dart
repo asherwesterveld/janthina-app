@@ -7,6 +7,7 @@ import '../../core/models/media_models.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 import '../widgets/external_links.dart';
+import '../widgets/liquid_glass.dart';
 
 class UnownedArtOverlay extends ConsumerWidget {
   const UnownedArtOverlay({super.key, required this.track});
@@ -15,6 +16,7 @@ class UnownedArtOverlay extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final liquidGlass = watchLiquidGlassUi(ref);
     return Positioned(
       left: 0,
       right: 0,
@@ -37,7 +39,9 @@ class UnownedArtOverlay extends ConsumerWidget {
         child: Row(
           children: [
             Expanded(
-              child: FilledButton.icon(
+              child: LiquidGlassButton(
+                enabled: liquidGlass,
+                expand: true,
                 onPressed: () {
                   unawaited(
                     submitOrStubMediaRequest(
@@ -53,19 +57,30 @@ class UnownedArtOverlay extends ConsumerWidget {
                   );
                 },
                 icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                label: Text(l10nOf(context).commonRequest),
+                label: Text(
+                  l10nOf(context).commonRequest,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: FilledButton.tonalIcon(
+              child: LiquidGlassButton(
+                enabled: liquidGlass,
+                expand: true,
+                style: LiquidGlassButtonStyle.tonal,
                 onPressed: () => showOpenInAnotherAppSheet(
                   context,
                   '${track.title} ${track.artist}',
                   kind: track.kind,
                 ),
                 icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                label: Text(l10nOf(context).commonOpenInApp),
+                label: Text(
+                  l10nOf(context).commonOpenInApp,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
           ],

@@ -147,6 +147,7 @@ class _PodcastEpisodeDetailScreenState
       (_, _) => unawaited(_loadAdSegments()),
     );
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final ep = widget.episode;
     final scheme = Theme.of(context).colorScheme;
     final artScheme = ref.watch(albumArtSchemeProvider(ep.artworkUrl)).value;
@@ -196,30 +197,47 @@ class _PodcastEpisodeDetailScreenState
           SliverAppBar(
             expandedHeight: 280 + 92 * (textScale - 1.0),
             pinned: true,
-            leading: LiquidGlassBackButton(
-              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
-            ),
+            leading: LiquidGlassBackButton(enabled: liquidGlass),
             actions: [
-              DownloadActionButton(track: ep, showAdBadge: true),
-              IconButton(
-                icon: Icon(
-                  inInbox ? Icons.inbox_rounded : Icons.inbox_outlined,
-                  color: inInbox ? scheme.primary : null,
-                ),
-                style: inInbox
-                    ? IconButton.styleFrom(
-                        backgroundColor: scheme.primary.withValues(alpha: 0.18),
-                      )
-                    : null,
-                tooltip: inInbox
-                    ? l10n.playerRemoveFromInbox
-                    : l10n.playerAddToInbox,
-                onPressed: () async {
-                  await setPodcastEpisodeInInbox(ref, ep.id, !inInbox);
-                },
+              DownloadActionButton(
+                track: ep,
+                showAdBadge: true,
+                useLiquidGlass: liquidGlass,
               ),
-              IconButton(
-                icon: const Icon(Icons.open_in_new_rounded),
+              if (liquidGlass)
+                LiquidGlassIconButton(
+                  active: inInbox,
+                  icon: inInbox ? Icons.inbox_rounded : Icons.inbox_outlined,
+                  tooltip: inInbox
+                      ? l10n.playerRemoveFromInbox
+                      : l10n.playerAddToInbox,
+                  onPressed: () async {
+                    await setPodcastEpisodeInInbox(ref, ep.id, !inInbox);
+                  },
+                )
+              else
+                IconButton(
+                  icon: Icon(
+                    inInbox ? Icons.inbox_rounded : Icons.inbox_outlined,
+                    color: inInbox ? scheme.primary : null,
+                  ),
+                  style: inInbox
+                      ? IconButton.styleFrom(
+                          backgroundColor: scheme.primary.withValues(
+                            alpha: 0.18,
+                          ),
+                        )
+                      : null,
+                  tooltip: inInbox
+                      ? l10n.playerRemoveFromInbox
+                      : l10n.playerAddToInbox,
+                  onPressed: () async {
+                    await setPodcastEpisodeInInbox(ref, ep.id, !inInbox);
+                  },
+                ),
+              LiquidGlassIconButton(
+                enabled: liquidGlass,
+                icon: Icons.open_in_new_rounded,
                 tooltip: l10n.commonOpenInAnotherApp,
                 onPressed: () => showOpenInAnotherAppSheet(
                   context,
@@ -323,11 +341,12 @@ class _PodcastEpisodeDetailScreenState
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               AppSpacing.lg,
               AppSpacing.sm,
               AppSpacing.lg,
-              AppSpacing.playerBottomClearance,
+              AppSpacing.playerBottomClearance +
+                  MediaQuery.paddingOf(context).bottom,
             ),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
@@ -345,22 +364,20 @@ class _PodcastEpisodeDetailScreenState
                   children: [
                     if (hasProgress) ...[
                       Expanded(
-                        child: FilledButton.tonal(
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: LiquidGlassButton(
+                          enabled: liquidGlass,
+                          style: LiquidGlassButtonStyle.tonal,
+                          expand: true,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 10,
                           ),
                           onPressed: () =>
                               unawaited(_playEpisode(fromStart: true)),
-                          child: FittedBox(
+                          icon: const Icon(Icons.replay_rounded, size: 17),
+                          label: FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.replay_rounded, size: 17),
-                                const SizedBox(width: 4),
-                                Text(l10n.bookStartFromBeginning),
-                              ],
-                            ),
+                            child: Text(l10n.bookStartFromBeginning),
                           ),
                         ),
                       ),
@@ -368,9 +385,12 @@ class _PodcastEpisodeDetailScreenState
                     ],
                     Expanded(
                       flex: hasProgress ? 2 : 3,
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: LiquidGlassButton(
+                        enabled: liquidGlass,
+                        expand: true,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
                         ),
                         onPressed: () => unawaited(_playEpisode()),
                         icon: const Icon(Icons.play_arrow_rounded),
@@ -389,9 +409,13 @@ class _PodcastEpisodeDetailScreenState
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: FilledButton.tonal(
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: LiquidGlassButton(
+                        enabled: liquidGlass,
+                        style: LiquidGlassButtonStyle.tonal,
+                        expand: true,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 10,
                         ),
                         onPressed: () async {
                           await ref
@@ -400,34 +424,30 @@ class _PodcastEpisodeDetailScreenState
                           if (!mounted) return;
                           ref.invalidate(podcastInboxProvider);
                         },
-                        child: FittedBox(
+                        icon: Icon(
+                          isPlayed
+                              ? Icons.check_circle_rounded
+                              : Icons.check_circle_outline_rounded,
+                          size: 17,
+                        ),
+                        label: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                isPlayed
-                                    ? Icons.check_circle_rounded
-                                    : Icons.check_circle_outline_rounded,
-                                size: 17,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                isPlayed
-                                    ? l10n.tilePlayed
-                                    : l10n.bookMarkButton,
-                              ),
-                            ],
+                          child: Text(
+                            isPlayed ? l10n.tilePlayed : l10n.bookMarkButton,
                           ),
                         ),
                       ),
                     ),
                   ],
                 ),
+                if (liquidGlass) const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: LiquidGlassButton(
+                        enabled: liquidGlass,
+                        style: LiquidGlassButtonStyle.outlined,
+                        expand: true,
                         onPressed: _analyzingAds
                             ? null
                             : () async {
@@ -507,10 +527,14 @@ class _PodcastEpisodeDetailScreenState
                 if (_adSegments.isNotEmpty || _lastAdReport != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Card(
-                      margin: EdgeInsets.zero,
-                      clipBehavior: Clip.antiAlias,
+                    child: LiquidGlassCard(
+                      enabled: liquidGlass,
+                      enableBlur: false,
+                      radius: 14,
+                      fallbackColor: Theme.of(context).cardTheme.color,
                       child: ExpansionTile(
+                        shape: const Border(),
+                        collapsedShape: const Border(),
                         initiallyExpanded: _lastAdReport != null,
                         leading: Icon(
                           Icons.fast_forward_rounded,
@@ -752,10 +776,12 @@ class _PodcastEpisodeDetailScreenState
                                   );
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          l10nOf(context).episodeReportCopied,
-                                        ),
+                                      buildLiquidGlassSnackBar(
+                                        context,
+                                        liquidGlass: liquidGlass,
+                                        message: l10nOf(
+                                          context,
+                                        ).episodeReportCopied,
                                         duration: const Duration(seconds: 2),
                                       ),
                                     );
@@ -806,10 +832,14 @@ class _PodcastEpisodeDetailScreenState
                 ),
                 if (_chapters.isNotEmpty) ...[
                   const SizedBox(height: 20),
-                  Card(
-                    margin: EdgeInsets.zero,
-                    clipBehavior: Clip.antiAlias,
+                  LiquidGlassCard(
+                    enabled: liquidGlass,
+                    enableBlur: false,
+                    radius: 14,
+                    fallbackColor: Theme.of(context).cardTheme.color,
                     child: ExpansionTile(
+                      shape: const Border(),
+                      collapsedShape: const Border(),
                       initiallyExpanded: true,
                       title: Row(
                         children: [
@@ -854,10 +884,14 @@ class _PodcastEpisodeDetailScreenState
                 ],
                 if (_bookmarks.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  Card(
-                    margin: EdgeInsets.zero,
-                    clipBehavior: Clip.antiAlias,
+                  LiquidGlassCard(
+                    enabled: liquidGlass,
+                    enableBlur: false,
+                    radius: 14,
+                    fallbackColor: Theme.of(context).cardTheme.color,
                     child: ExpansionTile(
+                      shape: const Border(),
+                      collapsedShape: const Border(),
                       title: Row(
                         children: [
                           Text(

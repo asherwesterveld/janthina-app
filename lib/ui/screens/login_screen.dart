@@ -11,6 +11,7 @@ import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/liquid_glass.dart';
 import 'logs_screen.dart';
 
 typedef ServerDiscoveryCallback =
@@ -296,6 +297,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
 
     return Scaffold(
       body: Container(
@@ -321,10 +323,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 240),
                       child: _qcSession != null
-                          ? _buildQuickConnectView(scheme)
+                          ? _buildQuickConnectView(scheme, liquidGlass)
                           : _resolvedServerUrl == null
-                          ? _buildServerStep(scheme)
-                          : _buildCredentialsStep(scheme),
+                          ? _buildServerStep(scheme, liquidGlass)
+                          : _buildCredentialsStep(scheme, liquidGlass),
                     ),
                   ),
                 ),
@@ -332,13 +334,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               Positioned(
                 top: 4,
                 right: 4,
-                child: IconButton(
+                child: LiquidGlassIconButton(
+                  enabled: liquidGlass,
                   tooltip: l10n.accountAppLogs,
-                  icon: Icon(
-                    Icons.receipt_long_outlined,
-                    size: 20,
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.65),
-                  ),
+                  icon: Icons.receipt_long_outlined,
+                  iconColor: scheme.onSurfaceVariant.withValues(alpha: 0.65),
                   onPressed: _openLogs,
                 ),
               ),
@@ -349,7 +349,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  Widget _buildServerStep(ColorScheme scheme) {
+  Widget _buildServerStep(ColorScheme scheme, bool liquidGlass) {
     final l10n = l10nOf(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final logoAsset = isDark
@@ -449,17 +449,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               runSpacing: 8,
               children: _discoveredServers
                   .map(
-                    (server) => ActionChip(
-                      avatar: const Icon(Icons.dns_outlined, size: 16),
-                      label: Text(
-                        server.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onPressed: _loading
-                          ? null
-                          : () => _selectDiscoveredServer(server),
-                    ),
+                    (server) => liquidGlass
+                        ? IgnorePointer(
+                            ignoring: _loading,
+                            child: Opacity(
+                              opacity: _loading ? 0.5 : 1.0,
+                              child: LiquidGlassPill(
+                                label: server.name,
+                                icon: Icons.dns_outlined,
+                                selected: false,
+                                onTap: () => _selectDiscoveredServer(server),
+                              ),
+                            ),
+                          )
+                        : ActionChip(
+                            avatar: const Icon(Icons.dns_outlined, size: 16),
+                            label: Text(
+                              server.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onPressed: _loading
+                                ? null
+                                : () => _selectDiscoveredServer(server),
+                          ),
                   )
                   .toList(),
             ),
@@ -470,15 +483,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           Text(_error!, style: TextStyle(color: scheme.error, fontSize: 13)),
         ],
         const SizedBox(height: 22),
-        FilledButton(
+        LiquidGlassButton(
+          enabled: liquidGlass,
+          expand: true,
+          radius: 14,
+          padding: const EdgeInsets.symmetric(vertical: 16),
           onPressed: _loading ? null : _connectServer,
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          child: _loading
+          label: _loading
               ? const SizedBox(
                   height: 20,
                   width: 20,
@@ -503,7 +514,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  Widget _buildCredentialsStep(ColorScheme scheme) {
+  Widget _buildCredentialsStep(ColorScheme scheme, bool liquidGlass) {
     final l10n = l10nOf(context);
     final textScale = MediaQuery.textScalerOf(context)
         .scale(1.0)
@@ -514,9 +525,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       children: [
         Row(
           children: [
-            IconButton(
-              tooltip: l10n.commonBack,
-              icon: const Icon(Icons.arrow_back_rounded),
+            LiquidGlassBackButton(
+              enabled: liquidGlass,
               onPressed: _resetServer,
             ),
             const SizedBox(width: 4),
@@ -570,45 +580,84 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   button: true,
                   selected: selected,
                   label: l10n.loginSelectUserSemantics(user.name),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => setState(() => _userCtrl.text = user.name),
-                    child: Container(
-                      width: 78,
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? scheme.primaryContainer.withValues(alpha: 0.45)
-                            : scheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: selected
-                              ? scheme.primary
-                              : AppTheme.glassTintLight.withValues(alpha: 0.06),
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          ArtworkImage(
-                            url: user.avatarUrl,
-                            size: 46,
-                            circular: true,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            user.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                  child: liquidGlass
+                      ? SizedBox(
+                          width: 78,
+                          child: LiquidGlassCard(
+                            enabled: true,
+                            enableBlur: false,
+                            radius: 14,
+                            tintColor: selected ? scheme.primary : null,
+                            tintOpacity: selected ? 0.28 : null,
+                            padding: const EdgeInsets.all(6),
+                            onTap: () =>
+                                setState(() => _userCtrl.text = user.name),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                ArtworkImage(
+                                  url: user.avatarUrl,
+                                  size: 46,
+                                  circular: true,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  user.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
+                        )
+                      : InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () =>
+                              setState(() => _userCtrl.text = user.name),
+                          child: Container(
+                            width: 78,
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? scheme.primaryContainer.withValues(
+                                      alpha: 0.45,
+                                    )
+                                  : scheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: selected
+                                    ? scheme.primary
+                                    : AppTheme.glassTintLight.withValues(
+                                        alpha: 0.06,
+                                      ),
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                ArtworkImage(
+                                  url: user.avatarUrl,
+                                  size: 46,
+                                  circular: true,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  user.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                 );
               },
             ),
@@ -653,15 +702,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           Text(_error!, style: TextStyle(color: scheme.error, fontSize: 13)),
         ],
         const SizedBox(height: 22),
-        FilledButton(
+        LiquidGlassButton(
+          enabled: liquidGlass,
+          expand: true,
+          radius: 14,
+          padding: const EdgeInsets.symmetric(vertical: 16),
           onPressed: _loading ? null : _submitPasswordLogin,
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          child: _loading
+          label: _loading
               ? const SizedBox(
                   height: 20,
                   width: 20,
@@ -677,14 +724,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
         if (_quickConnectEnabled) ...[
           const SizedBox(height: 12),
-          FilledButton.tonalIcon(
+          LiquidGlassButton(
+            enabled: liquidGlass,
+            style: LiquidGlassButtonStyle.tonal,
+            expand: true,
+            radius: 14,
+            padding: const EdgeInsets.symmetric(vertical: 15),
             onPressed: _loading ? null : _startQuickConnect,
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 15),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
             icon: const Icon(Icons.bolt_rounded),
             label: Text(
               l10n.loginQuickConnectButton,
@@ -696,9 +742,39 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  Widget _buildQuickConnectView(ColorScheme scheme) {
+  Widget _buildQuickConnectView(ColorScheme scheme, bool liquidGlass) {
     final l10n = l10nOf(context);
     final code = _qcSession!.code;
+    void copyCode() {
+      unawaited(Clipboard.setData(ClipboardData(text: code)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        buildLiquidGlassSnackBar(
+          context,
+          liquidGlass: liquidGlass,
+          message: l10n.loginQuickConnectCopied,
+        ),
+      );
+    }
+
+    final codeContent = Column(
+      children: [
+        Text(
+          code,
+          style: TextStyle(
+            fontSize: 38,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 8,
+            color: scheme.primary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          l10n.loginQuickConnectTapToCopy,
+          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+
     return Column(
       key: const ValueKey('qc_step'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -720,46 +796,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         Semantics(
           button: true,
           label: l10n.loginQuickConnectCopySemantics,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () {
-              unawaited(Clipboard.setData(ClipboardData(text: code)));
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(l10n.loginQuickConnectCopied)),
-              );
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: scheme.primary.withValues(alpha: 0.5),
+          child: liquidGlass
+              ? LiquidGlassCard(
+                  enabled: true,
+                  tintColor: scheme.primary,
+                  tintOpacity: 0.16,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 22,
+                    horizontal: 16,
+                  ),
+                  onTap: copyCode,
+                  child: codeContent,
+                )
+              : InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: copyCode,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 22,
+                      horizontal: 16,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: scheme.primary.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: codeContent,
+                  ),
                 ),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    code,
-                    style: TextStyle(
-                      fontSize: 38,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 8,
-                      color: scheme.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    l10n.loginQuickConnectTapToCopy,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
         const SizedBox(height: 24),
         TextButton(

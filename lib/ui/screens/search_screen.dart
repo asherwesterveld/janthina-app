@@ -472,7 +472,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         unownedArtists.isNotEmpty ||
         unownedBooks.isNotEmpty;
 
-    final liquidGlass = settings.liquidGlassUi;
+    final liquidGlass = watchLiquidGlassUi(ref);
     final scheme = Theme.of(context).colorScheme;
     final searchField = TextField(
       controller: _ctrl,
@@ -514,230 +514,255 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             : null,
       ),
     );
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-              child: Row(
+    return Column(
+      children: [
+        Stack(
+          children: [
+            if (liquidGlass)
+              const Positioned.fill(child: LiquidGlassTopEdgeFade()),
+            SafeArea(
+              bottom: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  AccountAvatarButton(onOpenLogin: widget.onOpenLogin ?? () {}),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: liquidGlass
-                          ? LiquidGlassSurface(
-                              radius: 999,
-                              child: searchField,
-                            )
-                          : searchField,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  LiquidGlassIconButton(
-                    enabled: liquidGlass,
-                    active: _libraryOnly,
-                    icon: _libraryOnly
-                        ? Icons.library_music_rounded
-                        : Icons.library_music_outlined,
-                    tooltip: _libraryOnly
-                        ? l10n.searchLibraryOnlyActiveTooltip
-                        : l10n.searchLibraryOnlyTooltip,
-                    iconColor: _libraryOnly ? scheme.primary : null,
-                    onPressed: () =>
-                        setState(() => _libraryOnly = !_libraryOnly),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (query.startsWith('http://') || query.startsWith('https://'))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Card(
-                child: ListTile(
-                  leading: const Icon(Icons.rss_feed_rounded),
-                  title: Text(l10n.searchSubscribeRssTitle),
-                  subtitle: Text(
-                    query,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: FilledButton(
-                    onPressed: () async {
-                      try {
-                        final feed = await ref
-                            .read(podcastsProvider.notifier)
-                            .subscribeByUrl(query);
-                        final show = feed.show;
-                        if (context.mounted && show != null) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                l10nOf(context).searchSubscribedTo(show.title),
-                              ),
-                            ),
-                          );
-                          unawaited(
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => PodcastDetailScreen(show: show),
-                              ),
-                            ),
-                          );
-                        }
-                      } catch (e) {
-                        AppLogger.instance.log(
-                          'RSS subscribe failed: $e',
-                          level: 'W',
-                        );
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                l10nOf(context).searchCouldNotParseRss('$e'),
-                              ),
-                            ),
-                          );
-                        }
-                      }
-                    },
-                    child: Text(l10n.commonAdd),
-                  ),
-                ),
-              ),
-            ),
-          if (query.isNotEmpty && searchCategories.length > 1)
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        2,
-                        _filter != null ? 2 : 16,
-                        4,
-                      ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
                       child: Row(
                         children: [
-                          if (searchCategories.length > 1)
-                            for (final (i, entry) in searchCategories.indexed) ...[
-                              if (i > 0) const SizedBox(width: 8),
-                              liquidGlass
-                                  ? LiquidGlassPill(
-                                      label: entry.$2,
-                                      selected: _filter == entry.$1,
-                                      onTap: () => setState(
-                                        () => _filter = _filter == entry.$1
-                                            ? null
-                                            : entry.$1,
-                                      ),
+                          AccountAvatarButton(
+                            onOpenLogin: widget.onOpenLogin ?? () {},
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: liquidGlass
+                                  ? LiquidGlassSurface(
+                                      radius: 999,
+                                      child: searchField,
                                     )
-                                  : FilterChip(
-                                      label: Text(entry.$2),
-                                      selected: _filter == entry.$1,
-                                      showCheckmark: false,
-                                      selectedColor: scheme.primary,
-                                      labelStyle: TextStyle(
-                                        color: _filter == entry.$1
-                                            ? scheme.onPrimary
-                                            : scheme.onSurface,
-                                        fontWeight: _filter == entry.$1
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                      ),
-                                      materialTapTargetSize:
-                                          MaterialTapTargetSize.padded,
-                                      onSelected: (_) => setState(
-                                        () => _filter = _filter == entry.$1
-                                            ? null
-                                            : entry.$1,
-                                      ),
-                                    ),
-                            ],
+                                  : searchField,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          LiquidGlassIconButton(
+                            enabled: liquidGlass,
+                            active: _libraryOnly,
+                            icon: _libraryOnly
+                                ? Icons.library_music_rounded
+                                : Icons.library_music_outlined,
+                            tooltip: _libraryOnly
+                                ? l10n.searchLibraryOnlyActiveTooltip
+                                : l10n.searchLibraryOnlyTooltip,
+                            iconColor: _libraryOnly ? scheme.primary : null,
+                            onPressed: () =>
+                                setState(() => _libraryOnly = !_libraryOnly),
+                          ),
                         ],
                       ),
                     ),
                   ),
-                  if (_filter != null)
-                    IconButton(
-                      tooltip: l10n.searchClearFilterTooltip,
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
+                  if (query.startsWith('http://') ||
+                      query.startsWith('https://'))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: LiquidGlassCard(
+                        enabled: liquidGlass,
+                        child: ListTile(
+                          leading: const Icon(Icons.rss_feed_rounded),
+                          title: Text(l10n.searchSubscribeRssTitle),
+                          subtitle: Text(
+                            query,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: LiquidGlassButton(
+                            enabled: liquidGlass,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            onPressed: () async {
+                              try {
+                                final feed = await ref
+                                    .read(podcastsProvider.notifier)
+                                    .subscribeByUrl(query);
+                                final show = feed.show;
+                                if (context.mounted && show != null) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    buildLiquidGlassSnackBar(
+                                      context,
+                                      liquidGlass: liquidGlass,
+                                      message: l10nOf(context)
+                                          .searchSubscribedTo(show.title),
+                                    ),
+                                  );
+                                  unawaited(
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            PodcastDetailScreen(show: show),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              } catch (e) {
+                                AppLogger.instance.log(
+                                  'RSS subscribe failed: $e',
+                                  level: 'W',
+                                );
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    buildLiquidGlassSnackBar(
+                                      context,
+                                      liquidGlass: liquidGlass,
+                                      message: l10nOf(context)
+                                          .searchCouldNotParseRss('$e'),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                            label: Text(l10n.commonAdd),
+                          ),
+                        ),
                       ),
-                      onPressed: () => setState(() => _filter = null),
-                      icon: const Icon(Icons.close_rounded, size: 20),
+                    ),
+                  if (query.isNotEmpty && searchCategories.length > 1)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              padding: EdgeInsets.fromLTRB(
+                                16,
+                                2,
+                                _filter != null ? 2 : 16,
+                                4,
+                              ),
+                              child: Row(
+                                children: [
+                                  if (searchCategories.length > 1)
+                                    for (final (i, entry)
+                                        in searchCategories.indexed) ...[
+                                      if (i > 0) const SizedBox(width: 8),
+                                      liquidGlass
+                                          ? LiquidGlassPill(
+                                              label: entry.$2,
+                                              selected: _filter == entry.$1,
+                                              onTap: () => setState(
+                                                () => _filter =
+                                                    _filter == entry.$1
+                                                    ? null
+                                                    : entry.$1,
+                                              ),
+                                            )
+                                          : FilterChip(
+                                              label: Text(entry.$2),
+                                              selected: _filter == entry.$1,
+                                              showCheckmark: false,
+                                              selectedColor: scheme.primary,
+                                              labelStyle: TextStyle(
+                                                color: _filter == entry.$1
+                                                    ? scheme.onPrimary
+                                                    : scheme.onSurface,
+                                                fontWeight: _filter == entry.$1
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                              ),
+                                              materialTapTargetSize:
+                                                  MaterialTapTargetSize.padded,
+                                              onSelected: (_) => setState(
+                                                () => _filter =
+                                                    _filter == entry.$1
+                                                    ? null
+                                                    : entry.$1,
+                                              ),
+                                            ),
+                                    ],
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (_filter != null)
+                            LiquidGlassIconButton(
+                              enabled: liquidGlass,
+                              tooltip: l10n.searchClearFilterTooltip,
+                              onPressed: () => setState(() => _filter = null),
+                              icon: Icons.close_rounded,
+                            ),
+                        ],
+                      ),
                     ),
                 ],
               ),
             ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : query.isEmpty
-                ? _buildRecentSearchesBody(context)
-                : (displayedResults.isEmpty && !hasAnyDiscovery)
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            offlineMode
-                                ? l10n.searchNoOfflineMatches(query)
-                                : l10n.searchNoMatches(query),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
+          ],
+        ),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : query.isEmpty
+              ? _buildRecentSearchesBody(context)
+              : (displayedResults.isEmpty && !hasAnyDiscovery)
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          offlineMode
+                              ? l10n.searchNoOfflineMatches(query)
+                              : l10n.searchNoMatches(query),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                           ),
-                          if (offlineMode) ...[
-                            const SizedBox(height: 16),
-                            FilledButton.tonalIcon(
-                              icon: const Icon(Icons.cloud_off_rounded),
-                              label: Text(l10n.homeTurnOffOfflineMode),
-                              onPressed: () {
-                                unawaited(
-                                  ref
-                                      .read(settingsProvider.notifier)
-                                      .update(
-                                        settings.copyWith(offlineMode: false),
-                                      ),
-                                );
-                                unawaited(_runSearch(query));
-                              },
-                            ),
-                          ],
+                        ),
+                        if (offlineMode) ...[
+                          const SizedBox(height: 16),
+                          LiquidGlassButton(
+                            enabled: liquidGlass,
+                            style: LiquidGlassButtonStyle.tonal,
+                            icon: const Icon(Icons.cloud_off_rounded),
+                            label: Text(l10n.homeTurnOffOfflineMode),
+                            onPressed: () {
+                              unawaited(
+                                ref
+                                    .read(settingsProvider.notifier)
+                                    .update(
+                                      settings.copyWith(offlineMode: false),
+                                    ),
+                              );
+                              unawaited(_runSearch(query));
+                            },
+                          ),
                         ],
-                      ),
+                      ],
                     ),
-                  )
-                : _buildResultsList(
-                    context: context,
-                    query: query,
-                    displayedResults: displayedResults,
-                    unownedTracks: unownedTracks,
-                    unownedAudioTracks: unownedAudioTracks,
-                    unownedAlbums: unownedAlbums,
-                    unownedArtists: unownedArtists,
-                    unownedBooks: unownedBooks,
-                    subs: subs,
                   ),
-          ),
-        ],
-      ),
+                )
+              : _buildResultsList(
+                  context: context,
+                  query: query,
+                  displayedResults: displayedResults,
+                  unownedTracks: unownedTracks,
+                  unownedAudioTracks: unownedAudioTracks,
+                  unownedAlbums: unownedAlbums,
+                  unownedArtists: unownedArtists,
+                  unownedBooks: unownedBooks,
+                  subs: subs,
+                ),
+        ),
+      ],
     );
   }
 }

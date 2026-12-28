@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import 'liquid_glass.dart';
 
-class SimpleInputDialog extends StatefulWidget {
+class SimpleInputDialog extends ConsumerStatefulWidget {
   const SimpleInputDialog({
     super.key,
     required this.title,
@@ -28,10 +30,10 @@ class SimpleInputDialog extends StatefulWidget {
   final bool outlinedBorder;
 
   @override
-  State<SimpleInputDialog> createState() => _SimpleInputDialogState();
+  ConsumerState<SimpleInputDialog> createState() => _SimpleInputDialogState();
 }
 
-class _SimpleInputDialogState extends State<SimpleInputDialog> {
+class _SimpleInputDialogState extends ConsumerState<SimpleInputDialog> {
   late final TextEditingController _ctrl;
 
   @override
@@ -48,7 +50,9 @@ class _SimpleInputDialogState extends State<SimpleInputDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    final liquidGlass = watchLiquidGlassUi(ref);
+    return LiquidGlassDialog(
+      enabled: liquidGlass,
       title: Text(widget.title),
       content: TextField(
         controller: _ctrl,
@@ -79,9 +83,10 @@ class _SimpleInputDialogState extends State<SimpleInputDialog> {
           onPressed: () => Navigator.pop(context),
           child: Text(l10nOf(context).commonCancel),
         ),
-        FilledButton(
+        LiquidGlassButton(
+          enabled: liquidGlass,
           onPressed: () => Navigator.pop(context, _ctrl.text.trim()),
-          child: Text(widget.actionLabel),
+          label: Text(widget.actionLabel),
         ),
       ],
     );

@@ -64,6 +64,7 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final booksAsync = ref.watch(audiobooksProvider);
     final allBooks = booksAsync.value ?? const <AlbumItem>[];
     final authorBooks = allBooks.where(_matchesAuthor).toList();
@@ -111,12 +112,11 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
           SliverAppBar(
             expandedHeight: 256 + 140 * (textScale - 1.0),
             pinned: true,
-            leading: LiquidGlassBackButton(
-              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
-            ),
+            leading: LiquidGlassBackButton(enabled: liquidGlass),
             actions: [
-              IconButton(
-                icon: const Icon(Icons.open_in_new_rounded),
+              LiquidGlassIconButton(
+                enabled: liquidGlass,
+                icon: Icons.open_in_new_rounded,
                 tooltip: l10n.commonOpenInAnotherApp,
                 onPressed: () => showOpenInAnotherAppSheet(
                   context,
@@ -229,7 +229,9 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 16),
-                      FilledButton.tonalIcon(
+                      LiquidGlassButton(
+                        enabled: liquidGlass,
+                        style: LiquidGlassButtonStyle.tonal,
                         onPressed: () => showOpenInAnotherAppSheet(
                           context,
                           widget.authorName,
@@ -245,11 +247,12 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 AppSpacing.lg,
                 AppSpacing.sm,
                 AppSpacing.lg,
-                AppSpacing.playerBottomClearance,
+                AppSpacing.playerBottomClearance +
+                    MediaQuery.paddingOf(context).bottom,
               ),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
@@ -317,6 +320,7 @@ class _AuthorBookTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final liquidGlass = watchLiquidGlassUi(ref);
     final scheme = Theme.of(context).colorScheme;
     final isOwned = !book.isUnowned;
     final isDownloaded =
@@ -347,28 +351,28 @@ class _AuthorBookTile extends ConsumerWidget {
         ? (effectivePos.inMilliseconds / totalMs).clamp(0.0, 1.0)
         : 0.0;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: Semantics(
-        button: true,
-        label: book.title,
-        child: InkWell(
-          onTap: () => unawaited(
-            Navigator.push(
-              context,
-              buildZoomFadeRoute(
-                AlbumDetailScreen(
-                  album: book,
-                  heroTag: 'author_book_${book.id}',
-                ),
+    return Semantics(
+      button: true,
+      label: book.title,
+      child: LiquidGlassCard(
+        enabled: liquidGlass,
+        enableBlur: false,
+        radius: 14,
+        fallbackColor: Theme.of(context).cardTheme.color,
+        padding: const EdgeInsets.all(12),
+        onTap: () => unawaited(
+          Navigator.push(
+            context,
+            buildZoomFadeRoute(
+              AlbumDetailScreen(
+                album: book,
+                heroTag: 'author_book_${book.id}',
               ),
             ),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
+        ),
+        child: Row(
+          children: [
                 Hero(
                   tag: 'author_book_${book.id}',
                   child: ArtworkImage(
@@ -457,8 +461,6 @@ class _AuthorBookTile extends ConsumerWidget {
                 ),
               ],
             ),
-          ),
-        ),
       ),
     );
   }

@@ -146,6 +146,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final ownedArtists =
         ref.watch(artistsProvider).value ?? const <ArtistItem>[];
     final scheme = Theme.of(context).colorScheme;
@@ -190,12 +191,11 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
           SliverAppBar(
             expandedHeight: 248 + 80 * (textScale - 1.0),
             pinned: true,
-            leading: LiquidGlassBackButton(
-              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
-            ),
+            leading: LiquidGlassBackButton(enabled: liquidGlass),
             actions: [
-              IconButton(
-                icon: const Icon(Icons.open_in_new_rounded),
+              LiquidGlassIconButton(
+                enabled: liquidGlass,
+                icon: Icons.open_in_new_rounded,
                 tooltip: l10n.commonOpenInAnotherApp,
                 onPressed: () =>
                     showOpenInAnotherAppSheet(context, widget.artist.name),
@@ -281,7 +281,9 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                   : Row(
                       children: [
                         Expanded(
-                          child: FilledButton.icon(
+                          child: LiquidGlassButton(
+                            enabled: liquidGlass,
+                            expand: true,
                             onPressed: _tracks.isEmpty
                                 ? null
                                 : () => unawaited(
@@ -311,8 +313,10 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.only(
-                bottom: AppSpacing.playerBottomClearance,
+              padding: EdgeInsets.only(
+                bottom:
+                    AppSpacing.playerBottomClearance +
+                    MediaQuery.paddingOf(context).bottom,
               ),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
@@ -371,6 +375,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                   _ArtistConcertsSection(
                     artistName: widget.artist.name,
                     concerts: _concerts,
+                    liquidGlass: liquidGlass,
                   ),
                   if (similarArtists.isNotEmpty) ...[
                     Padding(
@@ -567,11 +572,14 @@ class _FollowArtistButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final followed = ref.watch(followedArtistsProvider);
     final lower = artistName.trim().toLowerCase();
     final isFollowing = followed.any((a) => a.trim().toLowerCase() == lower);
     if (isFollowing) {
-      return FilledButton.tonalIcon(
+      return LiquidGlassButton(
+        enabled: liquidGlass,
+        style: LiquidGlassButtonStyle.tonal,
         onPressed: () => unawaited(
           ref
               .read(followedArtistsProvider.notifier)
@@ -581,7 +589,9 @@ class _FollowArtistButton extends ConsumerWidget {
         label: Text(l10n.artistFavorited),
       );
     }
-    return OutlinedButton.icon(
+    return LiquidGlassButton(
+      enabled: liquidGlass,
+      style: LiquidGlassButtonStyle.outlined,
       onPressed: () => unawaited(
         ref
             .read(followedArtistsProvider.notifier)
@@ -597,10 +607,12 @@ class _ArtistConcertsSection extends StatelessWidget {
   const _ArtistConcertsSection({
     required this.artistName,
     required this.concerts,
+    required this.liquidGlass,
   });
 
   final String artistName;
   final List<ConcertEvent> concerts;
+  final bool liquidGlass;
 
   static const _months = [
     'JAN',
@@ -635,9 +647,12 @@ class _ArtistConcertsSection extends StatelessWidget {
           const SizedBox(height: 10),
           if (concerts.isNotEmpty) ...[
             for (final ev in concerts)
-              Card(
+              LiquidGlassCard(
+                enabled: liquidGlass,
+                enableBlur: false,
+                radius: 14,
+                fallbackColor: Theme.of(context).cardTheme.color,
                 margin: const EdgeInsets.only(bottom: 8),
-                clipBehavior: Clip.antiAlias,
                 child: ListTile(
                   leading: Container(
                     width: 44,
@@ -701,36 +716,71 @@ class _ArtistConcertsSection extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              ActionChip(
-                avatar: const Icon(
-                  Icons.confirmation_number_outlined,
-                  size: 17,
+              if (liquidGlass)
+                LiquidGlassPill(
+                  label: 'Bandsintown',
+                  icon: Icons.confirmation_number_outlined,
+                  selected: false,
+                  enableBlur: false,
+                  onTap: () {
+                    final slug = artistName
+                        .toLowerCase()
+                        .trim()
+                        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+                        .replaceAll(RegExp(r'^-|-$'), '');
+                    unawaited(
+                      ExternalLinks.launch(
+                        slug.isNotEmpty
+                            ? 'https://www.bandsintown.com/$slug'
+                            : 'https://www.bandsintown.com/',
+                      ),
+                    );
+                  },
+                )
+              else
+                ActionChip(
+                  avatar: const Icon(
+                    Icons.confirmation_number_outlined,
+                    size: 17,
+                  ),
+                  label: const Text('Bandsintown'),
+                  onPressed: () {
+                    final slug = artistName
+                        .toLowerCase()
+                        .trim()
+                        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+                        .replaceAll(RegExp(r'^-|-$'), '');
+                    unawaited(
+                      ExternalLinks.launch(
+                        slug.isNotEmpty
+                            ? 'https://www.bandsintown.com/$slug'
+                            : 'https://www.bandsintown.com/',
+                      ),
+                    );
+                  },
                 ),
-                label: const Text('Bandsintown'),
-                onPressed: () {
-                  final slug = artistName
-                      .toLowerCase()
-                      .trim()
-                      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-                      .replaceAll(RegExp(r'^-|-$'), '');
-                  unawaited(
+              if (liquidGlass)
+                LiquidGlassPill(
+                  label: 'Songkick',
+                  icon: Icons.music_note_rounded,
+                  selected: false,
+                  enableBlur: false,
+                  onTap: () => unawaited(
                     ExternalLinks.launch(
-                      slug.isNotEmpty
-                          ? 'https://www.bandsintown.com/$slug'
-                          : 'https://www.bandsintown.com/',
+                      'https://www.songkick.com/search?query=$q',
                     ),
-                  );
-                },
-              ),
-              ActionChip(
-                avatar: const Icon(Icons.music_note_rounded, size: 17),
-                label: const Text('Songkick'),
-                onPressed: () => unawaited(
-                  ExternalLinks.launch(
-                    'https://www.songkick.com/search?query=$q',
+                  ),
+                )
+              else
+                ActionChip(
+                  avatar: const Icon(Icons.music_note_rounded, size: 17),
+                  label: const Text('Songkick'),
+                  onPressed: () => unawaited(
+                    ExternalLinks.launch(
+                      'https://www.songkick.com/search?query=$q',
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ],

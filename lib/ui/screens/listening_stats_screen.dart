@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/plugin/janthina_plugin_client.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
+import '../widgets/liquid_glass.dart';
 
 class ListeningStatsScreen extends ConsumerStatefulWidget {
   const ListeningStatsScreen({super.key});
@@ -34,27 +35,33 @@ class _ListeningStatsScreenState extends ConsumerState<ListeningStatsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.statsTitle)),
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
+        title: Text(l10n.statsTitle),
+      ),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: SegmentedButton<String>(
+            child: LiquidGlassSegmentedControl<String>(
+              enabled: liquidGlass,
               segments: [
-                ButtonSegment(
+                LiquidGlassSegment(
                   value: 'month',
-                  label: Text(l10n.statsPeriodMonth),
+                  label: l10n.statsPeriodMonth,
                 ),
-                ButtonSegment(value: 'year', label: Text(l10n.statsPeriodYear)),
-                ButtonSegment(value: 'all', label: Text(l10n.statsPeriodAll)),
+                LiquidGlassSegment(value: 'year', label: l10n.statsPeriodYear),
+                LiquidGlassSegment(value: 'all', label: l10n.statsPeriodAll),
               ],
-              selected: {_period},
-              onSelectionChanged: (sel) {
+              selected: _period,
+              onChanged: (next) {
                 setState(() {
-                  _period = sel.first;
+                  _period = next;
                   _load();
                 });
               },
@@ -86,7 +93,12 @@ class _ListeningStatsScreenState extends ConsumerState<ListeningStatsScreen> {
                     await _future;
                   },
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      0,
+                      16,
+                      120 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     children: [
                       if (stats.isPartialPeriod)
                         Padding(
@@ -102,47 +114,51 @@ class _ListeningStatsScreenState extends ConsumerState<ListeningStatsScreen> {
                       Row(
                         children: [
                           Expanded(
-                            child: Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      '${stats.totalPlays}',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            color: scheme.primary,
-                                          ),
-                                    ),
-                                    Text(l10n.statsTotalPlays),
-                                  ],
-                                ),
+                            child: LiquidGlassCard(
+                              enabled: liquidGlass,
+                              enableBlur: false,
+                              radius: 14,
+                              fallbackColor: Theme.of(context).cardTheme.color,
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    '${stats.totalPlays}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          color: scheme.primary,
+                                        ),
+                                  ),
+                                  Text(l10n.statsTotalPlays),
+                                ],
                               ),
                             ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      '${stats.estimatedMinutes}',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            color: scheme.primary,
-                                          ),
-                                    ),
-                                    Text(l10n.statsTotalMinutes),
-                                  ],
-                                ),
+                            child: LiquidGlassCard(
+                              enabled: liquidGlass,
+                              enableBlur: false,
+                              radius: 14,
+                              fallbackColor: Theme.of(context).cardTheme.color,
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    '${stats.estimatedMinutes}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          color: scheme.primary,
+                                        ),
+                                  ),
+                                  Text(l10n.statsTotalMinutes),
+                                ],
                               ),
                             ),
                           ),

@@ -7,6 +7,7 @@ import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 import 'external_links.dart';
+import 'liquid_glass.dart';
 
 export 'download_helpers.dart'
     show CollectionDownloadButton, DownloadActionButton;
@@ -37,6 +38,7 @@ class MediaRequestButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     ref.watch(mediaRequestsProvider);
     final isRequested =
         ref
@@ -44,13 +46,6 @@ class MediaRequestButton extends ConsumerWidget {
             .findMatch(externalId: externalId, title: title, artist: artist) !=
         null;
 
-    final style = compact
-        ? FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            tapTargetSize: MaterialTapTargetSize.padded,
-          )
-        : null;
     final iconSize = compact ? 17.0 : null;
     final labelStyle = compact
         ? const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)
@@ -69,19 +64,25 @@ class MediaRequestButton extends ConsumerWidget {
       ),
     );
 
-    if (isRequested) {
-      return FilledButton.tonalIcon(
-        onPressed: onTap,
-        icon: Icon(Icons.check_circle_rounded, size: iconSize),
-        label: Text(l10n.commonRequested, style: labelStyle),
-        style: style,
-      );
-    }
-    return FilledButton.icon(
+    return LiquidGlassButton(
+      enabled: liquidGlass,
+      style: isRequested
+          ? LiquidGlassButtonStyle.tonal
+          : LiquidGlassButtonStyle.primary,
+      padding: compact
+          ? const EdgeInsets.symmetric(horizontal: 14, vertical: 6)
+          : null,
       onPressed: onTap,
-      icon: Icon(Icons.add_circle_outline_rounded, size: iconSize),
-      label: Text(l10n.commonRequest, style: labelStyle),
-      style: style,
+      icon: Icon(
+        isRequested
+            ? Icons.check_circle_rounded
+            : Icons.add_circle_outline_rounded,
+        size: iconSize,
+      ),
+      label: Text(
+        isRequested ? l10n.commonRequested : l10n.commonRequest,
+        style: labelStyle,
+      ),
     );
   }
 }
@@ -95,20 +96,32 @@ class SectionCountChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final liquidGlass = readLiquidGlassUiFromContext(context);
+    final text = Text(
+      '$count',
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: scheme.onSurfaceVariant,
+      ),
+    );
+    if (liquidGlass) {
+      return LiquidGlassSurface(
+        radius: AppSpacing.radiusMd,
+        variant: LiquidGlassVariant.clear,
+        enableBlur: false,
+        enableShadow: false,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: text,
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
       ),
-      child: Text(
-        '$count',
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: scheme.onSurfaceVariant,
-        ),
-      ),
+      child: text,
     );
   }
 }

@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/logging/app_logger.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
+import '../widgets/liquid_glass.dart';
 
 class LogsScreen extends StatefulWidget {
   const LogsScreen({super.key});
@@ -35,7 +36,10 @@ class _LogsScreenState extends State<LogsScreen> {
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    final liquidGlass = readLiquidGlassUiFromContext(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      buildLiquidGlassSnackBar(context, liquidGlass: liquidGlass, message: msg),
+    );
   }
 
   Future<void> _copyLogs() async {
@@ -92,61 +96,80 @@ class _LogsScreenState extends State<LogsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = readLiquidGlassUiFromContext(context);
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
         title: Text(l10n.logsTitle),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.copy_rounded),
+          LiquidGlassIconButton(
+            enabled: liquidGlass,
+            icon: Icons.copy_rounded,
             tooltip: l10n.commonCopy,
             onPressed: _copyLogs,
           ),
-          IconButton(
-            icon: const Icon(Icons.download_rounded),
+          LiquidGlassIconButton(
+            enabled: liquidGlass,
+            icon: Icons.download_rounded,
             tooltip: l10n.logsSaveTooltip,
             onPressed: _downloadLogs,
           ),
-          IconButton(
-            icon: const Icon(Icons.share_rounded),
+          LiquidGlassIconButton(
+            enabled: liquidGlass,
+            icon: Icons.share_rounded,
             tooltip: l10n.commonShare,
             onPressed: _shareLogs,
           ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline_rounded),
+          LiquidGlassIconButton(
+            enabled: liquidGlass,
+            icon: Icons.delete_outline_rounded,
             tooltip: l10n.logsClearTooltip,
             onPressed: _clearLogs,
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.small(
+      floatingActionButton: LiquidGlassFloatingActionButton(
+        enabled: liquidGlass,
+        small: true,
         onPressed: _scrollToBottom,
         tooltip: l10n.logsJumpToBottomTooltip,
-        child: const Icon(Icons.arrow_downward_rounded),
+        icon: const Icon(Icons.arrow_downward_rounded),
       ),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: TextField(
-              controller: _searchCtrl,
-              decoration: InputDecoration(
-                hintText: l10n.logsFilterHint,
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                isDense: true,
-                suffixIcon: _searchCtrl.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: l10n.logsClearFilterTooltip,
-                        icon: const Icon(Icons.clear_rounded, size: 18),
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          setState(() {});
-                        },
-                      ),
+            child: LiquidGlassSurface(
+              enabled: liquidGlass,
+              variant: LiquidGlassVariant.clear,
+              radius: 999,
+              child: TextField(
+                controller: _searchCtrl,
+                decoration: InputDecoration(
+                  hintText: l10n.logsFilterHint,
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  isDense: true,
+                  filled: !liquidGlass,
+                  fillColor: liquidGlass ? AppTheme.transparent : null,
+                  border: liquidGlass ? InputBorder.none : null,
+                  enabledBorder: liquidGlass ? InputBorder.none : null,
+                  focusedBorder: liquidGlass ? InputBorder.none : null,
+                  suffixIcon: _searchCtrl.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: l10n.logsClearFilterTooltip,
+                          icon: const Icon(Icons.clear_rounded, size: 18),
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            setState(() {});
+                          },
+                        ),
+                ),
+                onChanged: (_) => setState(() {}),
               ),
-              onChanged: (_) => setState(() {}),
             ),
           ),
           SingleChildScrollView(
@@ -158,12 +181,19 @@ class _LogsScreenState extends State<LogsScreen> {
                   ('all', l10n.commonAll),
                   ('errors', l10n.logsCategoryErrors),
                 ]) ...[
-                  ChoiceChip(
-                    label: Text(entry.$2),
-                    selected: _category == entry.$1,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() => _category = entry.$1),
-                  ),
+                  if (liquidGlass)
+                    LiquidGlassPill(
+                      label: entry.$2,
+                      selected: _category == entry.$1,
+                      onTap: () => setState(() => _category = entry.$1),
+                    )
+                  else
+                    ChoiceChip(
+                      label: Text(entry.$2),
+                      selected: _category == entry.$1,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _category = entry.$1),
+                    ),
                   const SizedBox(width: 8),
                 ],
               ],
@@ -188,7 +218,12 @@ class _LogsScreenState extends State<LogsScreen> {
                 }
                 return ListView.builder(
                   controller: _scrollCtrl,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+                  padding: EdgeInsets.fromLTRB(
+                    12,
+                    8,
+                    12,
+                    96 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   itemCount: items.length,
                   itemBuilder: (context, i) {
                     final entry = items[i];

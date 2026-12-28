@@ -11,6 +11,7 @@ import '../../core/logging/app_logger.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/adaptive_layout.dart';
+import '../theme/app_theme.dart';
 import 'liquid_glass.dart';
 
 const MethodChannel _airPlayChannel = MethodChannel(
@@ -24,14 +25,14 @@ void showCastPickerSheet(BuildContext context, WidgetRef ref) {
   if (castState.isSupported) {
     unawaited(ref.read(castManagerProvider).scanDevices());
   }
-  final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
+  final liquidGlass = readLiquidGlassUi(ref);
   unawaited(
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       constraints: modalSheetConstraints(context),
-      backgroundColor: liquidGlass ? Colors.transparent : null,
+      backgroundColor: liquidGlass ? AppTheme.transparent : null,
       elevation: liquidGlass ? 0 : null,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -66,6 +67,7 @@ class _CastPickerBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final castState = ref.watch(castStateProvider);
     final castMgr = ref.read(castManagerProvider);
     final audioHandler = ref.read(audioHandlerProvider);
@@ -92,6 +94,7 @@ class _CastPickerBody extends ConsumerWidget {
         top: false,
         left: false,
         right: false,
+        bottom: !liquidGlass,
         child: SizedBox(
           height: sheetHeight,
           child: Padding(
@@ -123,6 +126,45 @@ class _CastPickerBody extends ConsumerWidget {
                                 (s) => s.showLyricsOnCast,
                               ),
                             );
+                            if (liquidGlass) {
+                              return LiquidGlassButton(
+                                enabled: true,
+                                style: showLyrics
+                                    ? LiquidGlassButtonStyle.primary
+                                    : LiquidGlassButtonStyle.tonal,
+                                accentColor: showLyrics ? scheme.primary : null,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                onPressed: () async {
+                                  final cur = ref.read(settingsProvider);
+                                  await ref
+                                      .read(settingsProvider.notifier)
+                                      .update(
+                                        cur.copyWith(
+                                          showLyricsOnCast: !showLyrics,
+                                        ),
+                                      );
+                                  ref
+                                      .read(audioHandlerProvider)
+                                      .syncCastReceiverOverlay();
+                                },
+                                icon: Icon(
+                                  showLyrics
+                                      ? Icons.lyrics_rounded
+                                      : Icons.lyrics_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  l10n.castLyricsToggle,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              );
+                            }
                             return FilledButton.tonalIcon(
                               onPressed: () async {
                                 final cur = ref.read(settingsProvider);
@@ -180,16 +222,10 @@ class _CastPickerBody extends ConsumerWidget {
                                       strokeWidth: 2,
                                     ),
                                   )
-                                : IconButton(
+                                : LiquidGlassIconButton(
+                                    enabled: liquidGlass,
                                     tooltip: l10n.castScanTooltip,
-                                    constraints: const BoxConstraints(
-                                      minWidth: 48,
-                                      minHeight: 48,
-                                    ),
-                                    icon: const Icon(
-                                      Icons.refresh_rounded,
-                                      size: 20,
-                                    ),
+                                    icon: Icons.refresh_rounded,
                                     onPressed: () {
                                       unawaited(castMgr.scanDevices());
                                     },
@@ -225,17 +261,34 @@ class _CastPickerBody extends ConsumerWidget {
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
-                    trailing: TextButton(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                      ),
-                      onPressed: () {
-                        Navigator.of(sheetContext).pop();
-                        unawaited(castMgr.disconnect());
-                      },
-                      child: Text(l10n.castDisconnect),
-                    ),
+                    trailing: liquidGlass
+                        ? LiquidGlassButton(
+                            enabled: true,
+                            style: LiquidGlassButtonStyle.outlined,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            onPressed: () {
+                              Navigator.of(sheetContext).pop();
+                              unawaited(castMgr.disconnect());
+                            },
+                            label: Text(
+                              l10n.castDisconnect,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          )
+                        : TextButton(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                            ),
+                            onPressed: () {
+                              Navigator.of(sheetContext).pop();
+                              unawaited(castMgr.disconnect());
+                            },
+                            child: Text(l10n.castDisconnect),
+                          ),
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),

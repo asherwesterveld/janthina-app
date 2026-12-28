@@ -517,9 +517,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
 
     final solidBase = themeScheme.surface;
     final miniSolid = themeScheme.surfaceContainerLow;
-    final liquidGlass = ref.watch(
-      settingsProvider.select((s) => s.liquidGlassUi),
-    );
+    final liquidGlass = watchLiquidGlassUi(ref);
     final tintAlpha = isLight ? 0.25 : 0.62;
     final fullTop = Color.alphaBlend(
       (artScheme?.primaryContainer ?? themeScheme.primaryContainer).withValues(
@@ -550,14 +548,18 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
       });
     }
     final hasBottomNav = widget.bottomNavHeight > 0;
-    final collapsedInset = hasBottomNav ? 0.0 : bottomInset;
+    final collapsedInset = (liquidGlass || hasBottomNav) ? 0.0 : bottomInset;
     final effectiveMinHeight = widget.minHeight + collapsedInset;
+    final targetCollapsedBottom = liquidGlass
+        ? (hasBottomNav
+              ? widget.bottomNavHeight + bottomInset + 8.0
+              : math.max(bottomInset, 10.0))
+        : (hasBottomNav ? widget.bottomNavHeight + bottomInset : 0.0);
     final maxTravel =
-        (screenHeight -
-                effectiveMinHeight -
-                widget.bottomNavHeight -
-                (hasBottomNav ? bottomInset : 0.0))
-            .clamp(1.0, double.infinity);
+        (screenHeight - effectiveMinHeight - targetCollapsedBottom).clamp(
+          1.0,
+          double.infinity,
+        );
 
     final topBarBottom = topInset + 42.0;
     final controlsTop = screenHeight - bottomInset - 286.0;
@@ -705,20 +707,20 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
             : 0.0;
         final glassRadius = 20.0 * glassCollapse;
         final glassHPad = 12.0 * glassCollapse;
-        final glassBottomGap = 8.0 * glassCollapse;
 
-        return Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              glassHPad,
-              0,
-              glassHPad,
-              bottomOffset + glassBottomGap,
-            ),
-            child: SizedBox(
-              height: currentHeight,
-              width: double.infinity,
+        Widget buildPositionedSheet(double effectiveBottomPadding) {
+          return Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                glassHPad,
+                0,
+                glassHPad,
+                effectiveBottomPadding,
+              ),
+              child: SizedBox(
+                height: currentHeight,
+                width: double.infinity,
               child: GestureDetector(
                 onVerticalDragStart: (details) {
                   final screenHeight = MediaQuery.sizeOf(context).height;
@@ -933,7 +935,26 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                   ),
                 ),
               ),
-          ),
+            ),
+          );
+        }
+
+        if (!liquidGlass) {
+          return buildPositionedSheet(bottomOffset);
+        }
+
+        return TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: targetCollapsedBottom),
+          duration: t < 0.05 ? const Duration(milliseconds: 260) : Duration.zero,
+          curve: Curves.easeOutCubic,
+          builder: (context, animatedCollapsedBottom, _) {
+            final effectiveBottom = lerpDouble(
+              animatedCollapsedBottom,
+              0.0,
+              t,
+            )!;
+            return buildPositionedSheet(effectiveBottom);
+          },
         );
       },
     );

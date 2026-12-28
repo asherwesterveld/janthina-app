@@ -143,13 +143,13 @@ void showAccountSheet(
   required VoidCallback onOpenLogin,
 }) {
   final session = ref.read(authProvider);
-  final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
+  final liquidGlass = readLiquidGlassUi(ref);
   unawaited(
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       constraints: modalSheetConstraints(context),
-      backgroundColor: liquidGlass ? Colors.transparent : null,
+      backgroundColor: liquidGlass ? AppTheme.transparent : null,
       elevation: liquidGlass ? 0 : null,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -157,141 +157,160 @@ void showAccountSheet(
       builder: (ctx) => Consumer(
         builder: (_, cRef, _) {
           final settings = cRef.watch(settingsProvider);
+          final isGlass = watchLiquidGlassUi(cRef);
           final scheme = Theme.of(ctx).colorScheme;
           final l10n = l10nOf(ctx);
+          final dividerColor = isGlass
+              ? scheme.onSurface.withValues(alpha: 0.10)
+              : null;
           return LiquidGlassSheetContainer(
-            enabled: settings.liquidGlassUi,
+            enabled: isGlass,
             child: MediaQuery.removePadding(
-            context: ctx,
-            removeLeft: true,
-            removeRight: true,
-            child: SafeArea(
-              top: false,
-              left: false,
-              right: false,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ListTile(
-                      leading: _UserAvatarCircle(
-                        session: session,
-                        jellyfin: cRef.watch(jellyfinClientProvider),
-                        offlineMode: settings.offlineMode,
-                        radius: 20,
-                      ),
-                      title: Text(
-                        session != null
-                            ? l10n.accountTitleAtServer(
-                                session.username,
-                                session.serverName ?? 'Jellyfin',
-                              )
-                            : l10n.accountNotConnected,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        settings.offlineMode
-                            ? l10n.accountOfflineActive
-                            : (session != null
-                                  ? l10n.accountConnected
-                                  : l10n.accountLocalPodcastsOnly),
-                      ),
-                      trailing: session == null
-                          ? FilledButton.tonal(
-                              style: FilledButton.styleFrom(
-                                shape: const StadiumBorder(),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              onPressed: () {
-                                Navigator.pop(ctx);
-                                onOpenLogin();
-                              },
-                              child: Text(l10n.loginConnect),
-                            )
-                          : null,
-                    ),
-                    const Divider(height: 12),
-                    SwitchListTile.adaptive(
-                      secondary: Icon(
-                        Icons.cloud_off_rounded,
-                        color: settings.offlineMode ? scheme.primary : null,
-                      ),
-                      title: Text(l10n.accountOfflineMode),
-                      subtitle: Text(l10n.accountOfflineModeSubtitle),
-                      value: settings.offlineMode,
-                      onChanged: (v) {
-                        unawaited(
-                          cRef
-                              .read(settingsProvider.notifier)
-                              .update(settings.copyWith(offlineMode: v)),
-                        );
-                      },
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.history_rounded),
-                      title: Text(l10n.accountHistory),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        unawaited(
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => const HistoryScreen(),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.settings_outlined),
-                      title: Text(l10n.accountSettings),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        unawaited(
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => const SettingsScreen(),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.article_outlined),
-                      title: Text(l10n.accountAppLogs),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        unawaited(
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => const LogsScreen(),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    if (session != null) ...[
-                      const Divider(height: 12),
+              context: ctx,
+              removeLeft: true,
+              removeRight: true,
+              child: SafeArea(
+                top: false,
+                left: false,
+                right: false,
+                bottom: !isGlass,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       ListTile(
-                        leading: const Icon(Icons.logout_rounded),
-                        title: Text(l10n.accountSignOut),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          unawaited(ref.read(authProvider.notifier).logout());
+                        leading: _UserAvatarCircle(
+                          session: session,
+                          jellyfin: cRef.watch(jellyfinClientProvider),
+                          offlineMode: settings.offlineMode,
+                          radius: 20,
+                        ),
+                        title: Text(
+                          session != null
+                              ? l10n.accountTitleAtServer(
+                                  session.username,
+                                  session.serverName ?? 'Jellyfin',
+                                )
+                              : l10n.accountNotConnected,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          settings.offlineMode
+                              ? l10n.accountOfflineActive
+                              : (session != null
+                                    ? l10n.accountConnected
+                                    : l10n.accountLocalPodcastsOnly),
+                        ),
+                        trailing: session == null
+                            ? (isGlass
+                                  ? LiquidGlassButton(
+                                      enabled: true,
+                                      style: LiquidGlassButtonStyle.tonal,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 8,
+                                      ),
+                                      onPressed: () {
+                                        Navigator.pop(ctx);
+                                        onOpenLogin();
+                                      },
+                                      label: Text(l10n.loginConnect),
+                                    )
+                                  : FilledButton.tonal(
+                                      style: FilledButton.styleFrom(
+                                        shape: const StadiumBorder(),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 8,
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      onPressed: () {
+                                        Navigator.pop(ctx);
+                                        onOpenLogin();
+                                      },
+                                      child: Text(l10n.loginConnect),
+                                    ))
+                            : null,
+                      ),
+                      Divider(height: 12, color: dividerColor),
+                      SwitchListTile.adaptive(
+                        secondary: Icon(
+                          Icons.cloud_off_rounded,
+                          color: settings.offlineMode ? scheme.primary : null,
+                        ),
+                        title: Text(l10n.accountOfflineMode),
+                        subtitle: Text(l10n.accountOfflineModeSubtitle),
+                        value: settings.offlineMode,
+                        onChanged: (v) {
+                          unawaited(
+                            cRef
+                                .read(settingsProvider.notifier)
+                                .update(settings.copyWith(offlineMode: v)),
+                          );
                         },
                       ),
+                      ListTile(
+                        leading: const Icon(Icons.history_rounded),
+                        title: Text(l10n.accountHistory),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          unawaited(
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => const HistoryScreen(),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.settings_outlined),
+                        title: Text(l10n.accountSettings),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          unawaited(
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => const SettingsScreen(),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.article_outlined),
+                        title: Text(l10n.accountAppLogs),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          unawaited(
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => const LogsScreen(),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      if (session != null) ...[
+                        Divider(height: 12, color: dividerColor),
+                        ListTile(
+                          leading: const Icon(Icons.logout_rounded),
+                          title: Text(l10n.accountSignOut),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            unawaited(ref.read(authProvider.notifier).logout());
+                          },
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
             ),
           );
         },

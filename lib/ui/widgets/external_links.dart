@@ -11,6 +11,7 @@ import '../../l10n/l10n.dart';
 import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import 'artwork_image.dart';
+import 'liquid_glass.dart';
 import 'media_context_menu.dart';
 import 'simple_input_dialog.dart';
 
@@ -18,10 +19,15 @@ class ExternalLinks {
   static Future<void> launch(String url, {BuildContext? context}) async {
     final ok = await safeLaunchUrl(url);
     if (!ok && context != null && context.mounted) {
+      final liquidGlass = readLiquidGlassUiFromContext(context);
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text(l10nOf(context).actionOpenAppError)),
+          buildLiquidGlassSnackBar(
+            context,
+            liquidGlass: liquidGlass,
+            message: l10nOf(context).actionOpenAppError,
+          ),
         );
     }
   }
@@ -265,158 +271,171 @@ Future<void> showAddToPlaylistSheet(
 ) async {
   if (track.isUnowned) return;
   if (!context.mounted) return;
+  final liquidGlass = readLiquidGlassUi(ref);
 
   await showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
     constraints: modalSheetConstraints(context),
-    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    backgroundColor: liquidGlass
+        ? AppTheme.transparent
+        : Theme.of(context).colorScheme.surfaceContainerLow,
+    elevation: liquidGlass ? 0 : null,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (ctx) => MediaQuery.removePadding(
-      context: ctx,
-      removeLeft: true,
-      removeRight: true,
-      child: SafeArea(
-        top: false,
-        left: false,
-        right: false,
-        child: Consumer(
-          builder: (ctx, sheetRef, _) {
-            final l10n = l10nOf(ctx);
-            final playlistsAsync = sheetRef.watch(playlistsProvider);
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  title: Text(
-                    l10n.playerAddToPlaylist,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+    builder: (ctx) => LiquidGlassSheetContainer(
+      enabled: liquidGlass,
+      child: MediaQuery.removePadding(
+        context: ctx,
+        removeLeft: true,
+        removeRight: true,
+        child: SafeArea(
+          top: false,
+          left: false,
+          right: false,
+          bottom: !liquidGlass,
+          child: Consumer(
+            builder: (ctx, sheetRef, _) {
+              final l10n = l10nOf(ctx);
+              final isGlass = watchLiquidGlassUi(sheetRef);
+              final playlistsAsync = sheetRef.watch(playlistsProvider);
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    title: Text(
+                      l10n.playerAddToPlaylist,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.playlist_add_rounded),
-                  title: Text(l10n.playlistNew),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    final name = await showDialog<String>(
-                      context: context,
-                      builder: (dCtx) {
-                        final dL10n = l10nOf(dCtx);
-                        return SimpleInputDialog(
-                          title: dL10n.playlistNew,
-                          hintText: dL10n.playlistNameHint,
-                          labelText: dL10n.playlistNameHint,
-                          actionLabel: dL10n.commonCreate,
-                          initialText: track.title,
-                        );
-                      },
-                    );
-                    if (name == null || name.isEmpty || !context.mounted) {
-                      return;
-                    }
-                    try {
-                      final synced = await ref
-                          .read(offlineMutationServiceProvider)
-                          .createPlaylist(name: name, itemIds: [track.id]);
-                      if (!context.mounted) return;
-                      ref.invalidate(playlistsProvider);
-                      final cL10n = l10nOf(context);
-                      ScaffoldMessenger.of(context)
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              synced
-                                  ? cL10n.playlistAddedTo(name)
-                                  : cL10n.playlistSavedOfflineSync(name),
-                            ),
-                          ),
-                        );
-                    } catch (e) {
-                      if (context.mounted) {
+                  ListTile(
+                    leading: const Icon(Icons.playlist_add_rounded),
+                    title: Text(l10n.playlistNew),
+                    onTap: () async {
+                      Navigator.pop(ctx);
+                      final name = await showDialog<String>(
+                        context: context,
+                        builder: (dCtx) {
+                          final dL10n = l10nOf(dCtx);
+                          return SimpleInputDialog(
+                            title: dL10n.playlistNew,
+                            hintText: dL10n.playlistNameHint,
+                            labelText: dL10n.playlistNameHint,
+                            actionLabel: dL10n.commonCreate,
+                            initialText: track.title,
+                          );
+                        },
+                      );
+                      if (name == null || name.isEmpty || !context.mounted) {
+                        return;
+                      }
+                      try {
+                        final synced = await ref
+                            .read(offlineMutationServiceProvider)
+                            .createPlaylist(name: name, itemIds: [track.id]);
+                        if (!context.mounted) return;
+                        ref.invalidate(playlistsProvider);
+                        final cL10n = l10nOf(context);
                         ScaffoldMessenger.of(context)
                           ..hideCurrentSnackBar()
                           ..showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                l10nOf(context).playlistCouldNotCreate('$e'),
-                              ),
+                            buildLiquidGlassSnackBar(
+                              context,
+                              liquidGlass: isGlass,
+                              message: synced
+                                  ? cL10n.playlistAddedTo(name)
+                                  : cL10n.playlistSavedOfflineSync(name),
                             ),
                           );
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              buildLiquidGlassSnackBar(
+                                context,
+                                liquidGlass: isGlass,
+                                message: l10nOf(
+                                  context,
+                                ).playlistCouldNotCreate('$e'),
+                              ),
+                            );
+                        }
                       }
-                    }
-                  },
-                ),
-                playlistsAsync.when(
-                  loading: () => const Padding(
-                    padding: EdgeInsets.all(20),
-                    child: Center(child: CircularProgressIndicator()),
+                    },
                   ),
-                  error: (err, _) => Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(l10n.playlistCouldNotLoad('$err')),
-                        const SizedBox(height: 8),
-                        TextButton(
-                          onPressed: () =>
-                              sheetRef.invalidate(playlistsProvider),
-                          child: Text(l10n.commonRetry),
-                        ),
-                      ],
+                  playlistsAsync.when(
+                    loading: () => const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Center(child: CircularProgressIndicator()),
                     ),
-                  ),
-                  data: (playlists) {
-                    if (playlists.isEmpty) return const SizedBox(height: 8);
-                    return Flexible(
+                    error: (err, _) => Padding(
+                      padding: const EdgeInsets.all(16),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Divider(height: 8),
-                          Flexible(
-                            child: ListView.builder(
-                              shrinkWrap: true,
-                              itemCount: playlists.length,
-                              itemBuilder: (_, i) {
-                                final pl = playlists[i];
-                                return ListTile(
-                                  leading: ArtworkImage(
-                                    url: pl.artworkUrl,
-                                    size: 40,
-                                  ),
-                                  title: Text(
-                                    pl.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  subtitle: pl.trackCount != null
-                                      ? Text(
-                                          l10n.playlistTrackCount(
-                                            pl.trackCount!,
-                                          ),
-                                        )
-                                      : null,
-                                  onTap: () async {
-                                    Navigator.pop(ctx);
-                                    if (!context.mounted) return;
-                                    try {
-                                      final synced = await ref
-                                          .read(offlineMutationServiceProvider)
-                                          .addItemsToPlaylist(pl.id, [
-                                            track.id,
-                                          ]);
+                          Text(l10n.playlistCouldNotLoad('$err')),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: () =>
+                                sheetRef.invalidate(playlistsProvider),
+                            child: Text(l10n.commonRetry),
+                          ),
+                        ],
+                      ),
+                    ),
+                    data: (playlists) {
+                      if (playlists.isEmpty) return const SizedBox(height: 8);
+                      return Flexible(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Divider(height: 8),
+                            Flexible(
+                              child: ListView.builder(
+                                shrinkWrap: true,
+                                itemCount: playlists.length,
+                                itemBuilder: (_, i) {
+                                  final pl = playlists[i];
+                                  return ListTile(
+                                    leading: ArtworkImage(
+                                      url: pl.artworkUrl,
+                                      size: 40,
+                                    ),
+                                    title: Text(
+                                      pl.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: pl.trackCount != null
+                                        ? Text(
+                                            l10n.playlistTrackCount(
+                                              pl.trackCount!,
+                                            ),
+                                          )
+                                        : null,
+                                    onTap: () async {
+                                      Navigator.pop(ctx);
                                       if (!context.mounted) return;
-                                      ref.invalidate(playlistsProvider);
-                                      final cL10n = l10nOf(context);
-                                      ScaffoldMessenger.of(context)
-                                        ..hideCurrentSnackBar()
-                                        ..showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              synced
+                                      try {
+                                        final synced = await ref
+                                            .read(
+                                              offlineMutationServiceProvider,
+                                            )
+                                            .addItemsToPlaylist(pl.id, [
+                                              track.id,
+                                            ]);
+                                        if (!context.mounted) return;
+                                        ref.invalidate(playlistsProvider);
+                                        final cL10n = l10nOf(context);
+                                        ScaffoldMessenger.of(context)
+                                          ..hideCurrentSnackBar()
+                                          ..showSnackBar(
+                                            buildLiquidGlassSnackBar(
+                                              context,
+                                              liquidGlass: isGlass,
+                                              message: synced
                                                   ? cL10n.playlistAddedTo(
                                                       pl.name,
                                                     )
@@ -425,35 +444,36 @@ Future<void> showAddToPlaylistSheet(
                                                           pl.name,
                                                         ),
                                             ),
-                                          ),
-                                        );
-                                    } catch (e) {
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(context)
-                                          ..hideCurrentSnackBar()
-                                          ..showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                l10nOf(context)
-                                                    .playlistCouldNotAdd('$e'),
-                                              ),
-                                            ),
                                           );
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                            ..hideCurrentSnackBar()
+                                            ..showSnackBar(
+                                              buildLiquidGlassSnackBar(
+                                                context,
+                                                liquidGlass: isGlass,
+                                                message: l10nOf(
+                                                  context,
+                                                ).playlistCouldNotAdd('$e'),
+                                              ),
+                                            );
+                                        }
                                       }
-                                    }
-                                  },
-                                );
-                              },
+                                    },
+                                  );
+                                },
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ],
-            );
-          },
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     ),
@@ -471,89 +491,96 @@ void showOpenInAnotherAppSheet(
     MediaKind.music => _externalServices,
   };
   final encodedQuery = Uri.encodeQueryComponent(query);
+  final liquidGlass = readLiquidGlassUiFromContext(context);
   unawaited(
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       constraints: modalSheetConstraints(context),
+      backgroundColor: liquidGlass ? AppTheme.transparent : null,
+      elevation: liquidGlass ? 0 : null,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => MediaQuery.removePadding(
-        context: ctx,
-        removeLeft: true,
-        removeRight: true,
-        child: SafeArea(
-          top: false,
-          left: false,
-          right: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: ListTile(
-                    title: Text(
-                      l10nOf(ctx).commonOpenInAnotherApp,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+      builder: (ctx) => LiquidGlassSheetContainer(
+        enabled: liquidGlass,
+        child: MediaQuery.removePadding(
+          context: ctx,
+          removeLeft: true,
+          removeRight: true,
+          child: SafeArea(
+            top: false,
+            left: false,
+            right: false,
+            bottom: !liquidGlass,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(top: liquidGlass ? 4 : 12),
+                    child: ListTile(
+                      title: Text(
+                        l10nOf(ctx).commonOpenInAnotherApp,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
-                ),
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.only(bottom: 12),
-                    itemCount: services.length,
-                    itemBuilder: (_, i) {
-                      final svc = services[i];
-                      return ListTile(
-                        leading: Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: svc.color,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          alignment: Alignment.center,
-                          child: svc.badgeText != null
-                              ? Text(
-                                  svc.badgeText!,
-                                  style: const TextStyle(
-                                    color: AppTheme.mediaOverlayFg,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13,
-                                  ),
-                                )
-                              : Icon(
-                                  svc.icon,
-                                  color: AppTheme.mediaOverlayFg,
-                                  size: 18,
-                                ),
-                        ),
-                        title: Text(svc.name),
-                        trailing: const Icon(
-                          Icons.open_in_new_rounded,
-                          size: 18,
-                        ),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          unawaited(
-                            ExternalLinks.launch(
-                              svc.buildUrl(encodedQuery, query),
-                              context: context,
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.only(bottom: 12),
+                      itemCount: services.length,
+                      itemBuilder: (_, i) {
+                        final svc = services[i];
+                        return ListTile(
+                          leading: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: svc.color,
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                          );
-                        },
-                      );
-                    },
+                            alignment: Alignment.center,
+                            child: svc.badgeText != null
+                                ? Text(
+                                    svc.badgeText!,
+                                    style: const TextStyle(
+                                      color: AppTheme.mediaOverlayFg,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                    ),
+                                  )
+                                : Icon(
+                                    svc.icon,
+                                    color: AppTheme.mediaOverlayFg,
+                                    size: 18,
+                                  ),
+                          ),
+                          title: Text(svc.name),
+                          trailing: const Icon(
+                            Icons.open_in_new_rounded,
+                            size: 18,
+                          ),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            unawaited(
+                              ExternalLinks.launch(
+                                svc.buildUrl(encodedQuery, query),
+                                context: context,
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -571,17 +598,24 @@ void showAppToast(
   Duration duration = const Duration(seconds: 3),
 }) {
   final hasTrack = ref.read(playbackProvider).currentTrack != null;
+  final liquidGlass = readLiquidGlassUi(ref);
+  final bottomInset = MediaQuery.paddingOf(context).bottom;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        margin: EdgeInsets.fromLTRB(16, 0, 16, hasTrack ? 136 : 72),
+      buildLiquidGlassSnackBar(
+        context,
+        liquidGlass: liquidGlass,
+        message: message,
+        actionLabel: actionLabel,
+        onAction: onAction,
         duration: duration,
-        content: Text(message),
-        action: (actionLabel != null && onAction != null)
-            ? SnackBarAction(label: actionLabel, onPressed: onAction)
-            : null,
+        margin: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          (hasTrack ? 142 : 80) + bottomInset,
+        ),
       ),
     );
 }
@@ -695,12 +729,19 @@ Future<void> playTrackWithRadio(
     await handler.enqueueAllLast(result.tracks);
     if (messenger != null && context != null && context.mounted) {
       final l10n = l10nOf(context);
+      final liquidGlass = readLiquidGlassUi(ref);
       final label = result.source.split('+').contains('audiomuse')
           ? l10n.radioStartedAudioMuse
           : l10n.radioStarted;
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(label)));
+        ..showSnackBar(
+          buildLiquidGlassSnackBar(
+            context,
+            liquidGlass: liquidGlass,
+            message: label,
+          ),
+        );
     }
   }
 }
@@ -764,105 +805,124 @@ void showEpisodeDetailsSheet(
   final notes = episode.description != null && episode.description!.isNotEmpty
       ? _stripHtml(episode.description!)
       : l10nOf(context).infoNoShowNotes;
+  final liquidGlass = readLiquidGlassUi(ref);
   unawaited(
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       constraints: modalSheetConstraints(context),
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+      backgroundColor: liquidGlass
+          ? AppTheme.transparent
+          : Theme.of(context).colorScheme.surfaceContainerLow,
+      elevation: liquidGlass ? 0 : null,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.6,
-        maxChildSize: 0.9,
-        minChildSize: 0.35,
-        builder: (innerCtx, scrollCtrl) => MediaQuery.removePadding(
-          context: innerCtx,
-          removeLeft: true,
-          removeRight: true,
-          child: SafeArea(
-            top: false,
-            left: false,
-            right: false,
-            child: ListView(
-              controller: scrollCtrl,
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Theme.of(ctx).colorScheme.onSurfaceVariant
-                          .withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+      builder: (ctx) => LiquidGlassSheetContainer(
+        enabled: liquidGlass,
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.6,
+          maxChildSize: 0.9,
+          minChildSize: 0.35,
+          builder: (innerCtx, scrollCtrl) => MediaQuery.removePadding(
+            context: innerCtx,
+            removeLeft: true,
+            removeRight: true,
+            child: SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              bottom: !liquidGlass,
+              child: ListView(
+                controller: scrollCtrl,
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  liquidGlass ? 10 : 14,
+                  20,
+                  24,
                 ),
-                const SizedBox(height: 16),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ArtworkImage(
-                      url: episode.artworkUrl,
-                      size: 64,
-                      radius: 10,
-                      kind: MediaKind.podcast,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            episode.title,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${episode.artist}${episode.duration > Duration.zero ? ' • ${formatDuration(episode.duration)}' : ''}',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                children: [
+                  if (!liquidGlass) ...[
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant
+                              .withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
                     ),
+                    const SizedBox(height: 16),
                   ],
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    unawaited(
-                      ref.read(audioHandlerProvider).playSingle(episode),
-                    );
-                  },
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: Text(l10nOf(ctx).episodePlay),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  l10nOf(ctx).infoShowNotesHeading,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ArtworkImage(
+                        url: episode.artworkUrl,
+                        size: 64,
+                        radius: 10,
+                        kind: MediaKind.podcast,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              episode.title,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${episode.artist}${episode.duration > Duration.zero ? ' • ${formatDuration(episode.duration)}' : ''}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Theme.of(ctx)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 8),
-                SelectableText(
-                  notes,
-                  style: const TextStyle(fontSize: 14, height: 1.5),
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  LiquidGlassButton(
+                    enabled: liquidGlass,
+                    expand: true,
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      unawaited(
+                        ref.read(audioHandlerProvider).playSingle(episode),
+                      );
+                    },
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: Text(l10nOf(ctx).episodePlay),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    l10nOf(ctx).infoShowNotesHeading,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    notes,
+                    style: const TextStyle(fontSize: 14, height: 1.5),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

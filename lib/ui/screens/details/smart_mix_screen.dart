@@ -7,6 +7,8 @@ import '../../../core/models/media_models.dart';
 import '../../../core/plugin/janthina_plugin_client.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../l10n/l10n.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../widgets/media_track_tile.dart';
 import '../debug/mix_inspector_sheet.dart';
 
@@ -43,12 +45,18 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final route = (id: widget.mixType, recommendation: widget.recommendation);
     if (route.recommendation &&
         isChristmasMix(route.id) &&
         !ref.watch(recommendationSeasonProvider).active) {
       return Scaffold(
-        appBar: AppBar(title: Text(widget.title)),
+        extendBodyBehindAppBar: liquidGlass,
+        appBar: buildLiquidGlassAppBar(
+          context,
+          liquidGlass: liquidGlass,
+          title: Text(widget.title),
+        ),
         body: Center(child: Text(l10n.smartMixOutsideChristmas)),
       );
     }
@@ -76,14 +84,18 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: liquidGlass,
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
         title: Text(widget.title),
         actions: [
           if (widget.recommendation &&
               selection != null &&
               selection.tracks.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.query_stats_rounded),
+            LiquidGlassIconButton(
+              enabled: liquidGlass,
+              icon: Icons.query_stats_rounded,
               tooltip: l10n.menuWhyThisMix,
               onPressed: () => unawaited(
                 showMixInspectorSheet(
@@ -98,8 +110,9 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
               ),
             ),
           if (offlineTracks == null)
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded),
+            LiquidGlassIconButton(
+              enabled: liquidGlass,
+              icon: Icons.refresh_rounded,
               tooltip: l10n.menuRefreshMix,
               onPressed: mixAsync.isLoading
                   ? null
@@ -127,9 +140,11 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
               children: [
                 Text(l10n.smartMixLoadError('$e')),
                 const SizedBox(height: 12),
-                FilledButton.tonal(
+                LiquidGlassButton(
+                  enabled: liquidGlass,
+                  style: LiquidGlassButtonStyle.tonal,
                   onPressed: () => ref.invalidate(provider),
-                  child: Text(l10n.commonRetry),
+                  label: Text(l10n.commonRetry),
                 ),
               ],
             ),
@@ -150,100 +165,145 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
             _ => l10n.smartMixSourceJellyfin,
           };
 
-          return ListView.builder(
-            padding: const EdgeInsets.only(bottom: 160),
-            itemCount: tracks.length + 1,
+          return Builder(
+            builder: (bodyContext) => ListView.builder(
+              padding: EdgeInsets.only(
+                top: liquidGlass ? MediaQuery.paddingOf(bodyContext).top : 0,
+                bottom:
+                    AppSpacing.playerBottomClearance +
+                    MediaQuery.paddingOf(bodyContext).bottom,
+              ),
+              itemCount: tracks.length + 1,
             itemBuilder: (context, index) {
               if (index == 0) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          widget.accentColor.withValues(alpha: 0.38),
-                          scheme.surfaceContainerHigh,
-                        ],
+                final heroContent = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.title,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 4),
+                    Text(
+                      mixGuideFor(widget.mixType).summary,
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 13,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      (mix?.subtitle ?? widget.subtitle).replaceFirst(
+                        RegExp(r'^featuring\s+', caseSensitive: false),
+                        '',
+                      ),
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
                       children: [
-                        Text(
-                          widget.title,
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          mixGuideFor(widget.mixType).summary,
-                          style: TextStyle(
-                            color: scheme.onSurface,
-                            fontSize: 13,
-                            height: 1.3,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          (mix?.subtitle ?? widget.subtitle).replaceFirst(
-                            RegExp(r'^featuring\s+', caseSensitive: false),
-                            '',
-                          ),
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Chip(
-                                label: Text(
-                                  l10n.smartMixChipLabel(
-                                    sourceLabel,
-                                    tracks.length,
+                        Flexible(
+                          child: liquidGlass
+                              ? LiquidGlassSurface(
+                                  variant: LiquidGlassVariant.clear,
+                                  radius: 999,
+                                  enableBlur: false,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 11),
+                                  child: Text(
+                                    l10n.smartMixChipLabel(
+                                      sourceLabel,
+                                      tracks.length,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: scheme.onSurface,
+                                    ),
+                                  ),
+                                )
+                              : Chip(
+                                  label: Text(
+                                    l10n.smartMixChipLabel(
+                                      sourceLabel,
+                                      tracks.length,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton.icon(
-                                onPressed: () => play(tracks),
-                                icon: const Icon(Icons.play_arrow_rounded),
-                                label: Text(l10n.commonPlay),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: FilledButton.tonalIcon(
-                                onPressed: () {
-                                  final shuffled = List.of(tracks)..shuffle();
-                                  play(shuffled);
-                                },
-                                icon: const Icon(Icons.shuffle_rounded),
-                                label: Text(l10n.commonShuffle),
-                              ),
-                            ),
-                          ],
                         ),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: LiquidGlassButton(
+                            enabled: liquidGlass,
+                            expand: true,
+                            onPressed: () => play(tracks),
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: Text(l10n.commonPlay),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: LiquidGlassButton(
+                            enabled: liquidGlass,
+                            style: LiquidGlassButtonStyle.tonal,
+                            expand: true,
+                            onPressed: () {
+                              final shuffled = List.of(tracks)..shuffle();
+                              play(shuffled);
+                            },
+                            icon: const Icon(Icons.shuffle_rounded),
+                            label: Text(l10n.commonShuffle),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  child: liquidGlass
+                      ? LiquidGlassCard(
+                          enabled: true,
+                          enableBlur: false,
+                          radius: 18,
+                          tintColor: widget.accentColor,
+                          tintOpacity: 0.28,
+                          padding: const EdgeInsets.all(16),
+                          child: heroContent,
+                        )
+                      : Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                widget.accentColor.withValues(alpha: 0.38),
+                                scheme.surfaceContainerHigh,
+                              ],
+                            ),
+                          ),
+                          child: heroContent,
+                        ),
                 );
               }
 
@@ -253,6 +313,7 @@ class _SmartMixScreenState extends ConsumerState<SmartMixScreen> {
                 onTap: () => play(tracks, initialIndex: index - 1),
               );
             },
+            ),
           );
         },
       ),

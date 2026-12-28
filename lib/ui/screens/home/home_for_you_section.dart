@@ -51,6 +51,7 @@ class _ForYouGridSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
+    final liquidGlass = watchLiquidGlassUi(ref);
     final speedDial = ref.watch(speedDialProvider(mood));
     SpeedDialResponse? response = speedDial.isReloading
         ? null
@@ -409,14 +410,24 @@ class _ForYouGridSection extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(horizontal: hPad),
                     itemCount: 8,
                     separatorBuilder: (_, _) => const SizedBox(width: gap),
-                    itemBuilder: (_, _) => Container(
-                      width: spec.tileSize,
-                      height: spec.tileSize,
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
+                    itemBuilder: (_, _) => liquidGlass
+                        ? LiquidGlassCard(
+                            enabled: true,
+                            enableBlur: false,
+                            radius: 10,
+                            child: SizedBox(
+                              width: spec.tileSize,
+                              height: spec.tileSize,
+                            ),
+                          )
+                        : Container(
+                            width: spec.tileSize,
+                            height: spec.tileSize,
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
                   ),
                 );
               }
@@ -430,14 +441,25 @@ class _ForYouGridSection extends ConsumerWidget {
                         children: [
                           for (var c = 0; c < spec.columns; c++) ...[
                             if (c > 0) const SizedBox(width: gap),
-                            Container(
-                              width: spec.tileSize,
-                              height: spec.tileSize,
-                              decoration: BoxDecoration(
-                                color: scheme.surfaceContainerHigh,
-                                borderRadius: BorderRadius.circular(10),
+                            if (liquidGlass)
+                              LiquidGlassCard(
+                                enabled: true,
+                                enableBlur: false,
+                                radius: 10,
+                                child: SizedBox(
+                                  width: spec.tileSize,
+                                  height: spec.tileSize,
+                                ),
+                              )
+                            else
+                              Container(
+                                width: spec.tileSize,
+                                height: spec.tileSize,
+                                decoration: BoxDecoration(
+                                  color: scheme.surfaceContainerHigh,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
                               ),
-                            ),
                           ],
                         ],
                       ),
@@ -713,6 +735,7 @@ class _PaginatedForYouGridState extends State<_PaginatedForYouGrid> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final liquidGlass = readLiquidGlassUiFromContext(context);
     final layout = AdaptiveLayout.of(context);
     const gap = 8.0;
     const hPad = 16.0;
@@ -793,23 +816,61 @@ class _PaginatedForYouGridState extends State<_PaginatedForYouGrid> {
             if (pageCount > 1)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < pageCount; i++)
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                        width: i == currentPage ? 16 : 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: i == currentPage
-                              ? scheme.primary
-                              : scheme.outlineVariant,
-                          borderRadius: BorderRadius.circular(999),
+                child: Center(
+                  heightFactor: 1.0,
+                  child: liquidGlass
+                      ? LiquidGlassSurface(
+                          radius: 999,
+                          variant: LiquidGlassVariant.clear,
+                          enableBlur: false,
+                          enableShadow: false,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (var i = 0; i < pageCount; i++)
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                  ),
+                                  width: i == currentPage ? 16 : 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: i == currentPage
+                                        ? scheme.primary
+                                        : scheme.onSurfaceVariant.withValues(
+                                            alpha: 0.40,
+                                          ),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (var i = 0; i < pageCount; i++)
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
+                                width: i == currentPage ? 16 : 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: i == currentPage
+                                      ? scheme.primary
+                                      : scheme.outlineVariant,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                          ],
                         ),
-                      ),
-                  ],
                 ),
               ),
           ],
@@ -828,6 +889,7 @@ class _ForYouCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final liquidGlass = readLiquidGlassUiFromContext(context);
     return Semantics(
       button: true,
       label: tile.title,
@@ -868,48 +930,100 @@ class _ForYouCell extends StatelessWidget {
                   Positioned(
                     top: 6,
                     left: 6,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: AppTheme.scrimDark54,
-                        shape: BoxShape.circle,
-                        border: tile.accent != null
-                            ? Border.all(color: tile.accent!)
-                            : null,
-                      ),
-                      child: Icon(
-                        tile.icon,
-                        size: 12,
-                        color: AppTheme.mediaOverlayFg,
-                      ),
-                    ),
+                    child: liquidGlass
+                        ? Theme(
+                            data: Theme.of(
+                              context,
+                            ).copyWith(brightness: Brightness.dark),
+                            child: LiquidGlassSurface(
+                              radius: 999,
+                              variant: LiquidGlassVariant.clear,
+                              enableBlur: false,
+                              enableShadow: false,
+                              tintColor: Colors.black,
+                              tintOpacity: 0.62,
+                              borderColor:
+                                  tile.accent ??
+                                  Colors.white.withValues(alpha: 0.35),
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(
+                                tile.icon,
+                                size: 12,
+                                color: AppTheme.mediaOverlayFg,
+                              ),
+                            ),
+                          )
+                        : Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: AppTheme.scrimDark54,
+                              shape: BoxShape.circle,
+                              border: tile.accent != null
+                                  ? Border.all(color: tile.accent!)
+                                  : null,
+                            ),
+                            child: Icon(
+                              tile.icon,
+                              size: 12,
+                              color: AppTheme.mediaOverlayFg,
+                            ),
+                          ),
                   ),
                 if (tile.badge?.isNotEmpty ?? false)
                   Positioned(
                     top: 6,
                     right: 6,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: AppTheme.scrimDark87,
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 2,
-                        ),
-                        child: Text(
-                          tile.badge!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppTheme.mediaOverlayFg,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
+                    child: liquidGlass
+                        ? Theme(
+                            data: Theme.of(
+                              context,
+                            ).copyWith(brightness: Brightness.dark),
+                            child: LiquidGlassSurface(
+                              radius: 999,
+                              variant: LiquidGlassVariant.clear,
+                              enableBlur: false,
+                              enableShadow: false,
+                              tintColor: Colors.black,
+                              tintOpacity: 0.62,
+                              borderColor: Colors.white.withValues(alpha: 0.32),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                tile.badge!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppTheme.mediaOverlayFg,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          )
+                        : DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: AppTheme.scrimDark87,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                tile.badge!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppTheme.mediaOverlayFg,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
                   ),
                 Positioned(
                   left: 6,

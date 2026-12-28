@@ -177,7 +177,7 @@ class _ContinueListeningRow extends StatelessWidget {
   }
 }
 
-class _QuickLaunchCard extends StatelessWidget {
+class _QuickLaunchCard extends ConsumerWidget {
   const _QuickLaunchCard({
     required this.icon,
     required this.label,
@@ -189,8 +189,63 @@ class _QuickLaunchCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final liquidGlass = watchLiquidGlassUi(ref);
+
+    if (liquidGlass) {
+      return Semantics(
+        button: true,
+        label: label,
+        child: LiquidGlassCard(
+          enabled: true,
+          radius: 14,
+          tintColor: scheme.primary,
+          tintOpacity: 0.14,
+          onTap: onTap,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
+            child: Row(
+              children: [
+                LiquidGlassSurface(
+                  radius: 18,
+                  variant: LiquidGlassVariant.clear,
+                  enableBlur: false,
+                  enableShadow: false,
+                  tintColor: scheme.primary,
+                  tintOpacity: 0.26,
+                  borderColor: scheme.primary.withValues(alpha: 0.45),
+                  child: SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: Icon(
+                      icon,
+                      size: 20,
+                      color: isDark ? Colors.white : scheme.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return Semantics(
       button: true,
       label: label,
@@ -559,6 +614,8 @@ class _PodcastShowsCarousel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final liquidGlass = watchLiquidGlassUi(ref);
     final w = _shelfItemWidth(context);
     final textScale = MediaQuery.textScalerOf(context)
         .scale(1.0)
@@ -620,24 +677,48 @@ class _PodcastShowsCarousel extends ConsumerWidget {
                           Positioned(
                             top: 6,
                             right: 6,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: scheme.primary,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                '$unread',
-                                style: TextStyle(
-                                  color: scheme.onPrimary,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
+                            child: liquidGlass
+                                ? LiquidGlassSurface(
+                                    radius: 10,
+                                    enableBlur: false,
+                                    tintColor: scheme.primary,
+                                    tintOpacity: 0.42,
+                                    borderColor: scheme.primary.withValues(
+                                      alpha: 0.55,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    child: Text(
+                                      '$unread',
+                                      style: TextStyle(
+                                        color: isDark
+                                            ? Colors.white
+                                            : scheme.primary,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  )
+                                : Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: scheme.primary,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      '$unread',
+                                      style: TextStyle(
+                                        color: scheme.onPrimary,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
                           ),
                       ],
                     ),

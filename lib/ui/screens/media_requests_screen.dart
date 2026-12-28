@@ -7,6 +7,7 @@ import '../../core/plugin/janthina_plugin_client.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
+import '../widgets/liquid_glass.dart';
 
 class MediaRequestsScreen extends ConsumerStatefulWidget {
   const MediaRequestsScreen({super.key});
@@ -66,20 +67,25 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
         title: Text(l10n.requestsTitle),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
+          LiquidGlassIconButton(
+            enabled: liquidGlass,
+            icon: Icons.refresh_rounded,
             tooltip: l10n.requestsRefreshTooltip,
             onPressed: _reload,
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: LiquidGlassFloatingActionButton(
+        enabled: liquidGlass,
         onPressed: () => unawaited(_openRequestDialog()),
         icon: const Icon(Icons.add_rounded),
         label: Text(l10n.commonRequest),
@@ -96,11 +102,18 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
                   ('pending', l10n.requestsPending),
                   ('fulfilled', l10n.requestsFulfilled),
                 ]) ...[
-                  ChoiceChip(
-                    label: Text(entry.$2),
-                    selected: _filter == entry.$1,
-                    onSelected: (_) => setState(() => _filter = entry.$1),
-                  ),
+                  if (liquidGlass)
+                    LiquidGlassPill(
+                      label: entry.$2,
+                      selected: _filter == entry.$1,
+                      onTap: () => setState(() => _filter = entry.$1),
+                    )
+                  else
+                    ChoiceChip(
+                      label: Text(entry.$2),
+                      selected: _filter == entry.$1,
+                      onSelected: (_) => setState(() => _filter = entry.$1),
+                    ),
                   const SizedBox(width: 8),
                 ],
               ],
@@ -122,9 +135,11 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
                         children: [
                           Text(l10n.requestsLoadError('${snap.error}')),
                           const SizedBox(height: 12),
-                          FilledButton.tonal(
+                          LiquidGlassButton(
+                            enabled: liquidGlass,
+                            style: LiquidGlassButtonStyle.tonal,
                             onPressed: _reload,
-                            child: Text(l10n.commonRetry),
+                            label: Text(l10n.commonRetry),
                           ),
                         ],
                       ),
@@ -156,52 +171,91 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
                 }
 
                 return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    8,
+                    16,
+                    120 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   itemCount: items.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, i) {
                     final item = items[i];
                     final fulfilled = item.isFulfilled;
-                    return Card(
-                      margin: EdgeInsets.zero,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
+                    final badgeColor = fulfilled
+                        ? AppTheme.statusSuccess
+                        : scheme.primary;
+                    final badgeLabel = Text(
+                      fulfilled
+                          ? l10n.requestsFulfilled
+                          : l10n.requestsPending,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: fulfilled
+                            ? AppTheme.statusSuccess
+                            : (liquidGlass
+                                  ? scheme.onSurface
+                                  : scheme.onPrimaryContainer),
+                      ),
+                    );
+                    return LiquidGlassCard(
+                      enabled: liquidGlass,
+                      enableBlur: false,
+                      radius: 14,
+                      fallbackColor: Theme.of(context).cardTheme.color,
+                      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.title,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                if (item.artist.isNotEmpty ||
+                                    (item.album?.isNotEmpty ?? false))
                                   Text(
-                                    item.title,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 15,
+                                    [
+                                      if (item.artist.isNotEmpty) item.artist,
+                                      if (item.album?.isNotEmpty ?? false)
+                                        item.album!,
+                                    ].join(' • '),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: scheme.onSurfaceVariant,
                                     ),
                                   ),
-                                  if (item.artist.isNotEmpty ||
-                                      (item.album?.isNotEmpty ?? false))
-                                    Text(
-                                      [
-                                        if (item.artist.isNotEmpty) item.artist,
-                                        if (item.album?.isNotEmpty ?? false)
-                                          item.album!,
-                                      ].join(' • '),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
+                                if (item.notes != null &&
+                                    item.notes!.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      item.notes!,
+                                      style: const TextStyle(fontSize: 12),
                                     ),
-                                  if (item.notes != null &&
-                                      item.notes!.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 4),
-                                      child: Text(
-                                        item.notes!,
-                                        style: const TextStyle(fontSize: 12),
-                                      ),
+                                  ),
+                                const SizedBox(height: 6),
+                                if (liquidGlass)
+                                  LiquidGlassSurface(
+                                    variant: LiquidGlassVariant.clear,
+                                    radius: 12,
+                                    enableBlur: false,
+                                    enableShadow: false,
+                                    tintColor: badgeColor,
+                                    tintOpacity: 0.24,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
                                     ),
-                                  const SizedBox(height: 6),
+                                    child: badgeLabel,
+                                  )
+                                else
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
@@ -215,40 +269,30 @@ class _MediaRequestsScreenState extends ConsumerState<MediaRequestsScreen> {
                                           : scheme.primaryContainer,
                                       borderRadius: BorderRadius.circular(12),
                                     ),
-                                    child: Text(
-                                      fulfilled
-                                          ? l10n.requestsFulfilled
-                                          : l10n.requestsPending,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: fulfilled
-                                            ? AppTheme.statusSuccess
-                                            : scheme.onPrimaryContainer,
-                                      ),
-                                    ),
+                                    child: badgeLabel,
                                   ),
-                                ],
-                              ),
+                              ],
                             ),
-                            IconButton(
-                              tooltip: l10n.commonEdit,
-                              icon: const Icon(Icons.edit_outlined),
-                              onPressed: () =>
-                                  unawaited(_openRequestDialog(existing: item)),
-                            ),
-                            IconButton(
-                              tooltip: l10n.commonDelete,
-                              icon: const Icon(Icons.delete_outline_rounded),
-                              onPressed: () async {
-                                await ref
-                                    .read(janthinaPluginClientProvider)
-                                    .deleteMediaRequest(item.id);
-                                if (mounted) _reload();
-                              },
-                            ),
-                          ],
-                        ),
+                          ),
+                          LiquidGlassIconButton(
+                            enabled: liquidGlass,
+                            tooltip: l10n.commonEdit,
+                            icon: Icons.edit_outlined,
+                            onPressed: () =>
+                                unawaited(_openRequestDialog(existing: item)),
+                          ),
+                          LiquidGlassIconButton(
+                            enabled: liquidGlass,
+                            tooltip: l10n.commonDelete,
+                            icon: Icons.delete_outline_rounded,
+                            onPressed: () async {
+                              await ref
+                                  .read(janthinaPluginClientProvider)
+                                  .deleteMediaRequest(item.id);
+                              if (mounted) _reload();
+                            },
+                          ),
+                        ],
                       ),
                     );
                   },
@@ -298,48 +342,48 @@ class _MediaRequestDialogState extends State<_MediaRequestDialog> {
   @override
   Widget build(BuildContext context) {
     final dL10n = l10nOf(context);
-    return AlertDialog(
+    final liquidGlass = readLiquidGlassUiFromContext(context);
+    final fields = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          controller: _titleCtrl,
+          decoration: InputDecoration(labelText: dL10n.requestsTitleRequired),
+          textCapitalization: TextCapitalization.words,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        TextField(
+          controller: _artistCtrl,
+          decoration: InputDecoration(labelText: dL10n.requestsArtistLabel),
+          textCapitalization: TextCapitalization.words,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        TextField(
+          controller: _albumCtrl,
+          decoration: InputDecoration(labelText: dL10n.requestsAlbumLabel),
+          textCapitalization: TextCapitalization.words,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        TextField(
+          controller: _notesCtrl,
+          decoration: InputDecoration(labelText: dL10n.requestsNotesLabel),
+          maxLines: 2,
+        ),
+      ],
+    );
+    return LiquidGlassDialog(
+      enabled: liquidGlass,
       title: Text(
         widget.existing == null ? dL10n.requestsNew : dL10n.requestsEdit,
       ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _titleCtrl,
-              decoration: InputDecoration(
-                labelText: dL10n.requestsTitleRequired,
-              ),
-              textCapitalization: TextCapitalization.words,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: _artistCtrl,
-              decoration: InputDecoration(labelText: dL10n.requestsArtistLabel),
-              textCapitalization: TextCapitalization.words,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: _albumCtrl,
-              decoration: InputDecoration(labelText: dL10n.requestsAlbumLabel),
-              textCapitalization: TextCapitalization.words,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: _notesCtrl,
-              decoration: InputDecoration(labelText: dL10n.requestsNotesLabel),
-              maxLines: 2,
-            ),
-          ],
-        ),
-      ),
+      content: liquidGlass ? fields : SingleChildScrollView(child: fields),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: Text(dL10n.commonCancel),
         ),
-        FilledButton(
+        LiquidGlassButton(
+          enabled: liquidGlass,
           onPressed: () {
             final title = _titleCtrl.text.trim();
             if (title.isEmpty) return;
@@ -350,7 +394,7 @@ class _MediaRequestDialogState extends State<_MediaRequestDialog> {
               notes: _notesCtrl.text.trim(),
             ));
           },
-          child: Text(dL10n.commonSave),
+          label: Text(dL10n.commonSave),
         ),
       ],
     );

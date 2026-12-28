@@ -517,10 +517,12 @@ class JanthinaApp extends ConsumerWidget {
       dynamicSeed,
       brightness: Brightness.light,
       useMaterialYou: settings.useMaterialYou,
+      liquidGlass: settings.liquidGlassUi,
     );
     final darkTheme = AppTheme.buildTheme(
       dynamicSeed,
       useMaterialYou: settings.useMaterialYou,
+      liquidGlass: settings.liquidGlassUi,
     );
 
     final overlayStyle = AppTheme.systemOverlayStyleFor(

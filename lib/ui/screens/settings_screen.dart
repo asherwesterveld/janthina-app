@@ -11,6 +11,8 @@ import '../../core/models/app_settings.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/utils/url_utils.dart';
 import '../../l10n/l10n.dart';
+import '../theme/app_theme.dart';
+import '../widgets/liquid_glass.dart';
 import 'listening_stats_screen.dart';
 import 'logs_screen.dart';
 import 'media_requests_screen.dart';
@@ -34,9 +36,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       PackageInfo.fromPlatform();
 
   Future<void> _syncNow() async {
+    final liquidGlass = readLiquidGlassUi(ref);
     if (ref.read(settingsProvider).offlineMode) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10nOf(context).offlineModeActionBlocked)),
+        buildLiquidGlassSnackBar(
+          context,
+          liquidGlass: liquidGlass,
+          message: l10nOf(context).offlineModeActionBlocked,
+        ),
       );
       return;
     }
@@ -50,12 +57,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ref.invalidate(homeFeedProvider);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10nOf(context).settingsLibraryCacheSynced)),
+        buildLiquidGlassSnackBar(
+          context,
+          liquidGlass: liquidGlass,
+          message: l10nOf(context).settingsLibraryCacheSynced,
+        ),
       );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10nOf(context).settingsSyncFailed('$e'))),
+          buildLiquidGlassSnackBar(
+            context,
+            liquidGlass: liquidGlass,
+            message: l10nOf(context).settingsSyncFailed('$e'),
+          ),
         );
       }
     } finally {
@@ -73,6 +88,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
     final settings = ref.watch(settingsProvider);
+    final liquidGlass = settings.liquidGlassUi;
     final caps = ref.watch(pluginCapabilitiesProvider).value;
     final downloads = ref.watch(downloadsProvider);
     final podcastCount = ref.watch(podcastsProvider).length;
@@ -96,12 +112,97 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ? l10n.settingsPrivacyLyricsOnly
         : l10n.settingsPrivacyDiscoveryOnly;
 
+    final cacheTile = ListTile(
+      leading: _syncing
+          ? const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.sync_rounded),
+      title: Text(l10n.settingsRefreshSqliteCache),
+      subtitle: Text(l10n.settingsRefreshSqliteCacheSubtitle),
+      onTap: _syncing ? null : _syncNow,
+    );
+
+    final aboutTiles = <Widget>[
+      ListTile(
+        leading: const Icon(Icons.info_outline_rounded),
+        title: Text(l10n.appTitle),
+        subtitle: Text(l10n.settingsAboutSubtitle),
+        trailing: FutureBuilder<PackageInfo>(
+          future: _packageInfoFuture,
+          builder: (context, snap) {
+            final info = snap.data;
+            if (info == null) return const SizedBox.shrink();
+            final label = info.buildNumber.isNotEmpty
+                ? 'v${info.version} (${info.buildNumber})'
+                : 'v${info.version}';
+            return Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            );
+          },
+        ),
+        onTap: () => unawaited(safeLaunchUrl(_kWebsiteUrl, context: context)),
+      ),
+      ListTile(
+        leading: const Icon(Icons.copy_rounded),
+        title: Text(l10n.settingsCopyPluginRepoUrl),
+        subtitle: const Text(_kPluginRepoUrl),
+        onTap: () {
+          unawaited(
+            Clipboard.setData(const ClipboardData(text: _kPluginRepoUrl)),
+          );
+          ScaffoldMessenger.of(context).showSnackBar(
+            buildLiquidGlassSnackBar(
+              context,
+              liquidGlass: liquidGlass,
+              message: l10n.settingsPluginRepoCopied,
+            ),
+          );
+        },
+      ),
+      ListTile(
+        leading: const Icon(Icons.code_rounded),
+        title: Text(l10n.settingsSourceCodeGitHub),
+        subtitle: const Text('github.com/asherwesterveld/janthina-app'),
+        onTap: () => unawaited(safeLaunchUrl(_kGitHubUrl, context: context)),
+      ),
+      ListTile(
+        leading: const Icon(Icons.bug_report_outlined),
+        title: Text(l10n.settingsReportIssue),
+        subtitle: Text(l10n.settingsOpenGitHubIssues),
+        onTap: () =>
+            unawaited(safeLaunchUrl(_kGitHubIssuesUrl, context: context)),
+      ),
+      ListTile(
+        leading: const Icon(Icons.article_outlined),
+        title: Text(l10n.logsTitle),
+        subtitle: Text(l10n.settingsAppLogsSubtitle),
+        onTap: () => _open(const LogsScreen()),
+      ),
+    ];
+
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.accountSettings)),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 160),
-        children: [
-          _SettingsHubTile(
+      extendBodyBehindAppBar: liquidGlass,
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
+        title: Text(l10n.accountSettings),
+      ),
+      body: Builder(
+        builder: (bodyContext) => ListView(
+          padding: EdgeInsets.only(
+            top: liquidGlass ? MediaQuery.paddingOf(bodyContext).top + 8 : 0,
+            bottom: 160 + MediaQuery.paddingOf(bodyContext).bottom,
+          ),
+          children: [
+            _SettingsHubTile(
+            liquidGlass: liquidGlass,
             icon: Icons.palette_outlined,
             title: l10n.settingsAppearance,
             subtitle:
@@ -110,6 +211,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onTap: () => _open(const _AppearanceSettingsPage()),
           ),
           _SettingsHubTile(
+            liquidGlass: liquidGlass,
             icon: Icons.library_music_outlined,
             title: l10n.settingsContentLibraries,
             subtitle: mediaLabels.join(' • '),
@@ -117,6 +219,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onTap: () => _open(const _ContentSettingsPage()),
           ),
           _SettingsHubTile(
+            liquidGlass: liquidGlass,
             icon: Icons.graphic_eq_rounded,
             title: l10n.settingsAudioStreaming,
             subtitle: l10n.settingsAudioSubtitle(
@@ -129,6 +232,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onTap: () => _open(const _AudioSettingsPage()),
           ),
           _SettingsHubTile(
+            liquidGlass: liquidGlass,
             icon: Icons.download_for_offline_outlined,
             title: l10n.settingsDownloadsOffline,
             subtitle: l10n.settingsDownloadsSummary(
@@ -140,6 +244,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onTap: () => _open(const _DownloadsSettingsPage()),
           ),
           _SettingsHubTile(
+            liquidGlass: liquidGlass,
             icon: Icons.podcasts_rounded,
             title: l10n.settingsPodcastsAdSkipping,
             subtitle: !settings.showPodcasts
@@ -156,6 +261,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onTap: () => _open(const _PodcastsSettingsPage()),
           ),
           _SettingsHubTile(
+            liquidGlass: liquidGlass,
             icon: Icons.shield_outlined,
             title: l10n.settingsPrivacyLookups,
             subtitle: privacySummary,
@@ -163,6 +269,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onTap: () => _open(const _PrivacySettingsPage()),
           ),
           _SettingsHubTile(
+            liquidGlass: liquidGlass,
             icon: Icons.extension_outlined,
             title: l10n.settingsCompanionPluginTitle,
             subtitle: caps != null
@@ -171,80 +278,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             badge: l10n.settingsBadgeSynced,
             onTap: () => _open(const _CompanionPluginSettingsPage()),
           ),
-          const Divider(height: 24),
+          if (!liquidGlass) const Divider(height: 24),
           _SettingsSection(l10n.settingsSectionLibraryCache),
-          ListTile(
-            leading: _syncing
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.sync_rounded),
-            title: Text(l10n.settingsRefreshSqliteCache),
-            subtitle: Text(l10n.settingsRefreshSqliteCacheSubtitle),
-            onTap: _syncing ? null : _syncNow,
-          ),
-          const Divider(height: 24),
+          if (liquidGlass)
+            LiquidGlassCard(
+              enabled: true,
+              enableBlur: false,
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: cacheTile,
+            )
+          else
+            cacheTile,
+          if (!liquidGlass) const Divider(height: 24),
           _SettingsSection(l10n.settingsSectionAboutSupport),
-          ListTile(
-            leading: const Icon(Icons.info_outline_rounded),
-            title: Text(l10n.appTitle),
-            subtitle: Text(l10n.settingsAboutSubtitle),
-            trailing: FutureBuilder<PackageInfo>(
-              future: _packageInfoFuture,
-              builder: (context, snap) {
-                final info = snap.data;
-                if (info == null) return const SizedBox.shrink();
-                final label = info.buildNumber.isNotEmpty
-                    ? 'v${info.version} (${info.buildNumber})'
-                    : 'v${info.version}';
-                return Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                );
-              },
-            ),
-            onTap: () =>
-                unawaited(safeLaunchUrl(_kWebsiteUrl, context: context)),
-          ),
-          ListTile(
-            leading: const Icon(Icons.copy_rounded),
-            title: Text(l10n.settingsCopyPluginRepoUrl),
-            subtitle: const Text(_kPluginRepoUrl),
-            onTap: () {
-              unawaited(
-                Clipboard.setData(const ClipboardData(text: _kPluginRepoUrl)),
-              );
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(l10n.settingsPluginRepoCopied)),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.code_rounded),
-            title: Text(l10n.settingsSourceCodeGitHub),
-            subtitle: const Text('github.com/asherwesterveld/janthina-app'),
-            onTap: () =>
-                unawaited(safeLaunchUrl(_kGitHubUrl, context: context)),
-          ),
-          ListTile(
-            leading: const Icon(Icons.bug_report_outlined),
-            title: Text(l10n.settingsReportIssue),
-            subtitle: Text(l10n.settingsOpenGitHubIssues),
-            onTap: () =>
-                unawaited(safeLaunchUrl(_kGitHubIssuesUrl, context: context)),
-          ),
-          ListTile(
-            leading: const Icon(Icons.article_outlined),
-            title: Text(l10n.logsTitle),
-            subtitle: Text(l10n.settingsAppLogsSubtitle),
-            onTap: () => _open(const LogsScreen()),
-          ),
+          if (liquidGlass)
+            LiquidGlassCard(
+              enabled: true,
+              enableBlur: false,
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Column(
+                children: [
+                  for (var i = 0; i < aboutTiles.length; i++) ...[
+                    if (i > 0) const Divider(height: 1),
+                    aboutTiles[i],
+                  ],
+                ],
+              ),
+            )
+          else
+            ...aboutTiles,
         ],
+        ),
       ),
     );
   }
@@ -252,6 +316,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
 class _SettingsHubTile extends StatelessWidget {
   const _SettingsHubTile({
+    required this.liquidGlass,
     required this.icon,
     required this.title,
     required this.subtitle,
@@ -259,6 +324,7 @@ class _SettingsHubTile extends StatelessWidget {
     required this.onTap,
   });
 
+  final bool liquidGlass;
   final IconData icon;
   final String title;
   final String subtitle;
@@ -269,14 +335,25 @@ class _SettingsHubTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isSynced = badge == l10nOf(context).settingsBadgeSynced;
-    return ListTile(
-      leading: Icon(icon, color: scheme.primary),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
+    final badgePill = liquidGlass
+        ? LiquidGlassSurface(
+            variant: LiquidGlassVariant.clear,
+            radius: 999,
+            enableBlur: false,
+            enableShadow: false,
+            tintColor: isSynced ? scheme.primary : null,
+            tintOpacity: isSynced ? 0.24 : null,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            child: Text(
+              badge,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: isSynced ? scheme.onSurface : scheme.onSurfaceVariant,
+              ),
+            ),
+          )
+        : Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
               color: isSynced
@@ -294,12 +371,28 @@ class _SettingsHubTile extends StatelessWidget {
                     : scheme.onSurfaceVariant,
               ),
             ),
-          ),
+          );
+    final tile = ListTile(
+      leading: Icon(icon, color: scheme.primary),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          badgePill,
           const SizedBox(width: 4),
           const Icon(Icons.chevron_right_rounded, size: 20),
         ],
       ),
+      onTap: liquidGlass ? null : onTap,
+    );
+    if (!liquidGlass) return tile;
+    return LiquidGlassCard(
+      enabled: true,
+      enableBlur: false,
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       onTap: onTap,
+      child: tile,
     );
   }
 }
@@ -311,59 +404,89 @@ class _AppearanceSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
     final settings = ref.watch(settingsProvider);
+    final liquidGlass = settings.liquidGlassUi;
     final notifier = ref.read(settingsProvider.notifier);
 
+    final toggles = <Widget>[
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+        SwitchListTile.adaptive(
+          title: Text(l10n.settingsMaterialYouTitle),
+          subtitle: Text(l10n.settingsMaterialYouSubtitle),
+          secondary: const Icon(Icons.palette_outlined),
+          value: settings.useMaterialYou,
+          onChanged: (v) =>
+              unawaited(notifier.update(settings.copyWith(useMaterialYou: v))),
+        ),
+      SwitchListTile.adaptive(
+        title: Text(l10n.settingsLiquidGlassTitle),
+        subtitle: Text(l10n.settingsLiquidGlassSubtitle),
+        secondary: const Icon(Icons.blur_on_rounded),
+        value: settings.liquidGlassUi,
+        onChanged: (v) =>
+            unawaited(notifier.update(settings.copyWith(liquidGlassUi: v))),
+      ),
+    ];
+
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsAppearance)),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 120),
-        children: [
-          _SettingsSection(l10n.settingsThemeModeSection),
+      extendBodyBehindAppBar: liquidGlass,
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
+        title: Text(l10n.settingsAppearance),
+      ),
+      body: Builder(
+        builder: (bodyContext) => ListView(
+          padding: EdgeInsets.only(
+            top: liquidGlass ? MediaQuery.paddingOf(bodyContext).top : 0,
+            bottom: 120 + MediaQuery.paddingOf(bodyContext).bottom,
+          ),
+          children: [
+            _SettingsSection(l10n.settingsThemeModeSection),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-            child: SegmentedButton<AppThemeMode>(
+            child: LiquidGlassSegmentedControl<AppThemeMode>(
+              enabled: liquidGlass,
               segments: [
-                ButtonSegment(
+                LiquidGlassSegment(
                   value: AppThemeMode.system,
-                  icon: const Icon(Icons.brightness_auto_rounded, size: 18),
-                  label: Text(l10n.settingsThemeSystem),
+                  icon: Icons.brightness_auto_rounded,
+                  label: l10n.settingsThemeSystem,
                 ),
-                ButtonSegment(
+                LiquidGlassSegment(
                   value: AppThemeMode.light,
-                  icon: const Icon(Icons.light_mode_rounded, size: 18),
-                  label: Text(l10n.settingsThemeLight),
+                  icon: Icons.light_mode_rounded,
+                  label: l10n.settingsThemeLight,
                 ),
-                ButtonSegment(
+                LiquidGlassSegment(
                   value: AppThemeMode.dark,
-                  icon: const Icon(Icons.dark_mode_rounded, size: 18),
-                  label: Text(l10n.settingsThemeDark),
+                  icon: Icons.dark_mode_rounded,
+                  label: l10n.settingsThemeDark,
                 ),
               ],
-              selected: {settings.themeMode},
-              onSelectionChanged: (sel) => unawaited(
-                notifier.update(settings.copyWith(themeMode: sel.first)),
+              selected: settings.themeMode,
+              onChanged: (mode) => unawaited(
+                notifier.update(settings.copyWith(themeMode: mode)),
               ),
             ),
           ),
-          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-            SwitchListTile.adaptive(
-              title: Text(l10n.settingsMaterialYouTitle),
-              subtitle: Text(l10n.settingsMaterialYouSubtitle),
-              secondary: const Icon(Icons.palette_outlined),
-              value: settings.useMaterialYou,
-              onChanged: (v) => unawaited(
-                notifier.update(settings.copyWith(useMaterialYou: v)),
+          if (liquidGlass)
+            LiquidGlassCard(
+              enabled: true,
+              enableBlur: false,
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Column(
+                children: [
+                  for (var i = 0; i < toggles.length; i++) ...[
+                    if (i > 0) const Divider(height: 1),
+                    toggles[i],
+                  ],
+                ],
               ),
-            ),
-          SwitchListTile.adaptive(
-            title: Text(l10n.settingsLiquidGlassTitle),
-            subtitle: Text(l10n.settingsLiquidGlassSubtitle),
-            secondary: const Icon(Icons.blur_on_rounded),
-            value: settings.liquidGlassUi,
-            onChanged: (v) =>
-                unawaited(notifier.update(settings.copyWith(liquidGlassUi: v))),
-          ),
+            )
+          else
+            ...toggles,
         ],
+        ),
       ),
     );
   }
@@ -376,14 +499,24 @@ class _AudioSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
     final settings = ref.watch(settingsProvider);
+    final liquidGlass = settings.liquidGlassUi;
     final notifier = ref.read(settingsProvider.notifier);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsAudioStreaming)),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 120),
-        children: [
-          _SettingsSection(l10n.settingsSectionPlayback),
+      extendBodyBehindAppBar: liquidGlass,
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
+        title: Text(l10n.settingsAudioStreaming),
+      ),
+      body: Builder(
+        builder: (bodyContext) => ListView(
+          padding: EdgeInsets.only(
+            top: liquidGlass ? MediaQuery.paddingOf(bodyContext).top : 0,
+            bottom: 120 + MediaQuery.paddingOf(bodyContext).bottom,
+          ),
+          children: [
+            _SettingsSection(l10n.settingsSectionPlayback),
           ListTile(
             title: Text(l10n.settingsStreamingQuality),
             subtitle: Text(
@@ -392,7 +525,7 @@ class _AudioSettingsPage extends ConsumerWidget {
               ),
             ),
             leading: const Icon(Icons.high_quality_rounded),
-            onTap: () => _pickQuality(context, settings, notifier),
+            onTap: () => _pickQuality(context, settings, notifier, liquidGlass),
           ),
           SwitchListTile.adaptive(
             title: Text(l10n.settingsReplayGainTitle),
@@ -413,9 +546,11 @@ class _AudioSettingsPage extends ConsumerWidget {
                     ),
             ),
             leading: const Icon(Icons.replay_5_rounded),
-            onTap: () => _pickAutoRewind(context, settings, notifier),
+            onTap: () =>
+                _pickAutoRewind(context, settings, notifier, liquidGlass),
           ),
         ],
+        ),
       ),
     );
   }
@@ -424,35 +559,43 @@ class _AudioSettingsPage extends ConsumerWidget {
     BuildContext context,
     AppSettings settings,
     SettingsNotifier notifier,
+    bool liquidGlass,
   ) {
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         useRootNavigator: true,
-        builder: (ctx) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: Text(
-                  l10nOf(ctx).settingsStreamingQuality,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-              for (final q in StreamingQuality.values)
+        backgroundColor: liquidGlass ? AppTheme.transparent : null,
+        elevation: liquidGlass ? 0 : null,
+        builder: (ctx) => LiquidGlassSheetContainer(
+          enabled: liquidGlass,
+          child: SafeArea(
+            top: false,
+            bottom: !liquidGlass,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 ListTile(
-                  title: Text(q.label),
-                  trailing: settings.streamingQuality == q
-                      ? const Icon(Icons.check_rounded)
-                      : null,
-                  onTap: () {
-                    unawaited(
-                      notifier.update(settings.copyWith(streamingQuality: q)),
-                    );
-                    Navigator.pop(ctx);
-                  },
+                  title: Text(
+                    l10nOf(ctx).settingsStreamingQuality,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
-            ],
+                for (final q in StreamingQuality.values)
+                  ListTile(
+                    title: Text(q.label),
+                    trailing: settings.streamingQuality == q
+                        ? const Icon(Icons.check_rounded)
+                        : null,
+                    onTap: () {
+                      unawaited(
+                        notifier.update(settings.copyWith(streamingQuality: q)),
+                      );
+                      Navigator.pop(ctx);
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -463,44 +606,52 @@ class _AudioSettingsPage extends ConsumerWidget {
     BuildContext context,
     AppSettings settings,
     SettingsNotifier notifier,
+    bool liquidGlass,
   ) {
     const options = [0, 5, 10, 15];
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         useRootNavigator: true,
+        backgroundColor: liquidGlass ? AppTheme.transparent : null,
+        elevation: liquidGlass ? 0 : null,
         builder: (ctx) {
           final l10n = l10nOf(ctx);
-          return SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  title: Text(
-                    l10n.settingsAutoRewindTitle,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                for (final secs in options)
+          return LiquidGlassSheetContainer(
+            enabled: liquidGlass,
+            child: SafeArea(
+              top: false,
+              bottom: !liquidGlass,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   ListTile(
                     title: Text(
-                      secs == 0
-                          ? l10n.commonOff
-                          : l10n.settingsSecondsCount(secs),
+                      l10n.settingsAutoRewindTitle,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    trailing: settings.autoRewindSeconds == secs
-                        ? const Icon(Icons.check_rounded)
-                        : null,
-                    onTap: () {
-                      unawaited(
-                        notifier.update(
-                          settings.copyWith(autoRewindSeconds: secs),
-                        ),
-                      );
-                      Navigator.pop(ctx);
-                    },
                   ),
-              ],
+                  for (final secs in options)
+                    ListTile(
+                      title: Text(
+                        secs == 0
+                            ? l10n.commonOff
+                            : l10n.settingsSecondsCount(secs),
+                      ),
+                      trailing: settings.autoRewindSeconds == secs
+                          ? const Icon(Icons.check_rounded)
+                          : null,
+                      onTap: () {
+                        unawaited(
+                          notifier.update(
+                            settings.copyWith(autoRewindSeconds: secs),
+                          ),
+                        );
+                        Navigator.pop(ctx);
+                      },
+                    ),
+                ],
+              ),
             ),
           );
         },
@@ -516,14 +667,24 @@ class _DownloadsSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
     final settings = ref.watch(settingsProvider);
+    final liquidGlass = settings.liquidGlassUi;
     final notifier = ref.read(settingsProvider.notifier);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsDownloadsOffline)),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 120),
-        children: [
-          SwitchListTile.adaptive(
+      extendBodyBehindAppBar: liquidGlass,
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
+        title: Text(l10n.settingsDownloadsOffline),
+      ),
+      body: Builder(
+        builder: (bodyContext) => ListView(
+          padding: EdgeInsets.only(
+            top: liquidGlass ? MediaQuery.paddingOf(bodyContext).top : 0,
+            bottom: 120 + MediaQuery.paddingOf(bodyContext).bottom,
+          ),
+          children: [
+            SwitchListTile.adaptive(
             title: Text(l10n.settingsOfflineModeTitle),
             subtitle: Text(l10n.settingsOfflineModeSubtitle),
             secondary: const Icon(Icons.cloud_off_rounded),
@@ -603,12 +764,12 @@ class _DownloadsSettingsPage extends ConsumerWidget {
                       if (context.mounted) {
                         final cL10n = l10nOf(context);
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              count > 0
-                                  ? cL10n.settingsSmartDownloadsCached(count)
-                                  : cL10n.settingsSmartDownloadsUpToDate,
-                            ),
+                          buildLiquidGlassSnackBar(
+                            context,
+                            liquidGlass: liquidGlass,
+                            message: count > 0
+                                ? cL10n.settingsSmartDownloadsCached(count)
+                                : cL10n.settingsSmartDownloadsUpToDate,
                           ),
                         );
                       }
@@ -628,7 +789,8 @@ class _DownloadsSettingsPage extends ConsumerWidget {
                       ),
                     ),
             ),
-            onTap: () => _pickStorageCap(context, settings, notifier),
+            onTap: () =>
+                _pickStorageCap(context, settings, notifier, liquidGlass),
           ),
           SwitchListTile.adaptive(
             title: Text(l10n.settingsAutoDeletePlayedTitle),
@@ -654,7 +816,11 @@ class _DownloadsSettingsPage extends ConsumerWidget {
               final dl = ref.read(downloadsProvider);
               if (dl.items.isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(l10n.settingsNoDownloadsToClear)),
+                  buildLiquidGlassSnackBar(
+                    context,
+                    liquidGlass: liquidGlass,
+                    message: l10n.settingsNoDownloadsToClear,
+                  ),
                 );
                 return;
               }
@@ -662,7 +828,8 @@ class _DownloadsSettingsPage extends ConsumerWidget {
                 context: context,
                 builder: (ctx) {
                   final dL10n = l10nOf(ctx);
-                  return AlertDialog(
+                  return LiquidGlassDialog(
+                    enabled: liquidGlass,
                     title: Text(dL10n.settingsClearDownloadsDialogTitle),
                     content: Text(
                       dL10n.settingsClearDownloadsDialogBody(
@@ -675,9 +842,10 @@ class _DownloadsSettingsPage extends ConsumerWidget {
                         onPressed: () => Navigator.pop(ctx, false),
                         child: Text(dL10n.commonCancel),
                       ),
-                      FilledButton(
+                      LiquidGlassButton(
+                        enabled: liquidGlass,
                         onPressed: () => Navigator.pop(ctx, true),
-                        child: Text(dL10n.commonClear),
+                        label: Text(dL10n.commonClear),
                       ),
                     ],
                   );
@@ -687,14 +855,17 @@ class _DownloadsSettingsPage extends ConsumerWidget {
               await ref.read(downloadManagerProvider).clearAll();
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(l10nOf(context).settingsClearedDownloads),
+                  buildLiquidGlassSnackBar(
+                    context,
+                    liquidGlass: liquidGlass,
+                    message: l10nOf(context).settingsClearedDownloads,
                   ),
                 );
               }
             },
           ),
         ],
+        ),
       ),
     );
   }
@@ -703,44 +874,52 @@ class _DownloadsSettingsPage extends ConsumerWidget {
     BuildContext context,
     AppSettings settings,
     SettingsNotifier notifier,
+    bool liquidGlass,
   ) {
     const options = [1024, 2048, 5120, 10240, 0];
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         useRootNavigator: true,
+        backgroundColor: liquidGlass ? AppTheme.transparent : null,
+        elevation: liquidGlass ? 0 : null,
         builder: (ctx) {
           final l10n = l10nOf(ctx);
-          return SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  title: Text(
-                    l10n.settingsStorageCapTitle,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                for (final mb in options)
+          return LiquidGlassSheetContainer(
+            enabled: liquidGlass,
+            child: SafeArea(
+              top: false,
+              bottom: !liquidGlass,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   ListTile(
                     title: Text(
-                      mb == 0
-                          ? l10n.settingsStorageCapUnlimited
-                          : l10n.settingsStorageCapGb(mb ~/ 1024),
+                      l10n.settingsStorageCapTitle,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    trailing: settings.smartDownloadCapMb == mb
-                        ? const Icon(Icons.check_rounded)
-                        : null,
-                    onTap: () {
-                      unawaited(
-                        notifier.update(
-                          settings.copyWith(smartDownloadCapMb: mb),
-                        ),
-                      );
-                      Navigator.pop(ctx);
-                    },
                   ),
-              ],
+                  for (final mb in options)
+                    ListTile(
+                      title: Text(
+                        mb == 0
+                            ? l10n.settingsStorageCapUnlimited
+                            : l10n.settingsStorageCapGb(mb ~/ 1024),
+                      ),
+                      trailing: settings.smartDownloadCapMb == mb
+                          ? const Icon(Icons.check_rounded)
+                          : null,
+                      onTap: () {
+                        unawaited(
+                          notifier.update(
+                            settings.copyWith(smartDownloadCapMb: mb),
+                          ),
+                        );
+                        Navigator.pop(ctx);
+                      },
+                    ),
+                ],
+              ),
             ),
           );
         },
@@ -756,6 +935,7 @@ class _PodcastsSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
     final settings = ref.watch(settingsProvider);
+    final liquidGlass = settings.liquidGlassUi;
     final notifier = ref.read(settingsProvider.notifier);
     final isAndroid =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -763,16 +943,28 @@ class _PodcastsSettingsPage extends ConsumerWidget {
     final isAdSkipSupported = isAndroid || isIos;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsPodcastsAdSkipping)),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 120),
-        children: [
-          if (!isAdSkipSupported) ...[
+      extendBodyBehindAppBar: liquidGlass,
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
+        title: Text(l10n.settingsPodcastsAdSkipping),
+      ),
+      body: Builder(
+        builder: (bodyContext) => ListView(
+          padding: EdgeInsets.only(
+            top: liquidGlass ? MediaQuery.paddingOf(bodyContext).top : 0,
+            bottom: 120 + MediaQuery.paddingOf(bodyContext).bottom,
+          ),
+          children: [
+            if (!isAdSkipSupported) ...[
             _SettingsSection(l10n.settingsSmartAdSkipSection),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Card(
-                margin: EdgeInsets.zero,
+              child: LiquidGlassCard(
+                enabled: liquidGlass,
+                enableBlur: false,
+                radius: 14,
+                fallbackColor: Theme.of(context).cardTheme.color,
                 child: ListTile(
                   leading: const Icon(Icons.info_outline_rounded),
                   title: Text(l10n.settingsAndroidOnlyTitle),
@@ -847,12 +1039,12 @@ class _PodcastsSettingsPage extends ConsumerWidget {
                       if (context.mounted) {
                         final cL10n = l10nOf(context);
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              res.startsWith('ok:')
-                                  ? cL10n.settingsAiCoreTestOk(res.substring(3))
-                                  : cL10n.settingsAiCoreTestFailed(res),
-                            ),
+                          buildLiquidGlassSnackBar(
+                            context,
+                            liquidGlass: liquidGlass,
+                            message: res.startsWith('ok:')
+                                ? cL10n.settingsAiCoreTestOk(res.substring(3))
+                                : cL10n.settingsAiCoreTestFailed(res),
                           ),
                         );
                       }
@@ -866,12 +1058,12 @@ class _PodcastsSettingsPage extends ConsumerWidget {
                       if (context.mounted) {
                         final cL10n = l10nOf(context);
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              ok
-                                  ? cL10n.settingsAiCoreDownloaded
-                                  : cL10n.settingsAiCoreDownloadFailed,
-                            ),
+                          buildLiquidGlassSnackBar(
+                            context,
+                            liquidGlass: liquidGlass,
+                            message: ok
+                                ? cL10n.settingsAiCoreDownloaded
+                                : cL10n.settingsAiCoreDownloadFailed,
                           ),
                         );
                       }
@@ -890,7 +1082,8 @@ class _PodcastsSettingsPage extends ConsumerWidget {
                   context: context,
                   builder: (ctx) {
                     final dL10n = l10nOf(ctx);
-                    return AlertDialog(
+                    return LiquidGlassDialog(
+                      enabled: liquidGlass,
                       title: Text(dL10n.settingsResetAdDataDialogTitle),
                       content: Text(dL10n.settingsResetAdDataDialogBody),
                       actions: [
@@ -898,9 +1091,10 @@ class _PodcastsSettingsPage extends ConsumerWidget {
                           onPressed: () => Navigator.pop(ctx, false),
                           child: Text(dL10n.commonCancel),
                         ),
-                        FilledButton(
+                        LiquidGlassButton(
+                          enabled: liquidGlass,
                           onPressed: () => Navigator.pop(ctx, true),
-                          child: Text(dL10n.commonReset),
+                          label: Text(dL10n.commonReset),
                         ),
                       ],
                     );
@@ -910,10 +1104,10 @@ class _PodcastsSettingsPage extends ConsumerWidget {
                   await ref.read(libraryDbProvider).clearAllAdSkipData();
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          l10nOf(context).settingsResetAdDataCleared,
-                        ),
+                      buildLiquidGlassSnackBar(
+                        context,
+                        liquidGlass: liquidGlass,
+                        message: l10nOf(context).settingsResetAdDataCleared,
                       ),
                     );
                   }
@@ -935,9 +1129,13 @@ class _PodcastsSettingsPage extends ConsumerWidget {
               final shows = ref.read(podcastsProvider);
               final xml = ref.read(podcastServiceProvider).exportOpml(shows);
               unawaited(Clipboard.setData(ClipboardData(text: xml)));
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(l10n.settingsOpmlCopied)));
+              ScaffoldMessenger.of(context).showSnackBar(
+                buildLiquidGlassSnackBar(
+                  context,
+                  liquidGlass: liquidGlass,
+                  message: l10n.settingsOpmlCopied,
+                ),
+              );
             },
           ),
           ListTile(
@@ -958,20 +1156,20 @@ class _PodcastsSettingsPage extends ConsumerWidget {
                 }
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        l10nOf(context).settingsOpmlImported(urls.length),
-                      ),
+                    buildLiquidGlassSnackBar(
+                      context,
+                      liquidGlass: liquidGlass,
+                      message: l10nOf(context).settingsOpmlImported(urls.length),
                     ),
                   );
                 }
               } catch (e) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        l10nOf(context).settingsOpmlImportFailed('$e'),
-                      ),
+                    buildLiquidGlassSnackBar(
+                      context,
+                      liquidGlass: liquidGlass,
+                      message: l10nOf(context).settingsOpmlImportFailed('$e'),
                     ),
                   );
                 }
@@ -979,6 +1177,7 @@ class _PodcastsSettingsPage extends ConsumerWidget {
             },
           ),
         ],
+        ),
       ),
     );
   }
@@ -998,6 +1197,7 @@ class _CompanionPluginSettingsPageState
 
   Future<void> _editChristmasWindow(AppSettings settings) async {
     final l10n = l10nOf(context);
+    final liquidGlass = readLiquidGlassUi(ref);
     final form = GlobalKey<FormState>();
     var start = '${settings.christmasStartMonth}/${settings.christmasStartDay}';
     var end = '${settings.christmasEndMonth}/${settings.christmasEndDay}';
@@ -1025,8 +1225,8 @@ class _CompanionPluginSettingsPageState
       context: context,
       builder: (context) {
         final dL10n = l10nOf(context);
-        return AlertDialog(
-          scrollable: true,
+        return LiquidGlassDialog(
+          enabled: liquidGlass,
           title: Text(dL10n.settingsChristmasWindowTitle),
           content: Form(
             key: form,
@@ -1034,7 +1234,9 @@ class _CompanionPluginSettingsPageState
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(dL10n.settingsChristmasWindowNote),
+                const SizedBox(height: 8),
                 field(dL10n.settingsMonthDayStart, start, (v) => start = v),
+                const SizedBox(height: 8),
                 field(dL10n.settingsMonthDayEnd, end, (v) => end = v),
               ],
             ),
@@ -1044,11 +1246,12 @@ class _CompanionPluginSettingsPageState
               onPressed: () => Navigator.pop(context),
               child: Text(dL10n.commonCancel),
             ),
-            FilledButton(
+            LiquidGlassButton(
+              enabled: liquidGlass,
               onPressed: () {
                 if (form.currentState!.validate()) Navigator.pop(context, true);
               },
-              child: Text(dL10n.commonSave),
+              label: Text(dL10n.commonSave),
             ),
           ],
         );
@@ -1072,6 +1275,7 @@ class _CompanionPluginSettingsPageState
   }
 
   Future<void> _syncPluginNow() async {
+    final liquidGlass = readLiquidGlassUi(ref);
     setState(() => _syncingPlugin = true);
     try {
       final plugin = ref.read(janthinaPluginClientProvider);
@@ -1079,8 +1283,10 @@ class _CompanionPluginSettingsPageState
       if (!mounted) return;
       if (caps == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(l10nOf(context).settingsPluginNotDetectedToast),
+          buildLiquidGlassSnackBar(
+            context,
+            liquidGlass: liquidGlass,
+            message: l10nOf(context).settingsPluginNotDetectedToast,
           ),
         );
         return;
@@ -1101,14 +1307,20 @@ class _CompanionPluginSettingsPageState
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10nOf(context).settingsPluginSyncedToast)),
+          buildLiquidGlassSnackBar(
+            context,
+            liquidGlass: liquidGlass,
+            message: l10nOf(context).settingsPluginSyncedToast,
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(l10nOf(context).settingsPluginSyncFailed('$e')),
+          buildLiquidGlassSnackBar(
+            context,
+            liquidGlass: liquidGlass,
+            message: l10nOf(context).settingsPluginSyncFailed('$e'),
           ),
         );
       }
@@ -1121,16 +1333,26 @@ class _CompanionPluginSettingsPageState
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
     final settings = ref.watch(settingsProvider);
+    final liquidGlass = settings.liquidGlassUi;
     final notifier = ref.read(settingsProvider.notifier);
     final christmasActive = ref.watch(recommendationSeasonProvider).active;
     final caps = ref.watch(pluginCapabilitiesProvider).value;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsCompanionPageTitle)),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 120),
-        children: [
-          if (settings.showMusic) ...[
+      extendBodyBehindAppBar: liquidGlass,
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
+        title: Text(l10n.settingsCompanionPageTitle),
+      ),
+      body: Builder(
+        builder: (bodyContext) => ListView(
+          padding: EdgeInsets.only(
+            top: liquidGlass ? MediaQuery.paddingOf(bodyContext).top : 0,
+            bottom: 120 + MediaQuery.paddingOf(bodyContext).bottom,
+          ),
+          children: [
+            if (settings.showMusic) ...[
             _SettingsSection(l10n.settingsRecommendationsSection),
             ListTile(
               leading: const Icon(Icons.child_care_rounded),
@@ -1193,8 +1415,9 @@ class _CompanionPluginSettingsPageState
                         : caps.features.activeLabels.join(' • '))
                   : l10n.settingsInstallPluginHint,
             ),
-            trailing: IconButton(
-              icon: const Icon(Icons.refresh_rounded),
+            trailing: LiquidGlassIconButton(
+              enabled: liquidGlass,
+              icon: Icons.refresh_rounded,
               tooltip: l10n.settingsRecheckPluginTooltip,
               onPressed: () => ref.invalidate(pluginCapabilitiesProvider),
             ),
@@ -1202,38 +1425,43 @@ class _CompanionPluginSettingsPageState
           if (caps == null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-              child: Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.settingsUnlockPluginTitle,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(l10n.settingsUnlockPluginBody),
-                      const SizedBox(height: 12),
-                      FilledButton.tonalIcon(
-                        icon: const Icon(Icons.copy_rounded, size: 18),
-                        label: Text(l10n.settingsCopyPluginRepoButton),
-                        onPressed: () {
-                          unawaited(
-                            Clipboard.setData(
-                              const ClipboardData(text: _kPluginRepoUrl),
-                            ),
-                          );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(l10n.settingsPluginRepoCopied),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
+              child: LiquidGlassCard(
+                enabled: liquidGlass,
+                enableBlur: false,
+                radius: 14,
+                fallbackColor: Theme.of(context).cardTheme.color,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.settingsUnlockPluginTitle,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(l10n.settingsUnlockPluginBody),
+                    const SizedBox(height: 12),
+                    LiquidGlassButton(
+                      enabled: liquidGlass,
+                      style: LiquidGlassButtonStyle.tonal,
+                      icon: const Icon(Icons.copy_rounded, size: 18),
+                      label: Text(l10n.settingsCopyPluginRepoButton),
+                      onPressed: () {
+                        unawaited(
+                          Clipboard.setData(
+                            const ClipboardData(text: _kPluginRepoUrl),
+                          ),
+                        );
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          buildLiquidGlassSnackBar(
+                            context,
+                            liquidGlass: liquidGlass,
+                            message: l10n.settingsPluginRepoCopied,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1292,6 +1520,7 @@ class _CompanionPluginSettingsPageState
             ),
           ],
         ],
+        ),
       ),
     );
   }
@@ -1309,7 +1538,11 @@ class _ContentSettingsPage extends ConsumerWidget {
   }) {
     if (!nextValue && enabledCount <= 1) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10nOf(context).settingsContentMinOneError)),
+        buildLiquidGlassSnackBar(
+          context,
+          liquidGlass: readLiquidGlassUi(ref),
+          message: l10nOf(context).settingsContentMinOneError,
+        ),
       );
       return;
     }
@@ -1321,6 +1554,7 @@ class _ContentSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
     final settings = ref.watch(settingsProvider);
+    final liquidGlass = settings.liquidGlassUi;
     final isConnected = ref.watch(authProvider) != null;
     final scheme = Theme.of(context).colorScheme;
     final enabledCount =
@@ -1329,44 +1563,55 @@ class _ContentSettingsPage extends ConsumerWidget {
         (settings.showPodcasts ? 1 : 0);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsContentLibraries)),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 120),
-        children: [
-          if (!isConnected)
+      extendBodyBehindAppBar: liquidGlass,
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
+        title: Text(l10n.settingsContentLibraries),
+      ),
+      body: Builder(
+        builder: (bodyContext) => ListView(
+          padding: EdgeInsets.only(
+            top: liquidGlass ? MediaQuery.paddingOf(bodyContext).top : 0,
+            bottom: 120 + MediaQuery.paddingOf(bodyContext).bottom,
+          ),
+          children: [
+            if (!isConnected)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Card(
-                margin: EdgeInsets.zero,
-                color: scheme.surfaceContainerHigh,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      Icon(Icons.dns_rounded, color: scheme.primary),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          l10n.homeWelcomeBody,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: scheme.onSurfaceVariant,
-                          ),
+              child: LiquidGlassCard(
+                enabled: liquidGlass,
+                enableBlur: false,
+                radius: 14,
+                fallbackColor: scheme.surfaceContainerHigh,
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Icon(Icons.dns_rounded, color: scheme.primary),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        l10n.homeWelcomeBody,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      FilledButton.tonal(
-                        style: FilledButton.styleFrom(
-                          shape: const StadiumBorder(),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        onPressed: () {
-                          ref.read(openLoginRequestProvider.notifier).request();
-                        },
-                        child: Text(l10n.loginConnect),
+                    ),
+                    const SizedBox(width: 8),
+                    LiquidGlassButton(
+                      enabled: liquidGlass,
+                      style: LiquidGlassButtonStyle.tonal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
                       ),
-                    ],
-                  ),
+                      onPressed: () {
+                        ref.read(openLoginRequestProvider.notifier).request();
+                      },
+                      label: Text(l10n.loginConnect),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1421,6 +1666,7 @@ class _ContentSettingsPage extends ConsumerWidget {
                 : null,
           ),
         ],
+        ),
       ),
     );
   }
@@ -1433,20 +1679,33 @@ class _PrivacySettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
     final settings = ref.watch(settingsProvider);
+    final liquidGlass = settings.liquidGlassUi;
     final notifier = ref.read(settingsProvider.notifier);
     final allOff =
         !settings.enableExternalLyrics && !settings.enableExternalDiscovery;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsPrivacyLookups)),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 120),
-        children: [
-          _SettingsSection(l10n.settingsZeroAnalytics),
+      extendBodyBehindAppBar: liquidGlass,
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
+        title: Text(l10n.settingsPrivacyLookups),
+      ),
+      body: Builder(
+        builder: (bodyContext) => ListView(
+          padding: EdgeInsets.only(
+            top: liquidGlass ? MediaQuery.paddingOf(bodyContext).top : 0,
+            bottom: 120 + MediaQuery.paddingOf(bodyContext).bottom,
+          ),
+          children: [
+            _SettingsSection(l10n.settingsZeroAnalytics),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Card(
-              margin: EdgeInsets.zero,
+            child: LiquidGlassCard(
+              enabled: liquidGlass,
+              enableBlur: false,
+              radius: 14,
+              fallbackColor: Theme.of(context).cardTheme.color,
               child: ListTile(
                 leading: const Icon(Icons.verified_user_outlined),
                 title: Text(l10n.settingsNoTrackingTitle),
@@ -1498,6 +1757,7 @@ class _PrivacySettingsPage extends ConsumerWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -1606,12 +1866,12 @@ class _PluginAdminConfigScreenState
     setState(() => _saving = false);
     ref.invalidate(pluginCapabilitiesProvider);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          res != null
-              ? l10nOf(context).settingsAdminSaved
-              : l10nOf(context).settingsAdminSaveFailed,
-        ),
+      buildLiquidGlassSnackBar(
+        context,
+        liquidGlass: readLiquidGlassUi(ref),
+        message: res != null
+            ? l10nOf(context).settingsAdminSaved
+            : l10nOf(context).settingsAdminSaveFailed,
       ),
     );
   }
@@ -1619,14 +1879,33 @@ class _PluginAdminConfigScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     return Scaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: liquidGlass,
+      appBar: buildLiquidGlassAppBar(
+        context,
+        liquidGlass: liquidGlass,
         title: Text(l10n.settingsAdminTitle),
         actions: [
           if (!_loading && _error == null)
-            TextButton(
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? l10n.commonSaving : l10n.commonSave),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: liquidGlass
+                  ? LiquidGlassButton(
+                      enabled: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      onPressed: _saving ? null : _save,
+                      label: Text(_saving ? l10n.commonSaving : l10n.commonSave),
+                    )
+                  : TextButton(
+                      onPressed: _saving ? null : _save,
+                      child: Text(
+                        _saving ? l10n.commonSaving : l10n.commonSave,
+                      ),
+                    ),
             ),
         ],
       ),
@@ -1639,9 +1918,15 @@ class _PluginAdminConfigScreenState
                 child: Text(_error!, textAlign: TextAlign.center),
               ),
             )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-              children: [
+          : Builder(
+              builder: (bodyContext) => ListView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  (liquidGlass ? MediaQuery.paddingOf(bodyContext).top : 0) + 8,
+                  16,
+                  120 + MediaQuery.paddingOf(bodyContext).bottom,
+                ),
+                children: [
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: Text(l10n.settingsAdminPodcastSync),
@@ -1696,6 +1981,7 @@ class _PluginAdminConfigScreenState
                   ),
                 ),
               ],
+              ),
             ),
     );
   }

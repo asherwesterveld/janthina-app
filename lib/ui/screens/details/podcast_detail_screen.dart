@@ -96,6 +96,7 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
     final cfg = await db.getShowSettings(widget.show.feedUrl);
     if (!mounted) return;
     final speed = cfg.defaultSpeed.clamp(0.5, 3.0);
+    final liquidGlass = readLiquidGlassUi(ref);
 
     unawaited(
       showModalBottomSheet<void>(
@@ -103,50 +104,56 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
         useRootNavigator: true,
         isScrollControlled: true,
         constraints: modalSheetConstraints(context),
+        backgroundColor: liquidGlass ? AppTheme.transparent : null,
+        elevation: liquidGlass ? 0 : null,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
-        builder: (_) => _PodcastSettingsSheet(
-          title: widget.show.title,
-          initialAutoInbox: cfg.autoAddToInbox,
-          initialDisableAdSkip: storage.isAdSkipDisabledForFeed(
-            widget.show.feedUrl,
+        builder: (_) => LiquidGlassSheetContainer(
+          enabled: liquidGlass,
+          child: _PodcastSettingsSheet(
+            liquidGlass: liquidGlass,
+            title: widget.show.title,
+            initialAutoInbox: cfg.autoAddToInbox,
+            initialDisableAdSkip: storage.isAdSkipDisabledForFeed(
+              widget.show.feedUrl,
+            ),
+            initialSpeed: speed,
+            onSave:
+                ({
+                  required bool autoAddToInbox,
+                  required bool disableAdSkip,
+                  required double defaultSpeed,
+                }) async {
+                  await db.saveShowSettings(
+                    widget.show.feedUrl,
+                    autoAddToInbox: autoAddToInbox,
+                    autoDownload: false,
+                    defaultSpeed: defaultSpeed,
+                  );
+                  await storage.setAdSkipDisabledForFeed(
+                    widget.show.feedUrl,
+                    disableAdSkip,
+                  );
+                  if (mounted) ref.invalidate(podcastInboxProvider);
+                },
+            onKeepLatest3: () async {
+              await db.clearShowInbox(widget.show.feedUrl, keepLatest: 3);
+              if (!mounted) return;
+              ref.invalidate(podcastInboxProvider);
+              showAppToast(context, ref, l10nOf(context).podcastKeepLatest3Toast);
+            },
+            onClearInbox: () async {
+              await db.clearShowInbox(widget.show.feedUrl);
+              if (!mounted) return;
+              ref.invalidate(podcastInboxProvider);
+              showAppToast(
+                context,
+                ref,
+                l10nOf(context).podcastClearedInboxToast,
+              );
+            },
           ),
-          initialSpeed: speed,
-          onSave:
-              ({
-                required bool autoAddToInbox,
-                required bool disableAdSkip,
-                required double defaultSpeed,
-              }) async {
-                await db.saveShowSettings(
-                  widget.show.feedUrl,
-                  autoAddToInbox: autoAddToInbox,
-                  autoDownload: false,
-                  defaultSpeed: defaultSpeed,
-                );
-                await storage.setAdSkipDisabledForFeed(
-                  widget.show.feedUrl,
-                  disableAdSkip,
-                );
-                if (mounted) ref.invalidate(podcastInboxProvider);
-              },
-          onKeepLatest3: () async {
-            await db.clearShowInbox(widget.show.feedUrl, keepLatest: 3);
-            if (!mounted) return;
-            ref.invalidate(podcastInboxProvider);
-            showAppToast(context, ref, l10nOf(context).podcastKeepLatest3Toast);
-          },
-          onClearInbox: () async {
-            await db.clearShowInbox(widget.show.feedUrl);
-            if (!mounted) return;
-            ref.invalidate(podcastInboxProvider);
-            showAppToast(
-              context,
-              ref,
-              l10nOf(context).podcastClearedInboxToast,
-            );
-          },
         ),
       ),
     );
@@ -155,6 +162,7 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final subs = ref.watch(podcastsProvider);
     final isSubscribed = subs.any((s) => s.feedUrl == widget.show.feedUrl);
     final episodeStates = ref.watch(episodeStatesProvider).value ?? const {};
@@ -192,17 +200,17 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
           SliverAppBar(
             expandedHeight: 288 + 92 * (textScale - 1.0),
             pinned: true,
-            leading: LiquidGlassBackButton(
-              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
-            ),
+            leading: LiquidGlassBackButton(enabled: liquidGlass),
             actions: [
-              IconButton(
-                icon: const Icon(Icons.tune_rounded),
+              LiquidGlassIconButton(
+                enabled: liquidGlass,
+                icon: Icons.tune_rounded,
                 tooltip: l10n.podcastSettingsTooltip,
                 onPressed: _showPodcastSettings,
               ),
-              IconButton(
-                icon: const Icon(Icons.open_in_new_rounded),
+              LiquidGlassIconButton(
+                enabled: liquidGlass,
+                icon: Icons.open_in_new_rounded,
                 tooltip: l10n.commonOpenInAnotherApp,
                 onPressed: () => showOpenInAnotherAppSheet(
                   context,
@@ -285,7 +293,10 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                   children: [
                     Expanded(
                       child: isSubscribed
-                          ? FilledButton.tonalIcon(
+                          ? LiquidGlassButton(
+                              enabled: liquidGlass,
+                              style: LiquidGlassButtonStyle.tonal,
+                              expand: true,
                               onPressed: () => unawaited(
                                 ref
                                     .read(podcastsProvider.notifier)
@@ -294,7 +305,9 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                               icon: const Icon(Icons.check_rounded, size: 18),
                               label: Text(l10n.menuSubscribed),
                             )
-                          : FilledButton.icon(
+                          : LiquidGlassButton(
+                              enabled: liquidGlass,
+                              expand: true,
                               onPressed: () async {
                                 await ref
                                     .read(podcastsProvider.notifier)
@@ -308,7 +321,9 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                             ),
                     ),
                     const SizedBox(width: 10),
-                    FilledButton.tonalIcon(
+                    LiquidGlassButton(
+                      enabled: liquidGlass,
+                      style: LiquidGlassButtonStyle.tonal,
                       onPressed: _episodes.isEmpty
                           ? null
                           : () => unawaited(
@@ -363,11 +378,18 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
                       ])
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(label),
-                            selected: _filter == f,
-                            onSelected: (_) => setState(() => _filter = f),
-                          ),
+                          child: liquidGlass
+                              ? LiquidGlassPill(
+                                  label: label,
+                                  selected: _filter == f,
+                                  onTap: () => setState(() => _filter = f),
+                                )
+                              : ChoiceChip(
+                                  label: Text(label),
+                                  selected: _filter == f,
+                                  onSelected: (_) =>
+                                      setState(() => _filter = f),
+                                ),
                         ),
                     ],
                   ),
@@ -406,11 +428,12 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 AppSpacing.lg,
                 AppSpacing.xs,
                 AppSpacing.lg,
-                AppSpacing.playerBottomClearance,
+                AppSpacing.playerBottomClearance +
+                    MediaQuery.paddingOf(context).bottom,
               ),
               sliver: SliverList.separated(
                 itemCount: filteredEpisodes.length,
@@ -491,15 +514,16 @@ class _PodcastEpisodeRow extends ConsumerWidget {
         await setPodcastEpisodeInInbox(ref, episode.id, isHiddenFromInbox);
         if (context.mounted) {
           final cL10n = l10nOf(context);
+          final liquidGlass = readLiquidGlassUi(ref);
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
-              SnackBar(
-                content: Text(
-                  isHiddenFromInbox
-                      ? cL10n.podcastAddedToInbox(episode.title)
-                      : cL10n.podcastRemovedFromInbox(episode.title),
-                ),
+              buildLiquidGlassSnackBar(
+                context,
+                liquidGlass: liquidGlass,
+                message: isHiddenFromInbox
+                    ? cL10n.podcastAddedToInbox(episode.title)
+                    : cL10n.podcastRemovedFromInbox(episode.title),
                 duration: const Duration(seconds: 2),
               ),
             );
@@ -647,6 +671,7 @@ class _PodcastEpisodeRow extends ConsumerWidget {
 
 class _PodcastSettingsSheet extends StatefulWidget {
   const _PodcastSettingsSheet({
+    required this.liquidGlass,
     required this.title,
     required this.initialAutoInbox,
     required this.initialDisableAdSkip,
@@ -656,6 +681,7 @@ class _PodcastSettingsSheet extends StatefulWidget {
     this.onClearInbox,
   });
 
+  final bool liquidGlass;
   final String title;
   final bool initialAutoInbox;
   final bool initialDisableAdSkip;
@@ -713,12 +739,13 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
       removeRight: true,
       child: SafeArea(
         top: false,
+        bottom: !widget.liquidGlass,
         left: false,
         right: false,
         child: Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewInsetsOf(context).bottom + 12,
-            top: 12,
+            top: widget.liquidGlass ? 4 : 12,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -814,12 +841,15 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
                         children: [
                           if (widget.onKeepLatest3 != null)
                             Expanded(
-                              child: OutlinedButton(
+                              child: LiquidGlassButton(
+                                enabled: widget.liquidGlass,
+                                style: LiquidGlassButtonStyle.outlined,
+                                expand: true,
                                 onPressed: () async {
                                   Navigator.pop(context);
                                   await widget.onKeepLatest3!();
                                 },
-                                child: Text(l10n.podcastKeepLatest3),
+                                label: Text(l10n.podcastKeepLatest3),
                               ),
                             ),
                           if (widget.onKeepLatest3 != null &&
@@ -827,12 +857,15 @@ class _PodcastSettingsSheetState extends State<_PodcastSettingsSheet> {
                             const SizedBox(width: 10),
                           if (widget.onClearInbox != null)
                             Expanded(
-                              child: OutlinedButton(
+                              child: LiquidGlassButton(
+                                enabled: widget.liquidGlass,
+                                style: LiquidGlassButtonStyle.outlined,
+                                expand: true,
                                 onPressed: () async {
                                   Navigator.pop(context);
                                   await widget.onClearInbox!();
                                 },
-                                child: Text(l10n.podcastClearInbox),
+                                label: Text(l10n.podcastClearInbox),
                               ),
                             ),
                         ],

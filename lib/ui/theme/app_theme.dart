@@ -113,6 +113,7 @@ class AppTheme {
     Color? dynamicSeed, {
     Brightness brightness = Brightness.dark,
     bool useMaterialYou = false,
+    bool liquidGlass = false,
   }) {
     final isLight = brightness == Brightness.light;
     late final Color bg;
@@ -243,6 +244,30 @@ class AppTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
+      dividerTheme: liquidGlass
+          ? DividerThemeData(
+              color: scheme.onSurface.withValues(alpha: 0.08),
+              thickness: 0.8,
+            )
+          : null,
+      dialogTheme: liquidGlass
+          ? DialogThemeData(
+              backgroundColor: scheme.surfaceContainerHigh.withValues(
+                alpha: 0.92,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
+              ),
+            )
+          : null,
+      popupMenuTheme: liquidGlass
+          ? PopupMenuThemeData(
+              color: scheme.surfaceContainerHigh.withValues(alpha: 0.92),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+            )
+          : null,
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: mid,

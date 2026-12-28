@@ -10,6 +10,7 @@ import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 import '../widgets/linkified_text.dart';
+import '../widgets/liquid_glass.dart';
 
 class LongFormInfoPanel extends ConsumerStatefulWidget {
   const LongFormInfoPanel({
@@ -91,6 +92,7 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
 
   Widget _buildPodcastInfo() {
     final ep = widget.track;
+    final liquidGlass = watchLiquidGlassUi(ref);
     final dateText = ep.publishedAt != null
         ? DateFormat.yMMMd().format(ep.publishedAt!.toLocal())
         : null;
@@ -105,6 +107,28 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
             : (ep.description != null && ep.description!.isNotEmpty)
             ? ep.description!
             : l10n.infoNoShowNotes;
+
+        final notesBody = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.infoShowNotesHeading,
+              style: TextStyle(
+                color: widget.fg,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            LinkifiedText(
+              text: notes,
+              style: TextStyle(color: widget.fg, fontSize: 13.5, height: 1.5),
+              linkColor: widget.accent,
+              onTimestampTap: (dur) =>
+                  unawaited(ref.read(audioHandlerProvider).seek(dur)),
+            ),
+          ],
+        );
 
         return ListView(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -127,22 +151,15 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
               style: TextStyle(color: widget.fgMuted, fontSize: 13),
             ),
             const SizedBox(height: 16),
-            Text(
-              l10n.infoShowNotesHeading,
-              style: TextStyle(
-                color: widget.fg,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            LinkifiedText(
-              text: notes,
-              style: TextStyle(color: widget.fg, fontSize: 13.5, height: 1.5),
-              linkColor: widget.accent,
-              onTimestampTap: (dur) =>
-                  unawaited(ref.read(audioHandlerProvider).seek(dur)),
-            ),
+            if (liquidGlass)
+              LiquidGlassCard(
+                enabled: true,
+                enableBlur: false,
+                padding: const EdgeInsets.all(14),
+                child: notesBody,
+              )
+            else
+              notesBody,
           ],
         );
       },
@@ -150,6 +167,7 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
   }
 
   Widget _buildAudiobookInfo() {
+    final liquidGlass = watchLiquidGlassUi(ref);
     return FutureBuilder<AudiobookDetails?>(
       future: _bookDetailsFuture,
       builder: (context, snap) {
@@ -178,8 +196,7 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
             ),
         ];
 
-        return ListView(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+        final metaRows = Column(
           children: [
             for (final (k, v) in meta)
               Padding(
@@ -213,22 +230,61 @@ class _LongFormInfoPanelState extends ConsumerState<LongFormInfoPanel> {
                   ],
                 ),
               ),
-            if (details?.overview != null &&
-                details!.overview!.trim().isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text(
-                l10n.infoDescriptionHeading,
-                style: TextStyle(
-                  color: widget.fg,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
+          ],
+        );
+
+        final descBody =
+            (details?.overview != null && details!.overview!.trim().isNotEmpty)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.infoDescriptionHeading,
+                    style: TextStyle(
+                      color: widget.fg,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  SelectableText(
+                    details.overview!,
+                    style: TextStyle(
+                      color: widget.fg,
+                      fontSize: 13.5,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              )
+            : null;
+
+        return ListView(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          children: [
+            if (liquidGlass)
+              LiquidGlassCard(
+                enabled: true,
+                enableBlur: false,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
                 ),
-              ),
-              const SizedBox(height: 6),
-              SelectableText(
-                details.overview!,
-                style: TextStyle(color: widget.fg, fontSize: 13.5, height: 1.5),
-              ),
+                child: metaRows,
+              )
+            else
+              metaRows,
+            if (descBody != null) ...[
+              const SizedBox(height: 16),
+              if (liquidGlass)
+                LiquidGlassCard(
+                  enabled: true,
+                  enableBlur: false,
+                  padding: const EdgeInsets.all(14),
+                  child: descBody,
+                )
+              else
+                descBody,
             ],
           ],
         );

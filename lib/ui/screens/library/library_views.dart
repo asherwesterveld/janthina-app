@@ -595,6 +595,8 @@ extension _LibraryViewsHelper on _LibraryScreenState {
     required bool bookAspect,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final liquidGlass = watchLiquidGlassUi(ref);
     final textScale = MediaQuery.textScalerOf(context)
         .scale(1.0)
         .clamp(1.0, 2.5);
@@ -622,6 +624,46 @@ extension _LibraryViewsHelper on _LibraryScreenState {
           itemCount: entries.length,
           itemBuilder: (context, i) {
             final e = entries[i];
+            final artRadius =
+                e.isCircle ? 999.0 : ((e.isBook && bookAspect) ? 6.0 : 8.0);
+            final artworkStack = ClipRRect(
+              borderRadius: BorderRadius.circular(artRadius),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ArtworkImage(
+                    url: e.artworkUrl,
+                    size: artSize,
+                    radius: e.isCircle ? artSize / 2 : 8,
+                    kind: e.kind,
+                  ),
+                  if (liquidGlass && e.isDownloaded && !e.isCircle)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: LiquidGlassSurface(
+                        radius: 999,
+                        enableBlur: false,
+                        enableShadow: false,
+                        tintColor: scheme.primary,
+                        tintOpacity: 0.36,
+                        borderColor: scheme.primary.withValues(alpha: 0.50),
+                        padding: const EdgeInsets.all(3),
+                        child: Icon(
+                          Icons.download_done_rounded,
+                          size: 12,
+                          color: isDark ? Colors.white : scheme.primary,
+                        ),
+                      ),
+                    ),
+                  if (e.isBook && e.progress > 0)
+                    ArtworkProgressOverlay(
+                      progress: e.progress,
+                      minHeight: 3,
+                    ),
+                ],
+              ),
+            );
             return Semantics(
               button: true,
               label: e.title,
@@ -638,27 +680,15 @@ extension _LibraryViewsHelper on _LibraryScreenState {
                   children: [
                     AspectRatio(
                       aspectRatio: (e.isBook && bookAspect) ? (2 / 3) : 1.0,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(
-                          e.isCircle ? 999 : ((e.isBook && bookAspect) ? 6 : 8),
-                        ),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ArtworkImage(
-                              url: e.artworkUrl,
-                              size: artSize,
-                              radius: e.isCircle ? artSize / 2 : 8,
-                              kind: e.kind,
-                            ),
-                            if (e.isBook && e.progress > 0)
-                              ArtworkProgressOverlay(
-                                progress: e.progress,
-                                minHeight: 3,
-                              ),
-                          ],
-                        ),
-                      ),
+                      child: liquidGlass
+                          ? LiquidGlassSurface(
+                              radius: artRadius,
+                              variant: LiquidGlassVariant.clear,
+                              enableBlur: false,
+                              enableShadow: false,
+                              child: artworkStack,
+                            )
+                          : artworkStack,
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -719,136 +749,142 @@ extension _LibraryViewsHelper on _LibraryScreenState {
     required double bottomPadding,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    return ListView.builder(
-      controller: _scrollController,
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.only(bottom: bottomPadding),
-      itemCount: entries.length,
-      itemBuilder: (context, i) {
-        final e = entries[i];
-        Widget leading;
-        if (e.isCircle) {
-          leading = ClipOval(
-            child: ArtworkImage(
+    final liquidGlass = watchLiquidGlassUi(ref);
+    return LiquidGlassBlurScope(
+      enabled: false,
+      child: ListView.builder(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(bottom: bottomPadding),
+        itemCount: entries.length,
+        itemBuilder: (context, i) {
+          final e = entries[i];
+          Widget leading;
+          if (e.isCircle) {
+            leading = ClipOval(
+              child: ArtworkImage(
+                url: e.artworkUrl,
+                size: 48,
+                radius: 24,
+                kind: e.kind,
+              ),
+            );
+          } else if (e.isBook) {
+            leading = ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: SizedBox(
+                width: 36,
+                height: 52,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ArtworkImage(
+                      url: e.artworkUrl,
+                      size: 52,
+                      radius: 5,
+                      kind: MediaKind.audiobook,
+                    ),
+                    if (e.progress > 0)
+                      ArtworkProgressOverlay(
+                        progress: e.progress,
+                        minHeight: 2.5,
+                      ),
+                  ],
+                ),
+              ),
+            );
+          } else {
+            leading = ArtworkImage(
               url: e.artworkUrl,
               size: 48,
-              radius: 24,
+              radius: 7,
               kind: e.kind,
-            ),
-          );
-        } else if (e.isBook) {
-          leading = ClipRRect(
-            borderRadius: BorderRadius.circular(5),
-            child: SizedBox(
-              width: 36,
-              height: 52,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ArtworkImage(
-                    url: e.artworkUrl,
-                    size: 52,
-                    radius: 5,
-                    kind: MediaKind.audiobook,
-                  ),
-                  if (e.progress > 0)
-                    ArtworkProgressOverlay(
-                      progress: e.progress,
-                      minHeight: 2.5,
-                    ),
-                ],
-              ),
-            ),
-          );
-        } else {
-          leading = ArtworkImage(
-            url: e.artworkUrl,
-            size: 48,
-            radius: 7,
-            kind: e.kind,
-          );
-        }
+            );
+          }
 
-        final tile = ListTile(
-          leading: leading,
-          title: Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Row(
-            children: [
-              if (e.isDownloaded) ...[
-                Icon(
-                  Icons.check_circle_rounded,
-                  size: 13,
-                  color: scheme.primary,
+          final tile = ListTile(
+            leading: leading,
+            title: Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Row(
+              children: [
+                if (e.isDownloaded) ...[
+                  Icon(
+                    Icons.check_circle_rounded,
+                    size: 13,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(
+                  child: Text(
+                    e.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                const SizedBox(width: 4),
               ],
-              Expanded(
-                child: Text(
-                  e.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          trailing: IconButton(
-            tooltip: l10nOf(context).commonMoreOptions,
-            icon: const Icon(Icons.more_vert_rounded, size: 20),
-            onPressed: () {
+            ),
+            trailing: LiquidGlassIconButton(
+              enabled: liquidGlass,
+              visualSize: 36,
+              tooltip: l10nOf(context).commonMoreOptions,
+              icon: Icons.more_vert_rounded,
+              onPressed: () {
+                unawaited(showMediaContextMenu(context, ref, e.menuTarget));
+              },
+            ),
+            onTap: e.onTap,
+            onLongPress: () {
               unawaited(showMediaContextMenu(context, ref, e.menuTarget));
             },
-          ),
-          onTap: e.onTap,
-          onLongPress: () {
-            unawaited(showMediaContextMenu(context, ref, e.menuTarget));
-          },
-        );
+          );
 
-        final canSwipeMusic = e.onPlayNext != null && e.onAddToQueue != null;
-        final canSwipeBook = e.isBook && e.onTogglePlayed != null;
-        if (!canSwipeMusic && !canSwipeBook) return tile;
+          final canSwipeMusic = e.onPlayNext != null && e.onAddToQueue != null;
+          final canSwipeBook = e.isBook && e.onTogglePlayed != null;
+          if (!canSwipeMusic && !canSwipeBook) return tile;
 
-        final l10n = l10nOf(context);
-        if (canSwipeMusic) {
-          return QueueSwipeDismissible(
+          final l10n = l10nOf(context);
+          if (canSwipeMusic) {
+            return QueueSwipeDismissible(
+              key: ValueKey('lib_row_${e.id}'),
+              playNextIcon: Icons.playlist_play_rounded,
+              addToQueueIcon: Icons.queue_music_rounded,
+              onPlayNext: () async {
+                final ok = await e.onPlayNext!();
+                if (ok && context.mounted) {
+                  showAppToast(context, ref, l10n.menuAddedToPlayNext);
+                }
+              },
+              onAddToQueue: () async {
+                final ok = await e.onAddToQueue!();
+                if (ok && context.mounted) {
+                  showAppToast(context, ref, l10n.menuAddedToQueue);
+                }
+              },
+              child: tile,
+            );
+          }
+          return EdgeSafeDismissible(
             key: ValueKey('lib_row_${e.id}'),
-            playNextIcon: Icons.playlist_play_rounded,
-            addToQueueIcon: Icons.queue_music_rounded,
-            onPlayNext: () async {
-              final ok = await e.onPlayNext!();
-              if (ok && context.mounted) {
-                showAppToast(context, ref, l10n.menuAddedToPlayNext);
+            direction: DismissDirection.startToEnd,
+            background: SwipeActionBackground(
+              icon: Icons.check_circle_outline_rounded,
+              label: e.progress >= 0.95 ? l10n.tileUnplayed : l10n.tilePlayed,
+              color: AppTheme.statusSuccess,
+              alignment: Alignment.centerLeft,
+            ),
+            secondaryBackground: const SizedBox.shrink(),
+            confirmDismiss: (dir) async {
+              unawaited(HapticFeedback.lightImpact());
+              if (dir == DismissDirection.startToEnd) {
+                e.onTogglePlayed!();
               }
-            },
-            onAddToQueue: () async {
-              final ok = await e.onAddToQueue!();
-              if (ok && context.mounted) {
-                showAppToast(context, ref, l10n.menuAddedToQueue);
-              }
+              return false;
             },
             child: tile,
           );
-        }
-        return EdgeSafeDismissible(
-          key: ValueKey('lib_row_${e.id}'),
-          direction: DismissDirection.startToEnd,
-          background: SwipeActionBackground(
-            icon: Icons.check_circle_outline_rounded,
-            label: e.progress >= 0.95 ? l10n.tileUnplayed : l10n.tilePlayed,
-            color: AppTheme.statusSuccess,
-            alignment: Alignment.centerLeft,
-          ),
-          secondaryBackground: const SizedBox.shrink(),
-          confirmDismiss: (dir) async {
-            unawaited(HapticFeedback.lightImpact());
-            if (dir == DismissDirection.startToEnd) {
-              e.onTogglePlayed!();
-            }
-            return false;
-          },
-          child: tile,
-        );
-      },
+        },
+      ),
     );
   }
 }

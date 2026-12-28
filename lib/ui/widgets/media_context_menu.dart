@@ -11,6 +11,7 @@ import '../../core/plugin/janthina_plugin_client.dart' show MixRoute;
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
 import '../theme/adaptive_layout.dart';
+import '../theme/app_theme.dart';
 import 'liquid_glass.dart';
 import '../../core/storage/library_db.dart' show EpisodeStateRecord;
 import '../screens/debug/mix_inspector_sheet.dart';
@@ -186,14 +187,14 @@ Future<void> showMediaContextMenu(
   VoidCallback? onEditPlaylist,
   VoidCallback? onViewDetails,
 }) async {
-  final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
+  final liquidGlass = readLiquidGlassUi(ref);
   await showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
     constraints: modalSheetConstraints(context),
     backgroundColor: liquidGlass
-        ? Colors.transparent
+        ? AppTheme.transparent
         : Theme.of(context).colorScheme.surfaceContainerLow,
     elevation: liquidGlass ? 0 : null,
     shape: const RoundedRectangleBorder(
@@ -648,6 +649,7 @@ class _MediaContextMenuSheetState
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final t = widget.target;
     final scheme = Theme.of(context).colorScheme;
     final handler = ref.watch(audioHandlerProvider);
@@ -677,7 +679,11 @@ class _MediaContextMenuSheetState
           );
           if (!ok && parent.mounted) {
             ScaffoldMessenger.of(parent).showSnackBar(
-              SnackBar(content: Text(l10n.menuCouldNotUpdateRecommendations)),
+              buildLiquidGlassSnackBar(
+                parent,
+                liquidGlass: liquidGlass,
+                message: l10n.menuCouldNotUpdateRecommendations,
+              ),
             );
           }
         },
@@ -1375,6 +1381,7 @@ class _MediaContextMenuSheetState
         top: false,
         left: false,
         right: false,
+        bottom: !liquidGlass,
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(context).height * 0.78,
@@ -1382,17 +1389,24 @@ class _MediaContextMenuSheetState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(2),
+              if (!liquidGlass) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
-              ),
+              ],
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  liquidGlass ? 10 : 14,
+                  12,
+                  10,
+                ),
                 child: Row(
                   children: [
                     _buildHeaderThumb(),
@@ -1424,18 +1438,18 @@ class _MediaContextMenuSheetState
                       ),
                     ),
                     if (pinCandidate != null)
-                      IconButton(
+                      LiquidGlassIconButton(
+                        enabled: liquidGlass,
+                        active: isPinned,
                         tooltip: isPinned
                             ? l10n.menuUnpinFromForYou
                             : l10n.menuPinToForYou,
-                        icon: Icon(
-                          isPinned
-                              ? Icons.push_pin_rounded
-                              : Icons.push_pin_outlined,
-                          color: isPinned
-                              ? scheme.primary
-                              : scheme.onSurfaceVariant,
-                        ),
+                        icon: isPinned
+                            ? Icons.push_pin_rounded
+                            : Icons.push_pin_outlined,
+                        iconColor: isPinned
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
                         onPressed: () {
                           unawaited(
                             ref

@@ -153,6 +153,7 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final scheme = Theme.of(context).colorScheme;
     final artScheme = ref
         .watch(albumArtSchemeProvider(widget.book.artworkUrl))
@@ -205,9 +206,7 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
           SliverAppBar(
             expandedHeight: 340 + 96 * (textScale - 1.0),
             pinned: true,
-            leading: LiquidGlassBackButton(
-              enabled: ref.watch(settingsProvider.select((s) => s.liquidGlassUi)),
-            ),
+            leading: LiquidGlassBackButton(enabled: liquidGlass),
             actions: [
               if (tracks.isNotEmpty)
                 CollectionDownloadButton(
@@ -216,9 +215,11 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                   downloadingToastMessage: l10n.downloadingBookToast(
                     book.title,
                   ),
+                  useLiquidGlass: liquidGlass,
                 ),
-              IconButton(
-                icon: const Icon(Icons.open_in_new_rounded),
+              LiquidGlassIconButton(
+                enabled: liquidGlass,
+                icon: Icons.open_in_new_rounded,
                 tooltip: l10n.commonOpenInAnotherApp,
                 onPressed: () => showOpenInAnotherAppSheet(
                   context,
@@ -320,21 +321,21 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               AppSpacing.lg,
               AppSpacing.xs,
               AppSpacing.lg,
-              AppSpacing.playerBottomClearance,
+              AppSpacing.playerBottomClearance +
+                  MediaQuery.paddingOf(context).bottom,
             ),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 if (hasProgress) ...[
-                  Container(
+                  LiquidGlassCard(
+                    enabled: liquidGlass,
+                    enableBlur: false,
+                    radius: 14,
                     padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -387,23 +388,21 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                   children: [
                     if (hasProgress) ...[
                       Expanded(
-                        child: FilledButton.tonal(
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: LiquidGlassButton(
+                          enabled: liquidGlass,
+                          style: LiquidGlassButtonStyle.tonal,
+                          expand: true,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 10,
                           ),
                           onPressed: tracks.isEmpty
                               ? null
                               : () => _playBook(tracks, fromStart: true),
-                          child: FittedBox(
+                          icon: const Icon(Icons.replay_rounded, size: 17),
+                          label: FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.replay_rounded, size: 17),
-                                const SizedBox(width: 4),
-                                Text(l10n.bookStartFromBeginning),
-                              ],
-                            ),
+                            child: Text(l10n.bookStartFromBeginning),
                           ),
                         ),
                       ),
@@ -411,9 +410,12 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                     ],
                     Expanded(
                       flex: hasProgress ? 2 : 3,
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: LiquidGlassButton(
+                        enabled: liquidGlass,
+                        expand: true,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
                         ),
                         onPressed: tracks.isEmpty
                             ? null
@@ -434,9 +436,13 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: FilledButton.tonal(
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: LiquidGlassButton(
+                        enabled: liquidGlass,
+                        style: LiquidGlassButtonStyle.tonal,
+                        expand: true,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 10,
                         ),
                         onPressed: () async {
                           final isFinished =
@@ -471,24 +477,18 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                             });
                           }
                         },
-                        child: FittedBox(
+                        icon: Icon(
+                          (totalMs > 0 && resumeMs >= totalMs - 5000)
+                              ? Icons.check_circle_rounded
+                              : Icons.check_circle_outline_rounded,
+                          size: 17,
+                        ),
+                        label: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                (totalMs > 0 && resumeMs >= totalMs - 5000)
-                                    ? Icons.check_circle_rounded
-                                    : Icons.check_circle_outline_rounded,
-                                size: 17,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                (totalMs > 0 && resumeMs >= totalMs - 5000)
-                                    ? l10n.tilePlayed
-                                    : l10n.bookMarkButton,
-                              ),
-                            ],
+                          child: Text(
+                            (totalMs > 0 && resumeMs >= totalMs - 5000)
+                                ? l10n.tilePlayed
+                                : l10n.bookMarkButton,
                           ),
                         ),
                       ),
@@ -571,10 +571,14 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                   ],
                   if (details.chapters.isNotEmpty) ...[
                     const SizedBox(height: 18),
-                    Card(
-                      margin: EdgeInsets.zero,
-                      clipBehavior: Clip.antiAlias,
+                    LiquidGlassCard(
+                      enabled: liquidGlass,
+                      enableBlur: false,
+                      radius: 14,
+                      fallbackColor: Theme.of(context).cardTheme.color,
                       child: ExpansionTile(
+                        shape: const Border(),
+                        collapsedShape: const Border(),
                         title: Row(
                           children: [
                             Text(
@@ -634,10 +638,14 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
                   ],
                   if (_bookmarks.isNotEmpty) ...[
                     const SizedBox(height: 14),
-                    Card(
-                      margin: EdgeInsets.zero,
-                      clipBehavior: Clip.antiAlias,
+                    LiquidGlassCard(
+                      enabled: liquidGlass,
+                      enableBlur: false,
+                      radius: 14,
+                      fallbackColor: Theme.of(context).cardTheme.color,
                       child: ExpansionTile(
+                        shape: const Border(),
+                        collapsedShape: const Border(),
                         title: Row(
                           children: [
                             Text(

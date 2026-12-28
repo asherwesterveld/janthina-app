@@ -7,6 +7,7 @@ import '../../core/lyrics/lyrics_service.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
 import '../../l10n/l10n.dart';
+import '../widgets/liquid_glass.dart';
 
 class LyricsPanel extends ConsumerStatefulWidget {
   const LyricsPanel({
@@ -39,6 +40,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
   @override
   Widget build(BuildContext context) {
     final handler = ref.read(audioHandlerProvider);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final t = widget.track;
     final lyricsAsync = ref.watch(
       lyricsProvider((
@@ -113,17 +115,37 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
               }
             }
 
+            final sourceLabel = result.isSynced
+                ? l10n.lyricsSourceSynced(result.source)
+                : l10n.lyricsSource(result.source);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    result.isSynced
-                        ? l10n.lyricsSourceSynced(result.source)
-                        : l10n.lyricsSource(result.source),
-                    style: TextStyle(fontSize: 11, color: widget.fgMuted),
-                  ),
+                  child: liquidGlass
+                      ? LiquidGlassSurface(
+                          enableBlur: false,
+                          variant: LiquidGlassVariant.clear,
+                          radius: 999,
+                          enableShadow: false,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            sourceLabel,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: widget.fgMuted,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        )
+                      : Text(
+                          sourceLabel,
+                          style: TextStyle(fontSize: 11, color: widget.fgMuted),
+                        ),
                 ),
                 Expanded(
                   child: Stack(
@@ -185,7 +207,9 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
                           right: 0,
                           bottom: 8,
                           child: Center(
-                            child: FilledButton.tonalIcon(
+                            child: LiquidGlassButton(
+                              enabled: liquidGlass,
+                              style: LiquidGlassButtonStyle.tonal,
                               onPressed: () {
                                 setState(() {
                                   _autoScroll = true;

@@ -4,6 +4,7 @@ extension _SearchResultsView on _SearchScreenState {
   Widget _buildRecentSearchesBody(BuildContext context) {
     final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
+    final liquidGlass = watchLiquidGlassUi(ref);
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     if (_recentSelections.isEmpty && _recentQueries.isEmpty) {
       return Center(
@@ -20,7 +21,10 @@ extension _SearchResultsView on _SearchScreenState {
 
     return ListView(
       padding: EdgeInsets.only(
-        bottom: 160 + MediaQuery.viewInsetsOf(context).bottom,
+        bottom:
+            160 +
+            MediaQuery.viewInsetsOf(context).bottom +
+            MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         Padding(
@@ -36,15 +40,35 @@ extension _SearchResultsView on _SearchScreenState {
                   ),
                 ),
               ),
-              TextButton(
-                onPressed: () async {
-                  final storage = ref.read(appStorageProvider);
-                  await storage.clearRecentSearchQueries();
-                  await storage.clearRecentSearchSelections();
-                  _refreshRecents();
-                },
-                child: Text(l10n.commonClear),
-              ),
+              if (liquidGlass)
+                LiquidGlassButton(
+                  enabled: true,
+                  style: LiquidGlassButtonStyle.tonal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  onPressed: () async {
+                    final storage = ref.read(appStorageProvider);
+                    await storage.clearRecentSearchQueries();
+                    await storage.clearRecentSearchSelections();
+                    _refreshRecents();
+                  },
+                  label: Text(
+                    l10n.commonClear,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                )
+              else
+                TextButton(
+                  onPressed: () async {
+                    final storage = ref.read(appStorageProvider);
+                    await storage.clearRecentSearchQueries();
+                    await storage.clearRecentSearchSelections();
+                    _refreshRecents();
+                  },
+                  child: Text(l10n.commonClear),
+                ),
             ],
           ),
         ),
@@ -808,7 +832,10 @@ extension _SearchResultsView on _SearchScreenState {
           SliverToBoxAdapter(child: _Header(titleByCategory[selected]!)),
           SliverPadding(
             padding: EdgeInsets.only(
-              bottom: 160 + MediaQuery.viewInsetsOf(context).bottom,
+              bottom:
+                  160 +
+                  MediaQuery.viewInsetsOf(context).bottom +
+                  MediaQuery.paddingOf(context).bottom,
             ),
             sliver: SliverList.builder(
               itemCount: tiles.length,
@@ -885,7 +912,10 @@ extension _SearchResultsView on _SearchScreenState {
 
     return ListView(
       padding: EdgeInsets.only(
-        bottom: 160 + MediaQuery.viewInsetsOf(context).bottom,
+        bottom:
+            160 +
+            MediaQuery.viewInsetsOf(context).bottom +
+            MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         for (final cat in orderedCategories) ...[

@@ -13,6 +13,7 @@ import '../theme/app_theme.dart';
 import 'now_playing_sheet.dart' show showSleepTimerSheet;
 import '../widgets/artwork_image.dart';
 import '../widgets/edge_safe_dismissible.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/media_context_menu.dart';
 import '../widgets/playing_indicator.dart';
 import '../widgets/simple_input_dialog.dart';
@@ -92,20 +93,22 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
       if (context.mounted) {
         final cL10n = l10nOf(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              synced
-                  ? cL10n.queueSavedPlaylist(name)
-                  : cL10n.queueSavedPlaylistOffline(name),
-            ),
+          buildLiquidGlassSnackBar(
+            context,
+            liquidGlass: readLiquidGlassUi(ref),
+            message: synced
+                ? cL10n.queueSavedPlaylist(name)
+                : cL10n.queueSavedPlaylistOffline(name),
           ),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(l10nOf(context).queueCouldNotSavePlaylist('$e')),
+          buildLiquidGlassSnackBar(
+            context,
+            liquidGlass: readLiquidGlassUi(ref),
+            message: l10nOf(context).queueCouldNotSavePlaylist('$e'),
           ),
         );
       }
@@ -125,7 +128,11 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
     if (result == null) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10nOf(context).queueNoRadioTracks)),
+          buildLiquidGlassSnackBar(
+            context,
+            liquidGlass: readLiquidGlassUi(ref),
+            message: l10nOf(context).queueNoRadioTracks,
+          ),
         );
       }
       return;
@@ -136,7 +143,11 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text(l10nOf(context).queueRecreatedRadio)),
+          buildLiquidGlassSnackBar(
+            context,
+            liquidGlass: readLiquidGlassUi(ref),
+            message: l10nOf(context).queueRecreatedRadio,
+          ),
         );
     }
   }
@@ -167,6 +178,7 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
         ref.read(jellyfinClientProvider).isAuthenticated;
 
     final scheme = Theme.of(context).colorScheme;
+    final liquidGlass = watchLiquidGlassUi(ref);
     final pillStyle = FilledButton.styleFrom(
       shape: const StadiumBorder(),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -183,6 +195,42 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
       foregroundColor: WidgetStatePropertyAll(scheme.primary),
     );
 
+    Widget buildActionPill({
+      required VoidCallback onPressed,
+      required Widget label,
+      IconData? icon,
+      bool active = false,
+    }) {
+      if (liquidGlass) {
+        return LiquidGlassButton(
+          enabled: true,
+          style: active
+              ? LiquidGlassButtonStyle.primary
+              : LiquidGlassButtonStyle.tonal,
+          enableBlur: false,
+          accentColor: active ? accent : null,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          icon: icon != null ? Icon(icon, size: 16) : null,
+          label: label,
+          onPressed: onPressed,
+        );
+      }
+      final style = active ? activePillStyle : pillStyle;
+      if (icon != null) {
+        return FilledButton.tonalIcon(
+          onPressed: onPressed,
+          icon: Icon(icon, size: 16),
+          label: label,
+          style: style,
+        );
+      }
+      return FilledButton.tonal(
+        onPressed: onPressed,
+        style: style,
+        child: label,
+      );
+    }
+
     return Column(
       children: [
         SingleChildScrollView(
@@ -191,25 +239,22 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (canRadio) ...[
-                FilledButton.tonalIcon(
+                buildActionPill(
                   onPressed: () {
                     unawaited(_recreateRadioFromCurrent(context));
                   },
-                  icon: const Icon(Icons.radio_rounded, size: 16),
+                  icon: Icons.radio_rounded,
                   label: Text(l10n.queueRecreateButton),
-                  style: pillStyle,
                 ),
                 const SizedBox(width: 8),
               ],
-              FilledButton.tonalIcon(
+              buildActionPill(
                 onPressed: () =>
                     showSleepTimerSheet(context, handler, playback),
-                icon: Icon(
-                  playback.hasSleepTimer
-                      ? Icons.bedtime_rounded
-                      : Icons.bedtime_outlined,
-                  size: 16,
-                ),
+                icon: playback.hasSleepTimer
+                    ? Icons.bedtime_rounded
+                    : Icons.bedtime_outlined,
+                active: playback.hasSleepTimer,
                 label: Text(
                   playback.hasSleepTimer
                       ? (playback.sleepAtEndOfTrack
@@ -223,28 +268,25 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                               ))
                       : l10n.playerSleepShort,
                 ),
-                style: playback.hasSleepTimer ? activePillStyle : pillStyle,
               ),
               if (playback.sleepTimerEndsAt != null) ...[
                 const SizedBox(width: 6),
-                FilledButton.tonal(
+                buildActionPill(
                   onPressed: () {
                     unawaited(HapticFeedback.mediumImpact());
                     handler.extendSleepTimer();
                   },
-                  style: pillStyle,
-                  child: Text(l10n.playerSleepExtend),
+                  label: Text(l10n.playerSleepExtend),
                 ),
               ],
               if (playback.queue.length > 1) ...[
                 const SizedBox(width: 8),
-                FilledButton.tonalIcon(
+                buildActionPill(
                   onPressed: () {
                     unawaited(handler.clearQueueKeepCurrent());
                   },
-                  icon: const Icon(Icons.clear_all_rounded, size: 16),
+                  icon: Icons.clear_all_rounded,
                   label: Text(l10n.commonClear),
-                  style: pillStyle,
                 ),
               ],
               if (ref
@@ -254,17 +296,19 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                       .mixBias ==
                   true) ...[
                 const SizedBox(width: 8),
-                _RadioBiasPill(pillStyle: pillStyle),
+                _RadioBiasPill(
+                  pillStyle: pillStyle,
+                  liquidGlass: liquidGlass,
+                ),
               ],
               if (ref.read(jellyfinClientProvider).isAuthenticated) ...[
                 const SizedBox(width: 8),
-                FilledButton.tonalIcon(
+                buildActionPill(
                   onPressed: () {
                     unawaited(_saveQueueAsPlaylist(context));
                   },
-                  icon: const Icon(Icons.playlist_add_rounded, size: 16),
+                  icon: Icons.playlist_add_rounded,
                   label: Text(l10n.commonSave),
-                  style: pillStyle,
                 ),
               ],
             ],
@@ -291,7 +335,11 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                     final moved = await handler.reorderQueue(from, to);
                     if (!moved && context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(l10n.queueCouldNotReorder)),
+                        buildLiquidGlassSnackBar(
+                          context,
+                          liquidGlass: readLiquidGlassUi(ref),
+                          message: l10n.queueCouldNotReorder,
+                        ),
                       );
                     }
                   },
@@ -329,12 +377,12 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                             ScaffoldMessenger.of(context)
                               ..hideCurrentSnackBar()
                               ..showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    moved
-                                        ? l10n.playingTrackNext(item.title)
-                                        : l10n.queueCouldNotReorder,
-                                  ),
+                                buildLiquidGlassSnackBar(
+                                  context,
+                                  liquidGlass: readLiquidGlassUi(ref),
+                                  message: moved
+                                      ? l10n.playingTrackNext(item.title)
+                                      : l10n.queueCouldNotReorder,
                                   duration: const Duration(seconds: 2),
                                 ),
                               );
@@ -414,7 +462,9 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
                   right: 0,
                   bottom: 8,
                   child: Center(
-                    child: FilledButton.tonalIcon(
+                    child: LiquidGlassButton(
+                      enabled: liquidGlass,
+                      style: LiquidGlassButtonStyle.tonal,
                       onPressed: () {
                         setState(() {
                           _autoScroll = true;
@@ -436,9 +486,10 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
 }
 
 class _RadioBiasPill extends ConsumerStatefulWidget {
-  const _RadioBiasPill({required this.pillStyle});
+  const _RadioBiasPill({required this.pillStyle, required this.liquidGlass});
 
   final ButtonStyle pillStyle;
+  final bool liquidGlass;
 
   @override
   ConsumerState<_RadioBiasPill> createState() => _RadioBiasPillState();
@@ -457,13 +508,27 @@ class _RadioBiasPillState extends ConsumerState<_RadioBiasPill> {
       'explore' => l10n.radioBiasExplore,
       _ => l10n.radioBiasBalanced,
     };
+    void cycleBias() {
+      final nextIdx = (_order.indexOf(current) + 1) % _order.length;
+      setState(() {
+        client.sessionMixBias = _order[nextIdx];
+      });
+    }
+
+    if (widget.liquidGlass) {
+      return LiquidGlassButton(
+        enabled: true,
+        style: LiquidGlassButtonStyle.tonal,
+        enableBlur: false,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        onPressed: cycleBias,
+        icon: const Icon(Icons.tune_rounded, size: 16),
+        label: Text(label),
+      );
+    }
+
     return FilledButton.tonalIcon(
-      onPressed: () {
-        final nextIdx = (_order.indexOf(current) + 1) % _order.length;
-        setState(() {
-          client.sessionMixBias = _order[nextIdx];
-        });
-      },
+      onPressed: cycleBias,
       icon: const Icon(Icons.tune_rounded, size: 16),
       label: Text(label),
       style: widget.pillStyle,

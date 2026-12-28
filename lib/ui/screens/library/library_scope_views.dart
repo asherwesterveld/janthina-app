@@ -3,6 +3,7 @@ part of '../library_screen.dart';
 extension _LibraryScopeViewsHelper on _LibraryScreenState {
   Future<void> _promptGoOnline(_LibraryScope targetScope) async {
     final l10n = l10nOf(context);
+    final liquidGlass = readLiquidGlassUi(ref);
     final desc = targetScope == _LibraryScope.requests
         ? l10n.libraryOfflineDescRequests
         : l10n.libraryOfflineDescFullLibrary;
@@ -10,7 +11,8 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
       context: context,
       builder: (dCtx) {
         final dL10n = l10nOf(dCtx);
-        return AlertDialog(
+        return LiquidGlassDialog(
+          enabled: liquidGlass,
           title: Text(dL10n.libraryOfflineDialogTitle),
           content: Text(dL10n.libraryOfflineDialogBody(desc)),
           actions: [
@@ -18,9 +20,10 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
               onPressed: () => Navigator.pop(dCtx, false),
               child: Text(dL10n.commonCancel),
             ),
-            FilledButton(
+            LiquidGlassButton(
+              enabled: liquidGlass,
               onPressed: () => Navigator.pop(dCtx, true),
-              child: Text(dL10n.libraryGoOnline),
+              label: Text(dL10n.libraryGoOnline),
             ),
           ],
         );
@@ -38,13 +41,13 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
   void _showSortSheet() {
     final available = _sortsForCurrentView();
     final active = _sort;
-    final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
+    final liquidGlass = readLiquidGlassUi(ref);
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         useRootNavigator: true,
         constraints: modalSheetConstraints(context),
-        backgroundColor: liquidGlass ? Colors.transparent : null,
+        backgroundColor: liquidGlass ? AppTheme.transparent : null,
         elevation: liquidGlass ? 0 : null,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -59,6 +62,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
               top: false,
               left: false,
               right: false,
+              bottom: !liquidGlass,
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Column(
@@ -101,13 +105,13 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
       unawaited(_showAddRssDialog());
       return;
     }
-    final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
+    final liquidGlass = readLiquidGlassUi(ref);
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         useRootNavigator: true,
         constraints: modalSheetConstraints(context),
-        backgroundColor: liquidGlass ? Colors.transparent : null,
+        backgroundColor: liquidGlass ? AppTheme.transparent : null,
         elevation: liquidGlass ? 0 : null,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -122,6 +126,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
               top: false,
               left: false,
               right: false,
+              bottom: !liquidGlass,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Column(
@@ -481,6 +486,8 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
         }
 
         final scheme = Theme.of(context).colorScheme;
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final liquidGlass = watchLiquidGlassUi(ref);
         return ListView.builder(
           controller: _scrollController,
           padding: EdgeInsets.only(bottom: bottomPadding),
@@ -518,27 +525,52 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    badgeText,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onPrimaryContainer,
-                      fontFeatures: isWhole
-                          ? null
-                          : const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
+                trailing: liquidGlass
+                    ? LiquidGlassSurface(
+                        radius: 999,
+                        variant: LiquidGlassVariant.clear,
+                        enableBlur: false,
+                        enableShadow: false,
+                        tintColor: scheme.primary,
+                        tintOpacity: 0.22,
+                        borderColor: scheme.primary.withValues(alpha: 0.45),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          badgeText,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : scheme.primary,
+                            fontFeatures: isWhole
+                                ? null
+                                : const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      )
+                    : Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          badgeText,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onPrimaryContainer,
+                            fontFeatures: isWhole
+                                ? null
+                                : const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
                 onTap: tr == null
                     ? null
                     : () async {
@@ -571,6 +603,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
     required bool isGrid,
     required double bottomPadding,
   }) {
+    final liquidGlass = watchLiquidGlassUi(ref);
     final allRequests = ref.watch(mediaRequestsProvider);
     final filtered = _applySort(
       allRequests.where((r) {
@@ -613,7 +646,9 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
             spacing: spacing,
             textAllowance: 68.0 * textScale,
           );
-          return GridView.builder(
+          return LiquidGlassBlurScope(
+            enabled: false,
+            child: GridView.builder(
             controller: _scrollController,
             padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomPadding),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -639,15 +674,13 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            Container(
-                              decoration: BoxDecoration(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerHigh,
-                                borderRadius: BorderRadius.circular(
-                                  AppSpacing.radiusSm,
-                                ),
-                              ),
+                            LiquidGlassCard(
+                              enabled: liquidGlass,
+                              enableBlur: false,
+                              radius: AppSpacing.radiusSm,
+                              fallbackColor: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHigh,
                               child: Center(
                                 child: Icon(
                                   r.kind == 'audiobook'
@@ -663,19 +696,15 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
                             Positioned(
                               top: 0,
                               right: 0,
-                              child: IconButton(
+                              child: LiquidGlassIconButton(
+                                enabled: liquidGlass,
+                                visualSize: 32,
+                                iconSize: 18,
                                 tooltip: l10n.commonDelete,
-                                constraints: const BoxConstraints(
-                                  minWidth: 48,
-                                  minHeight: 48,
-                                ),
-                                icon: Icon(
-                                  Icons.close_rounded,
-                                  size: 18,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
+                                icon: Icons.close_rounded,
+                                iconColor: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                                 onPressed: () =>
                                     unawaited(_confirmCancelRequest(r)),
                               ),
@@ -700,6 +729,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
                 ),
               );
             },
+          ),
           );
         },
       );
@@ -739,20 +769,23 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
   }
 
   Future<void> _confirmCancelRequest(MediaRequestItem request) async {
+    final liquidGlass = readLiquidGlassUi(ref);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dCtx) {
         final dL10n = l10nOf(dCtx);
-        return AlertDialog(
+        return LiquidGlassDialog(
+          enabled: liquidGlass,
           content: Text(dL10n.libraryCancelRequestPrompt(request.title)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dCtx, false),
               child: Text(dL10n.commonCancel),
             ),
-            FilledButton(
+            LiquidGlassButton(
+              enabled: liquidGlass,
               onPressed: () => Navigator.pop(dCtx, true),
-              child: Text(dL10n.commonDelete),
+              label: Text(dL10n.commonDelete),
             ),
           ],
         );
@@ -767,6 +800,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
 
   Widget _buildStatusPill(String status) {
     final l10n = l10nOf(context);
+    final liquidGlass = readLiquidGlassUi(ref);
     final lower = status.toLowerCase();
     final (Color bg, Color fg, String label) = switch (lower) {
       'fulfilled' || 'available' => (
@@ -785,6 +819,24 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
         l10n.requestsPending,
       ),
     };
+    if (liquidGlass) {
+      return LiquidGlassSurface(
+        radius: 999,
+        variant: LiquidGlassVariant.clear,
+        enableBlur: false,
+        enableShadow: false,
+        tintColor: fg,
+        tintOpacity: 0.22,
+        borderColor: fg.withValues(alpha: 0.45),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg),
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -802,6 +854,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
 
   Widget _buildDislikesScope(double bottomPadding) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final dislikedIds = ref.watch(dislikedTracksProvider).toList();
     if (dislikedIds.isEmpty) {
       return Center(
@@ -842,12 +895,11 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            trailing: FilledButton.tonalIcon(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                tapTargetSize: MaterialTapTargetSize.padded,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-              ),
+            trailing: LiquidGlassButton(
+              enabled: liquidGlass,
+              style: LiquidGlassButtonStyle.tonal,
+              enableBlur: false,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               onPressed: () {
                 unawaited(ref.read(dislikedTracksProvider.notifier).toggle(id));
               },
@@ -864,15 +916,16 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
   }
 }
 
-class _NewLibraryRequestDialog extends StatefulWidget {
+class _NewLibraryRequestDialog extends ConsumerStatefulWidget {
   const _NewLibraryRequestDialog();
 
   @override
-  State<_NewLibraryRequestDialog> createState() =>
+  ConsumerState<_NewLibraryRequestDialog> createState() =>
       _NewLibraryRequestDialogState();
 }
 
-class _NewLibraryRequestDialogState extends State<_NewLibraryRequestDialog> {
+class _NewLibraryRequestDialogState
+    extends ConsumerState<_NewLibraryRequestDialog> {
   final _titleCtrl = TextEditingController();
   final _artistCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
@@ -889,29 +942,33 @@ class _NewLibraryRequestDialogState extends State<_NewLibraryRequestDialog> {
   @override
   Widget build(BuildContext context) {
     final dL10n = l10nOf(context);
-    return AlertDialog(
+    final liquidGlass = watchLiquidGlassUi(ref);
+    return LiquidGlassDialog(
+      enabled: liquidGlass,
       title: Text(dL10n.requestsNew),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SegmentedButton<String>(
+            LiquidGlassSegmentedControl<String>(
+              enabled: liquidGlass,
+              enableBlur: false,
               segments: [
-                ButtonSegment(
+                LiquidGlassSegment(
                   value: 'music',
-                  label: Text(dL10n.libraryRequestSong),
+                  label: dL10n.libraryRequestSong,
                 ),
-                ButtonSegment(
+                LiquidGlassSegment(
                   value: 'album',
-                  label: Text(dL10n.libraryRequestAlbum),
+                  label: dL10n.libraryRequestAlbum,
                 ),
-                ButtonSegment(
+                LiquidGlassSegment(
                   value: 'audiobook',
-                  label: Text(dL10n.libraryRequestBook),
+                  label: dL10n.libraryRequestBook,
                 ),
               ],
-              selected: {_kind},
-              onSelectionChanged: (s) => setState(() => _kind = s.first),
+              selected: _kind,
+              onChanged: (next) => setState(() => _kind = next),
             ),
             const SizedBox(height: AppSpacing.md),
             TextField(
@@ -943,7 +1000,8 @@ class _NewLibraryRequestDialogState extends State<_NewLibraryRequestDialog> {
           onPressed: () => Navigator.pop(context),
           child: Text(dL10n.commonCancel),
         ),
-        FilledButton(
+        LiquidGlassButton(
+          enabled: liquidGlass,
           onPressed: () {
             final notes = _notesCtrl.text.trim();
             Navigator.pop(context, (
@@ -953,7 +1011,7 @@ class _NewLibraryRequestDialogState extends State<_NewLibraryRequestDialog> {
               notes: notes.isEmpty ? null : notes,
             ));
           },
-          child: Text(dL10n.commonSubmit),
+          label: Text(dL10n.commonSubmit),
         ),
       ],
     );

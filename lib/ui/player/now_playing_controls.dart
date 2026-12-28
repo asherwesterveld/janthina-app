@@ -16,9 +16,7 @@ extension _NowPlayingControls on _NowPlayingSheetState {
       castStateProvider.select((s) => s.isConnected),
     );
     final query = '${track.title.replaceAll(' (Preview)', '')} ${track.artist}';
-    final liquidGlass = ref.watch(
-      settingsProvider.select((s) => s.liquidGlassUi),
-    );
+    final liquidGlass = watchLiquidGlassUi(ref);
     const btnConstraints = BoxConstraints(minWidth: 48, minHeight: 48);
     final btnPadding = compact ? EdgeInsets.zero : null;
     return Row(
@@ -56,25 +54,25 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                 compact: true,
               ),
               const SizedBox(width: AppSpacing.sm),
-              FilledButton.tonalIcon(
+              LiquidGlassButton(
+                enabled: liquidGlass,
+                style: LiquidGlassButtonStyle.tonal,
                 onPressed: () {
                   showOpenInAnotherAppSheet(context, query, kind: track.kind);
                 },
                 icon: const Icon(Icons.open_in_new_rounded, size: 17),
                 label: Text(
                   l10n.commonOpen,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  tapTargetSize: MaterialTapTargetSize.padded,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
                 ),
               ),
             ] else ...[
@@ -84,6 +82,7 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                 idleColor: fg,
                 constraints: btnConstraints,
                 padding: btnPadding,
+                useLiquidGlass: liquidGlass,
               ),
               SizedBox(width: compact ? 2 : AppSpacing.xs),
               liquidGlass
@@ -160,11 +159,46 @@ extension _NowPlayingControls on _NowPlayingSheetState {
     bool compact = false,
   }) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final disliked = ref.watch(dislikedTracksProvider).contains(track.id);
     final titleSize = compact ? 17.0 : 20.0;
     final subSize = compact ? 13.0 : 14.0;
     final iconSize = compact ? 21.0 : 24.0;
     const btnMin = 48.0;
+
+    final toastBody = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _playerToastText ?? '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: fg,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          if (_playerToastActionLabel != null && _playerToastAction != null)
+            TextButton(
+              onPressed: _playerToastAction,
+              style: TextButton.styleFrom(
+                foregroundColor: accent,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(48, 48),
+                tapTargetSize: MaterialTapTargetSize.padded,
+              ),
+              child: Text(
+                _playerToastActionLabel!,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+        ],
+      ),
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -177,53 +211,23 @@ extension _NowPlayingControls on _NowPlayingSheetState {
               : Padding(
                   key: ValueKey(_playerToastText),
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: Material(
-                    color: Theme.of(context).colorScheme.surfaceContainerHigh
-                        .withValues(alpha: 0.94),
-                    borderRadius: BorderRadius.circular(12),
-                    elevation: 2,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _playerToastText!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: fg,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
+                  child: liquidGlass
+                      ? LiquidGlassSurface(
+                          radius: 16,
+                          child: LiquidGlassBlurScope(
+                            enabled: false,
+                            child: toastBody,
                           ),
-                          if (_playerToastActionLabel != null &&
-                              _playerToastAction != null)
-                            TextButton(
-                              onPressed: _playerToastAction,
-                              style: TextButton.styleFrom(
-                                foregroundColor: accent,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                ),
-                                minimumSize: const Size(48, 48),
-                                tapTargetSize: MaterialTapTargetSize.padded,
-                              ),
-                              child: Text(
-                                _playerToastActionLabel!,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
+                        )
+                      : Material(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHigh
+                              .withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(12),
+                          elevation: 2,
+                          child: toastBody,
+                        ),
                 ),
         ),
         if (track.kind == MediaKind.music) ...[
@@ -414,58 +418,119 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: Material(
-                            color: AppTheme.statusAdSkip.withValues(
-                              alpha: 0.18,
-                            ),
-                            borderRadius: BorderRadius.circular(999),
-                            child: Semantics(
-                              button: true,
-                              label: l10n.playerSkipAd,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(999),
-                                onTap: () {
-                                  unawaited(handler.skipActiveManualAd());
-                                },
-                                child: Container(
-                                  constraints: const BoxConstraints(
-                                    minHeight: 48,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: AppTheme.statusAdSkip.withValues(
-                                        alpha: 0.7,
+                          child: liquidGlass
+                              ? Semantics(
+                                  button: true,
+                                  label: l10n.playerSkipAd,
+                                  child: LiquidGlassInteractive(
+                                    scaleOnPress: 0.94,
+                                    onTap: () {
+                                      unawaited(
+                                        HapticFeedback.selectionClick(),
+                                      );
+                                      unawaited(handler.skipActiveManualAd());
+                                    },
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 48,
+                                      ),
+                                      child: Center(
+                                        widthFactor: 1.0,
+                                        heightFactor: 1.0,
+                                        child: LiquidGlassSurface(
+                                          variant: LiquidGlassVariant.clear,
+                                          radius: 999,
+                                          tintColor: AppTheme.statusAdSkip,
+                                          tintOpacity: 0.22,
+                                          borderColor: AppTheme.statusAdSkip
+                                              .withValues(alpha: 0.7),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 8,
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                Icons.fast_forward_rounded,
+                                                size: 15,
+                                                color: AppTheme.statusAdSkip,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Flexible(
+                                                child: Text(
+                                                  l10n.playerSkipAd,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                    color:
+                                                        AppTheme.statusAdSkip,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(
-                                        Icons.fast_forward_rounded,
-                                        size: 15,
-                                        color: AppTheme.statusAdSkip,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        l10n.playerSkipAd,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppTheme.statusAdSkip,
+                                )
+                              : Material(
+                                  color: AppTheme.statusAdSkip.withValues(
+                                    alpha: 0.18,
+                                  ),
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: Semantics(
+                                    button: true,
+                                    label: l10n.playerSkipAd,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(999),
+                                      onTap: () {
+                                        unawaited(handler.skipActiveManualAd());
+                                      },
+                                      child: Container(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 48,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                          border: Border.all(
+                                            color: AppTheme.statusAdSkip
+                                                .withValues(alpha: 0.7),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.fast_forward_rounded,
+                                              size: 15,
+                                              color: AppTheme.statusAdSkip,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              l10n.playerSkipAd,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppTheme.statusAdSkip,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                    ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                          ),
                         ),
                       ),
               );
@@ -547,28 +612,55 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                     final inInbox =
                         epState?.inboxState == 1 ||
                         ((epState?.inboxState ?? 0) != -1 && inInboxList);
-                    return IconButton(
-                      iconSize: compact ? 22 : 26,
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      style: inInbox
-                          ? IconButton.styleFrom(
-                              backgroundColor: accent.withValues(alpha: 0.18),
-                            )
-                          : null,
-                      icon: Icon(
-                        inInbox ? Icons.inbox_rounded : Icons.inbox_outlined,
-                        color: inInbox ? accent : fgMuted,
-                      ),
-                      tooltip: inInbox
-                          ? l10n.playerRemoveFromInbox
-                          : l10n.playerAddToInbox,
-                      onPressed: () async {
-                        await setPodcastEpisodeInInbox(ref, track.id, !inInbox);
-                      },
-                    );
+                    return liquidGlass
+                        ? LiquidGlassIconButton(
+                            icon: inInbox
+                                ? Icons.inbox_rounded
+                                : Icons.inbox_outlined,
+                            active: inInbox,
+                            iconSize: compact ? 20 : 22,
+                            iconColor: inInbox ? accent : fgMuted,
+                            tooltip: inInbox
+                                ? l10n.playerRemoveFromInbox
+                                : l10n.playerAddToInbox,
+                            onPressed: () async {
+                              await setPodcastEpisodeInInbox(
+                                ref,
+                                track.id,
+                                !inInbox,
+                              );
+                            },
+                          )
+                        : IconButton(
+                            iconSize: compact ? 22 : 26,
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            style: inInbox
+                                ? IconButton.styleFrom(
+                                    backgroundColor: accent.withValues(
+                                      alpha: 0.18,
+                                    ),
+                                  )
+                                : null,
+                            icon: Icon(
+                              inInbox
+                                  ? Icons.inbox_rounded
+                                  : Icons.inbox_outlined,
+                              color: inInbox ? accent : fgMuted,
+                            ),
+                            tooltip: inInbox
+                                ? l10n.playerRemoveFromInbox
+                                : l10n.playerAddToInbox,
+                            onPressed: () async {
+                              await setPodcastEpisodeInInbox(
+                                ref,
+                                track.id,
+                                !inInbox,
+                              );
+                            },
+                          );
                   },
                 ),
             ],
@@ -588,6 +680,7 @@ extension _NowPlayingControls on _NowPlayingSheetState {
     bool compact = false,
   }) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final skipSize = compact ? 28.0 : 36.0;
     const btnConstraints = BoxConstraints(minWidth: 48, minHeight: 48);
     return LayoutBuilder(
@@ -621,6 +714,8 @@ extension _NowPlayingControls on _NowPlayingSheetState {
               isBuffering: playback.isBuffering,
               onTap: playback.isPlaying ? handler.pause : handler.play,
               size: compact ? 50 : 68,
+              liquidGlass: liquidGlass,
+              accent: accent,
             ),
             IconButton(
               constraints: btnConstraints,
@@ -666,30 +761,71 @@ extension _NowPlayingControls on _NowPlayingSheetState {
     bool compact = false,
   }) {
     final l10n = l10nOf(context);
+    final liquidGlass = watchLiquidGlassUi(ref);
     final skipSize = compact ? 28.0 : 34.0;
     const btnConstraints = BoxConstraints(minWidth: 48, minHeight: 48);
+    final speedLabel =
+        '${playback.speed.toStringAsFixed(playback.speed % 1 == 0 ? 1 : 2)}x';
     return LayoutBuilder(
       builder: (context, constraints) {
         final row = Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            TextButton(
-              onPressed: () =>
-                  _showSpeedSheet(context, handler, playback.speed),
-              style: TextButton.styleFrom(
-                foregroundColor: accent,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: const Size(48, 48),
-                tapTargetSize: MaterialTapTargetSize.padded,
-              ),
-              child: Text(
-                '${playback.speed.toStringAsFixed(playback.speed % 1 == 0 ? 1 : 2)}x',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
+            if (liquidGlass)
+              Semantics(
+                button: true,
+                label: l10n.playerPlaybackSpeed,
+                child: LiquidGlassInteractive(
+                  scaleOnPress: 0.94,
+                  onTap: () {
+                    unawaited(HapticFeedback.selectionClick());
+                    _showSpeedSheet(context, handler, playback.speed);
+                  },
+                  child: ConstrainedBox(
+                    constraints: btnConstraints,
+                    child: Center(
+                      widthFactor: 1.0,
+                      heightFactor: 1.0,
+                      child: LiquidGlassSurface(
+                        variant: LiquidGlassVariant.clear,
+                        radius: 999,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        child: Text(
+                          speedLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: accent,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              TextButton(
+                onPressed: () =>
+                    _showSpeedSheet(context, handler, playback.speed),
+                style: TextButton.styleFrom(
+                  foregroundColor: accent,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(48, 48),
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                ),
+                child: Text(
+                  speedLabel,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
                 ),
               ),
-            ),
             IconButton(
               constraints: btnConstraints,
               icon: Icon(Icons.replay_10_rounded, size: skipSize, color: fg),
@@ -701,6 +837,8 @@ extension _NowPlayingControls on _NowPlayingSheetState {
               isBuffering: playback.isBuffering,
               onTap: playback.isPlaying ? handler.pause : handler.play,
               size: compact ? 50 : 68,
+              liquidGlass: liquidGlass,
+              accent: accent,
             ),
             IconButton(
               constraints: btnConstraints,
@@ -747,13 +885,13 @@ extension _NowPlayingControls on _NowPlayingSheetState {
       return s;
     }
 
-    final liquidGlass = ref.read(settingsProvider).liquidGlassUi;
+    final liquidGlass = readLiquidGlassUi(ref);
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         useRootNavigator: true,
         constraints: modalSheetConstraints(context),
-        backgroundColor: liquidGlass ? Colors.transparent : AppTheme.scrimDark,
+        backgroundColor: liquidGlass ? AppTheme.transparent : AppTheme.scrimDark,
         elevation: liquidGlass ? 0 : null,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -766,166 +904,280 @@ extension _NowPlayingControls on _NowPlayingSheetState {
             enabled: liquidGlass,
             child: StatefulBuilder(
               builder: (ctx, setModalState) {
-              final accent = Theme.of(ctx).colorScheme.primary;
-              final fraction = ((speed - 0.5) / 2.5).clamp(0.0, 1.0);
-              return MediaQuery.removePadding(
-                context: ctx,
-                removeLeft: true,
-                removeRight: true,
-                child: SafeArea(
-                  top: false,
-                  left: false,
-                  right: false,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: AppTheme.mediaOverlayHandle,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          l10nOf(ctx).playerPlaybackSpeed,
-                          style: const TextStyle(
-                            color: AppTheme.mediaOverlayFg,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                        LayoutBuilder(
-                          builder: (_, constraints) {
-                            const labelWidth = 88.0;
-                            const sidePad = 14.0;
-                            final trackWidth =
-                                (constraints.maxWidth - sidePad * 2).clamp(
-                                  1.0,
-                                  9999.0,
-                                );
-                            final targetCenter =
-                                sidePad + trackWidth * fraction;
-                            final left = (targetCenter - labelWidth / 2).clamp(
-                              0.0,
-                              (constraints.maxWidth - labelWidth).clamp(
-                                0.0,
-                                9999.0,
+                final scheme = Theme.of(ctx).colorScheme;
+                final accent = scheme.primary;
+                final sheetFg = liquidGlass
+                    ? scheme.onSurface
+                    : AppTheme.mediaOverlayFg;
+                final sheetTrack = liquidGlass
+                    ? scheme.onSurfaceVariant.withValues(alpha: 0.25)
+                    : AppTheme.mediaOverlayTrack;
+                final fraction = ((speed - 0.5) / 2.5).clamp(0.0, 1.0);
+                return MediaQuery.removePadding(
+                  context: ctx,
+                  removeLeft: true,
+                  removeRight: true,
+                  child: SafeArea(
+                    top: false,
+                    left: false,
+                    right: false,
+                    bottom: !liquidGlass,
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        liquidGlass ? 12 : 10,
+                        20,
+                        24,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!liquidGlass) ...[
+                            Container(
+                              width: 36,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: AppTheme.mediaOverlayHandle,
+                                borderRadius: BorderRadius.circular(2),
                               ),
-                            );
-                            return SizedBox(
-                              height: 36.0 * textScale,
-                              width: double.infinity,
-                              child: Stack(
-                                children: [
-                                  Positioned(
-                                    left: left,
-                                    width: labelWidth,
-                                    child: Text(
-                                      formatSpeed(speed),
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        color: AppTheme.mediaOverlayFg,
-                                        fontSize: 28,
-                                        fontWeight: FontWeight.w800,
-                                        height: 1.0,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 4),
-                        SliderTheme(
-                          data: SliderTheme.of(ctx).copyWith(
-                            activeTrackColor: accent,
-                            inactiveTrackColor: AppTheme.mediaOverlayTrack,
-                            thumbColor: AppTheme.mediaOverlayFg,
-                            overlayColor: accent.withValues(alpha: 0.2),
-                            trackHeight: 4,
-                            thumbShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 8,
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                          Text(
+                            l10nOf(ctx).playerPlaybackSpeed,
+                            style: TextStyle(
+                              color: sheetFg,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          child: Slider(
-                            value: ((speed.clamp(0.5, 3.0) * 4).round() / 4.0)
-                                .clamp(0.5, 3.0),
-                            min: 0.5,
-                            max: 3.0,
-                            divisions: 10,
-                            onChanged: (v) {
-                              final rounded = (v * 4).round() / 4.0;
-                              setModalState(() => speed = rounded);
-                              unawaited(handler.setPlaybackSpeed(rounded));
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            for (var i = 0; i < presets.length; i++) ...[
-                              if (i > 0) const SizedBox(width: 10),
-                              Expanded(
-                                child: Semantics(
-                                  button: true,
-                                  label: l10nOf(ctx).playerSpeedPresetSemantics(
-                                    formatSpeed(presets[i]),
-                                  ),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(12),
-                                    onTap: () {
-                                      setModalState(() => speed = presets[i]);
-                                      unawaited(
-                                        handler.setPlaybackSpeed(presets[i]),
-                                      );
-                                    },
-                                    child: Container(
-                                      constraints: const BoxConstraints(
-                                        minHeight: 48,
-                                      ),
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: (speed - presets[i]).abs() < 0.01
-                                            ? accent.withValues(alpha: 0.22)
-                                            : AppTheme.scrimDarkElevated,
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color:
-                                              (speed - presets[i]).abs() < 0.01
-                                              ? accent
-                                              : AppTheme.mediaOverlaySurface,
-                                        ),
-                                      ),
+                          const SizedBox(height: 22),
+                          LayoutBuilder(
+                            builder: (_, constraints) {
+                              const labelWidth = 88.0;
+                              const sidePad = 14.0;
+                              final trackWidth =
+                                  (constraints.maxWidth - sidePad * 2).clamp(
+                                    1.0,
+                                    9999.0,
+                                  );
+                              final targetCenter =
+                                  sidePad + trackWidth * fraction;
+                              final left = (targetCenter - labelWidth / 2)
+                                  .clamp(
+                                    0.0,
+                                    (constraints.maxWidth - labelWidth).clamp(
+                                      0.0,
+                                      9999.0,
+                                    ),
+                                  );
+                              return SizedBox(
+                                height: 36.0 * textScale,
+                                width: double.infinity,
+                                child: Stack(
+                                  children: [
+                                    Positioned(
+                                      left: left,
+                                      width: labelWidth,
                                       child: Text(
-                                        formatSpeed(presets[i]),
+                                        formatSpeed(speed),
+                                        textAlign: TextAlign.center,
                                         style: TextStyle(
-                                          color:
-                                              (speed - presets[i]).abs() < 0.01
-                                              ? accent
-                                              : AppTheme.mediaOverlayFg,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 14,
+                                          color: sheetFg,
+                                          fontSize: 28,
+                                          fontWeight: FontWeight.w800,
+                                          height: 1.0,
                                         ),
                                       ),
                                     ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 4),
+                          SliderTheme(
+                            data: SliderTheme.of(ctx).copyWith(
+                              activeTrackColor: accent,
+                              inactiveTrackColor: sheetTrack,
+                              thumbColor: liquidGlass
+                                  ? accent
+                                  : AppTheme.mediaOverlayFg,
+                              overlayColor: accent.withValues(alpha: 0.2),
+                              trackHeight: 4,
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 8,
+                              ),
+                            ),
+                            child: Slider(
+                              value: ((speed.clamp(0.5, 3.0) * 4).round() / 4.0)
+                                  .clamp(0.5, 3.0),
+                              min: 0.5,
+                              max: 3.0,
+                              divisions: 10,
+                              onChanged: (v) {
+                                final rounded = (v * 4).round() / 4.0;
+                                setModalState(() => speed = rounded);
+                                unawaited(handler.setPlaybackSpeed(rounded));
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              for (var i = 0; i < presets.length; i++) ...[
+                                if (i > 0) const SizedBox(width: 10),
+                                Expanded(
+                                  child: Builder(
+                                    builder: (_) {
+                                      final isSelected =
+                                          (speed - presets[i]).abs() < 0.01;
+                                      return Semantics(
+                                        button: true,
+                                        selected: isSelected,
+                                        label: l10nOf(ctx)
+                                            .playerSpeedPresetSemantics(
+                                              formatSpeed(presets[i]),
+                                            ),
+                                        child: liquidGlass
+                                            ? LiquidGlassInteractive(
+                                                scaleOnPress: 0.94,
+                                                onTap: () {
+                                                  unawaited(
+                                                    HapticFeedback
+                                                        .selectionClick(),
+                                                  );
+                                                  setModalState(
+                                                    () => speed = presets[i],
+                                                  );
+                                                  unawaited(
+                                                    handler.setPlaybackSpeed(
+                                                      presets[i],
+                                                    ),
+                                                  );
+                                                },
+                                                child: LiquidGlassSurface(
+                                                  enableBlur: false,
+                                                  variant: isSelected
+                                                      ? LiquidGlassVariant
+                                                            .regular
+                                                      : LiquidGlassVariant
+                                                            .clear,
+                                                  radius: 12,
+                                                  tintColor: isSelected
+                                                      ? accent
+                                                      : null,
+                                                  tintOpacity: isSelected
+                                                      ? 0.30
+                                                      : null,
+                                                  borderColor: isSelected
+                                                      ? accent.withValues(
+                                                          alpha: 0.65,
+                                                        )
+                                                      : null,
+                                                  enableShadow: false,
+                                                  child: ConstrainedBox(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                          minHeight: 48,
+                                                        ),
+                                                    child: Center(
+                                                      child: Padding(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 4,
+                                                            ),
+                                                        child: FittedBox(
+                                                          fit: BoxFit.scaleDown,
+                                                          child: Text(
+                                                            formatSpeed(
+                                                              presets[i],
+                                                            ),
+                                                            style: TextStyle(
+                                                              color: isSelected
+                                                                  ? liquidGlassPrimaryForeground(
+                                                                      ctx,
+                                                                      accentColor:
+                                                                          accent,
+                                                                    )
+                                                                  : scheme
+                                                                        .onSurface,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                              fontSize: 14,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              )
+                                            : InkWell(
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                                onTap: () {
+                                                  setModalState(
+                                                    () => speed = presets[i],
+                                                  );
+                                                  unawaited(
+                                                    handler.setPlaybackSpeed(
+                                                      presets[i],
+                                                    ),
+                                                  );
+                                                },
+                                                child: Container(
+                                                  constraints:
+                                                      const BoxConstraints(
+                                                        minHeight: 48,
+                                                      ),
+                                                  alignment: Alignment.center,
+                                                  decoration: BoxDecoration(
+                                                    color: isSelected
+                                                        ? accent.withValues(
+                                                            alpha: 0.22,
+                                                          )
+                                                        : AppTheme
+                                                              .scrimDarkElevated,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          12,
+                                                        ),
+                                                    border: Border.all(
+                                                      color: isSelected
+                                                          ? accent
+                                                          : AppTheme
+                                                                .mediaOverlaySurface,
+                                                    ),
+                                                  ),
+                                                  child: Text(
+                                                    formatSpeed(presets[i]),
+                                                    style: TextStyle(
+                                                      color: isSelected
+                                                          ? accent
+                                                          : AppTheme
+                                                                .mediaOverlayFg,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      fontSize: 14,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                      );
+                                    },
                                   ),
                                 ),
-                              ),
+                              ],
                             ],
-                          ],
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
             ),
           );
         },
@@ -940,17 +1192,69 @@ class _PlayPauseButton extends StatelessWidget {
     required this.isBuffering,
     required this.onTap,
     this.size = 68,
+    this.liquidGlass = false,
+    this.accent,
   });
 
   final bool isPlaying;
   final bool isBuffering;
   final VoidCallback onTap;
   final double size;
+  final bool liquidGlass;
+  final Color? accent;
 
   @override
   Widget build(BuildContext context) {
     final l10n = l10nOf(context);
     final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (liquidGlass) {
+      final effectiveAccent = accent ?? scheme.primary;
+      final fgColor = isDark ? Colors.white : effectiveAccent;
+      return Semantics(
+        button: true,
+        label: isPlaying ? l10n.commonPause : l10n.commonPlay,
+        child: LiquidGlassInteractive(
+          scaleOnPress: 0.92,
+          onTap: () {
+            unawaited(HapticFeedback.selectionClick());
+            onTap();
+          },
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: LiquidGlassSurface(
+              radius: size / 2,
+              tintColor: effectiveAccent,
+              tintOpacity: 0.34,
+              borderColor: effectiveAccent.withValues(
+                alpha: isDark ? 0.56 : 0.48,
+              ),
+              borderWidth: 1.2,
+              child: Center(
+                child: isBuffering
+                    ? SizedBox(
+                        width: size * 0.38,
+                        height: size * 0.38,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: fgColor,
+                        ),
+                      )
+                    : Icon(
+                        isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        color: fgColor,
+                        size: size * 0.56,
+                      ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Semantics(
       button: true,
       label: isPlaying ? l10n.commonPause : l10n.commonPlay,
