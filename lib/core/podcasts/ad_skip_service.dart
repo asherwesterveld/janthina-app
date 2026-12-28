@@ -1272,6 +1272,157 @@ class AdSkipService {
     onSegmentsUpdated?.call();
   }
 
+  /// Exports all local ad segments (active, user-confirmed false negatives,
+  /// user-dismissed false positives), feedback examples, show priors,
+  /// fingerprint metadata, and transcripts as pretty-printed JSON for tuning
+  /// prompts, keywords, and boundary rules.
+  Future<String> exportAdDataJson({
+    bool includeFullTranscripts = false,
+  }) async {
+    final segments = await libraryDb.getAllAdSegments();
+    final examples = await libraryDb.getAllAdExamples();
+    final priors = await libraryDb.getAllShowPriors();
+    final fingerprints = await libraryDb.getAllAdFingerprints();
+    final transcripts = await libraryDb.getAllLocalTranscripts();
+    final shows = await libraryDb.getPodcasts();
+    final episodes = await libraryDb.getAllCachedPodcastEpisodes();
+
+    final showTitles = {for (final s in shows) s.feedUrl: s.title};
+    final epMeta = {
+      for (final e in episodes)
+        e.id: {
+          'title': e.title,
+          'feedUrl': e.albumId ?? '',
+          'showTitle': showTitles[e.albumId ?? ''] ?? e.artist,
+          'durationMs': e.duration.inMilliseconds,
+        },
+    };
+
+    final activeSegs = <Map<String, dynamic>>[];
+    final falseNegatives = <Map<String, dynamic>>[];
+    final falsePositives = <Map<String, dynamic>>[];
+
+    Map<String, dynamic> formatSeg(PodcastAdSegment s) => {
+      'id': s.id,
+      'episodeId': s.episodeId,
+      'episodeTitle': epMeta[s.episodeId]?['title'] ?? '',
+      'feedUrl': s.feedUrl,
+      'showTitle': showTitles[s.feedUrl] ?? '',
+      'startMs': s.startMs,
+      'endMs': s.endMs,
+      'source': s.source,
+      'confidence': s.confidence,
+      'status': s.status,
+      'snippet': s.snippet,
+      'createdAt': s.createdAt,
+    };
+
+    for (final s in segments) {
+      if (s.status == 'confirmed') {
+        falseNegatives.add(formatSeg(s));
+      } else if (s.status == 'undone') {
+        falsePositives.add(formatSeg(s));
+      } else {
+        activeSegs.add(formatSeg(s));
+      }
+    }
+
+    final exportedTranscripts = <Map<String, dynamic>>[];
+    for (final t in transcripts) {
+      final cues = LibraryDb.decodeTranscriptCues(t.cuesJson);
+      final epSegs = segments.where((s) => s.episodeId == t.episodeId).toList();
+      final selectedCues = includeFullTranscripts
+          ? cues
+          : cues.where((c) {
+              final ms = c.startTime.inMilliseconds;
+              return epSegs.any(
+                (s) => ms >= s.startMs - 15000 && ms <= s.endMs + 15000,
+              );
+            }).toList();
+      exportedTranscripts.add({
+        'episodeId': t.episodeId,
+        'episodeTitle': epMeta[t.episodeId]?['title'] ?? '',
+        'showTitle': epMeta[t.episodeId]?['showTitle'] ?? '',
+        'source': t.source,
+        'offsetSummary': t.offsetSummary,
+        'totalCues': cues.length,
+        'exportedCues': selectedCues.length,
+        'cues': [
+          for (final c in selectedCues)
+            {
+              'startMs': c.startTime.inMilliseconds,
+              'text': c.text,
+              if (c.speaker != null && c.speaker!.isNotEmpty)
+                'speaker': c.speaker,
+            },
+        ],
+      });
+    }
+
+    final payload = {
+      'schemaVersion': 1,
+      'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      'retainAdHistory': includeFullTranscripts,
+      'summary': {
+        'shows': shows.length,
+        'detectedActive': activeSegs.length,
+        'userConfirmedFalseNegatives': falseNegatives.length,
+        'userDismissedFalsePositives': falsePositives.length,
+        'examples': examples.length,
+        'priors': priors.length,
+        'fingerprints': fingerprints.length,
+        'transcripts': transcripts.length,
+      },
+      'shows': [
+        for (final s in shows) {'feedUrl': s.feedUrl, 'title': s.title},
+      ],
+      'segments': {
+        'detectedActive': activeSegs,
+        'userConfirmedFalseNegatives': falseNegatives,
+        'userDismissedFalsePositives': falsePositives,
+      },
+      'examples': [
+        for (final e in examples)
+          {
+            'id': e.id,
+            'feedUrl': e.feedUrl,
+            'showTitle': showTitles[e.feedUrl] ?? '',
+            'episodeId': e.episodeId,
+            'isAd': e.isAd,
+            'startMs': e.startMs,
+            'endMs': e.endMs,
+            'snippet': e.snippet,
+            'createdAt': e.createdAt,
+          },
+      ],
+      'priors': [
+        for (final p in priors)
+          {
+            'feedUrl': p.feedUrl,
+            'showTitle': showTitles[p.feedUrl] ?? '',
+            'avgIntroMs': p.avgIntroMs,
+            'avgOutroMs': p.avgOutroMs,
+            'adZonesJson': p.adZonesJson,
+            'sampleCount': p.sampleCount,
+          },
+      ],
+      'fingerprints': [
+        for (final f in fingerprints)
+          {
+            'id': f.id,
+            'feedUrl': f.feedUrl,
+            'showTitle': showTitles[f.feedUrl] ?? '',
+            'episodeId': f.episodeId,
+            'label': f.label,
+            'durationMs': f.durationMs,
+            'hitCount': f.hitCount,
+          },
+      ],
+      'transcripts': exportedTranscripts,
+    };
+    return const JsonEncoder.withIndent('  ').convert(payload);
+  }
+
   /// Explicit ("Mark as Ad") feedback. Merges with adjacent/overlapping
   /// `user_marked` segments for the same episode (within 5s) so marking
   /// consecutive transcript cues creates one clean contiguous ad block.

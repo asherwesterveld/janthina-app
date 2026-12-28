@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
@@ -6,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/models/app_settings.dart';
 import '../../core/providers/app_providers.dart';
@@ -1013,6 +1016,55 @@ class _PodcastsSettingsPage extends ConsumerWidget {
               onChanged: (v) => unawaited(
                 notifier.update(settings.copyWith(adSkipChargingOnly: v)),
               ),
+            ),
+            SwitchListTile.adaptive(
+              title: const Text('Keep historical ad & transcript data'),
+              subtitle: const Text(
+                'Preserve transcripts & ad history even after episodes leave your inbox (for tuning & export)',
+              ),
+              secondary: const Icon(Icons.history_rounded),
+              value: settings.retainAdHistory,
+              onChanged: (v) => unawaited(
+                notifier.update(settings.copyWith(retainAdHistory: v)),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.ios_share_rounded),
+              title: const Text('Export Ad Analysis Data'),
+              subtitle: const Text(
+                'Share JSON of detected ads, false positives, false negatives & transcripts',
+              ),
+              onTap: () async {
+                final adSkip = ref.read(adSkipServiceProvider);
+                if (adSkip == null) return;
+                try {
+                  final json = await adSkip.exportAdDataJson(
+                    includeFullTranscripts: settings.retainAdHistory,
+                  );
+                  final dir = await getTemporaryDirectory();
+                  final now = DateTime.now();
+                  final stamp =
+                      '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+                  final file = File('${dir.path}/janthina_ad_data_$stamp.json');
+                  await file.writeAsString(json);
+                  await SharePlus.instance.share(
+                    ShareParams(
+                      files: [XFile(file.path)],
+                      subject: 'Janthina Ad Analysis Data',
+                    ),
+                  );
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      buildLiquidGlassSnackBar(
+                        context,
+                        liquidGlass: liquidGlass,
+                        message: 'Export failed: $e',
+                      ),
+                    );
+                  }
+                }
+              },
             ),
             FutureBuilder<String>(
               future:

@@ -48,6 +48,7 @@ class AppSettings {
     this.autoDeletePlayedPodcasts = true,
     this.smartAdSkipEnabled = true,
     this.adSkipChargingOnly = true,
+    this.retainAdHistory = false,
     this.showLyricsOnCast = true,
     this.kidsSpeedDialQuota = 2,
     this.christmasStartMonth = 11,
@@ -74,6 +75,7 @@ class AppSettings {
   final bool autoDeletePlayedPodcasts;
   final bool smartAdSkipEnabled;
   final bool adSkipChargingOnly;
+  final bool retainAdHistory;
   final bool showLyricsOnCast;
   final int kidsSpeedDialQuota;
   final int christmasStartMonth;
@@ -119,6 +121,7 @@ class AppSettings {
     bool? autoDeletePlayedPodcasts,
     bool? smartAdSkipEnabled,
     bool? adSkipChargingOnly,
+    bool? retainAdHistory,
     bool? showLyricsOnCast,
     int? kidsSpeedDialQuota,
     int? christmasStartMonth,
@@ -148,6 +151,7 @@ class AppSettings {
           autoDeletePlayedPodcasts ?? this.autoDeletePlayedPodcasts,
       smartAdSkipEnabled: smartAdSkipEnabled ?? this.smartAdSkipEnabled,
       adSkipChargingOnly: adSkipChargingOnly ?? this.adSkipChargingOnly,
+      retainAdHistory: retainAdHistory ?? this.retainAdHistory,
       showLyricsOnCast: showLyricsOnCast ?? this.showLyricsOnCast,
       kidsSpeedDialQuota: (kidsSpeedDialQuota ?? this.kidsSpeedDialQuota).clamp(
         0,
@@ -242,6 +246,7 @@ class AppSettings {
     'autoDeletePlayedPodcasts': autoDeletePlayedPodcasts,
     'smartAdSkipEnabled': smartAdSkipEnabled,
     'adSkipChargingOnly': adSkipChargingOnly,
+    'retainAdHistory': retainAdHistory,
     'showLyricsOnCast': showLyricsOnCast,
     'kidsSpeedDialQuota': kidsSpeedDialQuota,
     'christmasStartMonth': christmasStartMonth,
@@ -298,6 +303,7 @@ class AppSettings {
           (json['autoDeletePlayedPodcasts'] as bool?) ?? true,
       smartAdSkipEnabled: (json['smartAdSkipEnabled'] as bool?) ?? true,
       adSkipChargingOnly: (json['adSkipChargingOnly'] as bool?) ?? true,
+      retainAdHistory: (json['retainAdHistory'] as bool?) ?? false,
       showLyricsOnCast: (json['showLyricsOnCast'] as bool?) ?? true,
       kidsSpeedDialQuota: ((json['kidsSpeedDialQuota'] as int?) ?? 2).clamp(
         0,
@@ -330,6 +336,7 @@ class AppSettings {
           autoDeletePlayedPodcasts == other.autoDeletePlayedPodcasts &&
           smartAdSkipEnabled == other.smartAdSkipEnabled &&
           adSkipChargingOnly == other.adSkipChargingOnly &&
+          retainAdHistory == other.retainAdHistory &&
           showLyricsOnCast == other.showLyricsOnCast &&
           kidsSpeedDialQuota == other.kidsSpeedDialQuota &&
           christmasStartMonth == other.christmasStartMonth &&
@@ -357,6 +364,7 @@ class AppSettings {
     autoDeletePlayedPodcasts,
     smartAdSkipEnabled,
     adSkipChargingOnly,
+    retainAdHistory,
     showLyricsOnCast,
     kidsSpeedDialQuota,
     christmasStartMonth,

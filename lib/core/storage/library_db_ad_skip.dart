@@ -245,6 +245,37 @@ mixin _LibraryDbAdSkipMixin on _LibraryDbCore {
         );
   }
 
+  Future<List<PodcastAdSegment>> getAllAdSegments() {
+    return (_db.select(_db.podcastAdSegments)
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.createdAt),
+            (t) => OrderingTerm.asc(t.startMs),
+          ]))
+        .get();
+  }
+
+  Future<List<PodcastAdExample>> getAllAdExamples() {
+    return (_db.select(_db.podcastAdExamples)
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+        .get();
+  }
+
+  Future<List<PodcastShowPrior>> getAllShowPriors() {
+    return _db.select(_db.podcastShowPriors).get();
+  }
+
+  Future<List<PodcastLocalTranscript>> getAllLocalTranscripts() {
+    return (_db.select(_db.podcastLocalTranscripts)
+          ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
+        .get();
+  }
+
+  Future<void> deleteLocalTranscript(String episodeId) async {
+    await (_db.delete(
+      _db.podcastLocalTranscripts,
+    )..where((t) => t.episodeId.equals(episodeId))).go();
+  }
+
   Future<void> clearAllAdSkipData() async {
     await _db.transaction(() async {
       await _db.delete(_db.podcastAdSegments).go();

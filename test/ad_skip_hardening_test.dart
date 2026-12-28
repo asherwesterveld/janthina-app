@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:janthina/core/models/media_models.dart';
@@ -295,6 +298,86 @@ void main() {
             .toList();
         expect(active, hasLength(1));
         expect(active.single.startMs, 3095000);
+      },
+    );
+
+    test(
+      'exportAdDataJson classifies active, confirmed FN, undone FP, and transcripts',
+      () async {
+        final appDb = AppDatabase(NativeDatabase.memory());
+        addTearDown(appDb.close);
+        final db = LibraryDb.forTesting(appDb);
+        final svc = AdSkipService(libraryDb: db);
+        const episode = AudioTrack(
+          id: 'ep-exp',
+          title: 'Export Test',
+          artist: 'My Show',
+          albumId: 'https://example.com/feed.xml',
+          kind: MediaKind.podcast,
+          source: MediaSource.podcast,
+          duration: Duration(minutes: 20),
+        );
+        await db.upsertAdSegments([
+          PodcastAdSegmentsCompanion.insert(
+            id: 'ep-exp:10000-40000',
+            episodeId: 'ep-exp',
+            feedUrl: 'https://example.com/feed.xml',
+            startMs: 10000,
+            endMs: 40000,
+            source: 'gemini_nano',
+            createdAt: 1000,
+          ),
+        ]);
+        await svc.markAsAd(
+          episode: episode,
+          startMs: 120000,
+          endMs: 150000,
+          snippet: 'Missed sponsor read',
+        );
+        await db.upsertAdSegments([
+          PodcastAdSegmentsCompanion.insert(
+            id: 'ep-exp:300000-330000',
+            episodeId: 'ep-exp',
+            feedUrl: 'https://example.com/feed.xml',
+            startMs: 300000,
+            endMs: 330000,
+            source: 'heuristic',
+            status: const Value('undone'),
+            createdAt: 1000,
+          ),
+        ]);
+        await db.upsertLocalTranscript(
+          episodeId: 'ep-exp',
+          source: 'on_device',
+          cues: const [
+            TranscriptCue(
+              startTime: Duration(seconds: 15),
+              text: 'Ad cue inside active range',
+            ),
+            TranscriptCue(
+              startTime: Duration(seconds: 600),
+              text: 'Far away normal cue',
+            ),
+          ],
+        );
+
+        final compact = jsonDecode(
+          await svc.exportAdDataJson(),
+        ) as Map<String, dynamic>;
+        final summary = compact['summary'] as Map<String, dynamic>;
+        expect(summary['detectedActive'], 1);
+        expect(summary['userConfirmedFalseNegatives'], 1);
+        expect(summary['userDismissedFalsePositives'], 1);
+        final compactT = (compact['transcripts'] as List<dynamic>).single
+            as Map<String, dynamic>;
+        expect(compactT['exportedCues'], 1);
+
+        final full = jsonDecode(
+          await svc.exportAdDataJson(includeFullTranscripts: true),
+        ) as Map<String, dynamic>;
+        final fullT = (full['transcripts'] as List<dynamic>).single
+            as Map<String, dynamic>;
+        expect(fullT['exportedCues'], 2);
       },
     );
   });
