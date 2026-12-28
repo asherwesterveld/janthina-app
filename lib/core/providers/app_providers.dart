@@ -1300,6 +1300,21 @@ final lyricsProvider = FutureProvider.autoDispose
       return svc.getLyrics(track, jf, allowExternalFallback: allowExternal);
     });
 
+const int _kMaxAlbumArtSchemeCache = 64;
+final Map<String, ColorScheme> _albumArtSchemeCache = {};
+
+/// Synchronous lookup for a previously computed album-art [ColorScheme] so
+/// track swipes can apply the cached palette on frame 0 with no async flash.
+ColorScheme? peekCachedAlbumArtScheme(String? url, Brightness brightness) {
+  if (url == null || url.isEmpty) return null;
+  final key = '${brightness.name}|$url';
+  final hit = _albumArtSchemeCache.remove(key);
+  if (hit != null) {
+    _albumArtSchemeCache[key] = hit;
+  }
+  return hit;
+}
+
 final albumArtSchemeProvider = FutureProvider.autoDispose
     .family<ColorScheme?, ({String? url, Brightness brightness})>((
       ref,
@@ -1307,11 +1322,26 @@ final albumArtSchemeProvider = FutureProvider.autoDispose
     ) async {
       final artworkUrl = req.url;
       if (artworkUrl == null || artworkUrl.isEmpty) return null;
+      final cacheKey = '${req.brightness.name}|$artworkUrl';
+      final cached = _albumArtSchemeCache.remove(cacheKey);
+      if (cached != null) {
+        _albumArtSchemeCache[cacheKey] = cached;
+        return cached;
+      }
       try {
-        return await ColorScheme.fromImageProvider(
-          provider: CachedNetworkImageProvider(artworkUrl),
+        final scheme = await ColorScheme.fromImageProvider(
+          provider: ResizeImage(
+            CachedNetworkImageProvider(artworkUrl),
+            width: 64,
+            height: 64,
+          ),
           brightness: req.brightness,
         );
+        _albumArtSchemeCache[cacheKey] = scheme;
+        while (_albumArtSchemeCache.length > _kMaxAlbumArtSchemeCache) {
+          _albumArtSchemeCache.remove(_albumArtSchemeCache.keys.first);
+        }
+        return scheme;
       } catch (e) {
         AppLogger.instance.log(
           'albumArtSchemeProvider failed ($artworkUrl): $e',

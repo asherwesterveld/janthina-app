@@ -150,6 +150,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
   String? _playerToastActionLabel;
   VoidCallback? _playerToastAction;
   Timer? _playerToastTimer;
+  String? _lastPrewarmKey;
 
   void _setActiveTab(_PlayerPanel tab) {
     setState(() => _activeTab = tab);
@@ -508,14 +509,34 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         : '${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}';
 
     final handler = ref.read(audioHandlerProvider);
-    final artScheme = ref
-        .watch(
-          albumArtSchemeProvider((
-            url: track.artworkUrl,
-            brightness: Theme.of(context).brightness,
-          )),
-        )
-        .value;
+    final brightness = Theme.of(context).brightness;
+    final artScheme =
+        ref
+            .watch(
+              albumArtSchemeProvider((
+                url: track.artworkUrl,
+                brightness: brightness,
+              )),
+            )
+            .value ??
+        peekCachedAlbumArtScheme(track.artworkUrl, brightness);
+    final prewarmKey = '${playback.currentIndex}|${brightness.name}|$qKey';
+    if (_lastPrewarmKey != prewarmKey && playback.queue.length > 1) {
+      _lastPrewarmKey = prewarmKey;
+      final q = playback.queue;
+      final idx = playback.currentIndex;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        for (final offset in const [-1, 1, 2]) {
+          final nIdx = idx + offset;
+          if (nIdx < 0 || nIdx >= q.length) continue;
+          final url = q[nIdx].artworkUrl;
+          if (url == null || url.isEmpty) continue;
+          if (peekCachedAlbumArtScheme(url, brightness) != null) continue;
+          ref.read(albumArtSchemeProvider((url: url, brightness: brightness)));
+        }
+      });
+    }
     final themeScheme = Theme.of(context).colorScheme;
     final isLight = Theme.of(context).brightness == Brightness.light;
     final rawAccent = artScheme?.primary ?? themeScheme.primary;
@@ -542,17 +563,27 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final solidBase = themeScheme.surface;
     final miniSolid = themeScheme.surfaceContainerLow;
     final liquidGlass = watchLiquidGlassUi(ref);
-    final fullTop = Color.alphaBlend(
-      (artScheme?.primaryContainer ?? themeScheme.primaryContainer).withValues(
-        alpha: isLight ? 0.78 : 0.62,
-      ),
-      solidBase,
-    );
-    final fullMid = Color.alphaBlend(
-      (artScheme?.surfaceContainerHigh ?? themeScheme.surfaceContainerHigh)
-          .withValues(alpha: isLight ? 0.55 : 0.85),
-      solidBase,
-    );
+    final fullTop = isLight
+        ? Color.alphaBlend(
+            tintAccent.withValues(alpha: 0.36),
+            artScheme?.primaryContainer ?? themeScheme.primaryContainer,
+          )
+        : Color.alphaBlend(
+            (artScheme?.primaryContainer ?? themeScheme.primaryContainer)
+                .withValues(alpha: 0.62),
+            solidBase,
+          );
+    final fullMid = isLight
+        ? Color.alphaBlend(
+            tintAccent.withValues(alpha: 0.16),
+            artScheme?.primaryContainer ?? themeScheme.surfaceContainerHigh,
+          )
+        : Color.alphaBlend(
+            (artScheme?.surfaceContainerHigh ??
+                    themeScheme.surfaceContainerHigh)
+                .withValues(alpha: 0.85),
+            solidBase,
+          );
     final drawerTintBase =
         artScheme?.surfaceContainerHigh ?? themeScheme.surfaceContainerHigh;
 
@@ -840,7 +871,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                     borderRadius: BorderRadius.circular(glassRadius),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(glassRadius),
-                      child: Container(
+                      child: AnimatedContainer(
+                        duration: t >= 0.99
+                            ? const Duration(milliseconds: 240)
+                            : Duration.zero,
+                        curve: Curves.easeOut,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(glassRadius),
                           gradient: t < 0.02
