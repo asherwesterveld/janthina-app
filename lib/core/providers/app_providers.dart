@@ -47,6 +47,7 @@ final downloadManagerProvider = Provider<DownloadManager>((ref) {
 });
 
 final smartDownloadServiceProvider = Provider<SmartDownloadService>((ref) {
+  final adSkip = ref.watch(adSkipServiceProvider);
   return SmartDownloadService(
     downloadManager: ref.watch(downloadManagerProvider),
     jellyfin: ref.watch(jellyfinClientProvider),
@@ -54,6 +55,20 @@ final smartDownloadServiceProvider = Provider<SmartDownloadService>((ref) {
     db: ref.watch(libraryDbProvider),
     storage: ref.watch(appStorageProvider),
     pluginClient: ref.watch(janthinaPluginClientProvider),
+    defaultOnProgress: adSkip == null
+        ? null
+        : ({
+            required String title,
+            required String body,
+            int current = 0,
+            int total = 0,
+          }) => adSkip.updateSmartDownloadNotification(
+            title: title,
+            body: body,
+            current: current,
+            total: total,
+          ),
+    onFinished: adSkip == null ? null : adSkip.stopSmartDownloadNotification,
   );
 });
 

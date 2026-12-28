@@ -37,6 +37,8 @@ class SmartDownloadService {
     required this.db,
     required this.storage,
     this.pluginClient,
+    this.defaultOnProgress,
+    this.onFinished,
   });
 
   final DownloadManager downloadManager;
@@ -45,6 +47,8 @@ class SmartDownloadService {
   final LibraryDb db;
   final AppStorage storage;
   final JanthinaPluginClient? pluginClient;
+  final SmartDownloadProgressCallback? defaultOnProgress;
+  final Future<void> Function()? onFinished;
 
   final ValueNotifier<bool> runningNotifier = ValueNotifier<bool>(false);
 
@@ -81,6 +85,7 @@ class SmartDownloadService {
         return nonEvictableBytes < budgetBytes;
       }
 
+      final progressCb = onProgress ?? defaultOnProgress;
       DateTime? lastProgressAt;
       Future<void> emitProgress({
         required String title,
@@ -89,7 +94,7 @@ class SmartDownloadService {
         int total = 0,
         bool force = false,
       }) async {
-        if (onProgress == null) return;
+        if (progressCb == null) return;
         final now = DateTime.now();
         if (!force &&
             total > 0 &&
@@ -101,7 +106,7 @@ class SmartDownloadService {
           return;
         }
         lastProgressAt = now;
-        await onProgress(
+        await progressCb(
           title: title,
           body: body,
           current: current,
@@ -260,6 +265,9 @@ class SmartDownloadService {
       }
     } finally {
       runningNotifier.value = false;
+      if (onProgress == null && onFinished != null) {
+        await onFinished!();
+      }
     }
 
     return added;

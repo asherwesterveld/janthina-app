@@ -101,12 +101,25 @@ void main() {
       ]);
 
       final podcastService = _FakePodcastService();
+      final progressTitles = <String>[];
+      var finishedCalls = 0;
       final smartService = SmartDownloadService(
         downloadManager: manager,
         jellyfin: _FakeJellyfin(),
         podcastService: podcastService,
         db: db,
         storage: _FakeAppStorage(),
+        defaultOnProgress: ({
+          required String title,
+          required String body,
+          int current = 0,
+          int total = 0,
+        }) async {
+          progressTitles.add(title);
+        },
+        onFinished: () async {
+          finishedCalls++;
+        },
       );
 
       final added = await smartService.run(
@@ -118,6 +131,12 @@ void main() {
 
       expect(podcastService.refreshCalls, 1);
       expect(added, 1);
+      expect(progressTitles, isNotEmpty);
+      expect(
+        progressTitles.any((t) => t.contains('Podcasts')),
+        isTrue,
+      );
+      expect(finishedCalls, 1);
       expect(manager.state.isDownloaded('pod:ep-1'), isTrue);
       // Old smart music track should have been evicted to make room for the podcast.
       expect(manager.state.isDownloaded('music-1'), isFalse);
