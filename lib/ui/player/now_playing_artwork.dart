@@ -13,13 +13,13 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     return screenWidth;
   }
 
-  Widget _wrapEdgeBleed(
-    Widget art, {
-    required double strength,
-    required Color topBg,
-    required Color bottomBg,
-  }) {
+  Widget _wrapFourSideEdgeBlur(Widget art, {required double strength}) {
     if (strength <= 0.01) return art;
+    final blurFilter = ImageFilter.blur(
+      sigmaX: 5.0 * strength,
+      sigmaY: 5.0 * strength,
+      tileMode: TileMode.clamp,
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -35,31 +35,22 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
               Colors.transparent,
               Colors.black,
             ],
-            stops: [0.0, 0.18, 0.66, 0.94],
+            stops: [0.0, 0.05, 0.95, 1.0],
           ).createShader(rect),
-          child: ImageFiltered(
-            imageFilter: ImageFilter.blur(
-              sigmaX: 30 * strength,
-              sigmaY: 30 * strength,
-              tileMode: TileMode.clamp,
-            ),
-            child: art,
-          ),
+          child: ImageFiltered(imageFilter: blurFilter, child: art),
         ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                topBg.withValues(alpha: strength),
-                topBg.withValues(alpha: 0.0),
-                bottomBg.withValues(alpha: 0.0),
-                bottomBg.withValues(alpha: strength),
-              ],
-              stops: const [0.0, 0.16, 0.68, 1.0],
-            ),
-          ),
+        ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (rect) => const LinearGradient(
+            colors: [
+              Colors.black,
+              Colors.transparent,
+              Colors.transparent,
+              Colors.black,
+            ],
+            stops: [0.0, 0.05, 0.95, 1.0],
+          ).createShader(rect),
+          child: ImageFiltered(imageFilter: blurFilter, child: art),
         ),
       ],
     );
@@ -76,13 +67,9 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     required double drawerArtH,
     required double drawerArtRadius,
     required double midProgress,
-    required Color topFadeColor,
-    required Color bottomFadeColor,
   }) {
     final liquidGlass = watchLiquidGlassUi(ref);
-    final bleedStrength = liquidGlass
-        ? (1.0 - midProgress).clamp(0.0, 1.0)
-        : 0.0;
+    final edgeStrength = liquidGlass ? (1.0 - midProgress).clamp(0.0, 1.0) : 0.0;
     return Positioned(
       left: d <= 0.52 ? 0 : drawerArtLeft,
       right: d <= 0.52 ? 0 : null,
@@ -138,12 +125,7 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                           ]
                         : null,
                   ),
-                  child: _wrapEdgeBleed(
-                    art,
-                    strength: bleedStrength,
-                    topBg: topFadeColor,
-                    bottomBg: bottomFadeColor,
-                  ),
+                  child: _wrapFourSideEdgeBlur(art, strength: edgeStrength),
                 ),
               ),
             ),
@@ -174,11 +156,9 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     required double artH,
     required double artRadius,
     required double midProgress,
-    required Color topFadeColor,
-    required Color bottomFadeColor,
   }) {
     final liquidGlass = watchLiquidGlassUi(ref);
-    final morphBleed = (liquidGlass && !isLandscape)
+    final morphEdge = (liquidGlass && !isLandscape)
         ? (t * (1.0 - midProgress)).clamp(0.0, 1.0)
         : 0.0;
     return Positioned(
@@ -261,7 +241,7 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                                   ]
                                 : null,
                           ),
-                          child: _wrapEdgeBleed(
+                          child: _wrapFourSideEdgeBlur(
                             ClipRRect(
                               borderRadius: BorderRadius.circular(artRadius),
                               child: FittedBox(
@@ -280,9 +260,7 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                                 ),
                               ),
                             ),
-                            strength: morphBleed,
-                            topBg: topFadeColor,
-                            bottomBg: bottomFadeColor,
+                            strength: morphEdge,
                           ),
                         ),
                         if (t > 0.85 &&

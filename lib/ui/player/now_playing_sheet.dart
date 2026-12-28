@@ -645,18 +645,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final topColor = Color.lerp(miniSolid, fullTop, t)!;
         final midColor = Color.lerp(miniSolid, fullMid, t)!;
         final botColor = Color.lerp(miniSolid, solidBase, t)!;
-        final artTopFadeColor = Color.lerp(
-          topColor,
-          midColor,
-          (fullArtTop / math.max(1.0, screenHeight)).clamp(0.0, 1.0),
-        )!;
-        final artBottomFadeColor = Color.lerp(
-          midColor,
-          botColor,
-          (((fullArtTop + fullArtSize) / math.max(1.0, screenHeight)) - 0.5)
-              .clamp(0.0, 1.0) *
-              2.0,
-        )!;
 
         final miniArtSize = widget.minHeight <= 58.0 ? 40.0 : 50.0;
         const miniArtLeft = 12.0;
@@ -875,6 +863,160 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                         ),
                         child: Stack(
                           children: [
+                            if (useFullBleedArt && t > 0.05)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: Opacity(
+                                    opacity: (((t - 0.05) / 0.35).clamp(
+                                              0.0,
+                                              1.0,
+                                            ) *
+                                            (1.0 - midProgress))
+                                        .clamp(0.0, 1.0),
+                                    child: Builder(
+                                      builder: (_) {
+                                        final baseCover = ArtworkImage(
+                                          url: highResArtworkUrl(
+                                            track.artworkUrl,
+                                          ),
+                                          size: 256,
+                                          radius: 0,
+                                          kind: track.kind,
+                                          fadeInDuration: Duration.zero,
+                                          cacheWidth: 256,
+                                        );
+                                        Widget buildEdgeExtension({
+                                          required Alignment align,
+                                          required bool upward,
+                                          required double maxFadeAlpha,
+                                        }) {
+                                          final stretched = SizedBox.expand(
+                                            child: FittedBox(
+                                              fit: BoxFit.fill,
+                                              child: ClipRect(
+                                                child: Align(
+                                                  alignment: align,
+                                                  heightFactor: 0.01,
+                                                  child: baseCover,
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                          return Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              ImageFiltered(
+                                                imageFilter: ImageFilter.blur(
+                                                  sigmaX: 5,
+                                                  sigmaY: 5,
+                                                  tileMode: TileMode.clamp,
+                                                ),
+                                                child: stretched,
+                                              ),
+                                              ShaderMask(
+                                                blendMode: BlendMode.dstIn,
+                                                shaderCallback: (rect) =>
+                                                    LinearGradient(
+                                                      begin: upward
+                                                          ? Alignment
+                                                                .bottomCenter
+                                                          : Alignment.topCenter,
+                                                      end: upward
+                                                          ? Alignment.topCenter
+                                                          : Alignment
+                                                                .bottomCenter,
+                                                      colors: const [
+                                                        Colors.transparent,
+                                                        Colors.black,
+                                                      ],
+                                                      stops: const [0.0, 0.55],
+                                                    ).createShader(rect),
+                                                child: ImageFiltered(
+                                                  imageFilter: ImageFilter.blur(
+                                                    sigmaX: 34,
+                                                    sigmaY: 22,
+                                                    tileMode: TileMode.clamp,
+                                                  ),
+                                                  child: stretched,
+                                                ),
+                                              ),
+                                              DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  gradient: LinearGradient(
+                                                    begin: upward
+                                                        ? Alignment.bottomCenter
+                                                        : Alignment.topCenter,
+                                                    end: upward
+                                                        ? Alignment.topCenter
+                                                        : Alignment
+                                                              .bottomCenter,
+                                                    stops: const [
+                                                      0.0,
+                                                      0.45,
+                                                      1.0,
+                                                    ],
+                                                    colors: [
+                                                      solidBase.withValues(
+                                                        alpha: 0.0,
+                                                      ),
+                                                      solidBase.withValues(
+                                                        alpha:
+                                                            maxFadeAlpha * 0.52,
+                                                      ),
+                                                      solidBase.withValues(
+                                                        alpha: maxFadeAlpha,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          );
+                                        }
+
+                                        final topExtH = (fullArtTop + 2).clamp(
+                                          2.0,
+                                          screenHeight,
+                                        );
+                                        final botExtTop =
+                                            (fullArtTop + fullArtSize - 2)
+                                                .clamp(0.0, screenHeight);
+                                        return Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            Positioned(
+                                              top: 0,
+                                              left: 0,
+                                              right: 0,
+                                              height: topExtH,
+                                              child: buildEdgeExtension(
+                                                align: Alignment.topCenter,
+                                                upward: true,
+                                                maxFadeAlpha: isLight
+                                                    ? 0.62
+                                                    : 0.35,
+                                              ),
+                                            ),
+                                            Positioned(
+                                              top: botExtTop,
+                                              left: 0,
+                                              right: 0,
+                                              bottom: 0,
+                                              child: buildEdgeExtension(
+                                                align: Alignment.bottomCenter,
+                                                upward: false,
+                                                maxFadeAlpha: isLight
+                                                    ? 0.96
+                                                    : 0.88,
+                                              ),
+                                            ),
+                                          ],
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ),
                             if (t < 0.05 && !liquidGlass)
                               Positioned(
                                 top: 0,
@@ -915,8 +1057,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                   drawerArtH: drawerArtH,
                                   drawerArtRadius: drawerArtRadius,
                                   midProgress: midProgress,
-                                  topFadeColor: artTopFadeColor,
-                                  bottomFadeColor: artBottomFadeColor,
                                 )
                               else if (showMorphArt)
                                 _buildMorphArtwork(
@@ -940,8 +1080,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                   artH: artH,
                                   artRadius: artRadius,
                                   midProgress: midProgress,
-                                  topFadeColor: artTopFadeColor,
-                                  bottomFadeColor: artBottomFadeColor,
                                 ),
                               if (fullUiOpacity > 0.01)
                                 Opacity(
