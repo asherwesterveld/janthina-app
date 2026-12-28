@@ -511,25 +511,38 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final artScheme = ref.watch(albumArtSchemeProvider(track.artworkUrl)).value;
     final themeScheme = Theme.of(context).colorScheme;
     final isLight = Theme.of(context).brightness == Brightness.light;
-    final accent = artScheme?.primary ?? themeScheme.primary;
+    final rawAccent = artScheme?.primary ?? themeScheme.primary;
+    final accent = isLight
+        ? liquidGlassPrimaryForeground(context, accentColor: rawAccent)
+        : rawAccent;
     final fg = themeScheme.onSurface;
     final fgMuted = themeScheme.onSurfaceVariant;
 
     final solidBase = themeScheme.surface;
     final miniSolid = themeScheme.surfaceContainerLow;
     final liquidGlass = watchLiquidGlassUi(ref);
-    final tintAlpha = isLight ? 0.25 : 0.62;
+    final tintAlpha = isLight ? 0.16 : 0.62;
     final fullTop = Color.alphaBlend(
-      (artScheme?.primaryContainer ?? themeScheme.primaryContainer).withValues(
-        alpha: tintAlpha,
-      ),
+      (isLight
+              ? rawAccent
+              : (artScheme?.primaryContainer ?? themeScheme.primaryContainer))
+          .withValues(alpha: tintAlpha),
       solidBase,
     );
     final fullMid = Color.alphaBlend(
-      (artScheme?.surfaceContainerLow ?? themeScheme.surfaceContainerLow)
-          .withValues(alpha: isLight ? 0.45 : 0.85),
+      (isLight
+              ? accent
+              : (artScheme?.surfaceContainerLow ??
+                    themeScheme.surfaceContainerLow))
+          .withValues(alpha: isLight ? 0.08 : 0.85),
       solidBase,
     );
+    final drawerTintBase = isLight
+        ? Color.alphaBlend(
+            accent.withValues(alpha: 0.08),
+            themeScheme.surfaceContainerHigh,
+          )
+        : (artScheme?.surfaceContainerHigh ?? themeScheme.surfaceContainerHigh);
 
     final size = MediaQuery.sizeOf(context);
     final screenHeight = size.height;
@@ -843,52 +856,131 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                       0.0,
                                       1.0,
                                     ),
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        ImageFiltered(
-                                          imageFilter: ImageFilter.blur(
-                                            sigmaX: 44,
-                                            sigmaY: 44,
+                                    child: Builder(
+                                      builder: (_) {
+                                        final baseCover = ArtworkImage(
+                                          url: highResArtworkUrl(
+                                            track.artworkUrl,
                                           ),
-                                          child: FittedBox(
-                                            fit: BoxFit.cover,
-                                            child: ArtworkImage(
-                                              url: highResArtworkUrl(
-                                                track.artworkUrl,
+                                          size: 256,
+                                          radius: 0,
+                                          kind: track.kind,
+                                          fadeInDuration: Duration.zero,
+                                          cacheWidth: 256,
+                                        );
+                                        final topStretchH =
+                                            (fullArtTop + 20).clamp(
+                                              24.0,
+                                              screenHeight,
+                                            );
+                                        final botStretchTop =
+                                            (fullArtTop + fullArtSize - 20)
+                                                .clamp(0.0, screenHeight);
+                                        return Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            Positioned(
+                                              top: 0,
+                                              left: 0,
+                                              right: 0,
+                                              height: topStretchH,
+                                              child: ImageFiltered(
+                                                imageFilter: ImageFilter.blur(
+                                                  sigmaX: 24,
+                                                  sigmaY: 16,
+                                                ),
+                                                child: SizedBox.expand(
+                                                  child: FittedBox(
+                                                    fit: BoxFit.fill,
+                                                    child: ClipRect(
+                                                      child: Align(
+                                                        alignment:
+                                                            Alignment.topCenter,
+                                                        heightFactor: 0.06,
+                                                        child: baseCover,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
                                               ),
-                                              size: math.max(
-                                                screenWidth,
-                                                screenHeight,
+                                            ),
+                                            Positioned(
+                                              top: botStretchTop,
+                                              left: 0,
+                                              right: 0,
+                                              bottom: 0,
+                                              child: ImageFiltered(
+                                                imageFilter: ImageFilter.blur(
+                                                  sigmaX: 24,
+                                                  sigmaY: 22,
+                                                ),
+                                                child: SizedBox.expand(
+                                                  child: FittedBox(
+                                                    fit: BoxFit.fill,
+                                                    child: ClipRect(
+                                                      child: Align(
+                                                        alignment: Alignment
+                                                            .bottomCenter,
+                                                        heightFactor: 0.06,
+                                                        child: baseCover,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
                                               ),
-                                              radius: 0,
-                                              kind: track.kind,
-                                              fadeInDuration: Duration.zero,
-                                              cacheWidth: 256,
                                             ),
-                                          ),
-                                        ),
-                                        DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            gradient: LinearGradient(
-                                              begin: Alignment.topCenter,
-                                              end: Alignment.bottomCenter,
-                                              stops: const [0.0, 0.45, 1.0],
-                                              colors: [
-                                                topColor.withValues(
-                                                  alpha: isLight ? 0.42 : 0.28,
+                                            Positioned.fill(
+                                              child: DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  gradient: LinearGradient(
+                                                    begin: Alignment.topCenter,
+                                                    end: Alignment.bottomCenter,
+                                                    stops: const [
+                                                      0.0,
+                                                      0.32,
+                                                      0.72,
+                                                      1.0,
+                                                    ],
+                                                    colors: isLight
+                                                        ? [
+                                                            solidBase
+                                                                .withValues(
+                                                                  alpha: 0.42,
+                                                                ),
+                                                            solidBase
+                                                                .withValues(
+                                                                  alpha: 0.56,
+                                                                ),
+                                                            solidBase
+                                                                .withValues(
+                                                                  alpha: 0.84,
+                                                                ),
+                                                            solidBase
+                                                                .withValues(
+                                                                  alpha: 0.96,
+                                                                ),
+                                                          ]
+                                                        : [
+                                                            topColor.withValues(
+                                                              alpha: 0.12,
+                                                            ),
+                                                            midColor.withValues(
+                                                              alpha: 0.26,
+                                                            ),
+                                                            botColor.withValues(
+                                                              alpha: 0.68,
+                                                            ),
+                                                            botColor.withValues(
+                                                              alpha: 0.90,
+                                                            ),
+                                                          ],
+                                                  ),
                                                 ),
-                                                midColor.withValues(
-                                                  alpha: isLight ? 0.68 : 0.56,
-                                                ),
-                                                botColor.withValues(
-                                                  alpha: isLight ? 0.88 : 0.86,
-                                                ),
-                                              ],
+                                              ),
                                             ),
-                                          ),
-                                        ),
-                                      ],
+                                          ],
+                                        );
+                                      },
                                     ),
                                   ),
                                 ),
@@ -985,8 +1077,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                           fg,
                                           fgMuted,
                                           solidBase,
-                                          artScheme?.surfaceContainerHigh ??
-                                              themeScheme.surfaceContainerHigh,
+                                          drawerTintBase,
                                           isLight,
                                           fullArtSize,
                                           maxTravel,

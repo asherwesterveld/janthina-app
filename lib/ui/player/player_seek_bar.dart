@@ -135,11 +135,11 @@ class MiniPlayerLiquidProgressFill extends ConsumerWidget {
         : 0.0;
     if (progress <= 0.001) return const SizedBox.shrink();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final s1 = (progress - 0.06).clamp(0.0, 1.0);
+    final s1 = (progress - 0.015).clamp(0.0, 1.0);
     final s2 = progress.clamp(s1, 1.0);
-    final s3 = (progress + 0.07).clamp(s2, 1.0);
-    final fillColor = accent.withValues(alpha: isDark ? 0.24 : 0.18);
-    final midColor = accent.withValues(alpha: isDark ? 0.14 : 0.10);
+    final s3 = (progress + 0.015).clamp(s2, 1.0);
+    final fillColor = accent.withValues(alpha: isDark ? 0.28 : 0.24);
+    final midColor = accent.withValues(alpha: isDark ? 0.14 : 0.12);
     final emptyColor = accent.withValues(alpha: 0.0);
     return IgnorePointer(
       child: DecoratedBox(

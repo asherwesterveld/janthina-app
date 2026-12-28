@@ -15,8 +15,8 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
 
   Widget _wrapPureAlphaDissolve(Widget child, {required double strength}) {
     if (strength <= 0.01) return child;
-    final topStop = (0.12 * strength).clamp(0.01, 0.14);
-    final bottomStart = (1.0 - 0.24 * strength).clamp(0.70, 0.99);
+    final topStop = (0.10 * strength).clamp(0.01, 0.12);
+    final bottomStart = (1.0 - 0.20 * strength).clamp(0.76, 0.99);
     return ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (bounds) => LinearGradient(
