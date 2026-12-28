@@ -728,19 +728,48 @@ final playbackPositionProvider =
       PlaybackPositionNotifier.new,
     );
 
+final isMeteredNetworkProvider =
+    NotifierProvider<IsMeteredNetworkNotifier, bool>(
+      IsMeteredNetworkNotifier.new,
+    );
+
+class IsMeteredNetworkNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setMetered(bool metered) {
+    if (state == metered) return;
+    state = metered;
+    final settings = ref.read(settingsProvider);
+    ref
+        .read(jellyfinClientProvider)
+        .setStreamingQuality(
+          metered
+              ? settings.meteredStreamingQuality
+              : settings.streamingQuality,
+        );
+  }
+}
+
 class SettingsNotifier extends Notifier<AppSettings> {
   @override
   AppSettings build() {
     return ref.watch(appStorageProvider).loadSettings();
   }
 
+  StreamingQuality _effectiveQuality(AppSettings s) {
+    final metered = ref.read(isMeteredNetworkProvider);
+    return metered ? s.meteredStreamingQuality : s.streamingQuality;
+  }
+
   void applySynced(AppSettings merged) {
     final prev = state;
     state = merged;
-    if (merged.streamingQuality != prev.streamingQuality) {
+    if (merged.streamingQuality != prev.streamingQuality ||
+        merged.meteredStreamingQuality != prev.meteredStreamingQuality) {
       ref
           .read(jellyfinClientProvider)
-          .setStreamingQuality(merged.streamingQuality);
+          .setStreamingQuality(_effectiveQuality(merged));
     }
     if (merged.replayGainEnabled != prev.replayGainEnabled) {
       ref.read(audioHandlerProvider).refreshReplayGain();
@@ -756,10 +785,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
       await ref.read(audioHandlerProvider).refreshOfflineMode();
       if (!ref.mounted || state != next) return;
     }
-    if (next.streamingQuality != prev.streamingQuality) {
+    if (next.streamingQuality != prev.streamingQuality ||
+        next.meteredStreamingQuality != prev.meteredStreamingQuality) {
       ref
           .read(jellyfinClientProvider)
-          .setStreamingQuality(next.streamingQuality);
+          .setStreamingQuality(_effectiveQuality(next));
     }
     if (next.replayGainEnabled != prev.replayGainEnabled) {
       ref.read(audioHandlerProvider).refreshReplayGain();

@@ -513,14 +513,19 @@ class JanthinaApp extends ConsumerWidget {
       AppThemeMode.dark => false,
       AppThemeMode.system => platformBrightness == Brightness.light,
     };
+    final customAccent = settings.customAccentColor != null
+        ? Color(settings.customAccentColor!)
+        : null;
     final lightTheme = AppTheme.buildTheme(
       dynamicSeed,
+      customAccentColor: customAccent,
       brightness: Brightness.light,
       useMaterialYou: settings.useMaterialYou,
       liquidGlass: settings.liquidGlassUi,
     );
     final darkTheme = AppTheme.buildTheme(
       dynamicSeed,
+      customAccentColor: customAccent,
       useMaterialYou: settings.useMaterialYou,
       liquidGlass: settings.liquidGlassUi,
     );

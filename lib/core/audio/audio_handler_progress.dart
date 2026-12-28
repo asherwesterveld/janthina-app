@@ -79,6 +79,7 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
           if (prevTrack.kind == MediaKind.podcast) {
             unawaited(_libraryDb?.setEpisodePlayed(prevTrack.id, true));
             if (_settings.autoDeletePlayedPodcasts) {
+              unawaited(_libraryDb?.setEpisodeInInbox(prevTrack.id, false));
               unawaited(_downloads?.deleteDownload(prevTrack.id));
             }
           }
@@ -179,6 +180,7 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
       if (current.kind == MediaKind.podcast) {
         await _libraryDb?.setEpisodePlayed(current.id, true);
         if (!_disposed && _settings.autoDeletePlayedPodcasts) {
+          unawaited(_libraryDb?.setEpisodeInInbox(current.id, false));
           unawaited(_downloads?.deleteDownload(current.id));
         }
       }

@@ -38,14 +38,17 @@ class AppSettings {
   const AppSettings({
     this.themeMode = AppThemeMode.system,
     this.useMaterialYou = false,
+    this.customAccentColor,
     this.streamingQuality = StreamingQuality.original,
+    this.meteredStreamingQuality = StreamingQuality.medium192,
     this.replayGainEnabled = true,
     this.autoRewindSeconds = 5,
     this.offlineMode = false,
+    this.autoOfflineOnMetered = false,
     this.smartDownloadsEnabled = true,
     this.smartDownloadCapMb = 2048,
     this.autoDownloadPodcastInbox = true,
-    this.autoDeletePlayedPodcasts = true,
+    this.autoDeletePlayedPodcasts = false,
     this.smartAdSkipEnabled = true,
     this.adSkipChargingOnly = true,
     this.retainAdHistory = false,
@@ -65,10 +68,13 @@ class AppSettings {
 
   final AppThemeMode themeMode;
   final bool useMaterialYou;
+  final int? customAccentColor;
   final StreamingQuality streamingQuality;
+  final StreamingQuality meteredStreamingQuality;
   final bool replayGainEnabled;
   final int autoRewindSeconds;
   final bool offlineMode;
+  final bool autoOfflineOnMetered;
   final bool smartDownloadsEnabled;
   final int smartDownloadCapMb;
   final bool autoDownloadPodcastInbox;
@@ -111,10 +117,14 @@ class AppSettings {
   AppSettings copyWith({
     AppThemeMode? themeMode,
     bool? useMaterialYou,
+    int? customAccentColor,
+    bool clearCustomAccentColor = false,
     StreamingQuality? streamingQuality,
+    StreamingQuality? meteredStreamingQuality,
     bool? replayGainEnabled,
     int? autoRewindSeconds,
     bool? offlineMode,
+    bool? autoOfflineOnMetered,
     bool? smartDownloadsEnabled,
     int? smartDownloadCapMb,
     bool? autoDownloadPodcastInbox,
@@ -138,10 +148,16 @@ class AppSettings {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
       useMaterialYou: useMaterialYou ?? this.useMaterialYou,
+      customAccentColor: clearCustomAccentColor
+          ? null
+          : (customAccentColor ?? this.customAccentColor),
       streamingQuality: streamingQuality ?? this.streamingQuality,
+      meteredStreamingQuality:
+          meteredStreamingQuality ?? this.meteredStreamingQuality,
       replayGainEnabled: replayGainEnabled ?? this.replayGainEnabled,
       autoRewindSeconds: autoRewindSeconds ?? this.autoRewindSeconds,
       offlineMode: offlineMode ?? this.offlineMode,
+      autoOfflineOnMetered: autoOfflineOnMetered ?? this.autoOfflineOnMetered,
       smartDownloadsEnabled:
           smartDownloadsEnabled ?? this.smartDownloadsEnabled,
       smartDownloadCapMb: smartDownloadCapMb ?? this.smartDownloadCapMb,
@@ -236,10 +252,13 @@ class AppSettings {
   Map<String, dynamic> toJson() => {
     'themeMode': themeMode.name,
     'useMaterialYou': useMaterialYou,
+    'customAccentColor': customAccentColor,
     'streamingQuality': streamingQuality.name,
+    'meteredStreamingQuality': meteredStreamingQuality.name,
     'replayGainEnabled': replayGainEnabled,
     'autoRewindSeconds': autoRewindSeconds,
     'offlineMode': offlineMode,
+    'autoOfflineOnMetered': autoOfflineOnMetered,
     'smartDownloadsEnabled': smartDownloadsEnabled,
     'smartDownloadCapMb': smartDownloadCapMb,
     'autoDownloadPodcastInbox': autoDownloadPodcastInbox,
@@ -288,19 +307,25 @@ class AppSettings {
     return AppSettings(
       themeMode: mode,
       useMaterialYou: materialYou,
+      customAccentColor: json['customAccentColor'] as int?,
       streamingQuality: StreamingQuality.values.firstWhere(
         (e) => e.name == json['streamingQuality'],
         orElse: () => StreamingQuality.original,
       ),
+      meteredStreamingQuality: StreamingQuality.values.firstWhere(
+        (e) => e.name == json['meteredStreamingQuality'],
+        orElse: () => StreamingQuality.medium192,
+      ),
       replayGainEnabled: (json['replayGainEnabled'] as bool?) ?? true,
       autoRewindSeconds: (json['autoRewindSeconds'] as int?) ?? 5,
       offlineMode: (json['offlineMode'] as bool?) ?? false,
+      autoOfflineOnMetered: (json['autoOfflineOnMetered'] as bool?) ?? false,
       smartDownloadsEnabled: (json['smartDownloadsEnabled'] as bool?) ?? true,
       smartDownloadCapMb: (json['smartDownloadCapMb'] as int?) ?? 2048,
       autoDownloadPodcastInbox:
           (json['autoDownloadPodcastInbox'] as bool?) ?? true,
       autoDeletePlayedPodcasts:
-          (json['autoDeletePlayedPodcasts'] as bool?) ?? true,
+          (json['autoDeletePlayedPodcasts'] as bool?) ?? false,
       smartAdSkipEnabled: (json['smartAdSkipEnabled'] as bool?) ?? true,
       adSkipChargingOnly: (json['adSkipChargingOnly'] as bool?) ?? true,
       retainAdHistory: (json['retainAdHistory'] as bool?) ?? false,
@@ -326,10 +351,13 @@ class AppSettings {
       other is AppSettings &&
           themeMode == other.themeMode &&
           useMaterialYou == other.useMaterialYou &&
+          customAccentColor == other.customAccentColor &&
           streamingQuality == other.streamingQuality &&
+          meteredStreamingQuality == other.meteredStreamingQuality &&
           replayGainEnabled == other.replayGainEnabled &&
           autoRewindSeconds == other.autoRewindSeconds &&
           offlineMode == other.offlineMode &&
+          autoOfflineOnMetered == other.autoOfflineOnMetered &&
           smartDownloadsEnabled == other.smartDownloadsEnabled &&
           smartDownloadCapMb == other.smartDownloadCapMb &&
           autoDownloadPodcastInbox == other.autoDownloadPodcastInbox &&
@@ -354,10 +382,13 @@ class AppSettings {
   int get hashCode => Object.hashAll([
     themeMode,
     useMaterialYou,
+    customAccentColor,
     streamingQuality,
+    meteredStreamingQuality,
     replayGainEnabled,
     autoRewindSeconds,
     offlineMode,
+    autoOfflineOnMetered,
     smartDownloadsEnabled,
     smartDownloadCapMb,
     autoDownloadPodcastInbox,

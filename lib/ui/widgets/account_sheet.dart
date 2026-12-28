@@ -12,6 +12,7 @@ import '../theme/adaptive_layout.dart';
 import 'liquid_glass.dart';
 import '../theme/app_theme.dart';
 import '../screens/history_screen.dart';
+import '../screens/listening_stats_screen.dart';
 import '../screens/logs_screen.dart';
 import '../screens/settings_screen.dart';
 
@@ -232,7 +233,43 @@ void showAccountSheet(
                                       },
                                       child: Text(l10n.loginConnect),
                                     ))
-                            : null,
+                            : (isGlass
+                                  ? LiquidGlassButton(
+                                      enabled: true,
+                                      style: LiquidGlassButtonStyle.tonal,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 8,
+                                      ),
+                                      onPressed: () {
+                                        Navigator.pop(ctx);
+                                        unawaited(
+                                          ref
+                                              .read(authProvider.notifier)
+                                              .logout(),
+                                        );
+                                      },
+                                      label: Text(l10n.accountSignOut),
+                                    )
+                                  : FilledButton.tonal(
+                                      style: FilledButton.styleFrom(
+                                        shape: const StadiumBorder(),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 8,
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      onPressed: () {
+                                        Navigator.pop(ctx);
+                                        unawaited(
+                                          ref
+                                              .read(authProvider.notifier)
+                                              .logout(),
+                                        );
+                                      },
+                                      child: Text(l10n.accountSignOut),
+                                    )),
                       ),
                       Divider(height: 12, color: dividerColor),
                       SwitchListTile.adaptive(
@@ -261,6 +298,21 @@ void showAccountSheet(
                               context,
                               MaterialPageRoute<void>(
                                 builder: (_) => const HistoryScreen(),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.bar_chart_rounded),
+                        title: Text(l10n.statsTitle),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          unawaited(
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => const ListeningStatsScreen(),
                               ),
                             ),
                           );
@@ -296,17 +348,6 @@ void showAccountSheet(
                           );
                         },
                       ),
-                      if (session != null) ...[
-                        Divider(height: 12, color: dividerColor),
-                        ListTile(
-                          leading: const Icon(Icons.logout_rounded),
-                          title: Text(l10n.accountSignOut),
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            unawaited(ref.read(authProvider.notifier).logout());
-                          },
-                        ),
-                      ],
                     ],
                   ),
                 ),

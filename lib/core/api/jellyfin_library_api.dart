@@ -91,6 +91,42 @@ mixin _JellyfinLibraryMixin
     );
   }
 
+  /// Fetches most-played audio tracks from Jellyfin with their UserData play counts.
+  Future<List<({AudioTrack track, int playCount})>> getMostPlayedTracks({
+    int limit = 25,
+  }) async {
+    final s = _session;
+    if (s == null) return const [];
+    await _ensureLibraryIds();
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${s.serverUrl}/Users/${s.userId}/Items',
+      queryParameters: {
+        if (_musicLibraryId != null) 'ParentId': _musicLibraryId,
+        'Filters': 'IsPlayed',
+        'IncludeItemTypes': 'Audio',
+        'Recursive': true,
+        'SortBy': 'PlayCount,DatePlayed',
+        'SortOrder': 'Descending',
+        'Limit': limit,
+        'Fields': 'PrimaryImageAspectRatio,MediaSources,UserData',
+        'ImageTypeLimit': 1,
+        'EnableImageTypes': 'Primary',
+        'EnableTotalRecordCount': false,
+      },
+      options: _authedOptions(),
+    );
+    final items = (res.data?['Items'] as List<dynamic>?) ?? const [];
+    final out = <({AudioTrack track, int playCount})>[];
+    for (final raw in items) {
+      final map = raw as Map<String, dynamic>;
+      final userData = map['UserData'] as Map<String, dynamic>?;
+      final count = (userData?['PlayCount'] as num?)?.toInt() ?? 1;
+      if (count <= 0) continue;
+      out.add((track: _parseTrack(map), playCount: count));
+    }
+    return out;
+  }
+
   Future<List<AudioTrack>> getAlbumTracks(
     String albumId, {
     MediaKind kind = MediaKind.music,

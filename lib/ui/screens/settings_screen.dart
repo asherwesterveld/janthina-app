@@ -16,7 +16,6 @@ import '../../core/utils/url_utils.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
 import '../widgets/liquid_glass.dart';
-import 'listening_stats_screen.dart';
 import 'logs_screen.dart';
 import 'media_requests_screen.dart';
 
@@ -488,10 +487,175 @@ class _AppearanceSettingsPage extends ConsumerWidget {
             )
           else
             ...toggles,
+          const _SettingsSection('Theme Color'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: _CustomColorRow(
+              selectedColor: settings.customAccentColor,
+              useMaterialYou: settings.useMaterialYou,
+              liquidGlass: liquidGlass,
+              onSelect: (colorValue) => unawaited(
+                notifier.update(
+                  colorValue == null
+                      ? settings.copyWith(
+                          clearCustomAccentColor: true,
+                          useMaterialYou: false,
+                        )
+                      : settings.copyWith(
+                          customAccentColor: colorValue,
+                          useMaterialYou: false,
+                        ),
+                ),
+              ),
+            ),
+          ),
         ],
         ),
       ),
     );
+  }
+}
+
+class _CustomColorRow extends StatelessWidget {
+  const _CustomColorRow({
+    required this.selectedColor,
+    required this.useMaterialYou,
+    required this.liquidGlass,
+    required this.onSelect,
+  });
+
+  final int? selectedColor;
+  final bool useMaterialYou;
+  final bool liquidGlass;
+  final ValueChanged<int?> onSelect;
+
+  static const _presets = <({String label, int? value, Color color})>[
+    (label: 'Amethyst', value: null, color: Color(0xFF8A64CC)),
+    (label: 'Ocean', value: 0xFF0086B8, color: Color(0xFF0086B8)),
+    (label: 'Teal', value: 0xFF0D9488, color: Color(0xFF0D9488)),
+    (label: 'Emerald', value: 0xFF10B981, color: Color(0xFF10B981)),
+    (label: 'Amber', value: 0xFFD97706, color: Color(0xFFD97706)),
+    (label: 'Rose', value: 0xFFE11D48, color: Color(0xFFE11D48)),
+    (label: 'Indigo', value: 0xFF4F46E5, color: Color(0xFF4F46E5)),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isPreset =
+        selectedColor == null ||
+        _presets.any((p) => p.value == selectedColor);
+
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final preset in _presets)
+          Tooltip(
+            message: preset.label,
+            child: InkWell(
+              onTap: () => onSelect(preset.value),
+              customBorder: const CircleBorder(),
+              child: Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: preset.color,
+                  border: Border.all(
+                    color: (!useMaterialYou && selectedColor == preset.value)
+                        ? scheme.onSurface
+                        : AppTheme.transparent,
+                    width: 2.5,
+                  ),
+                ),
+                child: (!useMaterialYou && selectedColor == preset.value)
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 18,
+                        color: Colors.white,
+                      )
+                    : null,
+              ),
+            ),
+          ),
+        Tooltip(
+          message: 'Custom hex color',
+          child: InkWell(
+            onTap: () => _openHexPicker(context),
+            customBorder: const CircleBorder(),
+            child: Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: (!useMaterialYou && !isPreset && selectedColor != null)
+                    ? Color(selectedColor!)
+                    : scheme.surfaceContainerHigh,
+                border: Border.all(
+                  color: (!useMaterialYou && !isPreset)
+                      ? scheme.onSurface
+                      : scheme.outlineVariant,
+                  width: (!useMaterialYou && !isPreset) ? 2.5 : 1,
+                ),
+              ),
+              child: Icon(
+                Icons.colorize_rounded,
+                size: 18,
+                color: (!useMaterialYou && !isPreset)
+                    ? Colors.white
+                    : scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openHexPicker(BuildContext context) async {
+    final initial = selectedColor != null
+        ? (selectedColor! & 0xFFFFFF)
+              .toRadixString(16)
+              .padLeft(6, '0')
+              .toUpperCase()
+        : '8A64CC';
+    final controller = TextEditingController(text: initial);
+    final result = await showDialog<int>(
+      context: context,
+      builder: (ctx) => LiquidGlassDialog(
+        enabled: liquidGlass,
+        title: const Text('Custom Theme Color'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 7,
+          decoration: const InputDecoration(
+            labelText: 'Hex color (e.g. 6F49B8)',
+            prefixText: '#',
+          ),
+          textCapitalization: TextCapitalization.characters,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final cleaned = controller.text.trim().replaceAll('#', '');
+              if (cleaned.length != 6) return;
+              final rgb = int.tryParse(cleaned, radix: 16);
+              if (rgb == null) return;
+              Navigator.pop(ctx, 0xFF000000 | rgb);
+            },
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result != null) onSelect(result);
   }
 }
 
@@ -519,16 +683,33 @@ class _AudioSettingsPage extends ConsumerWidget {
             bottom: 120 + MediaQuery.paddingOf(bodyContext).bottom,
           ),
           children: [
-            _SettingsSection(l10n.settingsSectionPlayback),
+          _SettingsSection(l10n.settingsSectionPlayback),
           ListTile(
-            title: Text(l10n.settingsStreamingQuality),
-            subtitle: Text(
-              l10n.settingsStreamingQualitySubtitle(
-                settings.streamingQuality.label,
+            title: const Text('Wi-Fi / Unmetered Quality'),
+            subtitle: Text(settings.streamingQuality.label),
+            leading: const Icon(Icons.wifi_rounded),
+            onTap: () => _pickQuality(
+              context,
+              title: 'Wi-Fi / Unmetered Quality',
+              current: settings.streamingQuality,
+              liquidGlass: liquidGlass,
+              onPick: (q) =>
+                  unawaited(notifier.update(settings.copyWith(streamingQuality: q))),
+            ),
+          ),
+          ListTile(
+            title: const Text('Mobile / Metered Quality'),
+            subtitle: Text(settings.meteredStreamingQuality.label),
+            leading: const Icon(Icons.signal_cellular_alt_rounded),
+            onTap: () => _pickQuality(
+              context,
+              title: 'Mobile / Metered Quality',
+              current: settings.meteredStreamingQuality,
+              liquidGlass: liquidGlass,
+              onPick: (q) => unawaited(
+                notifier.update(settings.copyWith(meteredStreamingQuality: q)),
               ),
             ),
-            leading: const Icon(Icons.high_quality_rounded),
-            onTap: () => _pickQuality(context, settings, notifier, liquidGlass),
           ),
           SwitchListTile.adaptive(
             title: Text(l10n.settingsReplayGainTitle),
@@ -559,11 +740,12 @@ class _AudioSettingsPage extends ConsumerWidget {
   }
 
   void _pickQuality(
-    BuildContext context,
-    AppSettings settings,
-    SettingsNotifier notifier,
-    bool liquidGlass,
-  ) {
+    BuildContext context, {
+    required String title,
+    required StreamingQuality current,
+    required bool liquidGlass,
+    required ValueChanged<StreamingQuality> onPick,
+  }) {
     unawaited(
       showModalBottomSheet<void>(
         context: context,
@@ -580,20 +762,18 @@ class _AudioSettingsPage extends ConsumerWidget {
               children: [
                 ListTile(
                   title: Text(
-                    l10nOf(ctx).settingsStreamingQuality,
+                    title,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
                 for (final q in StreamingQuality.values)
                   ListTile(
                     title: Text(q.label),
-                    trailing: settings.streamingQuality == q
+                    trailing: current == q
                         ? const Icon(Icons.check_rounded)
                         : null,
                     onTap: () {
-                      unawaited(
-                        notifier.update(settings.copyWith(streamingQuality: q)),
-                      );
+                      onPick(q);
                       Navigator.pop(ctx);
                     },
                   ),
@@ -694,6 +874,17 @@ class _DownloadsSettingsPage extends ConsumerWidget {
             value: settings.offlineMode,
             onChanged: (v) =>
                 unawaited(notifier.update(settings.copyWith(offlineMode: v))),
+          ),
+          SwitchListTile.adaptive(
+            title: const Text('Auto offline on metered network'),
+            subtitle: const Text(
+              'Automatically switch to Offline Mode when on mobile data or metered Wi-Fi',
+            ),
+            secondary: const Icon(Icons.data_saver_on_rounded),
+            value: settings.autoOfflineOnMetered,
+            onChanged: (v) => unawaited(
+              notifier.update(settings.copyWith(autoOfflineOnMetered: v)),
+            ),
           ),
           SwitchListTile.adaptive(
             title: Text(l10n.settingsSmartDownloadsTitle),
@@ -814,8 +1005,10 @@ class _DownloadsSettingsPage extends ConsumerWidget {
                 _pickStorageCap(context, settings, notifier, liquidGlass),
           ),
           SwitchListTile.adaptive(
-            title: Text(l10n.settingsAutoDeletePlayedTitle),
-            subtitle: Text(l10n.settingsAutoDeletePlayedSubtitle),
+            title: const Text('Auto-remove played podcasts from inbox'),
+            subtitle: const Text(
+              'Remove from inbox and delete local download when finished',
+            ),
             secondary: const Icon(Icons.auto_delete_outlined),
             value: settings.autoDeletePlayedPodcasts,
             onChanged: (v) => unawaited(
@@ -1547,20 +1740,6 @@ class _CompanionPluginSettingsPageState
               title: Text(l10n.settingsSyncPodcastsPrefsNow),
               onTap: _syncingPlugin ? null : _syncPluginNow,
             ),
-            if (caps.features.listeningStats)
-              ListTile(
-                leading: const Icon(Icons.bar_chart_rounded),
-                title: Text(l10n.statsTitle),
-                subtitle: Text(l10n.statsSubtitle),
-                onTap: () => unawaited(
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const ListeningStatsScreen(),
-                    ),
-                  ),
-                ),
-              ),
             if (caps.features.mediaRequests)
               ListTile(
                 leading: const Icon(Icons.queue_music_rounded),

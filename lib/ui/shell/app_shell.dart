@@ -36,7 +36,9 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _skippedLogin = false;
   bool _warmedUp = false;
   bool _playerExpanded = false;
+  bool _autoEnabledOffline = false;
   Timer? _podcastSyncDebounce;
+  Timer? _networkPollTimer;
   late final AnimationController _playerController;
   final ValueNotifier<int> _tabIndexNotifier = ValueNotifier<int>(0);
   final ValueNotifier<int> _searchFocusTickNotifier = ValueNotifier<int>(0);
@@ -90,6 +92,41 @@ class _AppShellState extends ConsumerState<AppShell>
         }),
       );
     }
+    unawaited(_checkNetworkMetered());
+    _networkPollTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => unawaited(_checkNetworkMetered()),
+    );
+  }
+
+  Future<void> _checkNetworkMetered() async {
+    if (!mounted) return;
+    final adSkip = ref.read(adSkipServiceProvider);
+    if (adSkip == null) return;
+    try {
+      final unmetered = await adSkip.isUnmeteredNetwork();
+      if (!mounted) return;
+      final metered = !unmetered;
+      ref.read(isMeteredNetworkProvider.notifier).setMetered(metered);
+      final settings = ref.read(settingsProvider);
+      if (!settings.autoOfflineOnMetered) {
+        _autoEnabledOffline = false;
+        return;
+      }
+      if (metered && !settings.offlineMode) {
+        _autoEnabledOffline = true;
+        await ref
+            .read(settingsProvider.notifier)
+            .update(settings.copyWith(offlineMode: true));
+      } else if (!metered && settings.offlineMode && _autoEnabledOffline) {
+        _autoEnabledOffline = false;
+        await ref
+            .read(settingsProvider.notifier)
+            .update(settings.copyWith(offlineMode: false));
+      }
+    } catch (e) {
+      AppLogger.instance.log('Network metered check failed: $e', level: 'D');
+    }
   }
 
   Future<dynamic> _handleBackgroundRefresh(MethodCall call) async {
@@ -108,12 +145,13 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        mounted &&
-        !ref.read(settingsProvider).offlineMode) {
-      unawaited(
-        ref.read(offlineMutationServiceProvider).flushPendingMutations(),
-      );
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(_checkNetworkMetered());
+      if (!ref.read(settingsProvider).offlineMode) {
+        unawaited(
+          ref.read(offlineMutationServiceProvider).flushPendingMutations(),
+        );
+      }
     }
   }
 
@@ -151,6 +189,7 @@ class _AppShellState extends ConsumerState<AppShell>
   void dispose() {
     if (_isIos) _bgRefreshChannel.setMethodCallHandler(null);
     _podcastSyncDebounce?.cancel();
+    _networkPollTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _playerController.removeListener(_onPlayerControllerTick);
     _explicitPlayTickNotifier?.removeListener(_onExplicitPlay);

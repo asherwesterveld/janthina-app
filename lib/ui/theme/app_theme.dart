@@ -111,6 +111,7 @@ class AppTheme {
 
   static ThemeData buildTheme(
     Color? dynamicSeed, {
+    Color? customAccentColor,
     Brightness brightness = Brightness.dark,
     bool useMaterialYou = false,
     bool liquidGlass = false,
@@ -123,9 +124,13 @@ class AppTheme {
     late final Color navBg;
     late final ColorScheme scheme;
 
-    if (useMaterialYou && dynamicSeed != null) {
+    final effectiveSeed = (useMaterialYou && dynamicSeed != null)
+        ? dynamicSeed
+        : customAccentColor;
+
+    if (effectiveSeed != null) {
       final base = ColorScheme.fromSeed(
-        seedColor: dynamicSeed,
+        seedColor: effectiveSeed,
         brightness: brightness,
       );
       if (isLight) {
