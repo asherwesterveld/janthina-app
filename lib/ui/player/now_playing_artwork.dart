@@ -13,49 +13,6 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     return screenWidth;
   }
 
-  Widget _wrapFourSideEdgeBlur(Widget art, {required double strength}) {
-    if (strength <= 0.01) return art;
-    final blurFilter = ImageFilter.blur(
-      sigmaX: 5.0 * strength,
-      sigmaY: 5.0 * strength,
-      tileMode: TileMode.clamp,
-    );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        art,
-        ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (rect) => const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.black,
-              Colors.transparent,
-              Colors.transparent,
-              Colors.black,
-            ],
-            stops: [0.0, 0.05, 0.95, 1.0],
-          ).createShader(rect),
-          child: ImageFiltered(imageFilter: blurFilter, child: art),
-        ),
-        ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (rect) => const LinearGradient(
-            colors: [
-              Colors.black,
-              Colors.transparent,
-              Colors.transparent,
-              Colors.black,
-            ],
-            stops: [0.0, 0.05, 0.95, 1.0],
-          ).createShader(rect),
-          child: ImageFiltered(imageFilter: blurFilter, child: art),
-        ),
-      ],
-    );
-  }
-
   Widget _buildQueueArtworkPager({
     required String qKey,
     required PlaybackSnapshot playback,
@@ -68,8 +25,6 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     required double drawerArtRadius,
     required double midProgress,
   }) {
-    final liquidGlass = watchLiquidGlassUi(ref);
-    final edgeStrength = liquidGlass ? (1.0 - midProgress).clamp(0.0, 1.0) : 0.0;
     return Positioned(
       left: d <= 0.52 ? 0 : drawerArtLeft,
       right: d <= 0.52 ? 0 : null,
@@ -113,7 +68,7 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(drawerArtRadius),
-                    boxShadow: (!liquidGlass && midProgress < 0.95)
+                    boxShadow: midProgress < 0.95
                         ? [
                             BoxShadow(
                               color: AppTheme.scrimBlack.withValues(
@@ -125,7 +80,7 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                           ]
                         : null,
                   ),
-                  child: _wrapFourSideEdgeBlur(art, strength: edgeStrength),
+                  child: art,
                 ),
               ),
             ),
@@ -157,10 +112,6 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     required double artRadius,
     required double midProgress,
   }) {
-    final liquidGlass = watchLiquidGlassUi(ref);
-    final morphEdge = (liquidGlass && !isLandscape)
-        ? (t * (1.0 - midProgress)).clamp(0.0, 1.0)
-        : 0.0;
     return Positioned(
       left: isLandscape
           ? lerpDouble(
@@ -225,8 +176,7 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                         DecoratedBox(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(artRadius),
-                            boxShadow:
-                                (!liquidGlass && t > 0.25 && midProgress < 0.95)
+                            boxShadow: t > 0.25 && midProgress < 0.95
                                 ? [
                                     BoxShadow(
                                       color: AppTheme.scrimBlack.withValues(
@@ -241,26 +191,23 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                                   ]
                                 : null,
                           ),
-                          child: _wrapFourSideEdgeBlur(
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(artRadius),
-                              child: FittedBox(
-                                fit: BoxFit.cover,
-                                child: GrayscaleIf(
-                                  enabled: track.isUnowned,
-                                  child: ArtworkImage(
-                                    key: ValueKey('morph_${track.id}'),
-                                    url: highResArtworkUrl(track.artworkUrl),
-                                    size: math.max(artW, artH),
-                                    radius: 0,
-                                    kind: track.kind,
-                                    fadeInDuration: Duration.zero,
-                                    cacheWidth: 1024,
-                                  ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(artRadius),
+                            child: FittedBox(
+                              fit: BoxFit.cover,
+                              child: GrayscaleIf(
+                                enabled: track.isUnowned,
+                                child: ArtworkImage(
+                                  key: ValueKey('morph_${track.id}'),
+                                  url: highResArtworkUrl(track.artworkUrl),
+                                  size: math.max(artW, artH),
+                                  radius: 0,
+                                  kind: track.kind,
+                                  fadeInDuration: Duration.zero,
+                                  cacheWidth: 1024,
                                 ),
                               ),
                             ),
-                            strength: morphEdge,
                           ),
                         ),
                         if (t > 0.85 &&
