@@ -1195,6 +1195,83 @@ class AdSkipService {
     onSegmentsUpdated?.call();
   }
 
+  /// Removes a single cue's `[cueStartMs, cueEndMs)` range from [segment],
+  /// preserving any remaining ad portions (left and/or right >= 3s) and
+  /// recording a negative learning example for the carved-out cue.
+  Future<void> markCueNotAd({
+    required PodcastAdSegment segment,
+    required AudioTrack episode,
+    required int cueStartMs,
+    required int cueEndMs,
+    required String cueText,
+  }) async {
+    final feedUrl = episode.albumId ?? episode.artist;
+    await libraryDb.setAdSegmentStatus(segment.id, 'undone');
+
+    final clampedStart = cueStartMs.clamp(segment.startMs, segment.endMs);
+    final clampedEnd = cueEndMs.clamp(clampedStart, segment.endMs);
+    final leftValid = clampedStart - segment.startMs >= 3000;
+    final rightValid = segment.endMs - clampedEnd >= 3000;
+
+    if (!leftValid && !rightValid) {
+      final fpMatch = RegExp(r'\[fp:([^\]]+)\]').firstMatch(segment.snippet);
+      if (fpMatch != null) {
+        await libraryDb.deleteAdFingerprint(fpMatch.group(1)!);
+      }
+      await libraryDb.deleteAdFingerprint(
+        'fp:${episode.id}:${segment.startMs}-${segment.endMs}',
+      );
+    } else {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final keptStatus = segment.status == 'confirmed' ? 'confirmed' : 'active';
+      final newSegs = <PodcastAdSegmentsCompanion>[];
+      if (leftValid) {
+        newSegs.add(
+          PodcastAdSegmentsCompanion.insert(
+            id: '${episode.id}:${segment.startMs}-$clampedStart',
+            episodeId: episode.id,
+            feedUrl: feedUrl,
+            startMs: segment.startMs,
+            endMs: clampedStart,
+            source: segment.source,
+            confidence: Value(segment.confidence),
+            status: Value(keptStatus),
+            snippet: Value(segment.snippet),
+            createdAt: now,
+          ),
+        );
+      }
+      if (rightValid) {
+        newSegs.add(
+          PodcastAdSegmentsCompanion.insert(
+            id: '${episode.id}:$clampedEnd-${segment.endMs}',
+            episodeId: episode.id,
+            feedUrl: feedUrl,
+            startMs: clampedEnd,
+            endMs: segment.endMs,
+            source: segment.source,
+            confidence: Value(segment.confidence),
+            status: Value(keptStatus),
+            snippet: Value(segment.snippet),
+            createdAt: now,
+          ),
+        );
+      }
+      await libraryDb.upsertAdSegments(newSegs);
+    }
+
+    await libraryDb.addAdExample(
+      id: 'notad:${episode.id}:$cueStartMs-$cueEndMs',
+      feedUrl: feedUrl,
+      episodeId: episode.id,
+      isAd: false,
+      snippet: cueText.length > 160 ? cueText.substring(0, 160) : cueText,
+      startMs: cueStartMs,
+      endMs: cueEndMs,
+    );
+    onSegmentsUpdated?.call();
+  }
+
   /// Explicit ("Mark as Ad") feedback. Merges with adjacent/overlapping
   /// `user_marked` segments for the same episode (within 5s) so marking
   /// consecutive transcript cues creates one clean contiguous ad block.
@@ -2360,7 +2437,7 @@ class AdSkipService {
     String episodeTitle = '',
     String notificationPrefix = '',
     int chunkMs = 30000,
-    int maxDurationMs = 60 * 60 * 1000,
+    int maxDurationMs = 6 * 60 * 60 * 1000,
     void Function(int current, int total)? onProgress,
   }) async {
     if (isSupportedPlatform) {

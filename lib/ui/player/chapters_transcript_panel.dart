@@ -337,12 +337,17 @@ class _ChaptersTranscriptPanelState
                           behavior: HitTestBehavior.opaque,
                           onTap: () async {
                             if (isAd) {
-                              await adSkip.recordUndoSkip(
-                                segmentId: adSegment.id,
+                              final cueStartMs = cue.startTime.inMilliseconds;
+                              final cueEndMs =
+                                  (nextCueMs != null && nextCueMs > cueStartMs)
+                                  ? nextCueMs
+                                  : adSegment.endMs;
+                              await adSkip.markCueNotAd(
+                                segment: adSegment,
                                 episode: widget.track,
-                                startMs: adSegment.startMs,
-                                endMs: adSegment.endMs,
-                                snippet: adSegment.snippet,
+                                cueStartMs: cueStartMs,
+                                cueEndMs: cueEndMs,
+                                cueText: cue.text,
                               );
                               if (mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(

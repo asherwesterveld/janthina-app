@@ -502,7 +502,7 @@ object AdSkipBridge {
                 val filePath = call.argument<String>("filePath") ?: ""
                 val durationMs = call.argument<Int>("durationMs") ?: 0
                 val chunkMs = call.argument<Int>("chunkMs") ?: 30_000
-                val maxDurationMs = call.argument<Int>("maxDurationMs") ?: 60 * 60 * 1000
+                val maxDurationMs = call.argument<Int>("maxDurationMs") ?: 6 * 60 * 60 * 1000
                 val episodeTitle = call.argument<String>("episodeTitle") ?: ""
                 val notificationPrefix = call.argument<String>("notificationPrefix") ?: ""
                 scope.launch {
@@ -1210,7 +1210,12 @@ object AdSkipBridge {
         }
         val limitMs = minOf(durationMs, maxDurationMs).coerceAtLeast(1)
         val totalChunks = ((limitMs - 3000 + chunkMs - 1) / chunkMs).coerceAtLeast(1)
-        val chunkTargetBytes = (chunkMs.toLong() * 16_000L * 2L) / 1000L
+        val bytesPerSec = 16_000L * 2L
+        val chunkTargetBytes = (chunkMs.toLong() * bytesPerSec) / 1000L
+        val minChunkBytes = ((chunkMs - 6000).coerceAtLeast(10_000).toLong() * bytesPerSec) / 1000L
+        val maxChunkBytes = ((chunkMs + 4000).toLong() * bytesPerSec) / 1000L
+        val trailingPadBytes = (800L * bytesPerSec) / 1000L
+        val pauseWindowSamples = (200L * 16_000L) / 1000L
         val channel = Channel<DecodedChunk>(capacity = 3)
         val cues = mutableListOf<Map<String, Any?>>()
         var firstError: String? = null
@@ -1224,38 +1229,55 @@ object AdSkipBridge {
             var curFos: FileOutputStream? = null
             var curIdx = 0
             var curWritten = 0L
+            var curStartMs = 0
+            var totalBytesWritten = 0L
             var curSumSq = 0.0
             var curSamples = 0L
+            var blockSumSq = 0.0
+            var blockSamples = 0L
+            var pauseDetected = false
 
             suspend fun finishCurrentChunk(isFinal: Boolean) {
                 val f = curFile ?: return
                 val fos = curFos
                 curFile = null
                 curFos = null
-                try { fos?.flush() } catch (_: Throwable) {}
-                try { fos?.close() } catch (_: Throwable) {}
-                val startMs = curIdx * chunkMs
-                val actualMs = ((curWritten * 1000L) / (16_000L * 2L)).toInt()
+                val startMs = curStartMs
+                val actualMs = ((curWritten * 1000L) / bytesPerSec).toInt()
                 val written = curWritten
                 val samples = curSamples
                 val sumSq = curSumSq
                 curWritten = 0L
                 curSumSq = 0.0
                 curSamples = 0L
+                blockSumSq = 0.0
+                blockSamples = 0L
+                pauseDetected = false
+                curStartMs = ((totalBytesWritten * 1000L) / bytesPerSec).toInt()
                 if (isFinal && actualMs < 3000 && curIdx > 0) {
+                    try { fos?.close() } catch (_: Throwable) {}
                     try { f.delete() } catch (_: Throwable) {}
                     return
                 }
                 if (written <= 0L) {
+                    try { fos?.close() } catch (_: Throwable) {}
                     try { f.delete() } catch (_: Throwable) {}
                     return
                 }
                 val rms = if (samples > 0L) sqrt(sumSq / samples) else 0.0
                 val isSilent = rms < 0.005
                 if (isSilent) {
+                    try { fos?.close() } catch (_: Throwable) {}
                     try { f.delete() } catch (_: Throwable) {}
                     channel.send(DecodedChunk(curIdx, startMs, actualMs.coerceAtLeast(1000), null, true))
                 } else {
+                    try {
+                        // Append ~800ms of trailing silence so ML Kit flushes the final sentence.
+                        fos?.write(ByteArray(trailingPadBytes.toInt()))
+                        fos?.flush()
+                    } catch (_: Throwable) {
+                    }
+                    try { fos?.close() } catch (_: Throwable) {}
                     channel.send(DecodedChunk(curIdx, startMs, actualMs.coerceAtLeast(1000), f, false))
                 }
                 curIdx++
@@ -1387,16 +1409,30 @@ object AdSkipBridge {
                                         .toInt()
                                         .coerceIn(-32768, 32767)
                                     val norm = sampleInt / 32768.0
-                                    curSumSq += norm * norm
+                                    val sq = norm * norm
+                                    curSumSq += sq
                                     curSamples++
+                                    blockSumSq += sq
+                                    blockSamples++
+                                    if (blockSamples >= pauseWindowSamples) {
+                                        val bRms = sqrt(blockSumSq / blockSamples)
+                                        if (curWritten >= minChunkBytes && bRms < 0.015) {
+                                            pauseDetected = true
+                                        }
+                                        blockSumSq = 0.0
+                                        blockSamples = 0L
+                                    }
                                     if (outByteBuf.remaining() < 2) {
                                         val len = outByteBuf.position()
                                         fos.write(outByteBuf.array(), 0, len)
                                         curWritten += len
+                                        totalBytesWritten += len
                                         outByteBuf.clear()
-                                        if (curWritten >= chunkTargetBytes) {
+                                        if ((pauseDetected && curWritten >= minChunkBytes) ||
+                                            curWritten >= maxChunkBytes
+                                        ) {
                                             finishCurrentChunk(false)
-                                            if (curIdx * chunkMs >= limitMs) {
+                                            if (curStartMs >= limitMs) {
                                                 outputDone = true
                                                 break
                                             }
@@ -1411,9 +1447,12 @@ object AdSkipBridge {
                                 if (len > 0 && curFos != null) {
                                     fos.write(outByteBuf.array(), 0, len)
                                     curWritten += len
-                                    if (curWritten >= chunkTargetBytes) {
+                                    totalBytesWritten += len
+                                    if ((pauseDetected && curWritten >= minChunkBytes) ||
+                                        curWritten >= maxChunkBytes
+                                    ) {
                                         finishCurrentChunk(false)
-                                        if (curIdx * chunkMs < limitMs && !outputDone) {
+                                        if (curStartMs < limitMs && !outputDone) {
                                             fos = openNextChunk()
                                         } else {
                                             outputDone = true

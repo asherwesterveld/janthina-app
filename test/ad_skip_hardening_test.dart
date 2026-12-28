@@ -219,5 +219,83 @@ void main() {
       expect(confirmed.single.startMs, 871000);
       expect(confirmed.single.endMs, 930000);
     });
+
+    test(
+      'markCueNotAd trims trailing cue, splits middle cue, and removes whole segment',
+      () async {
+        final appDb = AppDatabase(NativeDatabase.memory());
+        addTearDown(appDb.close);
+        final db = LibraryDb.forTesting(appDb);
+        final svc = AdSkipService(libraryDb: db);
+        const episode = AudioTrack(
+          id: 'ep-carve',
+          title: 'Episode Carve',
+          artist: 'My Show',
+          albumId: 'https://example.com/feed.xml',
+          kind: MediaKind.podcast,
+          source: MediaSource.podcast,
+          duration: Duration(minutes: 60),
+        );
+
+        // 1. Trailing trim: 50:55 - 52:34, carve out 52:11 - 52:34
+        await db.upsertAdSegments([
+          PodcastAdSegmentsCompanion.insert(
+            id: 'ep-carve:3055000-3154000',
+            episodeId: 'ep-carve',
+            feedUrl: 'https://example.com/feed.xml',
+            startMs: 3055000,
+            endMs: 3154000,
+            source: 'gemini_nano',
+            createdAt: 1000,
+          ),
+        ]);
+        final orig = (await db.getAdSegments('ep-carve')).single;
+        await svc.markCueNotAd(
+          segment: orig,
+          episode: episode,
+          cueStartMs: 3131000,
+          cueEndMs: 3154000,
+          cueText: 'Normal conversation resumed',
+        );
+        var active = (await db.getAdSegments('ep-carve'))
+            .where((s) => s.status == 'active')
+            .toList();
+        expect(active, hasLength(1));
+        expect(active.single.startMs, 3055000);
+        expect(active.single.endMs, 3131000);
+
+        // 2. Middle split: carve out 3080000 - 3095000
+        await svc.markCueNotAd(
+          segment: active.single,
+          episode: episode,
+          cueStartMs: 3080000,
+          cueEndMs: 3095000,
+          cueText: 'Middle non-ad cue',
+        );
+        active = (await db.getAdSegments('ep-carve'))
+            .where((s) => s.status == 'active')
+            .toList()
+          ..sort((a, b) => a.startMs.compareTo(b.startMs));
+        expect(active, hasLength(2));
+        expect(active[0].startMs, 3055000);
+        expect(active[0].endMs, 3080000);
+        expect(active[1].startMs, 3095000);
+        expect(active[1].endMs, 3131000);
+
+        // 3. Whole segment removal
+        await svc.markCueNotAd(
+          segment: active[0],
+          episode: episode,
+          cueStartMs: 3055000,
+          cueEndMs: 3080000,
+          cueText: 'Remove whole left piece',
+        );
+        active = (await db.getAdSegments('ep-carve'))
+            .where((s) => s.status == 'active')
+            .toList();
+        expect(active, hasLength(1));
+        expect(active.single.startMs, 3095000);
+      },
+    );
   });
 }

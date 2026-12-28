@@ -211,7 +211,10 @@ internal object AdSkipAiDelegate {
                         when (response) {
                             is SpeechRecognizerResponse.FinalTextResponse -> {
                                 val t = response.text.trim()
-                                if (t.isNotEmpty()) finals.add(t)
+                                if (t.isNotEmpty()) {
+                                    finals.add(t)
+                                    lastPartial = ""
+                                }
                             }
                             is SpeechRecognizerResponse.PartialTextResponse -> {
                                 val t = response.text.trim()
@@ -225,7 +228,10 @@ internal object AdSkipAiDelegate {
                         }
                     }
                 }
-                val text = if (finals.isNotEmpty()) finals.joinToString(" ") else lastPartial
+                if (lastPartial.isNotEmpty() && (finals.isEmpty() || finals.last() != lastPartial)) {
+                    finals.add(lastPartial)
+                }
+                val text = finals.joinToString(" ")
                 val preview = text.take(60)
                 Log.i(
                     "AdSkipBridge",
