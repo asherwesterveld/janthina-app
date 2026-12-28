@@ -489,7 +489,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         fillColor: liquidGlass ? AppTheme.transparent : null,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 10,
-          vertical: 10,
+          vertical: 8,
         ),
         hintText: _libraryOnly
             ? l10n.searchHintLibraryOnly
@@ -497,7 +497,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         prefixIcon: const Icon(Icons.search_rounded, size: 20),
         prefixIconConstraints: const BoxConstraints(
           minWidth: 36,
-          minHeight: 48,
+          minHeight: 38,
         ),
         suffixIcon: query.isNotEmpty
             ? IconButton(
@@ -528,7 +528,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 56),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
                       child: Row(
                         children: [
                           AccountAvatarButton(
@@ -537,7 +537,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 48),
+                              constraints: const BoxConstraints(minHeight: 38),
                               child: liquidGlass
                                   ? LiquidGlassSurface(
                                       radius: 999,
@@ -549,6 +549,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           const SizedBox(width: 4),
                           LiquidGlassIconButton(
                             enabled: liquidGlass,
+                            visualSize: 38,
+                            iconSize: 19,
                             active: _libraryOnly,
                             icon: _libraryOnly
                                 ? Icons.library_music_rounded

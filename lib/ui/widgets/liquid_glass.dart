@@ -527,9 +527,11 @@ class LiquidGlassPill extends StatelessWidget {
                 horizontal: horizontalPadding,
                 vertical: verticalPadding,
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 24),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                   if (effectiveIcon != null) ...[
                     Icon(effectiveIcon, size: 16, color: fg),
                     const SizedBox(width: 6),
@@ -549,6 +551,7 @@ class LiquidGlassPill extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
               ),
             ),
           ),

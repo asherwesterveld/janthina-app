@@ -205,7 +205,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final textScale = MediaQuery.textScalerOf(context)
         .scale(1.0)
         .clamp(1.0, 2.0);
-    final barHeight = math.max(52.0, 38.0 + 18.0 * textScale);
+    final barHeight = math.max(56.0, 38.0 + 18.0 * textScale);
 
     return RefreshIndicator(
       onRefresh: () async {

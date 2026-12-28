@@ -119,7 +119,7 @@ class MiniPlayerProgressBar extends ConsumerWidget {
 }
 
 /// Liquid-fill progress indicator rendered behind the rounded mini-player
-/// capsule in Liquid Glass mode so progress conforms seamlessly to pill edges.
+/// capsule in Liquid Glass mode with a soft feathered leading edge.
 class MiniPlayerLiquidProgressFill extends ConsumerWidget {
   const MiniPlayerLiquidProgressFill({super.key, required this.accent});
 
@@ -135,26 +135,24 @@ class MiniPlayerLiquidProgressFill extends ConsumerWidget {
         : 0.0;
     if (progress <= 0.001) return const SizedBox.shrink();
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final s1 = (progress - 0.06).clamp(0.0, 1.0);
+    final s2 = progress.clamp(s1, 1.0);
+    final s3 = (progress + 0.07).clamp(s2, 1.0);
+    final fillColor = accent.withValues(alpha: isDark ? 0.24 : 0.18);
+    final midColor = accent.withValues(alpha: isDark ? 0.14 : 0.10);
+    final emptyColor = accent.withValues(alpha: 0.0);
     return IgnorePointer(
-      child: FractionallySizedBox(
-        alignment: Alignment.centerLeft,
-        widthFactor: progress,
-        heightFactor: 1.0,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                accent.withValues(alpha: isDark ? 0.16 : 0.12),
-                accent.withValues(alpha: isDark ? 0.30 : 0.22),
-              ],
-            ),
-            border: progress < 0.99
-                ? Border(
-                    right: BorderSide(
-                      color: accent.withValues(alpha: isDark ? 0.45 : 0.35),
-                    ),
-                  )
-                : null,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            stops: [0.0, s1, s2, s3, 1.0],
+            colors: [
+              fillColor,
+              fillColor,
+              midColor,
+              emptyColor,
+              emptyColor,
+            ],
           ),
         ),
       ),

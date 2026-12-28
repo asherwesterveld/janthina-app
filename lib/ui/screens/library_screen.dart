@@ -287,35 +287,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     if (liquidGlass) {
       final topInset = MediaQuery.paddingOf(context).top;
-      final floatingTopPadding = topInset + 108.0;
+      final floatingTopPadding = topInset + 114.0;
       final countLabel = _currentItemCountLabel();
       final isDark = Theme.of(context).brightness == Brightness.dark;
       final subtleBorder = (isDark ? Colors.white : Colors.black).withValues(
         alpha: isDark ? 0.14 : 0.10,
-      );
-
-      final sortPillChild = Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child: Text(
-              _sortLabel(_sort),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Icon(
-            Icons.keyboard_arrow_down_rounded,
-            size: 17,
-            color: scheme.onSurface,
-          ),
-        ],
       );
 
       Widget buildCategoryFilterPill() {
@@ -335,7 +311,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 widthFactor: 1.0,
                 heightFactor: 1.0,
                 child: SizedBox(
-                  width: 126,
+                  width: 128,
                   height: 38,
                   child: LiquidGlassSurface(
                     variant: LiquidGlassVariant.clear,
@@ -347,20 +323,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         : subtleBorder,
                     borderWidth: isSelected ? 1.2 : 0.65,
                     enableShadow: isSelected,
-                    padding: EdgeInsets.fromLTRB(
-                      12,
-                      0,
-                      isSelected ? 6 : 10,
-                      0,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Flexible(
+                        Icon(
+                          Icons.library_music_rounded,
+                          size: 16,
+                          color: fg,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
                           child: Text(
                             isSelected
                                 ? _categoryLabel(active)
                                 : l10n.commonAll,
+                            textAlign: TextAlign.center,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -372,26 +349,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        if (isSelected)
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => setState(() => _category = null),
-                            child: Padding(
-                              padding: const EdgeInsets.all(2),
-                              child: Icon(
-                                Icons.close_rounded,
-                                size: 16,
-                                color: fg,
-                              ),
-                            ),
-                          )
-                        else
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 17,
-                            color: fg,
-                          ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 16,
+                          color: fg,
+                        ),
                       ],
                     ),
                   ),
@@ -412,13 +375,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               children: [
                 // Row 1: Avatar + Scope pills (clean, no trailing buttons)
                 ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 50),
+                  constraints: const BoxConstraints(minHeight: 56),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                     child: Row(
                       children: [
                         AccountAvatarButton(onOpenLogin: widget.onOpenLogin),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
@@ -484,36 +447,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           ),
                         ],
                         const Spacer(),
-                        Semantics(
-                          button: true,
-                          label: l10n.librarySortBySemantics(_sortLabel(_sort)),
-                          child: LiquidGlassInteractive(
-                            onTap: _showSortSheet,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 44),
-                              child: Center(
-                                widthFactor: 1.0,
-                                heightFactor: 1.0,
-                                child: SizedBox(
-                                  width: 132,
-                                  height: 38,
-                                  child: LiquidGlassSurface(
-                                    variant: LiquidGlassVariant.clear,
-                                    radius: 999,
-                                    borderColor: subtleBorder,
-                                    borderWidth: 0.65,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                    ),
-                                    child: sortPillChild,
-                                  ),
-                                ),
-                              ),
-                            ),
+                        LiquidGlassIconButton(
+                          visualSize: 38,
+                          iconSize: 19,
+                          active: _sort != _defaultSortForCurrentView,
+                          icon: _sortIcon(_sort),
+                          tooltip: l10n.librarySortBySemantics(
+                            _sortLabel(_sort),
                           ),
+                          onPressed: _showSortSheet,
                         ),
                         if (showViewToggle) ...[
-                          const SizedBox(width: 4),
+                          const SizedBox(width: 2),
                           LiquidGlassIconButton(
                             visualSize: 38,
                             iconSize: 19,
@@ -1025,6 +970,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
     );
   }
+
+  IconData _sortIcon(_LibrarySort sort) => switch (sort) {
+    _LibrarySort.recentActivity => Icons.history_rounded,
+    _LibrarySort.recentlyAdded => Icons.schedule_rounded,
+    _LibrarySort.recentlyPlayed => Icons.play_circle_outline_rounded,
+    _LibrarySort.aToZ => Icons.sort_by_alpha_rounded,
+    _LibrarySort.zToA => Icons.swap_vert_rounded,
+    _LibrarySort.oldestFirst => Icons.arrow_upward_rounded,
+    _LibrarySort.newestFirst => Icons.arrow_downward_rounded,
+    _LibrarySort.releaseYearNewest ||
+    _LibrarySort.releaseYearOldest => Icons.calendar_today_rounded,
+    _LibrarySort.artistAToZ => Icons.person_outline_rounded,
+    _LibrarySort.albumAToZ => Icons.album_outlined,
+    _LibrarySort.durationLongest ||
+    _LibrarySort.durationShortest => Icons.timer_outlined,
+    _LibrarySort.mostItems => Icons.format_list_numbered_rounded,
+  };
 
   void _showCategorySheet(List<_LibraryCategory> categories) {
     final active = _category;
