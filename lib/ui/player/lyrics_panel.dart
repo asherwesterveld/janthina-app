@@ -27,6 +27,7 @@ class LyricsPanel extends ConsumerStatefulWidget {
 
 class _LyricsPanelState extends ConsumerState<LyricsPanel> {
   final ScrollController _scrollCtrl = ScrollController();
+  final Map<int, GlobalKey> _lineKeys = {};
   int _lastScrolledIdx = -1;
   String? _lastTrackId;
   bool _autoScroll = true;
@@ -69,6 +70,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
         if (_lastTrackId != widget.track.id) {
           _lastTrackId = widget.track.id;
           _lastScrolledIdx = -1;
+          _lineKeys.clear();
           _autoScroll = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             handler.syncCastReceiverOverlay(
@@ -99,15 +101,14 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
                   activeIdx != _lastScrolledIdx) {
                 _lastScrolledIdx = activeIdx;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!_scrollCtrl.hasClients) return;
-                  final target = (activeIdx * 54.0 - 110.0).clamp(
-                    0.0,
-                    _scrollCtrl.position.maxScrollExtent,
-                  );
+                  if (!mounted || !_scrollCtrl.hasClients) return;
+                  final ctx = _lineKeys[activeIdx]?.currentContext;
+                  if (ctx == null) return;
                   unawaited(
-                    _scrollCtrl.animateTo(
-                      target,
-                      duration: const Duration(milliseconds: 360),
+                    Scrollable.ensureVisible(
+                      ctx,
+                      alignment: 0.25,
+                      duration: const Duration(milliseconds: 320),
                       curve: Curves.easeOutCubic,
                     ),
                   );
@@ -159,46 +160,63 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
                           }
                           return false;
                         },
-                        child: ListView.builder(
+                        child: SingleChildScrollView(
                           controller: _scrollCtrl,
                           padding: const EdgeInsets.only(top: 20, bottom: 64),
-                          itemCount: result.lines.length,
-                          itemBuilder: (context, i) {
-                            final line = result.lines[i];
-                            final isActive = i == activeIdx;
-                            return Semantics(
-                              button: line.start != null,
-                              label: line.start != null
-                                  ? l10n.lyricsSeekSemantics(line.text)
-                                  : null,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: line.start != null
-                                    ? () => unawaited(handler.seek(line.start!))
-                                    : null,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 10,
-                                    horizontal: 4,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < result.lines.length; i++)
+                                Builder(
+                                  key: _lineKeys.putIfAbsent(
+                                    i,
+                                    GlobalKey.new,
                                   ),
-                                  child: AnimatedDefaultTextStyle(
-                                    duration: const Duration(milliseconds: 180),
-                                    style: TextStyle(
-                                      fontSize: isActive ? 21 : 17,
-                                      fontWeight: isActive
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: isActive
-                                          ? widget.fg
-                                          : widget.fg.withValues(alpha: 0.42),
-                                      height: 1.35,
-                                    ),
-                                    child: Text(line.text),
-                                  ),
+                                  builder: (context) {
+                                    final line = result.lines[i];
+                                    final isActive = i == activeIdx;
+                                    return Semantics(
+                                      button: line.start != null,
+                                      label: line.start != null
+                                          ? l10n.lyricsSeekSemantics(line.text)
+                                          : null,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(8),
+                                        onTap: line.start != null
+                                            ? () => unawaited(
+                                                handler.seek(line.start!),
+                                              )
+                                            : null,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 10,
+                                            horizontal: 4,
+                                          ),
+                                          child: AnimatedDefaultTextStyle(
+                                            duration: const Duration(
+                                              milliseconds: 180,
+                                            ),
+                                            style: TextStyle(
+                                              fontSize: isActive ? 21 : 17,
+                                              fontWeight: isActive
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w500,
+                                              color: isActive
+                                                  ? widget.fg
+                                                  : widget.fg.withValues(
+                                                      alpha: 0.42,
+                                                    ),
+                                              height: 1.35,
+                                            ),
+                                            child: Text(line.text),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
-                              ),
-                            );
-                          },
+                            ],
+                          ),
                         ),
                       ),
                       if (result.isSynced && !_autoScroll)

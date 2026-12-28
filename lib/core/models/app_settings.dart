@@ -39,6 +39,8 @@ class AppSettings {
     this.themeMode = AppThemeMode.system,
     this.useMaterialYou = false,
     this.customAccentColor,
+    this.customSecondaryColor,
+    this.customSurfaceColor,
     this.streamingQuality = StreamingQuality.original,
     this.meteredStreamingQuality = StreamingQuality.medium192,
     this.replayGainEnabled = true,
@@ -69,6 +71,8 @@ class AppSettings {
   final AppThemeMode themeMode;
   final bool useMaterialYou;
   final int? customAccentColor;
+  final int? customSecondaryColor;
+  final int? customSurfaceColor;
   final StreamingQuality streamingQuality;
   final StreamingQuality meteredStreamingQuality;
   final bool replayGainEnabled;
@@ -119,6 +123,10 @@ class AppSettings {
     bool? useMaterialYou,
     int? customAccentColor,
     bool clearCustomAccentColor = false,
+    int? customSecondaryColor,
+    bool clearCustomSecondaryColor = false,
+    int? customSurfaceColor,
+    bool clearCustomSurfaceColor = false,
     StreamingQuality? streamingQuality,
     StreamingQuality? meteredStreamingQuality,
     bool? replayGainEnabled,
@@ -151,6 +159,12 @@ class AppSettings {
       customAccentColor: clearCustomAccentColor
           ? null
           : (customAccentColor ?? this.customAccentColor),
+      customSecondaryColor: clearCustomSecondaryColor
+          ? null
+          : (customSecondaryColor ?? this.customSecondaryColor),
+      customSurfaceColor: clearCustomSurfaceColor
+          ? null
+          : (customSurfaceColor ?? this.customSurfaceColor),
       streamingQuality: streamingQuality ?? this.streamingQuality,
       meteredStreamingQuality:
           meteredStreamingQuality ?? this.meteredStreamingQuality,
@@ -253,6 +267,8 @@ class AppSettings {
     'themeMode': themeMode.name,
     'useMaterialYou': useMaterialYou,
     'customAccentColor': customAccentColor,
+    'customSecondaryColor': customSecondaryColor,
+    'customSurfaceColor': customSurfaceColor,
     'streamingQuality': streamingQuality.name,
     'meteredStreamingQuality': meteredStreamingQuality.name,
     'replayGainEnabled': replayGainEnabled,
@@ -308,6 +324,8 @@ class AppSettings {
       themeMode: mode,
       useMaterialYou: materialYou,
       customAccentColor: json['customAccentColor'] as int?,
+      customSecondaryColor: json['customSecondaryColor'] as int?,
+      customSurfaceColor: json['customSurfaceColor'] as int?,
       streamingQuality: StreamingQuality.values.firstWhere(
         (e) => e.name == json['streamingQuality'],
         orElse: () => StreamingQuality.original,
@@ -352,6 +370,8 @@ class AppSettings {
           themeMode == other.themeMode &&
           useMaterialYou == other.useMaterialYou &&
           customAccentColor == other.customAccentColor &&
+          customSecondaryColor == other.customSecondaryColor &&
+          customSurfaceColor == other.customSurfaceColor &&
           streamingQuality == other.streamingQuality &&
           meteredStreamingQuality == other.meteredStreamingQuality &&
           replayGainEnabled == other.replayGainEnabled &&
@@ -383,6 +403,8 @@ class AppSettings {
     themeMode,
     useMaterialYou,
     customAccentColor,
+    customSecondaryColor,
+    customSurfaceColor,
     streamingQuality,
     meteredStreamingQuality,
     replayGainEnabled,

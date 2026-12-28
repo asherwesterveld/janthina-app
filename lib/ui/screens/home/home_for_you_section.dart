@@ -317,7 +317,26 @@ class _ForYouGridSection extends ConsumerWidget {
                   },
             onTap: () {
               unawaited(() async {
-                if (offline) {
+                if (offline && tile.isMix) {
+                  final tracks = offlineTracks();
+                  if (tracks.length < minimum) {
+                    showAppToast(context, ref, l10n.homeNotEnoughDownloaded);
+                    return;
+                  }
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => SmartMixScreen(
+                        mixType: tile.mixId!,
+                        recommendation: true,
+                        title: tile.title,
+                        subtitle: tile.subtitle,
+                        accentColor: scheme.primary,
+                        offlineTracks: tracks,
+                      ),
+                    ),
+                  );
+                } else if (offline) {
                   final tracks = offlineTracks();
                   if (tracks.length < minimum) {
                     showAppToast(context, ref, l10n.homeNotEnoughDownloaded);

@@ -174,7 +174,7 @@ class _RuntimeHost {
     final streamResolver = StreamResolver(
       jellyfin: jellyfin,
       downloads: downloads,
-      qualityProvider: () => storage.loadSettings().streamingQuality,
+      qualityProvider: () => jellyfin.streamingQuality,
     );
     downloads.setStreamResolver(streamResolver);
     castManager.setStreamResolver(streamResolver);
@@ -516,9 +516,17 @@ class JanthinaApp extends ConsumerWidget {
     final customAccent = settings.customAccentColor != null
         ? Color(settings.customAccentColor!)
         : null;
+    final customSecondary = settings.customSecondaryColor != null
+        ? Color(settings.customSecondaryColor!)
+        : null;
+    final customSurface = settings.customSurfaceColor != null
+        ? Color(settings.customSurfaceColor!)
+        : null;
     final lightTheme = AppTheme.buildTheme(
       dynamicSeed,
       customAccentColor: customAccent,
+      customSecondaryColor: customSecondary,
+      customSurfaceColor: customSurface,
       brightness: Brightness.light,
       useMaterialYou: settings.useMaterialYou,
       liquidGlass: settings.liquidGlassUi,
@@ -526,6 +534,8 @@ class JanthinaApp extends ConsumerWidget {
     final darkTheme = AppTheme.buildTheme(
       dynamicSeed,
       customAccentColor: customAccent,
+      customSecondaryColor: customSecondary,
+      customSurfaceColor: customSurface,
       useMaterialYou: settings.useMaterialYou,
       liquidGlass: settings.liquidGlassUi,
     );

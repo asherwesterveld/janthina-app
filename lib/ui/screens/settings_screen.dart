@@ -489,7 +489,7 @@ class _AppearanceSettingsPage extends ConsumerWidget {
             ...toggles,
           const _SettingsSection('Theme Color'),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
             child: _CustomColorRow(
               selectedColor: settings.customAccentColor,
               useMaterialYou: settings.useMaterialYou,
@@ -509,9 +509,134 @@ class _AppearanceSettingsPage extends ConsumerWidget {
               ),
             ),
           ),
+          ExpansionTile(
+            leading: const Icon(Icons.tune_rounded),
+            title: const Text('Advanced colors'),
+            subtitle: const Text(
+              'Customize primary, secondary & background colors',
+            ),
+            children: [
+              _AdvancedColorTile(
+                label: 'Primary color',
+                colorValue: settings.customAccentColor,
+                fallbackColor: Theme.of(context).colorScheme.primary,
+                liquidGlass: liquidGlass,
+                onPick: (v) => unawaited(
+                  notifier.update(
+                    settings.copyWith(
+                      customAccentColor: v,
+                      useMaterialYou: false,
+                    ),
+                  ),
+                ),
+              ),
+              _AdvancedColorTile(
+                label: 'Secondary color',
+                colorValue: settings.customSecondaryColor,
+                fallbackColor: Theme.of(context).colorScheme.secondary,
+                liquidGlass: liquidGlass,
+                onPick: (v) => unawaited(
+                  notifier.update(
+                    settings.copyWith(
+                      customSecondaryColor: v,
+                      useMaterialYou: false,
+                    ),
+                  ),
+                ),
+              ),
+              _AdvancedColorTile(
+                label: 'Background / surface color',
+                colorValue: settings.customSurfaceColor,
+                fallbackColor: Theme.of(context).colorScheme.surface,
+                liquidGlass: liquidGlass,
+                onPick: (v) => unawaited(
+                  notifier.update(
+                    settings.copyWith(
+                      customSurfaceColor: v,
+                      useMaterialYou: false,
+                    ),
+                  ),
+                ),
+              ),
+              if (settings.customAccentColor != null ||
+                  settings.customSecondaryColor != null ||
+                  settings.customSurfaceColor != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => unawaited(
+                        notifier.update(
+                          settings.copyWith(
+                            clearCustomAccentColor: true,
+                            clearCustomSecondaryColor: true,
+                            clearCustomSurfaceColor: true,
+                          ),
+                        ),
+                      ),
+                      child: const Text('Reset all colors'),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
         ),
       ),
+    );
+  }
+}
+
+class _AdvancedColorTile extends StatelessWidget {
+  const _AdvancedColorTile({
+    required this.label,
+    required this.colorValue,
+    required this.fallbackColor,
+    required this.liquidGlass,
+    required this.onPick,
+  });
+
+  final String label;
+  final int? colorValue;
+  final Color fallbackColor;
+  final bool liquidGlass;
+  final ValueChanged<int> onPick;
+
+  String _toHex(Color c) => (c.toARGB32() & 0xFFFFFF)
+      .toRadixString(16)
+      .padLeft(6, '0')
+      .toUpperCase();
+
+  @override
+  Widget build(BuildContext context) {
+    final effective = colorValue != null ? Color(colorValue!) : fallbackColor;
+    final hex = _toHex(effective);
+    return ListTile(
+      leading: Container(
+        width: 28,
+        height: 28,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: effective,
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
+      ),
+      title: Text(label),
+      subtitle: Text('#$hex${colorValue == null ? ' (default)' : ''}'),
+      trailing: const Icon(Icons.edit_outlined, size: 18),
+      onTap: () async {
+        final result = await showDialog<int>(
+          context: context,
+          builder: (_) => _CustomHexColorDialog(
+            initialHex: hex,
+            liquidGlass: liquidGlass,
+          ),
+        );
+        if (result != null) onPick(result);
+      },
     );
   }
 }

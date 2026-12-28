@@ -96,6 +96,8 @@ abstract class _JellyfinClientCore {
   String? get baseUrl => _session?.serverUrl;
   Options authedOptions() => _authedOptions();
 
+  StreamingQuality get streamingQuality => _streamingQuality;
+
   void setStreamingQuality(StreamingQuality quality) {
     _streamingQuality = quality;
   }

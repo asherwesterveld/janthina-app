@@ -112,17 +112,19 @@ class AppTheme {
   static ThemeData buildTheme(
     Color? dynamicSeed, {
     Color? customAccentColor,
+    Color? customSecondaryColor,
+    Color? customSurfaceColor,
     Brightness brightness = Brightness.dark,
     bool useMaterialYou = false,
     bool liquidGlass = false,
   }) {
     final isLight = brightness == Brightness.light;
-    late final Color bg;
-    late final Color low;
-    late final Color mid;
-    late final Color high;
-    late final Color navBg;
-    late final ColorScheme scheme;
+    late Color bg;
+    late Color low;
+    late Color mid;
+    late Color high;
+    late Color navBg;
+    late ColorScheme scheme;
 
     final effectiveSeed = (useMaterialYou && dynamicSeed != null)
         ? dynamicSeed
@@ -192,6 +194,34 @@ class AppTheme {
         surfaceContainerHigh: high,
         surfaceContainerHighest: const Color(0xFF312E48),
       );
+    }
+
+    if (!useMaterialYou || dynamicSeed == null) {
+      if (customSecondaryColor != null) {
+        final onSec =
+            ThemeData.estimateBrightnessForColor(customSecondaryColor) ==
+                Brightness.dark
+            ? Colors.white
+            : Colors.black;
+        scheme = scheme.copyWith(
+          secondary: customSecondaryColor,
+          onSecondary: onSec,
+        );
+      }
+      if (customSurfaceColor != null) {
+        final mix = isLight ? Colors.black : Colors.white;
+        bg = customSurfaceColor;
+        low = Color.lerp(bg, mix, isLight ? 0.04 : 0.05)!;
+        mid = Color.lerp(bg, mix, isLight ? 0.08 : 0.10)!;
+        high = Color.lerp(bg, mix, isLight ? 0.13 : 0.16)!;
+        navBg = Color.lerp(bg, mix, 0.03)!;
+        scheme = scheme.copyWith(
+          surface: bg,
+          surfaceContainerLow: low,
+          surfaceContainer: mid,
+          surfaceContainerHigh: high,
+        );
+      }
     }
 
     final isApple =

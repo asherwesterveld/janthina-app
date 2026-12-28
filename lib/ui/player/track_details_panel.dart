@@ -225,6 +225,10 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
       downloadsProvider.select((s) => s.items[widget.track.id]),
     );
     final settings = ref.watch(settingsProvider);
+    final isMetered = ref.watch(isMeteredNetworkProvider);
+    final effectiveQuality = isMetered
+        ? settings.meteredStreamingQuality
+        : settings.streamingQuality;
     final liquidGlass = watchLiquidGlassUi(ref);
     final castConnected = ref.watch(
       castStateProvider.select((s) => s.isConnected),
@@ -234,13 +238,13 @@ class _TrackDetailsPanelState extends ConsumerState<TrackDetailsPanel> {
         (!castConnected &&
             dl == null &&
             widget.track.source == MediaSource.jellyfin &&
-            settings.streamingQuality != StreamingQuality.original);
+            effectiveQuality != StreamingQuality.original);
 
     final playbackMode = _playbackMode(
       l10n,
       castConnected: castConnected,
       dl: dl,
-      quality: settings.streamingQuality,
+      quality: effectiveQuality,
     );
 
     final rows = <(String, String)>[
