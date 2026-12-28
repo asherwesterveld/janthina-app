@@ -1456,6 +1456,19 @@ object AdSkipBridge {
                     stepNum,
                     totalChunks,
                 )
+                mainHandler.post {
+                    val payload = hashMapOf<String, Any>(
+                        "current" to stepNum,
+                        "total" to totalChunks,
+                        "phase" to "Transcribing $stepNum/$totalChunks",
+                    )
+                    for (ch in channels.values.toList()) {
+                        try {
+                            ch.invokeMethod("onAnalysisProgress", payload)
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
                 if (chunk.silent || chunk.file == null) {
                     silentSkipped++
                     continue

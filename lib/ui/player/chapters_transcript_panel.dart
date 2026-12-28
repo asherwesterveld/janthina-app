@@ -99,6 +99,7 @@ class _ChaptersTranscriptPanelState
   int? _manualExpandedChapter;
   int _lastSyncedChapter = -1;
   int _lastSyncedCue = -1;
+  int _lastBuiltCueIdx = -1;
   List<PodcastChapter>? _cachedChaptersRef;
   List<TranscriptCue>? _cachedCuesRef;
   int _cachedChaptersLen = -1;
@@ -223,16 +224,21 @@ class _ChaptersTranscriptPanelState
     return allCues.sublist(range.startIndex, range.endIndex);
   }
 
-  double _estimateCueHeight(TranscriptCue cue) {
-    final lines = (cue.text.length / 40).ceil().clamp(1, 12);
-    return 24.0 + lines * 19.5;
+  double _estimateCueHeight(TranscriptCue cue, {double textScale = 1.0}) {
+    final charsPerLine = (38 / textScale).round().clamp(14, 44);
+    final lines = (cue.text.length / charsPerLine).ceil().clamp(1, 14);
+    return 24.0 + lines * (20.0 * textScale);
   }
 
-  double _estimateCuesOffset(List<TranscriptCue> list, int endIndex) {
+  double _estimateCuesOffset(
+    List<TranscriptCue> list,
+    int endIndex, {
+    double textScale = 1.0,
+  }) {
     var sum = 0.0;
     final limit = endIndex.clamp(0, list.length);
     for (var i = 0; i < limit; i++) {
-      sum += _estimateCueHeight(list[i]);
+      sum += _estimateCueHeight(list[i], textScale: textScale);
     }
     return sum;
   }
@@ -286,7 +292,7 @@ class _ChaptersTranscriptPanelState
           padding: EdgeInsets.fromLTRB(
             borderColor != null ? 9 : 12,
             6,
-            6,
+            12,
             6,
           ),
           child: Row(
@@ -308,25 +314,102 @@ class _ChaptersTranscriptPanelState
                               (isActive || isAd) ? FontWeight.w700 : FontWeight.w600,
                         ),
                       ),
-                      if (isAd)
-                        Container(
-                          margin: const EdgeInsets.only(top: 2),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: adColor.withValues(alpha: 0.25),
+                      if (canMark)
+                        Tooltip(
+                          message: isAd ? 'Not an ad' : 'Mark as ad',
+                          child: InkWell(
                             borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            'AD',
-                            style: TextStyle(
-                              color: adColor,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.4,
-                            ),
+                            onTap: () async {
+                              if (isAd) {
+                                await adSkip.recordUndoSkip(
+                                  segmentId: adSegment.id,
+                                  episode: widget.track,
+                                  startMs: adSegment.startMs,
+                                  endMs: adSegment.endMs,
+                                  snippet: adSegment.snippet,
+                                );
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Marked as not an ad'),
+                                      duration: Duration(seconds: 2),
+                                    ),
+                                  );
+                                }
+                              } else {
+                                final startMs = cue.startTime.inMilliseconds;
+                                final endMs =
+                                    (nextCueMs != null && nextCueMs > startMs)
+                                    ? nextCueMs
+                                    : startMs + 30000;
+                                final localPath = ref
+                                    .read(downloadManagerProvider)
+                                    .getLocalPath(widget.track.id);
+                                await adSkip.markAsAd(
+                                  episode: widget.track,
+                                  startMs: startMs,
+                                  endMs: endMs,
+                                  snippet: cue.text.length > 140
+                                      ? cue.text.substring(0, 140)
+                                      : cue.text,
+                                  localFilePath: localPath,
+                                );
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Marked segment as ad'),
+                                      duration: Duration(seconds: 2),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                            child: isAd
+                                ? Container(
+                                    margin: const EdgeInsets.only(top: 3),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: adColor.withValues(alpha: 0.28),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          'AD',
+                                          style: TextStyle(
+                                            color: adColor,
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 0.4,
+                                          ),
+                                        ),
+                                        SizedBox(width: 2),
+                                        Icon(
+                                          Icons.close_rounded,
+                                          size: 10,
+                                          color: adColor,
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: 3,
+                                      right: 6,
+                                      bottom: 2,
+                                    ),
+                                    child: Icon(
+                                      Icons.outlined_flag_rounded,
+                                      size: 15,
+                                      color: widget.fgMuted.withValues(
+                                        alpha: 0.45,
+                                      ),
+                                    ),
+                                  ),
                           ),
                         ),
                     ],
@@ -345,69 +428,6 @@ class _ChaptersTranscriptPanelState
                   ),
                 ),
               ),
-              if (canMark)
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
-                  tooltip: isAd ? 'Not an ad' : 'Mark as ad',
-                  icon: Icon(
-                    isAd
-                        ? Icons.close_rounded
-                        : Icons.outlined_flag_rounded,
-                    size: 16,
-                    color: isAd
-                        ? adColor
-                        : widget.fgMuted.withValues(alpha: 0.55),
-                  ),
-                  onPressed: () async {
-                    if (isAd) {
-                      await adSkip.recordUndoSkip(
-                        segmentId: adSegment.id,
-                        episode: widget.track,
-                        startMs: adSegment.startMs,
-                        endMs: adSegment.endMs,
-                        snippet: adSegment.snippet,
-                      );
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Marked as not an ad'),
-                            duration: Duration(seconds: 2),
-                          ),
-                        );
-                      }
-                    } else {
-                      final startMs = cue.startTime.inMilliseconds;
-                      final endMs = (nextCueMs != null && nextCueMs > startMs)
-                          ? nextCueMs
-                          : startMs + 30000;
-                      final localPath = ref
-                          .read(downloadManagerProvider)
-                          .getLocalPath(widget.track.id);
-                      await adSkip.markAsAd(
-                        episode: widget.track,
-                        startMs: startMs,
-                        endMs: endMs,
-                        snippet: cue.text.length > 140
-                            ? cue.text.substring(0, 140)
-                            : cue.text,
-                        localFilePath: localPath,
-                      );
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Marked segment as ad'),
-                            duration: Duration(seconds: 2),
-                          ),
-                        );
-                      }
-                    }
-                  },
-                ),
             ],
           ),
         ),
@@ -415,7 +435,11 @@ class _ChaptersTranscriptPanelState
     );
   }
 
-  void _scrollToActiveCue(double fallbackOffset, {int attemptsLeft = 3}) {
+  void _scrollToActiveCue(
+    double fallbackOffset, {
+    int targetIdx = -1,
+    int hop = 0,
+  }) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final ctx = _activeCueKey.currentContext;
@@ -430,15 +454,27 @@ class _ChaptersTranscriptPanelState
         );
         return;
       }
-      if (!_scrollCtrl.hasClients) return;
-      final clamped = fallbackOffset.clamp(
-        0.0,
-        _scrollCtrl.position.maxScrollExtent,
-      );
-      _scrollCtrl.jumpTo(clamped);
-      if (attemptsLeft > 0) {
-        _scrollToActiveCue(fallbackOffset, attemptsLeft: attemptsLeft - 1);
+      if (!_scrollCtrl.hasClients || hop >= 10) return;
+      final pos = _scrollCtrl.position;
+      if (hop == 0) {
+        final clamped = fallbackOffset.clamp(0.0, pos.maxScrollExtent);
+        _scrollCtrl.jumpTo(clamped);
+        _scrollToActiveCue(
+          fallbackOffset,
+          targetIdx: targetIdx,
+          hop: hop + 1,
+        );
+        return;
       }
+      if (targetIdx < 0 || _lastBuiltCueIdx < 0) return;
+      final step = pos.viewportDimension * 0.85;
+      final nextOffset = (_lastBuiltCueIdx < targetIdx
+              ? pos.pixels + step
+              : pos.pixels - step)
+          .clamp(0.0, pos.maxScrollExtent);
+      if ((nextOffset - pos.pixels).abs() < 1.0) return;
+      _scrollCtrl.jumpTo(nextOffset);
+      _scrollToActiveCue(fallbackOffset, targetIdx: targetIdx, hop: hop + 1);
     });
   }
 
@@ -562,9 +598,15 @@ class _ChaptersTranscriptPanelState
           valueListenable: handler.activeAdSegmentsNotifier,
           builder: (context, activeAds, _) {
         if (chapters.isEmpty) {
+          final textScale = MediaQuery.textScalerOf(context)
+              .scale(1.0)
+              .clamp(1.0, 2.5);
           if (_syncToAudio && activeCue >= 0 && activeCue != _lastSyncedCue) {
             _lastSyncedCue = activeCue;
-            _scrollToActiveCue(_estimateCuesOffset(cues, activeCue) - 90.0);
+            _scrollToActiveCue(
+              _estimateCuesOffset(cues, activeCue, textScale: textScale) - 90.0,
+              targetIdx: activeCue,
+            );
           }
           return Stack(
             children: [
@@ -579,14 +621,17 @@ class _ChaptersTranscriptPanelState
                   controller: _scrollCtrl,
                   padding: const EdgeInsets.only(top: 8, bottom: 56),
                   itemCount: cues.length,
-                  itemBuilder: (_, i) => _buildCueTile(
-                    cues[i],
-                    isActive: i == activeCue,
-                    adSegment: _matchingAdForCue(cues[i], activeAds),
-                    nextCueMs: i + 1 < cues.length
-                        ? cues[i + 1].startTime.inMilliseconds
-                        : null,
-                  ),
+                  itemBuilder: (_, i) {
+                    _lastBuiltCueIdx = i;
+                    return _buildCueTile(
+                      cues[i],
+                      isActive: i == activeCue,
+                      adSegment: _matchingAdForCue(cues[i], activeAds),
+                      nextCueMs: i + 1 < cues.length
+                          ? cues[i + 1].startTime.inMilliseconds
+                          : null,
+                    );
+                  },
                 ),
               ),
               if (!_syncToAudio)
@@ -628,13 +673,20 @@ class _ChaptersTranscriptPanelState
             final cueInChapter = chCues.indexWhere(
               (c) => identical(c, cues[activeCue]),
             );
+            final textScale = MediaQuery.textScalerOf(context)
+                .scale(1.0)
+                .clamp(1.0, 2.5);
             final approxOffset =
                 (chIdx * 54.0) +
                 (cueInChapter > 0
-                    ? _estimateCuesOffset(chCues, cueInChapter)
+                    ? _estimateCuesOffset(
+                        chCues,
+                        cueInChapter,
+                        textScale: textScale,
+                      )
                     : 0.0) -
                 72.0;
-            _scrollToActiveCue(approxOffset);
+            _scrollToActiveCue(approxOffset, targetIdx: cueInChapter);
           } else if (activeChapter >= 0 &&
               activeChapter != _lastSyncedChapter) {
             _lastSyncedChapter = activeChapter;
@@ -953,6 +1005,7 @@ class _ChaptersTranscriptPanelState
                                           SliverList.builder(
                                             itemCount: chCues.length,
                                             itemBuilder: (_, ci) {
+                                              _lastBuiltCueIdx = ci;
                                               final cue = chCues[ci];
                                               final isActive =
                                                   activeCue >= 0 &&

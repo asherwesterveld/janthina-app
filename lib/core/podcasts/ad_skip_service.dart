@@ -200,6 +200,23 @@ class AdSkipService {
         await runChargingSweep();
       } else if (call.method == 'onSmartDownloadDue') {
         await runSmartDownloadSweep();
+      } else if (call.method == 'onAnalysisProgress') {
+        final args = call.arguments;
+        final active = analysisProgressNotifier.value;
+        if (args is Map<dynamic, dynamic> && active != null) {
+          final current = (args['current'] as num?)?.toInt() ?? 0;
+          final total = (args['total'] as num?)?.toInt() ?? 0;
+          final phase = (args['phase'] as String?) ?? active.phase;
+          if (total > 0) {
+            final frac = (0.05 + 0.70 * (current / total)).clamp(0.05, 0.75);
+            analysisProgressNotifier.value = AdAnalysisProgress(
+              episodeId: active.episodeId,
+              fraction: frac,
+              phase: phase,
+              startedAt: active.startedAt,
+            );
+          }
+        }
       }
     });
     unawaited(consumePendingChargingResults());
@@ -705,6 +722,8 @@ class AdSkipService {
       }
 
       // Stage 2b: On-device Speech Recognition DAI anchor alignment & transcript remapping
+      emitAnalysisProgress(0.05, 'Checking audio & transcript...');
+      var ranSttStage = false;
       if (hadLocalFile &&
           localFilePath != null &&
           localFilePath.isNotEmpty &&
@@ -725,6 +744,8 @@ class AdSkipService {
           );
         }
         if (canTryStt && hasSpeechPerm && effectiveCues.isNotEmpty) {
+          ranSttStage = true;
+          emitAnalysisProgress(0.15, 'Aligning transcript...');
           await updateAnalysisNotification(
             title: '${notificationPrefix}Aligning transcript',
             body: episode.title,
@@ -735,6 +756,7 @@ class AdSkipService {
             durationMs: durationMs,
             boundariesMs: allBoundariesMs,
           );
+          emitAnalysisProgress(0.55, 'Transcript aligned');
           notes.addAll(alignResult.notes);
           if (alignResult.daiRanges.isNotEmpty) {
             gapHitCount += alignResult.daiRanges.length;
@@ -761,11 +783,19 @@ class AdSkipService {
               'Reused cached on-device transcript (${cachedCues.length} cues)',
             );
           } else {
+            ranSttStage = true;
+            emitAnalysisProgress(0.06, 'Transcribing audio...');
             final generated = await _generateOnDeviceTranscript(
               filePath: localFilePath,
               durationMs: durationMs,
               episodeTitle: episode.title,
               notificationPrefix: notificationPrefix,
+              onProgress: (cur, tot) {
+                emitAnalysisProgress(
+                  0.05 + 0.70 * (cur / tot),
+                  'Transcribing $cur/$tot',
+                );
+              },
             );
             if (generated.silentSkipped > 0) {
               notes.add('Skipped ${generated.silentSkipped} silent chunk(s)');
@@ -830,9 +860,11 @@ class AdSkipService {
             effectiveCues,
             sponsors: sponsors,
           );
+          final gemStart = ranSttStage ? 0.75 : 0.15;
+          final gemSpan = 0.98 - gemStart;
           for (var i = 0; i < chunks.length; i++) {
             emitAnalysisProgress(
-              0.35 + (0.63 * (i / chunks.length)),
+              gemStart + (gemSpan * (i / chunks.length)),
               'Scanning chunk ${i + 1}/${chunks.length}',
             );
             await updateAnalysisNotification(
@@ -2329,6 +2361,7 @@ class AdSkipService {
     String notificationPrefix = '',
     int chunkMs = 30000,
     int maxDurationMs = 60 * 60 * 1000,
+    void Function(int current, int total)? onProgress,
   }) async {
     if (isSupportedPlatform) {
       try {
@@ -2384,6 +2417,7 @@ class AdSkipService {
     var chunkIndex = 0;
     for (var start = 0; start + 3000 < limitMs; start += chunkMs) {
       chunkIndex++;
+      onProgress?.call(chunkIndex, totalChunks);
       await updateAnalysisNotification(
         title: '${notificationPrefix}Transcribing $chunkIndex/$totalChunks',
         body: episodeTitle,

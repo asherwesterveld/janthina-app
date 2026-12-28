@@ -469,21 +469,24 @@ class _PodcastEpisodeDetailScreenState
                               : null;
                           String label = l10n.playerAnalyzeForAds;
                           if (_analyzingAds) {
-                            if (epProg != null && epProg.fraction >= 0.08) {
+                            if (epProg != null && epProg.fraction >= 0.06) {
                               final elapsedMs = DateTime.now()
                                   .difference(epProg.startedAt)
                                   .inMilliseconds;
                               if (elapsedMs >= 2000) {
                                 final totalEstMs =
                                     elapsedMs / epProg.fraction;
-                                final remSec =
+                                final remTotalSec =
                                     ((totalEstMs - elapsedMs) / 1000)
                                         .round()
-                                        .clamp(1, 999);
+                                        .clamp(1, 3599);
+                                final eta = remTotalSec >= 60
+                                    ? '${remTotalSec ~/ 60}m ${remTotalSec % 60}s'
+                                    : '${remTotalSec}s';
                                 label =
-                                    'Analyzing for Ads · $pct% (~${remSec}s left)';
+                                    'Analyzing · $pct% (~$eta left)';
                               } else {
-                                label = 'Analyzing for Ads · $pct%';
+                                label = 'Analyzing · $pct%';
                               }
                             } else {
                               label = l10n.playerAnalyzingForAds;
@@ -567,21 +570,30 @@ class _PodcastEpisodeDetailScreenState
                         ),
                       );
                           if (!_analyzingAds || epProg == null) return btn;
-                          return Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              btn,
-                              const SizedBox(height: 6),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(3),
-                                child: LinearProgressIndicator(
-                                  value: epProg.fraction > 0.02
-                                      ? epProg.fraction
-                                      : null,
-                                  minHeight: 3,
+                          return ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: Stack(
+                              alignment: Alignment.centerLeft,
+                              children: [
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: FractionallySizedBox(
+                                      alignment: Alignment.centerLeft,
+                                      widthFactor: epProg.fraction
+                                          .clamp(0.0, 1.0),
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: scheme.primary.withValues(
+                                            alpha: 0.24,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                                btn,
+                              ],
+                            ),
                           );
                         },
                       ),
