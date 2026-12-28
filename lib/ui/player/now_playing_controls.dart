@@ -26,6 +26,7 @@ extension _NowPlayingControls on _NowPlayingSheetState {
             ? LiquidGlassIconButton(
                 icon: Icons.keyboard_arrow_down_rounded,
                 iconSize: compact ? 24 : 26,
+                visualSize: compact ? 40 : 44,
                 iconColor: fg,
                 tooltip: l10n.playerMinimize,
                 onPressed: _collapse,
@@ -78,6 +79,7 @@ extension _NowPlayingControls on _NowPlayingSheetState {
             ] else if (liquidGlass) ...[
               LiquidGlassActionGroup(
                 enabled: true,
+                height: compact ? 40 : 44,
                 children: [
                   DownloadActionButton(
                     track: track,
@@ -87,10 +89,14 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                     padding: btnPadding,
                     useLiquidGlass: true,
                     bare: true,
+                    bareWidth: compact ? 44 : 48,
+                    bareHeight: compact ? 40 : 44,
                   ),
                   LiquidGlassIconButton(
                     icon: Icons.open_in_new_rounded,
-                    iconSize: 19,
+                    iconSize: compact ? 19 : 21,
+                    visualSize: compact ? 40 : 44,
+                    bareWidth: compact ? 44 : 48,
                     iconColor: fg,
                     tooltip: l10n.commonOpenInAnotherApp,
                     bare: true,
@@ -108,7 +114,9 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                       icon: castConnected
                           ? Icons.cast_connected_rounded
                           : Icons.cast_rounded,
-                      iconSize: 19,
+                      iconSize: compact ? 19 : 21,
+                      visualSize: compact ? 40 : 44,
+                      bareWidth: compact ? 44 : 48,
                       iconColor: castConnected ? accent : fg,
                       tooltip: l10n.castTooltip,
                       bare: true,

@@ -111,6 +111,8 @@ class DownloadActionButton extends ConsumerWidget {
     this.showActivePill = true,
     this.useLiquidGlass = false,
     this.bare = false,
+    this.bareWidth = 40,
+    this.bareHeight = 40,
   });
 
   final AudioTrack track;
@@ -122,6 +124,8 @@ class DownloadActionButton extends ConsumerWidget {
   final bool showActivePill;
   final bool useLiquidGlass;
   final bool bare;
+  final double bareWidth;
+  final double bareHeight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -210,8 +214,8 @@ class DownloadActionButton extends ConsumerWidget {
             },
             child: bare
                 ? SizedBox(
-                    width: 40,
-                    height: 40,
+                    width: bareWidth,
+                    height: bareHeight,
                     child: Center(child: iconWidget),
                   )
                 : SizedBox(
@@ -272,6 +276,8 @@ class CollectionDownloadButton extends ConsumerWidget {
     this.downloadedTooltip,
     this.useLiquidGlass = false,
     this.bare = false,
+    this.bareWidth = 40,
+    this.bareHeight = 40,
   });
 
   final List<AudioTrack> tracks;
@@ -280,6 +286,8 @@ class CollectionDownloadButton extends ConsumerWidget {
   final String? downloadedTooltip;
   final bool useLiquidGlass;
   final bool bare;
+  final double bareWidth;
+  final double bareHeight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -361,8 +369,8 @@ class CollectionDownloadButton extends ConsumerWidget {
                   },
             child: bare
                 ? SizedBox(
-                    width: 40,
-                    height: 40,
+                    width: bareWidth,
+                    height: bareHeight,
                     child: Center(child: iconWidget),
                   )
                 : SizedBox(

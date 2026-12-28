@@ -295,7 +295,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       );
 
       final sortPillChild = Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Flexible(
             child: Text(
@@ -309,7 +309,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 2),
+          const SizedBox(width: 4),
           Icon(
             Icons.keyboard_arrow_down_rounded,
             size: 17,
@@ -334,58 +334,66 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               child: Center(
                 widthFactor: 1.0,
                 heightFactor: 1.0,
-                child: LiquidGlassSurface(
-                  variant: LiquidGlassVariant.clear,
-                  radius: 999,
-                  tintColor: isSelected ? scheme.primary : null,
-                  tintOpacity: isSelected ? 0.42 : null,
-                  borderColor: isSelected
-                      ? scheme.primary.withValues(alpha: 0.65)
-                      : subtleBorder,
-                  borderWidth: isSelected ? 1.2 : 0.65,
-                  enableShadow: isSelected,
-                  padding: EdgeInsets.fromLTRB(
-                    12,
-                    7,
-                    isSelected ? 6 : 9,
-                    7,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        isSelected ? _categoryLabel(active) : l10n.commonAll,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: isSelected
-                              ? FontWeight.w700
-                              : FontWeight.w600,
-                          color: fg,
-                        ),
-                      ),
-                      const SizedBox(width: 3),
-                      if (isSelected)
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => setState(() => _category = null),
-                          child: Padding(
-                            padding: const EdgeInsets.all(2),
-                            child: Icon(
-                              Icons.close_rounded,
-                              size: 16,
+                child: SizedBox(
+                  width: 126,
+                  height: 38,
+                  child: LiquidGlassSurface(
+                    variant: LiquidGlassVariant.clear,
+                    radius: 999,
+                    tintColor: isSelected ? scheme.primary : null,
+                    tintOpacity: isSelected ? 0.42 : null,
+                    borderColor: isSelected
+                        ? scheme.primary.withValues(alpha: 0.65)
+                        : subtleBorder,
+                    borderWidth: isSelected ? 1.2 : 0.65,
+                    enableShadow: isSelected,
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      0,
+                      isSelected ? 6 : 10,
+                      0,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            isSelected
+                                ? _categoryLabel(active)
+                                : l10n.commonAll,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
                               color: fg,
                             ),
                           ),
-                        )
-                      else
-                        Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          size: 17,
-                          color: fg,
                         ),
-                    ],
+                        const SizedBox(width: 4),
+                        if (isSelected)
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => setState(() => _category = null),
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 16,
+                                color: fg,
+                              ),
+                            ),
+                          )
+                        else
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 17,
+                            color: fg,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -433,48 +441,29 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ),
                   ),
                 ),
-                // Row 2: Sort pill + Item-type popup filter pill + List/Grid toggle
+                // Row 2: [Item Type pill (left)] ... [Sort pill + List/Grid (right)]
                 ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 12, 6),
                     child: Row(
                       children: [
-                        Flexible(
-                          child: Semantics(
-                            button: true,
-                            label: l10n.librarySortBySemantics(
-                              _sortLabel(_sort),
-                            ),
-                            child: LiquidGlassInteractive(
-                              onTap: _showSortSheet,
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 44,
-                                ),
-                                child: Center(
-                                  widthFactor: 1.0,
-                                  heightFactor: 1.0,
-                                  child: LiquidGlassSurface(
-                                    variant: LiquidGlassVariant.clear,
-                                    radius: 999,
-                                    borderColor: subtleBorder,
-                                    borderWidth: 0.65,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 7,
-                                    ),
-                                    child: sortPillChild,
-                                  ),
-                                ),
+                        if (categories.isNotEmpty)
+                          buildCategoryFilterPill()
+                        else if (countLabel != null ||
+                            _scope == _LibraryScope.dislikes)
+                          Flexible(
+                            child: Text(
+                              countLabel ?? l10n.librarySongsOnly,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.primary,
                               ),
                             ),
                           ),
-                        ),
-                        if (categories.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          buildCategoryFilterPill(),
-                        ],
                         if (showRequestBtn) ...[
                           const SizedBox(width: 8),
                           LiquidGlassButton(
@@ -495,24 +484,39 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           ),
                         ],
                         const Spacer(),
-                        if (categories.isEmpty &&
-                            (countLabel != null ||
-                                _scope == _LibraryScope.dislikes))
-                          Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: Text(
-                              countLabel ?? l10n.librarySongsOnly,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.primary,
+                        Semantics(
+                          button: true,
+                          label: l10n.librarySortBySemantics(_sortLabel(_sort)),
+                          child: LiquidGlassInteractive(
+                            onTap: _showSortSheet,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 44),
+                              child: Center(
+                                widthFactor: 1.0,
+                                heightFactor: 1.0,
+                                child: SizedBox(
+                                  width: 132,
+                                  height: 38,
+                                  child: LiquidGlassSurface(
+                                    variant: LiquidGlassVariant.clear,
+                                    radius: 999,
+                                    borderColor: subtleBorder,
+                                    borderWidth: 0.65,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: sortPillChild,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        if (showViewToggle)
+                        ),
+                        if (showViewToggle) ...[
+                          const SizedBox(width: 4),
                           LiquidGlassIconButton(
+                            visualSize: 38,
+                            iconSize: 19,
                             tooltip: _isGridView
                                 ? l10n.libraryListViewTooltip
                                 : l10n.libraryGridViewTooltip,
@@ -521,6 +525,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                 : Icons.grid_view_rounded,
                             onPressed: _toggleGridForCurrentView,
                           ),
+                        ],
                       ],
                     ),
                   ),

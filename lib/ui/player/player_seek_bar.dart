@@ -118,6 +118,50 @@ class MiniPlayerProgressBar extends ConsumerWidget {
   }
 }
 
+/// Liquid-fill progress indicator rendered behind the rounded mini-player
+/// capsule in Liquid Glass mode so progress conforms seamlessly to pill edges.
+class MiniPlayerLiquidProgressFill extends ConsumerWidget {
+  const MiniPlayerLiquidProgressFill({super.key, required this.accent});
+
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pos = ref.watch(playbackPositionProvider);
+    final dur = ref.watch(playbackProvider.select((s) => s.duration));
+    final totalMs = dur.inMilliseconds;
+    final progress = totalMs > 0
+        ? (pos.inMilliseconds / totalMs).clamp(0.0, 1.0)
+        : 0.0;
+    if (progress <= 0.001) return const SizedBox.shrink();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return IgnorePointer(
+      child: FractionallySizedBox(
+        alignment: Alignment.centerLeft,
+        widthFactor: progress,
+        heightFactor: 1.0,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                accent.withValues(alpha: isDark ? 0.16 : 0.12),
+                accent.withValues(alpha: isDark ? 0.30 : 0.22),
+              ],
+            ),
+            border: progress < 0.99
+                ? Border(
+                    right: BorderSide(
+                      color: accent.withValues(alpha: isDark ? 0.45 : 0.35),
+                    ),
+                  )
+                : null,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class FullPlayerSeekBar extends ConsumerStatefulWidget {
   const FullPlayerSeekBar({super.key, required this.fg, required this.fgMuted});
 

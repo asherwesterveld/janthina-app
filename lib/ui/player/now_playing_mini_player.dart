@@ -276,28 +276,39 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
     double bottomInset = 0,
   }) {
     final liquidGlass = watchLiquidGlassUi(ref);
+    final bar = _buildCompactPlayerBar(
+      context: context,
+      playback: playback,
+      track: track,
+      accent: accent,
+      fg: fg,
+      fgMuted: fgMuted,
+      usePager: usePager,
+      showLeadingArtWhenNotPager: false,
+      artSize: artSize,
+      onTap: _expand,
+      pagerKeyPrefix: 'mini_pv',
+    );
+    if (liquidGlass) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: MiniPlayerLiquidProgressFill(accent: accent),
+          ),
+          Column(
+            children: [
+              Expanded(child: bar),
+              if (bottomInset > 0) SizedBox(height: bottomInset),
+            ],
+          ),
+        ],
+      );
+    }
     return Column(
       children: [
-        Expanded(
-          child: _buildCompactPlayerBar(
-            context: context,
-            playback: playback,
-            track: track,
-            accent: accent,
-            fg: fg,
-            fgMuted: fgMuted,
-            usePager: usePager,
-            showLeadingArtWhenNotPager: false,
-            artSize: artSize,
-            onTap: _expand,
-            pagerKeyPrefix: 'mini_pv',
-          ),
-        ),
-        MiniPlayerProgressBar(
-          fg: fg,
-          accent: accent,
-          liquidGlass: liquidGlass,
-        ),
+        Expanded(child: bar),
+        MiniPlayerProgressBar(fg: fg, accent: accent),
         if (bottomInset > 0) SizedBox(height: bottomInset),
       ],
     );

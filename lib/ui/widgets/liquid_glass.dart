@@ -569,6 +569,7 @@ class LiquidGlassIconButton extends StatelessWidget {
     this.enabled = true,
     this.active = false,
     this.bare = false,
+    this.bareWidth,
     this.iconSize = 20,
     this.visualSize = 40,
     this.iconColor,
@@ -584,6 +585,8 @@ class LiquidGlassIconButton extends StatelessWidget {
   /// When true, omits the circular [LiquidGlassSurface] wrapper so the button
   /// sits cleanly inside a [LiquidGlassActionGroup].
   final bool bare;
+  /// Optional horizontal footprint when [bare] is true (defaults to [visualSize]).
+  final double? bareWidth;
   final double iconSize;
   final double visualSize;
   final Color? iconColor;
@@ -627,7 +630,7 @@ class LiquidGlassIconButton extends StatelessWidget {
                 },
           child: bare
               ? SizedBox(
-                  width: visualSize,
+                  width: bareWidth ?? visualSize,
                   height: visualSize,
                   child: Center(child: iconWidget),
                 )
