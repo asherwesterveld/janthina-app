@@ -206,8 +206,92 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         .scale(1.0)
         .clamp(1.0, 2.0);
     final barHeight = math.max(56.0, 38.0 + 18.0 * textScale);
+    final topInset = MediaQuery.paddingOf(context).top;
+    final floatingTopPadding = topInset + barHeight;
 
-    return RefreshIndicator(
+    final topBarRow = Row(
+      children: [
+        AccountAvatarButton(onOpenLogin: widget.onOpenLogin),
+        const SizedBox(width: 10),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                if (filterChips.length > 1)
+                  for (final entry in filterChips)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: liquidGlass
+                          ? LiquidGlassPill(
+                              label: entry.$2,
+                              selected: activeFilter == entry.$1,
+                              onTap: () => setState(() => _filter = entry.$1),
+                            )
+                          : Semantics(
+                              button: true,
+                              selected: activeFilter == entry.$1,
+                              label: entry.$2,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => setState(() => _filter = entry.$1),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
+                                  ),
+                                  child: Center(
+                                    child: AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 180,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 7,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: activeFilter == entry.$1
+                                            ? Theme.of(
+                                                context,
+                                              ).colorScheme.primary
+                                            : Theme.of(context)
+                                                  .colorScheme
+                                                  .surfaceContainerHigh
+                                                  .withValues(alpha: 0.9),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        entry.$2,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: activeFilter == entry.$1
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                          color: activeFilter == entry.$1
+                                              ? Theme.of(
+                                                  context,
+                                                ).colorScheme.onPrimary
+                                              : Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                    ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+
+    final refreshScroll = RefreshIndicator(
+      edgeOffset: liquidGlass ? floatingTopPadding : 0.0,
       onRefresh: () async {
         ref.invalidate(homeFeedProvider);
         ref.invalidate(pluginCapabilitiesProvider);
@@ -241,127 +325,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
-              SliverAppBar(
-                pinned: true,
-                toolbarHeight: barHeight,
-                surfaceTintColor: AppTheme.transparent,
-                backgroundColor: liquidGlass
-                    ? AppTheme.transparent
-                    : Theme.of(context).colorScheme.surface,
-                flexibleSpace: liquidGlass
-                    ? const LiquidGlassTopEdgeFade()
-                    : null,
-                automaticallyImplyLeading: false,
-                titleSpacing: 0,
-                title: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: barHeight),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                    child: Row(
-                      children: [
-                        AccountAvatarButton(onOpenLogin: widget.onOpenLogin),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                if (filterChips.length > 1)
-                                  for (final entry in filterChips)
-                                    Padding(
-                                      padding: const EdgeInsets.only(right: 8),
-                                      child: liquidGlass
-                                          ? LiquidGlassPill(
-                                              label: entry.$2,
-                                              selected:
-                                                  activeFilter == entry.$1,
-                                              onTap: () => setState(
-                                                () => _filter = entry.$1,
-                                              ),
-                                            )
-                                          : Semantics(
-                                              button: true,
-                                              selected:
-                                                  activeFilter == entry.$1,
-                                              label: entry.$2,
-                                              child: GestureDetector(
-                                                behavior:
-                                                    HitTestBehavior.opaque,
-                                                onTap: () => setState(
-                                                  () => _filter = entry.$1,
-                                                ),
-                                                child: ConstrainedBox(
-                                                  constraints:
-                                                      const BoxConstraints(
-                                                        minHeight: 48,
-                                                      ),
-                                                  child: Center(
-                                                    child: AnimatedContainer(
-                                                      duration: const Duration(
-                                                        milliseconds: 180,
-                                                      ),
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 14,
-                                                            vertical: 7,
-                                                          ),
-                                                      decoration: BoxDecoration(
-                                                        color:
-                                                            activeFilter ==
-                                                                entry.$1
-                                                            ? Theme.of(context)
-                                                                  .colorScheme
-                                                                  .primary
-                                                            : Theme.of(context)
-                                                                  .colorScheme
-                                                                  .surfaceContainerHigh
-                                                                  .withValues(
-                                                                    alpha: 0.9,
-                                                                  ),
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              999,
-                                                            ),
-                                                      ),
-                                                      child: Text(
-                                                        entry.$2,
-                                                        style: TextStyle(
-                                                          fontSize: 13,
-                                                          fontWeight:
-                                                              activeFilter ==
-                                                                  entry.$1
-                                                              ? FontWeight.w700
-                                                              : FontWeight.w500,
-                                                          color:
-                                                              activeFilter ==
-                                                                  entry.$1
-                                                              ? Theme.of(
-                                                                      context,
-                                                                    )
-                                                                    .colorScheme
-                                                                    .onPrimary
-                                                              : Theme.of(
-                                                                      context,
-                                                                    )
-                                                                    .colorScheme
-                                                                    .onSurface,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                    ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+              if (liquidGlass)
+                SliverToBoxAdapter(
+                  child: SizedBox(height: floatingTopPadding),
+                )
+              else
+                SliverAppBar(
+                  pinned: true,
+                  toolbarHeight: barHeight,
+                  surfaceTintColor: AppTheme.transparent,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  automaticallyImplyLeading: false,
+                  titleSpacing: 0,
+                  title: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: barHeight),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                      child: topBarRow,
                     ),
                   ),
                 ),
-              ),
               if (offlineMode)
                 _buildOfflineSliver(context)
               else if (activeFilter == _HomeFilter.music)
@@ -397,6 +380,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ),
       ),
+    );
+    if (!liquidGlass) return refreshScroll;
+    return Stack(
+      children: [
+        refreshScroll,
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: Stack(
+            children: [
+              const Positioned.fill(child: LiquidGlassTopEdgeFade()),
+              SafeArea(
+                bottom: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: 1200,
+                      minHeight: barHeight,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                      child: topBarRow,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
