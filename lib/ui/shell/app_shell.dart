@@ -36,8 +36,6 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _skippedLogin = false;
   bool _warmedUp = false;
   bool _playerExpanded = false;
-  bool _navMinimized = false;
-  double _scrollDeltaAccum = 0;
   Timer? _podcastSyncDebounce;
   late final AnimationController _playerController;
   final ValueNotifier<int> _tabIndexNotifier = ValueNotifier<int>(0);
@@ -215,10 +213,6 @@ class _AppShellState extends ConsumerState<AppShell>
     if (readLiquidGlassUi(ref)) {
       unawaited(HapticFeedback.selectionClick());
     }
-    if (_navMinimized) {
-      setState(() => _navMinimized = false);
-      _scrollDeltaAccum = 0;
-    }
     if (index == _tabIndex) {
       _tabNavKeys[index].currentState?.popUntil((r) => r.isFirst);
       if (index == 0) {
@@ -389,22 +383,14 @@ class _AppShellState extends ConsumerState<AppShell>
       ],
     );
 
-    final minimizedPortraitGlass =
-        liquidGlass && !isLandscape && _navMinimized && !_playerExpanded;
-    final minimizedHasTrack =
-        minimizedPortraitGlass &&
-        ref.watch(playbackProvider.select((s) => s.currentTrack != null));
     final playerSheet = NowPlayingSheet(
       controller: _playerController,
       minHeight: miniPlayerHeight,
       bottomNavHeight: isLandscape
           ? 0
-          : (minimizedPortraitGlass
-                ? 0
-                : (liquidGlass
-                      ? (_navHeight + 4 + math.max(0.0, 10.0 - bottomInset))
-                      : _navHeight)),
-      minimizedLeftInset: minimizedHasTrack ? (_navHeight + 4 + 10.0 + 10.0) : 0.0,
+          : (liquidGlass
+                ? (_navHeight + 4 + math.max(0.0, 10.0 - bottomInset))
+                : _navHeight),
       onOpenAlbum: (album) => _pushInActiveTab(AlbumDetailScreen(album: album)),
       onOpenArtist: (artist) =>
           _pushInActiveTab(ArtistDetailScreen(artist: artist)),
@@ -507,44 +493,10 @@ class _AppShellState extends ConsumerState<AppShell>
               )
             : Stack(
                 children: [
-                  NotificationListener<ScrollUpdateNotification>(
-                    onNotification: (notification) {
-                      if (!liquidGlass ||
-                          _playerExpanded ||
-                          notification.metrics.axis != Axis.vertical) {
-                        return false;
-                      }
-                      final delta = notification.scrollDelta ?? 0;
-                      final pixels = notification.metrics.pixels;
-                      if (pixels <= 24) {
-                        if (_navMinimized) {
-                          setState(() => _navMinimized = false);
-                        }
-                        _scrollDeltaAccum = 0;
-                        return false;
-                      }
-                      if ((delta > 0 && _scrollDeltaAccum < 0) ||
-                          (delta < 0 && _scrollDeltaAccum > 0)) {
-                        _scrollDeltaAccum = 0;
-                      }
-                      _scrollDeltaAccum += delta;
-                      if (!_navMinimized &&
-                          _scrollDeltaAccum > 44 &&
-                          pixels > 56) {
-                        _scrollDeltaAccum = 0;
-                        setState(() => _navMinimized = true);
-                      } else if (_navMinimized && _scrollDeltaAccum < -18) {
-                        _scrollDeltaAccum = 0;
-                        setState(() => _navMinimized = false);
-                      }
-                      return false;
-                    },
-                    child: tabStack,
-                  ),
+                  tabStack,
 
-                  // YouTube Music–style compact bottom bar (auto-minimizes to a
-                  // circular active-tab pill beside the mini-player on scroll
-                  // down in portrait Liquid Glass mode)
+                  // YouTube Music–style compact bottom bar (always separate
+                  // from the floating pill mini-player)
                   AnimatedBuilder(
                     animation: _playerController,
                     builder: (context, child) {
@@ -564,13 +516,6 @@ class _AppShellState extends ConsumerState<AppShell>
                       selectedIndex: _tabIndex,
                       height: _navHeight,
                       bottomInset: bottomInset,
-                      minimized: minimizedPortraitGlass,
-                      onExpandMinimized: () {
-                        setState(() {
-                          _navMinimized = false;
-                          _scrollDeltaAccum = 0;
-                        });
-                      },
                       onSelected: _onTabSelected,
                     ),
                   ),
@@ -662,16 +607,12 @@ class _YtmBottomBar extends ConsumerWidget {
     required this.height,
     required this.bottomInset,
     required this.onSelected,
-    this.minimized = false,
-    this.onExpandMinimized,
   });
 
   final int selectedIndex;
   final double height;
   final double bottomInset;
   final ValueChanged<int> onSelected;
-  final bool minimized;
-  final VoidCallback? onExpandMinimized;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -779,43 +720,6 @@ class _YtmBottomBar extends ConsumerWidget {
     final capsuleIndex = selectedIndex == 2 ? 1 : (selectedIndex == 0 ? 0 : -1);
     final barHeight = height + 4;
     final bottomPad = math.max(bottomInset, 10.0);
-
-    if (minimized) {
-      final activeItem = items[selectedIndex.clamp(0, items.length - 1)];
-      return Padding(
-        padding: EdgeInsets.fromLTRB(12, 0, 12, bottomPad),
-        child: Align(
-          alignment: Alignment.bottomLeft,
-          heightFactor: 1.0,
-          child: Semantics(
-            button: true,
-            label: activeItem.label,
-            child: LiquidGlassInteractive(
-              scaleOnPress: 0.90,
-              onTap: () {
-                unawaited(HapticFeedback.selectionClick());
-                onExpandMinimized?.call();
-              },
-              child: LiquidGlassSurface(
-                radius: 30,
-                tintColor: offlineMode ? scheme.primary : null,
-                borderColor: offlineMode ? scheme.primary : null,
-                borderWidth: offlineMode ? 1.6 : 1.0,
-                child: SizedBox(
-                  width: barHeight,
-                  height: barHeight,
-                  child: Icon(
-                    activeItem.activeIcon,
-                    size: 23,
-                    color: activeColor,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
@@ -1084,21 +988,23 @@ class _YtmNavigationRail extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isSearchActive = selectedIndex == 1;
     final capsuleIndex = selectedIndex == 2 ? 1 : (selectedIndex == 0 ? 0 : -1);
-    final capsuleW = compact ? 56.0 : 62.0;
-    final capsuleH = compact ? 116.0 : 132.0;
-    final searchSize = compact ? 52.0 : 56.0;
+    final capsuleW = compact ? 60.0 : 66.0;
+    final capsuleH = compact ? 156.0 : 176.0;
+    final searchSize = compact ? 58.0 : 64.0;
+    final navIconSize = compact ? 26.0 : 28.0;
+    final searchIconSize = compact ? 25.0 : 27.0;
     final primaryTabs = [(0, items[0]), (2, items[2])];
 
     return Padding(
       padding: EdgeInsets.only(right: math.max(rightInset, 10.0)),
       child: SizedBox(
-        width: width,
+        width: math.max(width, capsuleW),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               LiquidGlassSurface(
-                radius: 30,
+                radius: capsuleW / 2,
                 tintColor: offlineMode ? scheme.primary : null,
                 borderColor: offlineMode ? scheme.primary : null,
                 borderWidth: offlineMode ? 1.6 : 1.0,
@@ -1106,7 +1012,7 @@ class _YtmNavigationRail extends ConsumerWidget {
                   width: capsuleW,
                   height: capsuleH,
                   child: Padding(
-                    padding: const EdgeInsets.all(4),
+                    padding: const EdgeInsets.all(5),
                     child: Stack(
                       children: [
                         if (capsuleIndex >= 0)
@@ -1121,7 +1027,9 @@ class _YtmNavigationRail extends ConsumerWidget {
                               heightFactor: 0.5,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(26),
+                                  borderRadius: BorderRadius.circular(
+                                    (capsuleW - 10) / 2,
+                                  ),
                                   color: (isDark ? Colors.white : scheme.primary)
                                       .withValues(alpha: 0.14),
                                   border: Border.all(
@@ -1140,45 +1048,24 @@ class _YtmNavigationRail extends ConsumerWidget {
                           children: [
                             for (final (tabIdx, item) in primaryTabs)
                               Expanded(
-                                child: Semantics(
-                                  button: true,
-                                  selected: selectedIndex == tabIdx,
-                                  label: item.label,
-                                  child: LiquidGlassInteractive(
-                                    scaleOnPress: 0.94,
-                                    onTap: () => onSelected(tabIdx),
-                                    child: Center(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              selectedIndex == tabIdx
-                                                  ? item.activeIcon
-                                                  : item.icon,
-                                              size: compact ? 20 : 22,
-                                              color: selectedIndex == tabIdx
-                                                  ? chrome.activeColor
-                                                  : chrome.inactiveColor,
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              item.label,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight:
-                                                    selectedIndex == tabIdx
-                                                    ? FontWeight.w700
-                                                    : FontWeight.w500,
-                                                color: selectedIndex == tabIdx
-                                                    ? chrome.activeColor
-                                                    : chrome.inactiveColor,
-                                              ),
-                                            ),
-                                          ],
+                                child: Tooltip(
+                                  message: item.label,
+                                  child: Semantics(
+                                    button: true,
+                                    selected: selectedIndex == tabIdx,
+                                    label: item.label,
+                                    child: LiquidGlassInteractive(
+                                      scaleOnPress: 0.92,
+                                      onTap: () => onSelected(tabIdx),
+                                      child: Center(
+                                        child: Icon(
+                                          selectedIndex == tabIdx
+                                              ? item.activeIcon
+                                              : item.icon,
+                                          size: navIconSize,
+                                          color: selectedIndex == tabIdx
+                                              ? chrome.activeColor
+                                              : chrome.inactiveColor,
                                         ),
                                       ),
                                     ),
@@ -1192,33 +1079,36 @@ class _YtmNavigationRail extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              Semantics(
-                button: true,
-                selected: isSearchActive,
-                label: items[1].label,
-                child: LiquidGlassInteractive(
-                  scaleOnPress: 0.92,
-                  onTap: () => onSelected(1),
-                  child: LiquidGlassSurface(
-                    radius: searchSize / 2,
-                    tintColor: isSearchActive
-                        ? scheme.primary
-                        : (offlineMode ? scheme.primary : null),
-                    tintOpacity: isSearchActive ? 0.36 : null,
-                    borderColor: isSearchActive
-                        ? scheme.primary.withValues(alpha: 0.65)
-                        : (offlineMode ? scheme.primary : null),
-                    borderWidth: (isSearchActive || offlineMode) ? 1.4 : 1.0,
-                    child: SizedBox(
-                      width: searchSize,
-                      height: searchSize,
-                      child: Icon(
-                        isSearchActive ? items[1].activeIcon : items[1].icon,
-                        size: compact ? 21 : 23,
-                        color: isSearchActive
-                            ? scheme.primary
-                            : chrome.activeColor,
+              const SizedBox(height: 12),
+              Tooltip(
+                message: items[1].label,
+                child: Semantics(
+                  button: true,
+                  selected: isSearchActive,
+                  label: items[1].label,
+                  child: LiquidGlassInteractive(
+                    scaleOnPress: 0.92,
+                    onTap: () => onSelected(1),
+                    child: LiquidGlassSurface(
+                      radius: searchSize / 2,
+                      tintColor: isSearchActive
+                          ? scheme.primary
+                          : (offlineMode ? scheme.primary : null),
+                      tintOpacity: isSearchActive ? 0.36 : null,
+                      borderColor: isSearchActive
+                          ? scheme.primary.withValues(alpha: 0.65)
+                          : (offlineMode ? scheme.primary : null),
+                      borderWidth: (isSearchActive || offlineMode) ? 1.4 : 1.0,
+                      child: SizedBox(
+                        width: searchSize,
+                        height: searchSize,
+                        child: Icon(
+                          isSearchActive ? items[1].activeIcon : items[1].icon,
+                          size: searchIconSize,
+                          color: isSearchActive
+                              ? scheme.primary
+                              : chrome.activeColor,
+                        ),
                       ),
                     ),
                   ),

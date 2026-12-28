@@ -289,18 +289,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       final topInset = MediaQuery.paddingOf(context).top;
       final floatingTopPadding = topInset + 108.0;
       final countLabel = _currentItemCountLabel();
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final subtleBorder = (isDark ? Colors.white : Colors.black).withValues(
+        alpha: isDark ? 0.14 : 0.10,
+      );
 
       final sortPillChild = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            _sortLabel(_sort),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
+          Flexible(
+            child: Text(
+              _sortLabel(_sort),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
+              ),
             ),
           ),
           const SizedBox(width: 2),
@@ -312,6 +318,82 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ],
       );
 
+      Widget buildCategoryFilterPill() {
+        final active = _category;
+        final isSelected = active != null;
+        final fg = isSelected
+            ? liquidGlassPrimaryForeground(context)
+            : scheme.onSurface;
+        return Semantics(
+          button: true,
+          label: isSelected ? _categoryLabel(active) : l10n.commonAll,
+          child: LiquidGlassInteractive(
+            onTap: () => _showCategorySheet(categories),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Center(
+                widthFactor: 1.0,
+                heightFactor: 1.0,
+                child: LiquidGlassSurface(
+                  variant: LiquidGlassVariant.clear,
+                  radius: 999,
+                  tintColor: isSelected ? scheme.primary : null,
+                  tintOpacity: isSelected ? 0.42 : null,
+                  borderColor: isSelected
+                      ? scheme.primary.withValues(alpha: 0.65)
+                      : subtleBorder,
+                  borderWidth: isSelected ? 1.2 : 0.65,
+                  enableShadow: isSelected,
+                  padding: EdgeInsets.fromLTRB(
+                    12,
+                    7,
+                    isSelected ? 6 : 9,
+                    7,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        isSelected ? _categoryLabel(active) : l10n.commonAll,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: fg,
+                        ),
+                      ),
+                      const SizedBox(width: 3),
+                      if (isSelected)
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => setState(() => _category = null),
+                          child: Padding(
+                            padding: const EdgeInsets.all(2),
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 16,
+                              color: fg,
+                            ),
+                          ),
+                        )
+                      else
+                        Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 17,
+                          color: fg,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
       final header = Stack(
         children: [
           const Positioned.fill(child: LiquidGlassTopEdgeFade()),
@@ -320,7 +402,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Row 1: Avatar + Scope pills + grouped [Grid/List | +] glass pill
+                // Row 1: Avatar + Scope pills (clean, no trailing buttons)
                 ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 50),
                   child: Padding(
@@ -347,70 +429,52 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        LiquidGlassActionGroup(
-                          enabled: true,
-                          children: [
-                            if (showViewToggle)
-                              LiquidGlassIconButton(
-                                bare: true,
-                                tooltip: _isGridView
-                                    ? l10n.libraryListViewTooltip
-                                    : l10n.libraryGridViewTooltip,
-                                icon: _isGridView
-                                    ? Icons.view_list_rounded
-                                    : Icons.grid_view_rounded,
-                                onPressed: _toggleGridForCurrentView,
-                              ),
-                            LiquidGlassIconButton(
-                              bare: true,
-                              tooltip: l10n.libraryNewFabTooltip,
-                              icon: Icons.add_rounded,
-                              onPressed: _showNewMenu,
-                            ),
-                          ],
-                        ),
                       ],
                     ),
                   ),
                 ),
-                // Row 2: Sort pill + optional Request pill + Category pills
+                // Row 2: Sort pill + Item-type popup filter pill + List/Grid toggle
                 ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 12, 6),
                     child: Row(
                       children: [
-                        Semantics(
-                          button: true,
-                          label: l10n.librarySortBySemantics(_sortLabel(_sort)),
-                          child: LiquidGlassInteractive(
-                            onTap: _showSortSheet,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 44),
-                              child: Center(
-                                widthFactor: 1.0,
-                                heightFactor: 1.0,
-                                child: LiquidGlassSurface(
-                                  variant: LiquidGlassVariant.clear,
-                                  radius: 999,
-                                  borderColor:
-                                      (Theme.of(context).brightness ==
-                                                  Brightness.dark
-                                              ? Colors.white
-                                              : Colors.black)
-                                          .withValues(alpha: 0.14),
-                                  borderWidth: 0.65,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 11,
-                                    vertical: 7,
+                        Flexible(
+                          child: Semantics(
+                            button: true,
+                            label: l10n.librarySortBySemantics(
+                              _sortLabel(_sort),
+                            ),
+                            child: LiquidGlassInteractive(
+                              onTap: _showSortSheet,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 44,
+                                ),
+                                child: Center(
+                                  widthFactor: 1.0,
+                                  heightFactor: 1.0,
+                                  child: LiquidGlassSurface(
+                                    variant: LiquidGlassVariant.clear,
+                                    radius: 999,
+                                    borderColor: subtleBorder,
+                                    borderWidth: 0.65,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 7,
+                                    ),
+                                    child: sortPillChild,
                                   ),
-                                  child: sortPillChild,
                                 ),
                               ),
                             ),
                           ),
                         ),
+                        if (categories.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          buildCategoryFilterPill(),
+                        ],
                         if (showRequestBtn) ...[
                           const SizedBox(width: 8),
                           LiquidGlassButton(
@@ -430,53 +494,33 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ),
                           ),
                         ],
-                        if (categories.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  for (final (i, cat) in categories.indexed) ...[
-                                    if (i > 0) const SizedBox(width: 8),
-                                    LiquidGlassPill(
-                                      label: _categoryLabel(cat),
-                                      selected: _category == cat,
-                                      onTap: () => setState(() {
-                                        _category = _category == cat
-                                            ? null
-                                            : cat;
-                                      }),
-                                    ),
-                                  ],
-                                ],
+                        const Spacer(),
+                        if (categories.isEmpty &&
+                            (countLabel != null ||
+                                _scope == _LibraryScope.dislikes))
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: Text(
+                              countLabel ?? l10n.librarySongsOnly,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.primary,
                               ),
                             ),
                           ),
-                          if (_category != null) ...[
-                            const SizedBox(width: 4),
-                            LiquidGlassIconButton(
-                              visualSize: 36,
-                              tooltip: l10n.libraryClearCategoryTooltip,
-                              onPressed: () =>
-                                  setState(() => _category = null),
-                              icon: Icons.close_rounded,
-                            ),
-                          ],
-                        ] else if (countLabel != null ||
-                            _scope == _LibraryScope.dislikes) ...[
-                          const Spacer(),
-                          Text(
-                            countLabel ?? l10n.librarySongsOnly,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: scheme.primary,
-                            ),
+                        if (showViewToggle)
+                          LiquidGlassIconButton(
+                            tooltip: _isGridView
+                                ? l10n.libraryListViewTooltip
+                                : l10n.libraryGridViewTooltip,
+                            icon: _isGridView
+                                ? Icons.view_list_rounded
+                                : Icons.grid_view_rounded,
+                            onPressed: _toggleGridForCurrentView,
                           ),
-                        ],
                       ],
                     ),
                   ),
@@ -488,6 +532,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       );
 
       return Scaffold(
+        floatingActionButton: Padding(
+          padding: EdgeInsets.only(
+            bottom: (hasTrack ? 128 : 68) + effectiveBottomInset,
+          ),
+          child: LiquidGlassFloatingActionButton(
+            enabled: true,
+            heroTag: 'library_add_fab',
+            onPressed: _showNewMenu,
+            tooltip: l10n.libraryNewFabTooltip,
+            icon: const Icon(Icons.add_rounded),
+          ),
+        ),
         body: Stack(
           children: [
             RefreshIndicator(
@@ -955,6 +1011,76 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                   : scheme.onSurface),
                       ),
                     ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showCategorySheet(List<_LibraryCategory> categories) {
+    final active = _category;
+    final liquidGlass = readLiquidGlassUi(ref);
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        constraints: modalSheetConstraints(context),
+        backgroundColor: liquidGlass ? AppTheme.transparent : null,
+        elevation: liquidGlass ? 0 : null,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (ctx) => LiquidGlassSheetContainer(
+          enabled: liquidGlass,
+          child: MediaQuery.removePadding(
+            context: ctx,
+            removeLeft: true,
+            removeRight: true,
+            child: SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              bottom: !liquidGlass,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ListTile(
+                      leading: Icon(
+                        active == null
+                            ? Icons.check_rounded
+                            : Icons.apps_rounded,
+                        color: active == null
+                            ? Theme.of(ctx).colorScheme.primary
+                            : null,
+                      ),
+                      title: Text(l10nOf(ctx).commonAll),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        setState(() => _category = null);
+                      },
+                    ),
+                    for (final cat in categories)
+                      ListTile(
+                        leading: Icon(
+                          active == cat
+                              ? Icons.check_rounded
+                              : Icons.label_outline_rounded,
+                          color: active == cat
+                              ? Theme.of(ctx).colorScheme.primary
+                              : null,
+                        ),
+                        title: Text(_categoryLabel(cat)),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          setState(() => _category = cat);
+                        },
+                      ),
                   ],
                 ),
               ),

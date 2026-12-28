@@ -781,10 +781,11 @@ class LiquidGlassTopEdgeFade extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            stops: const [0.0, 0.58, 1.0],
+            stops: const [0.0, 0.36, 0.72, 1.0],
             colors: [
-              surface.withValues(alpha: 0.90),
-              surface.withValues(alpha: 0.45),
+              surface.withValues(alpha: 0.96),
+              surface.withValues(alpha: 0.86),
+              surface.withValues(alpha: 0.38),
               surface.withValues(alpha: 0.0),
             ],
           ),

@@ -123,7 +123,6 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
     required this.onOpenAuthor,
     required this.onOpenPodcastShow,
     required this.onOpenFavorites,
-    this.minimizedLeftInset = 0.0,
   });
 
   final AnimationController controller;
@@ -134,7 +133,6 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
   final void Function(String authorName, String? authorId) onOpenAuthor;
   final void Function(PodcastShow show) onOpenPodcastShow;
   final VoidCallback onOpenFavorites;
-  final double minimizedLeftInset;
 
   @override
   ConsumerState<NowPlayingSheet> createState() => _NowPlayingSheetState();
@@ -566,11 +564,18 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final topBarBottom = topInset + 42.0;
     final controlsTop = screenHeight - bottomInset - 286.0;
     final availableArtHeight = (controlsTop - topBarBottom).clamp(120.0, 920.0);
+    final useFullBleedArt = liquidGlass && !isLandscape;
     final maxArtSize = (availableArtHeight - 16).clamp(80.0, 820.0);
-    final fullArtSize = (screenWidth - 20).clamp(80.0, maxArtSize);
-    final fullArtLeft = (screenWidth - fullArtSize) / 2;
-    final fullArtTop =
-        topBarBottom + math.max(8.0, (availableArtHeight - fullArtSize) * 0.5);
+    final fullArtSize = useFullBleedArt
+        ? screenWidth
+        : (screenWidth - 20).clamp(80.0, maxArtSize);
+    final fullArtLeft = useFullBleedArt ? 0.0 : (screenWidth - fullArtSize) / 2;
+    final fullArtTop = useFullBleedArt
+        ? (topInset + 28.0).clamp(
+            0.0,
+            math.max(0.0, controlsTop - fullArtSize * 0.72),
+          )
+        : topBarBottom + math.max(8.0, (availableArtHeight - fullArtSize) * 0.5);
 
     final isLongForm = track.kind.isLongForm;
     final activeTab = switch ((isLongForm, _activeTab)) {
@@ -649,7 +654,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final midArtHeight = lerpDouble(fullArtSize, midArtH, midProgress)!;
         final midArtLeft = lerpDouble(fullArtLeft, 0.0, midProgress)!;
         final midArtTop = lerpDouble(fullArtTop, 0.0, midProgress)!;
-        final midArtRadius = lerpDouble(14.0, 0.0, midProgress)!;
+        final midArtRadius = useFullBleedArt
+            ? 0.0
+            : lerpDouble(14.0, 0.0, midProgress)!;
 
         const topMiniArtSize = 46.0;
         const topMiniArtLeft = 12.0;
@@ -714,15 +721,12 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final glassRadius = (effectiveMinHeight / 2) * glassCollapse;
         final glassHPad = 12.0 * glassCollapse;
 
-        Widget buildPositionedSheet(
-          double effectiveBottomPadding, {
-          double extraLeftPadding = 0.0,
-        }) {
+        Widget buildPositionedSheet(double effectiveBottomPadding) {
           return Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                glassHPad + extraLeftPadding,
+                glassHPad,
                 0,
                 glassHPad,
                 effectiveBottomPadding,
@@ -835,6 +839,64 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                         ),
                         child: Stack(
                           children: [
+                            if (useFullBleedArt && t > 0.05)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: Opacity(
+                                    opacity: ((t - 0.05) / 0.35).clamp(
+                                      0.0,
+                                      1.0,
+                                    ),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        ImageFiltered(
+                                          imageFilter: ImageFilter.blur(
+                                            sigmaX: 44,
+                                            sigmaY: 44,
+                                          ),
+                                          child: FittedBox(
+                                            fit: BoxFit.cover,
+                                            child: ArtworkImage(
+                                              url: highResArtworkUrl(
+                                                track.artworkUrl,
+                                              ),
+                                              size: math.max(
+                                                screenWidth,
+                                                screenHeight,
+                                              ),
+                                              radius: 0,
+                                              kind: track.kind,
+                                              fadeInDuration: Duration.zero,
+                                              cacheWidth: 256,
+                                            ),
+                                          ),
+                                        ),
+                                        DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              stops: const [0.0, 0.45, 1.0],
+                                              colors: [
+                                                topColor.withValues(
+                                                  alpha: isLight ? 0.42 : 0.28,
+                                                ),
+                                                midColor.withValues(
+                                                  alpha: isLight ? 0.68 : 0.56,
+                                                ),
+                                                botColor.withValues(
+                                                  alpha: isLight ? 0.88 : 0.86,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
                             if (t < 0.05 && !liquidGlass)
                               Positioned(
                                 top: 0,
@@ -952,8 +1014,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
           return buildPositionedSheet(bottomOffset);
         }
 
-        final targetLeftInset =
-            (!isLandscape && hasBottomNav) ? 0.0 : widget.minimizedLeftInset;
         return TweenAnimationBuilder<double>(
           tween: Tween<double>(end: targetCollapsedBottom),
           duration: t < 0.05 ? const Duration(milliseconds: 260) : Duration.zero,
@@ -964,20 +1024,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
               0.0,
               t,
             )!;
-            return TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: targetLeftInset),
-              duration: t < 0.05
-                  ? const Duration(milliseconds: 260)
-                  : Duration.zero,
-              curve: Curves.easeOutCubic,
-              builder: (context, animatedLeft, _) {
-                final effectiveLeft = animatedLeft * (1.0 - t);
-                return buildPositionedSheet(
-                  effectiveBottom,
-                  extraLeftPadding: effectiveLeft,
-                );
-              },
-            );
+            return buildPositionedSheet(effectiveBottom);
           },
         );
       },

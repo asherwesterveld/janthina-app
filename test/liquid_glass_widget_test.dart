@@ -744,7 +744,7 @@ void main() {
               size: const Size(844, 390),
             );
             final railSurface = find.ancestor(
-              of: find.text('Home'),
+              of: find.byTooltip('Home'),
               matching: find.byType(LiquidGlassSurface),
             );
             expect(railSurface, findsOneWidget);
@@ -1111,13 +1111,11 @@ void main() {
             padding: const EdgeInsets.only(top: 40, bottom: 24),
           );
 
+          expect(find.byType(LiquidGlassFloatingActionButton), findsOneWidget);
           if (glass) {
-            expect(find.byType(LiquidGlassFloatingActionButton), findsNothing);
             expect(find.byType(FloatingActionButton), findsNothing);
-            expect(find.byType(LiquidGlassActionGroup), findsOneWidget);
             expect(find.byType(LiquidGlassPill), findsWidgets);
           } else {
-            expect(find.byType(LiquidGlassFloatingActionButton), findsOneWidget);
             expect(find.byType(FloatingActionButton), findsOneWidget);
             expect(find.byType(FilterChip), findsWidgets);
           }
@@ -1325,15 +1323,15 @@ void main() {
     );
 
     testWidgets(
-      'LibraryScreen uses floating 2-row header with grouped actions when Liquid Glass is ON and restores FAB when OFF',
+      'LibraryScreen uses floating 2-row header with category filter popup and keeps floating + when Liquid Glass is ON',
       (tester) async {
         await pumpWithAppOverrides(
           tester,
           LibraryScreen(onOpenLogin: () {}),
         );
-        expect(find.byType(FloatingActionButton), findsNothing);
-        expect(find.byType(LiquidGlassActionGroup), findsOneWidget);
+        expect(find.byType(LiquidGlassFloatingActionButton), findsOneWidget);
         expect(find.byType(LiquidGlassTopEdgeFade), findsOneWidget);
+        expect(find.byIcon(Icons.view_list_rounded), findsOneWidget);
         expect(tester.takeException(), isNull);
 
         await pumpWithAppOverrides(
@@ -1348,7 +1346,7 @@ void main() {
     );
 
     testWidgets(
-      'AppShell landscape Liquid Glass renders compact split vertical capsule instead of full-height rail',
+      'AppShell landscape Liquid Glass renders icon-only compact split vertical capsule',
       (tester) async {
         try {
           await pumpWithAppOverrides(
@@ -1357,10 +1355,6 @@ void main() {
             size: const Size(915, 412),
             padding: const EdgeInsets.only(right: 24),
           );
-          final glassSurfaces = tester
-              .widgetList<LiquidGlassSurface>(find.byType(LiquidGlassSurface))
-              .toList();
-          // Confirm the split capsule surfaces are compact (< half screen height)
           final railSurfaces = find
               .descendant(
                 of: find.byType(Row).first,
@@ -1376,8 +1370,14 @@ void main() {
           for (final elem in railSurfaces) {
             final box = elem.renderObject as RenderBox;
             expect(box.size.height, lessThan(200));
+            expect(
+              find.descendant(
+                of: find.byWidget(elem.widget),
+                matching: find.byType(Text),
+              ),
+              findsNothing,
+            );
           }
-          expect(glassSurfaces, isNotEmpty);
           expect(tester.takeException(), isNull);
         } finally {
           await tester.pumpWidget(const SizedBox());
