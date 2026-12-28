@@ -196,6 +196,7 @@ mixin _JellyfinPlaybackMixin on _JellyfinClientCore, _JellyfinParsersMixin {
           'PlayMethod': _streamingQuality == StreamingQuality.original
               ? 'DirectPlay'
               : 'Transcode',
+          'PlaySessionId': ?_playSessionIds[itemId],
         },
         options: _authedOptions(),
       );
@@ -219,6 +220,7 @@ mixin _JellyfinPlaybackMixin on _JellyfinClientCore, _JellyfinParsersMixin {
           'PlayMethod': _streamingQuality == StreamingQuality.original
               ? 'DirectPlay'
               : 'Transcode',
+          'PlaySessionId': ?_playSessionIds[itemId],
         },
         options: _authedOptions(),
       );
@@ -244,6 +246,7 @@ mixin _JellyfinPlaybackMixin on _JellyfinClientCore, _JellyfinParsersMixin {
           'PlayMethod': _streamingQuality == StreamingQuality.original
               ? 'DirectPlay'
               : 'Transcode',
+          'PlaySessionId': ?_playSessionIds[itemId],
         },
         options: _authedOptions(),
       );

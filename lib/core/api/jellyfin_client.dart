@@ -85,6 +85,7 @@ abstract class _JellyfinClientCore {
   JellyfinSession? _session;
   bool _verifyingAuth = false;
   StreamingQuality _streamingQuality = StreamingQuality.original;
+  final Map<String, String> _playSessionIds = {};
 
   String? _artScope;
   String? _musicLibraryId;
@@ -311,16 +312,37 @@ abstract class _JellyfinClientCore {
     final s = _session!;
     final q = quality ?? _streamingQuality;
     final isOriginal = q == StreamingQuality.original;
+    final playSessionId =
+        '${s.deviceId}_${DateTime.now().millisecondsSinceEpoch}';
+    _playSessionIds[itemId] = playSessionId;
+    AppLogger.instance.log(
+      'Stream URL ($q): ${isOriginal ? 'universal' : 'stream.mp3@${q.maxBitrate}'} for $itemId',
+      level: 'D',
+    );
+    if (!isOriginal) {
+      return Uri.parse('${s.serverUrl}/Audio/$itemId/stream.mp3')
+          .replace(
+            queryParameters: {
+              'static': 'false',
+              'DeviceId': s.deviceId,
+              'PlaySessionId': playSessionId,
+              'audioCodec': 'mp3',
+              'audioBitrate': '${q.maxBitrate}',
+              'MaxStreamingBitrate': '${q.maxBitrate}',
+              if (includeApiKey) 'api_key': s.accessToken,
+            },
+          )
+          .toString();
+    }
     return Uri.parse('${s.serverUrl}/Audio/$itemId/universal')
         .replace(
           queryParameters: {
             'UserId': s.userId,
             'DeviceId': s.deviceId,
+            'PlaySessionId': playSessionId,
             'MaxStreamingBitrate': '${q.maxBitrate}',
-            if (!isOriginal) 'AudioBitrate': '${q.maxBitrate}',
-            'Container': isOriginal
-                ? 'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg'
-                : 'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,ogg',
+            'Container':
+                'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg',
             'TranscodingContainer': 'mp3',
             'TranscodingProtocol': 'http',
             'AudioCodec': 'mp3',
