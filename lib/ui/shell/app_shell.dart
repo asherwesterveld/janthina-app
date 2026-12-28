@@ -42,6 +42,13 @@ class _AppShellState extends ConsumerState<AppShell>
   final ValueNotifier<int> _searchFocusTickNotifier = ValueNotifier<int>(0);
   final ValueNotifier<int> _homeResetTickNotifier = ValueNotifier<int>(0);
   final ValueNotifier<int> _libraryResetTickNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<bool> _homeIsFilteredNotifier = ValueNotifier<bool>(
+    false,
+  );
+  final ValueNotifier<bool> _libraryIsFilteredNotifier = ValueNotifier<bool>(
+    false,
+  );
+  ValueNotifier<int>? _explicitPlayTickNotifier;
 
   final List<GlobalKey<NavigatorState>> _tabNavKeys = [
     GlobalKey<NavigatorState>(),
@@ -68,6 +75,8 @@ class _AppShellState extends ConsumerState<AppShell>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     )..addListener(_onPlayerControllerTick);
+    final playTick = ref.read(audioHandlerProvider).explicitPlayTickNotifier;
+    _explicitPlayTickNotifier = playTick..addListener(_onExplicitPlay);
     if (_isIos) {
       _bgRefreshChannel.setMethodCallHandler(_handleBackgroundRefresh);
       unawaited(
@@ -108,6 +117,19 @@ class _AppShellState extends ConsumerState<AppShell>
     }
   }
 
+  void _onExplicitPlay() {
+    if (!mounted) return;
+    if (_playerController.value < 0.9) {
+      unawaited(
+        _playerController.animateTo(
+          1.0,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
   void _onPlayerControllerTick() {
     final expanded = _playerController.value >= 0.1;
     if (expanded != _playerExpanded && mounted) {
@@ -131,11 +153,14 @@ class _AppShellState extends ConsumerState<AppShell>
     _podcastSyncDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _playerController.removeListener(_onPlayerControllerTick);
+    _explicitPlayTickNotifier?.removeListener(_onExplicitPlay);
     _playerController.dispose();
     _tabIndexNotifier.dispose();
     _searchFocusTickNotifier.dispose();
     _homeResetTickNotifier.dispose();
     _libraryResetTickNotifier.dispose();
+    _homeIsFilteredNotifier.dispose();
+    _libraryIsFilteredNotifier.dispose();
     super.dispose();
   }
 
@@ -362,6 +387,7 @@ class _AppShellState extends ConsumerState<AppShell>
           HomeScreen(
             onOpenLogin: () => setState(() => _skippedLogin = false),
             resetTickListenable: _homeResetTickNotifier,
+            isFilteredNotifier: _homeIsFilteredNotifier,
           ),
         ),
         if (_builtTabs.contains(1))
@@ -381,6 +407,7 @@ class _AppShellState extends ConsumerState<AppShell>
             LibraryScreen(
               onOpenLogin: () => setState(() => _skippedLogin = false),
               resetTickListenable: _libraryResetTickNotifier,
+              isFilteredNotifier: _libraryIsFilteredNotifier,
             ),
           )
         else
@@ -411,40 +438,60 @@ class _AppShellState extends ConsumerState<AppShell>
     >(
       valueListenable: fullScreenArtworkNotifier,
       builder: (context, artworkPayload, child) {
-        final canSystemPop =
-            artworkPayload == null &&
-            _tabIndex == 0 &&
-            !_playerExpanded &&
-            !_tabCanPop[0];
-        return PopScope(
-          canPop: canSystemPop,
-          onPopInvokedWithResult: (didPop, _) async {
-            if (didPop) return;
-            if (dismissFullScreenArtworkIfOpen()) return;
-            final rootNav = Navigator.of(context, rootNavigator: true);
-            if (rootNav.canPop()) {
-              rootNav.pop();
-              return;
-            }
-            if (_playerController.value >= 0.1) {
-              _playerController.animateTo(
-                0.0,
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
-              );
-              return;
-            }
-            final nav = _tabNavKeys[_tabIndex].currentState;
-            if (nav != null && nav.canPop()) {
-              nav.pop();
-              return;
-            }
-            if (_tabIndex != 0) {
-              setState(() => _tabIndex = 0);
-              _tabIndexNotifier.value = 0;
-            }
+        return ValueListenableBuilder<bool>(
+          valueListenable: _homeIsFilteredNotifier,
+          builder: (context, homeIsFiltered, _) {
+            final canSystemPop =
+                artworkPayload == null &&
+                _tabIndex == 0 &&
+                !_playerExpanded &&
+                !_tabCanPop[0] &&
+                !homeIsFiltered;
+            return PopScope(
+              canPop: canSystemPop,
+              onPopInvokedWithResult: (didPop, _) async {
+                if (didPop) return;
+                if (dismissFullScreenArtworkIfOpen()) return;
+                final rootNav = Navigator.of(context, rootNavigator: true);
+                if (rootNav.canPop()) {
+                  rootNav.pop();
+                  return;
+                }
+                if (_playerController.value >= 0.1) {
+                  _playerController.animateTo(
+                    0.0,
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOutCubic,
+                  );
+                  return;
+                }
+                final nav = _tabNavKeys[_tabIndex].currentState;
+                if (nav != null && nav.canPop()) {
+                  nav.pop();
+                  return;
+                }
+                if (_tabIndex == 2) {
+                  if (_libraryIsFilteredNotifier.value) {
+                    _libraryResetTickNotifier.value++;
+                  } else {
+                    _homeResetTickNotifier.value++;
+                    setState(() => _tabIndex = 0);
+                    _tabIndexNotifier.value = 0;
+                  }
+                  return;
+                }
+                if (_tabIndex == 0 && _homeIsFilteredNotifier.value) {
+                  _homeResetTickNotifier.value++;
+                  return;
+                }
+                if (_tabIndex != 0) {
+                  setState(() => _tabIndex = 0);
+                  _tabIndexNotifier.value = 0;
+                }
+              },
+              child: child!,
+            );
           },
-          child: child!,
         );
       },
       child: Scaffold(

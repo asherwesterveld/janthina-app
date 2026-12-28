@@ -143,17 +143,49 @@ class _ForYouGridSection extends ConsumerWidget {
         if (widgetSync != null) {
           final widgetTiles = <Map<String, dynamic>>[];
           final sigBuf = StringBuffer();
+          for (final p in pinned) {
+            if (p.kind != PinnedItemKind.song) continue;
+            final art = p.artworkUrl ?? '';
+            if (art.isEmpty) continue;
+            final itemId = _dialTrackId(p.id);
+            widgetTiles.add({
+              'id': 'pin_${p.id}',
+              'title': p.title,
+              'artworkUrl': art,
+              'kind': 'song',
+              'itemId': itemId,
+            });
+            sigBuf
+              ..write('pin_')
+              ..write(p.id)
+              ..write('|')
+              ..write(p.title)
+              ..write('|')
+              ..write(art)
+              ..write('\n');
+          }
           for (final t in response.tiles) {
             if (t.id.isEmpty || t.title.isEmpty) continue;
             final isMix = t.isMix && (t.mixId?.isNotEmpty ?? false);
             final isSong =
                 !t.isMix && t.tileType == 'song' && t.trackIds.isNotEmpty;
             if (!isMix && !isSong) continue;
+            if (isSong && pinnedSongIds.contains(_dialTrackId(t.trackIds.first))) {
+              continue;
+            }
             final primaryArt = artwork?.call(t.artworkItemId);
+            final previewUrls = artwork == null
+                ? const <String>[]
+                : t.previewArtworkIds
+                      .map((id) => artwork(id))
+                      .whereType<String>()
+                      .where((u) => u.isNotEmpty)
+                      .take(4)
+                      .toList();
             final fallbackArt =
                 (primaryArt == null || primaryArt.isEmpty) &&
-                    t.previewArtworkIds.isNotEmpty
-                ? artwork?.call(t.previewArtworkIds.first)
+                    previewUrls.isNotEmpty
+                ? previewUrls.first
                 : null;
             final resolvedArt = primaryArt?.isNotEmpty == true
                 ? primaryArt!
@@ -165,6 +197,8 @@ class _ForYouGridSection extends ConsumerWidget {
               'id': t.id,
               'title': t.title,
               'artworkUrl': resolvedArt,
+              if (isMix && previewUrls.isNotEmpty)
+                'previewArtworkUrls': previewUrls,
               'kind': kind,
               'itemId': itemId,
             });
@@ -174,6 +208,8 @@ class _ForYouGridSection extends ConsumerWidget {
               ..write(t.title)
               ..write('|')
               ..write(resolvedArt)
+              ..write('|')
+              ..write(previewUrls.join(','))
               ..write('|')
               ..write(kind)
               ..write('|')

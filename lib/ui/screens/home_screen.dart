@@ -54,10 +54,12 @@ class HomeScreen extends ConsumerStatefulWidget {
     super.key,
     required this.onOpenLogin,
     this.resetTickListenable,
+    this.isFilteredNotifier,
   });
 
   final VoidCallback onOpenLogin;
   final Listenable? resetTickListenable;
+  final ValueNotifier<bool>? isFilteredNotifier;
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -92,10 +94,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     super.dispose();
   }
 
+  void _syncFiltered() {
+    final next = _filter != _HomeFilter.all || _activeMood != null;
+    final notifier = widget.isFilteredNotifier;
+    if (notifier != null && notifier.value != next) {
+      notifier.value = next;
+    }
+  }
+
   void _onHomeReset() {
     if (!mounted) return;
-    if (_filter != _HomeFilter.all) {
-      setState(() => _filter = _HomeFilter.all);
+    if (_filter != _HomeFilter.all || _activeMood != null) {
+      setState(() {
+        _filter = _HomeFilter.all;
+        _activeMood = null;
+      });
+      _syncFiltered();
     }
     if (_scrollController.hasClients) {
       unawaited(
@@ -223,7 +237,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ? LiquidGlassPill(
                               label: entry.$2,
                               selected: activeFilter == entry.$1,
-                              onTap: () => setState(() => _filter = entry.$1),
+                              onTap: () {
+                                setState(() => _filter = entry.$1);
+                                _syncFiltered();
+                              },
                             )
                           : Semantics(
                               button: true,
@@ -231,7 +248,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               label: entry.$2,
                               child: GestureDetector(
                                 behavior: HitTestBehavior.opaque,
-                                onTap: () => setState(() => _filter = entry.$1),
+                                onTap: () {
+                                setState(() => _filter = entry.$1);
+                                _syncFiltered();
+                              },
                                 child: ConstrainedBox(
                                   constraints: const BoxConstraints(
                                     minHeight: 48,
@@ -475,10 +495,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           LiquidGlassPill(
                             label: entry.$2,
                             selected: mood == entry.$1,
-                            onTap: () => setState(() {
-                              _activeMood =
-                                  mood == entry.$1 ? null : entry.$1;
-                            }),
+                            onTap: () {
+                              setState(() {
+                                _activeMood =
+                                    mood == entry.$1 ? null : entry.$1;
+                              });
+                              _syncFiltered();
+                            },
                           )
                         else
                           FilterChip(
@@ -495,10 +518,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   : FontWeight.w500,
                             ),
                             materialTapTargetSize: MaterialTapTargetSize.padded,
-                            onSelected: (_) => setState(() {
-                              _activeMood =
-                                  mood == entry.$1 ? null : entry.$1;
-                            }),
+                            onSelected: (_) {
+                              setState(() {
+                                _activeMood =
+                                    mood == entry.$1 ? null : entry.$1;
+                              });
+                              _syncFiltered();
+                            },
                           ),
                       ],
                     ],
@@ -509,7 +535,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 LiquidGlassIconButton(
                   enabled: liquidGlass,
                   tooltip: l10n.homeClearMoodTooltip,
-                  onPressed: () => setState(() => _activeMood = null),
+                  onPressed: () {
+                    setState(() => _activeMood = null);
+                    _syncFiltered();
+                  },
                   icon: Icons.close_rounded,
                 ),
             ],
@@ -796,7 +825,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             inboxEpisodes.isNotEmpty) ...[
           _SectionTitle(
             l10n.homePodcastInbox,
-            onTap: () => setState(() => _filter = _HomeFilter.podcasts),
+            onTap: () {
+              setState(() => _filter = _HomeFilter.podcasts);
+              _syncFiltered();
+            },
           ),
           _TrackPagerGrid(tracks: inboxEpisodes, isPodcastInbox: true),
         ],

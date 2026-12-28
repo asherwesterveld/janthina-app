@@ -123,6 +123,7 @@ mixin _AudioHandlerQueueMixin on _AppAudioHandlerCore {
     }
 
     _queueCtrl.setQueue(effectiveTracks, initialIndex: effectiveInitialIndex);
+    explicitPlayTickNotifier.value++;
     final safeIndex = _queueCtrl.currentIndex;
     final updatedQueue = _queueCtrl.queue;
     final firstTrack = _queueCtrl.currentTrack!;

@@ -20,6 +20,7 @@ extension _SearchResultsView on _SearchScreenState {
     }
 
     return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.only(
         bottom:
             160 +
@@ -828,6 +829,7 @@ extension _SearchResultsView on _SearchScreenState {
         );
       }
       return CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
           SliverToBoxAdapter(child: _Header(titleByCategory[selected]!)),
           SliverPadding(
@@ -911,6 +913,7 @@ extension _SearchResultsView on _SearchScreenState {
     final orderedCategories = rankSearchCategories(query, candidatesByCategory);
 
     return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.only(
         bottom:
             160 +

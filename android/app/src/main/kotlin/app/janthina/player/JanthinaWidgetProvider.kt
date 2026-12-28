@@ -12,11 +12,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -141,6 +145,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
         @Volatile private var cachedArt: Bitmap? = null
         @Volatile private var cachedAccentColor: Int = Color.parseColor("#6B5335")
         private val cachedTileArt = ConcurrentHashMap<String, Bitmap>()
+        private val cachedMixArt = ConcurrentHashMap<String, Bitmap>()
         private val inFlightTileUrls = ConcurrentHashMap.newKeySet<String>()
         private val failedTileUrls = ConcurrentHashMap.newKeySet<String>()
 
@@ -348,6 +353,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
 
         fun updateWidgetTiles(context: Context, tiles: List<Map<String, Any?>>) {
             failedTileUrls.clear()
+            cachedMixArt.clear()
             val arr = JSONArray()
             val urlsToFetch = mutableListOf<String>()
             for (tile in tiles.take(27)) {
@@ -358,6 +364,25 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                 obj.put("artworkUrl", artUrl)
                 obj.put("kind", (tile["kind"] as? String) ?: "")
                 obj.put("itemId", (tile["itemId"] as? String) ?: "")
+                val previewArr = JSONArray()
+                val rawPreviews = tile["previewArtworkUrls"] as? List<*>
+                if (rawPreviews != null) {
+                    for (u in rawPreviews.take(4)) {
+                        val s = u as? String ?: continue
+                        if (s.isNotEmpty()) {
+                            previewArr.put(s)
+                            if (!cachedTileArt.containsKey(s)) {
+                                val disk = loadTileFromDisk(context, s)
+                                if (disk != null) {
+                                    cachedTileArt[s] = disk
+                                } else {
+                                    urlsToFetch.add(s)
+                                }
+                            }
+                        }
+                    }
+                }
+                obj.put("previewArtworkUrls", previewArr)
                 arr.put(obj)
                 if (artUrl.isNotEmpty() && !cachedTileArt.containsKey(artUrl)) {
                     val disk = loadTileFromDisk(context, artUrl)
@@ -440,7 +465,8 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                 140
             )
 
-            // Match YouTube Music responsive breakpoints
+            // Match YouTube Music responsive breakpoints; ensure narrower
+            // 2.5-row / 5-column grids cleanly show 5 tiles instead of 6.
             val cols: Int
             val showMeta: Boolean
             val showSecondaryBtn: Boolean
@@ -453,25 +479,13 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                     showCompactSpacer = true
                 }
                 actualWidth < 275 -> {
-                    cols = 4
+                    cols = 3
                     showMeta = true
                     showSecondaryBtn = false
                     showCompactSpacer = false
                 }
-                actualWidth < 395 -> {
-                    cols = 5
-                    showMeta = true
-                    showSecondaryBtn = true
-                    showCompactSpacer = false
-                }
-                actualWidth < 470 -> {
-                    cols = 6
-                    showMeta = true
-                    showSecondaryBtn = true
-                    showCompactSpacer = false
-                }
                 else -> {
-                    cols = 7
+                    cols = ((actualWidth - 24) / 70).coerceIn(4, MAX_COLS)
                     showMeta = true
                     showSecondaryBtn = true
                     showCompactSpacer = false
@@ -584,8 +598,37 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                         val kind = obj.optString("kind")
                         val itemId = obj.optString("itemId")
                         val tileTitle = obj.optString("title")
-                        val bmp = cachedTileArt[artUrl] ?: loadTileFromDisk(context, artUrl)?.also {
+                        var bmp = cachedTileArt[artUrl] ?: loadTileFromDisk(context, artUrl)?.also {
                             cachedTileArt[artUrl] = it
+                        }
+                        if (kind == "mix") {
+                            val previewArr = obj.optJSONArray("previewArtworkUrls")
+                            val previewBmps = mutableListOf<Bitmap>()
+                            if (previewArr != null) {
+                                for (pi in 0 until minOf(previewArr.length(), 4)) {
+                                    val purl = previewArr.optString(pi)
+                                    if (purl.isEmpty()) continue
+                                    val pb = cachedTileArt[purl] ?: loadTileFromDisk(context, purl)?.also {
+                                        cachedTileArt[purl] = it
+                                    }
+                                    if (pb != null) {
+                                        previewBmps.add(pb)
+                                    } else {
+                                        fetchTileBitmap(context, purl)
+                                    }
+                                }
+                            }
+                            if (bmp == null && previewBmps.isNotEmpty()) {
+                                bmp = previewBmps.first()
+                            }
+                            if (bmp != null || previewBmps.isNotEmpty()) {
+                                val mixKey = "$itemId:${tileTitle}:${previewBmps.size}:${bmp?.hashCode() ?: 0}"
+                                bmp = cachedMixArt[mixKey] ?: composeMixBitmap(
+                                    primary = bmp,
+                                    previews = previewBmps,
+                                    title = tileTitle,
+                                ).also { cachedMixArt[mixKey] = it }
+                            }
                         }
                         if (bmp != null) {
                             views.setInt(viewId, "setBackgroundResource", 0)
@@ -655,6 +698,73 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                     scaled.recycle()
                 }
             }
+        }
+
+        private fun composeMixBitmap(
+            primary: Bitmap?,
+            previews: List<Bitmap>,
+            title: String,
+            size: Int = 180,
+            radiusPx: Float = 32f,
+        ): Bitmap {
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val clipPath = Path().apply {
+                addRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), radiusPx, radiusPx, Path.Direction.CW)
+            }
+            canvas.save()
+            canvas.clipPath(clipPath)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            if (previews.size >= 4) {
+                val half = size / 2
+                val cells = arrayOf(
+                    Rect(0, 0, half, half),
+                    Rect(half, 0, size, half),
+                    Rect(0, half, half, size),
+                    Rect(half, half, size, size),
+                )
+                for (i in 0 until 4) {
+                    val b = previews[i]
+                    canvas.drawBitmap(b, Rect(0, 0, b.width, b.height), cells[i], paint)
+                }
+            } else if (primary != null) {
+                canvas.drawBitmap(primary, Rect(0, 0, primary.width, primary.height), Rect(0, 0, size, size), paint)
+            }
+            // Subtle bottom gradient scrim for legible mix label
+            val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f,
+                    size * 0.42f,
+                    0f,
+                    size.toFloat(),
+                    Color.TRANSPARENT,
+                    Color.argb(215, 12, 12, 18),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawRect(0f, size * 0.42f, size.toFloat(), size.toFloat(), scrimPaint)
+
+            if (title.isNotEmpty()) {
+                val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 24f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    setShadowLayer(4f, 0f, 1.5f, Color.argb(180, 0, 0, 0))
+                }
+                val maxW = size - 20f
+                val display = if (textPaint.measureText(title) > maxW) {
+                    var cut = title
+                    while (cut.length > 1 && textPaint.measureText("$cut…") > maxW) {
+                        cut = cut.dropLast(1)
+                    }
+                    "${cut.trimEnd()}…"
+                } else {
+                    title
+                }
+                canvas.drawText(display, 10f, size - 14f, textPaint)
+            }
+            canvas.restore()
+            return out
         }
 
         private fun roundBitmap(source: Bitmap, radiusPx: Float, targetSize: Int): Bitmap {

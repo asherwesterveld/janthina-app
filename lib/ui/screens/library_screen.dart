@@ -69,10 +69,12 @@ class LibraryScreen extends ConsumerStatefulWidget {
     super.key,
     required this.onOpenLogin,
     this.resetTickListenable,
+    this.isFilteredNotifier,
   });
 
   final VoidCallback onOpenLogin;
   final ValueListenable<int>? resetTickListenable;
+  final ValueNotifier<bool>? isFilteredNotifier;
 
   @override
   ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
@@ -109,11 +111,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
+  void _syncFiltered() {
+    final next = _scope != _LibraryScope.all || _category != null;
+    final notifier = widget.isFilteredNotifier;
+    if (notifier != null && notifier.value != next) {
+      notifier.value = next;
+    }
+  }
+
   void _applyScopeReset(_LibraryScope targetScope) {
     setState(() {
       _scope = targetScope;
       _category = null;
     });
+    _syncFiltered();
   }
 
   void _toggleGridForCurrentView() {
@@ -159,6 +170,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _scope = _LibraryScope.downloads;
     }
     widget.resetTickListenable?.addListener(_onLibraryTabRetap);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncFiltered();
+    });
   }
 
   @override
@@ -178,6 +192,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           : _LibraryScope.all;
       _category = null;
     });
+    _syncFiltered();
     if (_scrollController.hasClients) {
       unawaited(
         _scrollController.animateTo(
@@ -207,6 +222,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _scope = next;
       _category = null;
     });
+    _syncFiltered();
     if (_scrollController.hasClients) {
       _scrollController.jumpTo(0);
     }
@@ -1030,6 +1046,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       onTap: () {
                         Navigator.pop(ctx);
                         setState(() => _category = null);
+                        _syncFiltered();
                       },
                     ),
                     for (final cat in categories)
@@ -1046,6 +1063,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         onTap: () {
                           Navigator.pop(ctx);
                           setState(() => _category = cat);
+                          _syncFiltered();
                         },
                       ),
                   ],

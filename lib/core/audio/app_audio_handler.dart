@@ -197,6 +197,7 @@ abstract class _AppAudioHandlerCore extends BaseAudioHandler
     _offlineMutations = service;
   }
 
+  final ValueNotifier<int> explicitPlayTickNotifier = ValueNotifier<int>(0);
   final ValueNotifier<SkippedAdNotice?> skippedAdNotifier =
       ValueNotifier<SkippedAdNotice?>(null);
   final ValueNotifier<List<PodcastAdSegment>> activeAdSegmentsNotifier =
@@ -1179,6 +1180,7 @@ abstract class _AppAudioHandlerCore extends BaseAudioHandler
       await _localEngine.dispose();
       await _castEngine?.dispose();
     }
+    explicitPlayTickNotifier.dispose();
     snapshotNotifier.dispose();
     positionNotifier.dispose();
   }

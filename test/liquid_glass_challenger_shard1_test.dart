@@ -69,6 +69,9 @@ class _FakeAudioHandler extends Fake implements AppAudioHandler {
       ValueNotifier(null);
 
   @override
+  final ValueNotifier<int> explicitPlayTickNotifier = ValueNotifier<int>(0);
+
+  @override
   final ValueNotifier<SkippedAdNotice?> skippedAdNotifier =
       ValueNotifier<SkippedAdNotice?>(null);
 

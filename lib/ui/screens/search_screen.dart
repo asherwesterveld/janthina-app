@@ -359,6 +359,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
   }
 
+  void _dismissKeyboard() {
+    if (_focusNode.hasFocus) _focusNode.unfocus();
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _ctrl.text.trim();
@@ -531,8 +535,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
                       child: Row(
                         children: [
-                          AccountAvatarButton(
-                            onOpenLogin: widget.onOpenLogin ?? () {},
+                          Listener(
+                            behavior: HitTestBehavior.translucent,
+                            onPointerDown: (_) => _dismissKeyboard(),
+                            child: AccountAvatarButton(
+                              onOpenLogin: widget.onOpenLogin ?? () {},
+                            ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -559,8 +567,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                 ? l10n.searchLibraryOnlyActiveTooltip
                                 : l10n.searchLibraryOnlyTooltip,
                             iconColor: _libraryOnly ? scheme.primary : null,
-                            onPressed: () =>
-                                setState(() => _libraryOnly = !_libraryOnly),
+                            onPressed: () {
+                              _dismissKeyboard();
+                              setState(() => _libraryOnly = !_libraryOnly);
+                            },
                           ),
                         ],
                       ),
@@ -634,7 +644,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       ),
                     ),
                   if (query.isNotEmpty && searchCategories.length > 1)
-                    ConstrainedBox(
+                    Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: (_) => _dismissKeyboard(),
+                      child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 48),
                       child: Row(
                         children: [
@@ -701,13 +714,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         ],
                       ),
                     ),
+                    ),
                 ],
               ),
             ),
           ],
         ),
         Expanded(
-          child: _loading
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => _dismissKeyboard(),
+            child: _loading
               ? const Center(child: CircularProgressIndicator())
               : query.isEmpty
               ? _buildRecentSearchesBody(context)
@@ -763,6 +780,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   unownedBooks: unownedBooks,
                   subs: subs,
                 ),
+          ),
         ),
       ],
     );

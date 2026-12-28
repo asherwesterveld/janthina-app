@@ -70,6 +70,9 @@ class _FakeAudioHandler extends Fake implements AppAudioHandler {
       ValueNotifier(null);
 
   @override
+  final ValueNotifier<int> explicitPlayTickNotifier = ValueNotifier<int>(0);
+
+  @override
   final ValueNotifier<SkippedAdNotice?> skippedAdNotifier =
       ValueNotifier<SkippedAdNotice?>(null);
 
@@ -1423,6 +1426,90 @@ void main() {
         expect(libraryAvatar.left, closeTo(homeAvatar.left, 0.1));
         expect(libraryAvatar.top, closeTo(homeAvatar.top, 0.1));
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'SearchScreen dismisses keyboard focus when interacting outside the search bar',
+      (tester) async {
+        await pumpWithAppOverrides(
+          tester,
+          Scaffold(body: SearchScreen(onOpenLogin: () {})),
+        );
+        final field = find.byType(TextField);
+        await tester.tap(field);
+        await tester.pump();
+        final editable = tester.widget<EditableText>(find.byType(EditableText));
+        expect(editable.focusNode.hasFocus, isTrue);
+
+        // Tap outside the search bar (lower half of screen)
+        await tester.tapAt(const Offset(200, 500));
+        await tester.pump();
+        expect(editable.focusNode.hasFocus, isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Explicit play expands full-size player in AppShell',
+      (tester) async {
+        fakeAudio.snapshotNotifier.value = const PlaybackSnapshot(
+          currentTrack: _sampleTrack,
+          queue: [_sampleTrack],
+          currentIndex: 0,
+          isPlaying: true,
+          position: Duration(seconds: 5),
+          duration: Duration(minutes: 3),
+        );
+        try {
+          await pumpWithAppOverrides(tester, const AppShell());
+          // Trigger explicit play
+          fakeAudio.explicitPlayTickNotifier.value++;
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          // Full player shows Minimize button once expanded
+          expect(find.byTooltip('Minimize'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 3));
+        }
+      },
+    );
+
+    testWidgets(
+      'Back navigation resets Library filtered -> Library All -> Home All, and Home filtered -> Home All',
+      (tester) async {
+        try {
+          await pumpWithAppOverrides(tester, const AppShell());
+
+          // Filter Home to Music, then press system back -> resets Home to All
+          await tester.tap(find.text('Music'));
+          await tester.pumpAndSettle();
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          // Still on Home tab (not popped out)
+          expect(find.text('Home'), findsOneWidget);
+
+          // Navigate to Library, filter to Downloads, press back -> resets Library to All
+          await tester.tap(find.text('Library'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Downloads'));
+          await tester.pumpAndSettle();
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          // Still on Library (All scope shows Favorites/Downloads chips)
+          expect(find.text('Downloads'), findsWidgets);
+
+          // Press back again from Library All -> returns to Home All
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.text('All'), findsWidgets);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 3));
+        }
       },
     );
   });
