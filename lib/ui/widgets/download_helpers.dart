@@ -110,6 +110,7 @@ class DownloadActionButton extends ConsumerWidget {
     this.showAdBadge = false,
     this.showActivePill = true,
     this.useLiquidGlass = false,
+    this.bare = false,
   });
 
   final AudioTrack track;
@@ -120,6 +121,7 @@ class DownloadActionButton extends ConsumerWidget {
   final bool showAdBadge;
   final bool showActivePill;
   final bool useLiquidGlass;
+  final bool bare;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -206,29 +208,39 @@ class DownloadActionButton extends ConsumerWidget {
               unawaited(HapticFeedback.selectionClick());
               onTap();
             },
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: Center(
-                child: LiquidGlassSurface(
-                  variant: LiquidGlassVariant.clear,
-                  radius: 20,
-                  tintColor: (showActivePill && isDownloaded)
-                      ? pillColor
-                      : null,
-                  tintOpacity: (showActivePill && isDownloaded) ? 0.30 : null,
-                  borderColor: (showActivePill && isDownloaded)
-                      ? pillColor.withValues(alpha: 0.60)
-                      : null,
-                  borderWidth: (showActivePill && isDownloaded) ? 1.2 : 0.9,
-                  child: SizedBox(
+            child: bare
+                ? SizedBox(
                     width: 40,
                     height: 40,
                     child: Center(child: iconWidget),
+                  )
+                : SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Center(
+                      child: LiquidGlassSurface(
+                        variant: LiquidGlassVariant.clear,
+                        radius: 20,
+                        tintColor: (showActivePill && isDownloaded)
+                            ? pillColor
+                            : null,
+                        tintOpacity: (showActivePill && isDownloaded)
+                            ? 0.30
+                            : null,
+                        borderColor: (showActivePill && isDownloaded)
+                            ? pillColor.withValues(alpha: 0.60)
+                            : null,
+                        borderWidth: (showActivePill && isDownloaded)
+                            ? 1.2
+                            : 0.9,
+                        child: SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Center(child: iconWidget),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
           ),
         ),
       );
@@ -259,6 +271,7 @@ class CollectionDownloadButton extends ConsumerWidget {
     required this.downloadingToastMessage,
     this.downloadedTooltip,
     this.useLiquidGlass = false,
+    this.bare = false,
   });
 
   final List<AudioTrack> tracks;
@@ -266,6 +279,7 @@ class CollectionDownloadButton extends ConsumerWidget {
   final String downloadingToastMessage;
   final String? downloadedTooltip;
   final bool useLiquidGlass;
+  final bool bare;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -345,27 +359,33 @@ class CollectionDownloadButton extends ConsumerWidget {
                     unawaited(HapticFeedback.selectionClick());
                     onPressed();
                   },
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: Center(
-                child: LiquidGlassSurface(
-                  variant: LiquidGlassVariant.clear,
-                  radius: 20,
-                  tintColor: allDownloaded ? scheme.primary : null,
-                  tintOpacity: allDownloaded ? 0.30 : null,
-                  borderColor: allDownloaded
-                      ? scheme.primary.withValues(alpha: 0.60)
-                      : null,
-                  borderWidth: allDownloaded ? 1.2 : 0.9,
-                  child: SizedBox(
+            child: bare
+                ? SizedBox(
                     width: 40,
                     height: 40,
                     child: Center(child: iconWidget),
+                  )
+                : SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Center(
+                      child: LiquidGlassSurface(
+                        variant: LiquidGlassVariant.clear,
+                        radius: 20,
+                        tintColor: allDownloaded ? scheme.primary : null,
+                        tintOpacity: allDownloaded ? 0.30 : null,
+                        borderColor: allDownloaded
+                            ? scheme.primary.withValues(alpha: 0.60)
+                            : null,
+                        borderWidth: allDownloaded ? 1.2 : 0.9,
+                        child: SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Center(child: iconWidget),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
           ),
         ),
       );

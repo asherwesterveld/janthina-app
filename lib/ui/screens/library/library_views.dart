@@ -5,6 +5,7 @@ extension _LibraryViewsHelper on _LibraryScreenState {
     required bool downloadsOnly,
     required bool isGrid,
     required double bottomPadding,
+    double topPadding = 0,
   }) {
     final l10n = l10nOf(context);
     final category = _category;
@@ -68,7 +69,12 @@ extension _LibraryViewsHelper on _LibraryScreenState {
         activeOf: (t) =>
             resumeMap.containsKey(t.id) || t.resumePosition > Duration.zero,
       );
-      return _buildSongsListView(songs, dlIds, bottomPadding);
+      return _buildSongsListView(
+        songs,
+        dlIds,
+        bottomPadding,
+        topPadding: topPadding,
+      );
     }
 
     if (includeEpisodes) {
@@ -89,7 +95,12 @@ extension _LibraryViewsHelper on _LibraryScreenState {
         activeOf: (e) =>
             resumeMap.containsKey(e.id) || e.resumePosition > Duration.zero,
       );
-      return _buildEpisodesListView(episodes, dlIds, bottomPadding);
+      return _buildEpisodesListView(
+        episodes,
+        dlIds,
+        bottomPadding,
+        topPadding: topPadding,
+      );
     }
 
     final rawAllAlbums = (includeAlbums || includeArtists)
@@ -511,18 +522,24 @@ extension _LibraryViewsHelper on _LibraryScreenState {
     if (isGrid) {
       return _buildGrid(
         entries,
+        topPadding: topPadding,
         bottomPadding: bottomPadding,
         bookAspect: _category == _LibraryCategory.books,
       );
     }
-    return _buildEntryListView(entries, bottomPadding: bottomPadding);
+    return _buildEntryListView(
+      entries,
+      topPadding: topPadding,
+      bottomPadding: bottomPadding,
+    );
   }
 
   Widget _buildSongsListView(
     List<AudioTrack> songs,
     Set<String> dlIds,
-    double bottomPadding,
-  ) {
+    double bottomPadding, {
+    double topPadding = 0,
+  }) {
     final l10n = l10nOf(context);
     if (songs.isEmpty) {
       return Center(child: Text(l10n.libraryNoSongsFound));
@@ -534,7 +551,7 @@ extension _LibraryViewsHelper on _LibraryScreenState {
     return ListView.builder(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.only(bottom: bottomPadding),
+      padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
       itemCount: songs.length,
       itemBuilder: (context, i) {
         final track = songs[i];
@@ -558,11 +575,13 @@ extension _LibraryViewsHelper on _LibraryScreenState {
   Widget _buildEpisodesListView(
     List<AudioTrack> episodes,
     Set<String> dlIds,
-    double bottomPadding,
-  ) {
+    double bottomPadding, {
+    double topPadding = 0,
+  }) {
     if (episodes.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(top: topPadding),
         children: [
           const SizedBox(height: 120),
           Center(child: Text(l10nOf(context).libraryNoEpisodesInbox)),
@@ -575,7 +594,7 @@ extension _LibraryViewsHelper on _LibraryScreenState {
     return ListView.builder(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.only(bottom: bottomPadding),
+      padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
       itemCount: episodes.length,
       itemBuilder: (context, i) {
         final ep = episodes[i];
@@ -593,6 +612,7 @@ extension _LibraryViewsHelper on _LibraryScreenState {
     List<_LibEntry> entries, {
     required double bottomPadding,
     required bool bookAspect,
+    double topPadding = 0,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -614,7 +634,12 @@ extension _LibraryViewsHelper on _LibraryScreenState {
         return GridView.builder(
           controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomPadding),
+          padding: EdgeInsets.fromLTRB(
+            hPad,
+            topPadding + 4,
+            hPad,
+            bottomPadding,
+          ),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: metrics.crossAxisCount,
             crossAxisSpacing: spacing,
@@ -747,6 +772,7 @@ extension _LibraryViewsHelper on _LibraryScreenState {
   Widget _buildEntryListView(
     List<_LibEntry> entries, {
     required double bottomPadding,
+    double topPadding = 0,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final liquidGlass = watchLiquidGlassUi(ref);
@@ -755,7 +781,7 @@ extension _LibraryViewsHelper on _LibraryScreenState {
       child: ListView.builder(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.only(bottom: bottomPadding),
+        padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
         itemCount: entries.length,
         itemBuilder: (context, i) {
           final e = entries[i];

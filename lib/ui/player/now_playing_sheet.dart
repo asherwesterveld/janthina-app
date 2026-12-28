@@ -123,6 +123,7 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
     required this.onOpenAuthor,
     required this.onOpenPodcastShow,
     required this.onOpenFavorites,
+    this.minimizedLeftInset = 0.0,
   });
 
   final AnimationController controller;
@@ -133,6 +134,7 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
   final void Function(String authorName, String? authorId) onOpenAuthor;
   final void Function(PodcastShow show) onOpenPodcastShow;
   final VoidCallback onOpenFavorites;
+  final double minimizedLeftInset;
 
   @override
   ConsumerState<NowPlayingSheet> createState() => _NowPlayingSheetState();
@@ -684,7 +686,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final artH = lerpDouble(miniArtSize, drawerArtH, t)!;
         final artLeft = lerpDouble(miniArtLeft, drawerArtLeft, t)!;
         final artTop = lerpDouble(miniArtTop, drawerArtTop, t)!;
-        final artRadius = lerpDouble(4.0, drawerArtRadius, t)!;
+        final artRadius = lerpDouble(
+          liquidGlass ? 12.0 : 4.0,
+          drawerArtRadius,
+          t,
+        )!;
         final miniUsesPager =
             t <= 0.001 && !track.kind.isLongForm && playback.queue.length > 1;
         final useFullPager =
@@ -705,15 +711,18 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final glassCollapse = liquidGlass
             ? (1.0 - (t / 0.15).clamp(0.0, 1.0))
             : 0.0;
-        final glassRadius = 20.0 * glassCollapse;
+        final glassRadius = (effectiveMinHeight / 2) * glassCollapse;
         final glassHPad = 12.0 * glassCollapse;
 
-        Widget buildPositionedSheet(double effectiveBottomPadding) {
+        Widget buildPositionedSheet(
+          double effectiveBottomPadding, {
+          double extraLeftPadding = 0.0,
+        }) {
           return Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                glassHPad,
+                glassHPad + extraLeftPadding,
                 0,
                 glassHPad,
                 effectiveBottomPadding,
@@ -943,6 +952,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
           return buildPositionedSheet(bottomOffset);
         }
 
+        final targetLeftInset =
+            (!isLandscape && hasBottomNav) ? 0.0 : widget.minimizedLeftInset;
         return TweenAnimationBuilder<double>(
           tween: Tween<double>(end: targetCollapsedBottom),
           duration: t < 0.05 ? const Duration(milliseconds: 260) : Duration.zero,
@@ -953,7 +964,20 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
               0.0,
               t,
             )!;
-            return buildPositionedSheet(effectiveBottom);
+            return TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: targetLeftInset),
+              duration: t < 0.05
+                  ? const Duration(milliseconds: 260)
+                  : Duration.zero,
+              curve: Curves.easeOutCubic,
+              builder: (context, animatedLeft, _) {
+                final effectiveLeft = animatedLeft * (1.0 - t);
+                return buildPositionedSheet(
+                  effectiveBottom,
+                  extraLeftPadding: effectiveLeft,
+                );
+              },
+            );
           },
         );
       },

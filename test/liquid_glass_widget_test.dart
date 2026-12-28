@@ -1111,11 +1111,13 @@ void main() {
             padding: const EdgeInsets.only(top: 40, bottom: 24),
           );
 
-          expect(find.byType(LiquidGlassFloatingActionButton), findsOneWidget);
           if (glass) {
+            expect(find.byType(LiquidGlassFloatingActionButton), findsNothing);
             expect(find.byType(FloatingActionButton), findsNothing);
+            expect(find.byType(LiquidGlassActionGroup), findsOneWidget);
             expect(find.byType(LiquidGlassPill), findsWidgets);
           } else {
+            expect(find.byType(LiquidGlassFloatingActionButton), findsOneWidget);
             expect(find.byType(FloatingActionButton), findsOneWidget);
             expect(find.byType(FilterChip), findsWidgets);
           }
@@ -1251,6 +1253,131 @@ void main() {
               .evaluate()
               .length;
           expect(sleepHandles, 1);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 3));
+        }
+      },
+    );
+
+    testWidgets(
+      'LiquidGlassActionGroup wraps actions in shared glass when enabled and plain Row when disabled',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  LiquidGlassActionGroup(
+                    enabled: true,
+                    children: [
+                      LiquidGlassIconButton(
+                        bare: true,
+                        icon: Icons.view_list_rounded,
+                        tooltip: 'List view',
+                        onPressed: () {},
+                      ),
+                      LiquidGlassIconButton(
+                        bare: true,
+                        icon: Icons.add_rounded,
+                        tooltip: 'Add',
+                        onPressed: () {},
+                      ),
+                    ],
+                  ),
+                  LiquidGlassActionGroup(
+                    enabled: false,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.view_list_rounded),
+                        onPressed: () {},
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add_rounded),
+                        onPressed: () {},
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        final groups = find.byType(LiquidGlassActionGroup);
+        expect(groups, findsNWidgets(2));
+        expect(
+          find.descendant(
+            of: groups.first,
+            matching: find.byType(LiquidGlassSurface),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: groups.last,
+            matching: find.byType(LiquidGlassSurface),
+          ),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'LibraryScreen uses floating 2-row header with grouped actions when Liquid Glass is ON and restores FAB when OFF',
+      (tester) async {
+        await pumpWithAppOverrides(
+          tester,
+          LibraryScreen(onOpenLogin: () {}),
+        );
+        expect(find.byType(FloatingActionButton), findsNothing);
+        expect(find.byType(LiquidGlassActionGroup), findsOneWidget);
+        expect(find.byType(LiquidGlassTopEdgeFade), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await pumpWithAppOverrides(
+          tester,
+          LibraryScreen(onOpenLogin: () {}),
+          liquidGlass: false,
+        );
+        expect(find.byType(FloatingActionButton), findsOneWidget);
+        expect(find.byType(LiquidGlassTopEdgeFade), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AppShell landscape Liquid Glass renders compact split vertical capsule instead of full-height rail',
+      (tester) async {
+        try {
+          await pumpWithAppOverrides(
+            tester,
+            const AppShell(),
+            size: const Size(915, 412),
+            padding: const EdgeInsets.only(right: 24),
+          );
+          final glassSurfaces = tester
+              .widgetList<LiquidGlassSurface>(find.byType(LiquidGlassSurface))
+              .toList();
+          // Confirm the split capsule surfaces are compact (< half screen height)
+          final railSurfaces = find
+              .descendant(
+                of: find.byType(Row).first,
+                matching: find.byType(LiquidGlassSurface),
+              )
+              .evaluate()
+              .where((e) {
+                final box = e.renderObject as RenderBox?;
+                return box != null && box.localToGlobal(Offset.zero).dx > 750;
+              })
+              .toList();
+          expect(railSurfaces.length, greaterThanOrEqualTo(2));
+          for (final elem in railSurfaces) {
+            final box = elem.renderObject as RenderBox;
+            expect(box.size.height, lessThan(200));
+          }
+          expect(glassSurfaces, isNotEmpty);
           expect(tester.takeException(), isNull);
         } finally {
           await tester.pumpWidget(const SizedBox());

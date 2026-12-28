@@ -518,8 +518,10 @@ class LiquidGlassPill extends StatelessWidget {
                         ? scheme.primary.withValues(
                             alpha: isDark ? 0.65 : 0.55,
                           )
-                        : null),
-              borderWidth: selected ? 1.2 : 0.9,
+                        : (isDark ? Colors.white : Colors.black).withValues(
+                            alpha: isDark ? 0.13 : 0.10,
+                          )),
+              borderWidth: selected ? 1.2 : 0.65,
               enableShadow: selected && !locked,
               padding: EdgeInsets.symmetric(
                 horizontal: horizontalPadding,
@@ -566,6 +568,7 @@ class LiquidGlassIconButton extends StatelessWidget {
     required this.onPressed,
     this.enabled = true,
     this.active = false,
+    this.bare = false,
     this.iconSize = 20,
     this.visualSize = 40,
     this.iconColor,
@@ -578,6 +581,9 @@ class LiquidGlassIconButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool enabled;
   final bool active;
+  /// When true, omits the circular [LiquidGlassSurface] wrapper so the button
+  /// sits cleanly inside a [LiquidGlassActionGroup].
+  final bool bare;
   final double iconSize;
   final double visualSize;
   final Color? iconColor;
@@ -599,6 +605,12 @@ class LiquidGlassIconButton extends StatelessWidget {
     final fg =
         iconColor ??
         (active ? liquidGlassPrimaryForeground(context) : scheme.onSurface);
+    final iconWidget = Icon(
+      icon,
+      size: iconSize,
+      color: onPressed == null ? fg.withValues(alpha: 0.4) : fg,
+    );
+
     return Tooltip(
       message: tooltip,
       child: Semantics(
@@ -613,31 +625,98 @@ class LiquidGlassIconButton extends StatelessWidget {
                   unawaited(HapticFeedback.selectionClick());
                   onPressed!();
                 },
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Center(
-              child: LiquidGlassSurface(
-                variant: variant,
-                radius: visualSize / 2,
-                enableBlur: enableBlur,
-                tintColor: active ? scheme.primary : null,
-                tintOpacity: active ? 0.36 : null,
-                borderColor: active
-                    ? scheme.primary.withValues(alpha: 0.60)
-                    : null,
-                borderWidth: active ? 1.2 : 0.9,
-                child: SizedBox(
+          child: bare
+              ? SizedBox(
                   width: visualSize,
                   height: visualSize,
-                  child: Icon(
-                    icon,
-                    size: iconSize,
-                    color: onPressed == null ? fg.withValues(alpha: 0.4) : fg,
+                  child: Center(child: iconWidget),
+                )
+              : SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: LiquidGlassSurface(
+                      variant: variant,
+                      radius: visualSize / 2,
+                      enableBlur: enableBlur,
+                      tintColor: active ? scheme.primary : null,
+                      tintOpacity: active ? 0.36 : null,
+                      borderColor: active
+                          ? scheme.primary.withValues(alpha: 0.60)
+                          : null,
+                      borderWidth: active ? 1.2 : 0.9,
+                      child: SizedBox(
+                        width: visualSize,
+                        height: visualSize,
+                        child: iconWidget,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Groups 2+ related compact actions (e.g. `Download | Open | Cast` or
+/// `List/Grid | +`) inside a single shared Liquid Glass pill with subtle
+/// internal hairline dividers.
+class LiquidGlassActionGroup extends StatelessWidget {
+  const LiquidGlassActionGroup({
+    super.key,
+    required this.enabled,
+    required this.children,
+    this.height = 40,
+    this.spacing = 0,
+    this.variant = LiquidGlassVariant.clear,
+    this.enableBlur = true,
+  });
+
+  final bool enabled;
+  final List<Widget> children;
+  final double height;
+  final double spacing;
+  final LiquidGlassVariant variant;
+  final bool enableBlur;
+
+  @override
+  Widget build(BuildContext context) {
+    if (children.isEmpty) return const SizedBox.shrink();
+    if (!enabled) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0 && spacing > 0) SizedBox(width: spacing),
+            children[i],
+          ],
+        ],
+      );
+    }
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dividerColor = (isDark ? Colors.white : Colors.black).withValues(
+      alpha: isDark ? 0.14 : 0.10,
+    );
+    return LiquidGlassSurface(
+      variant: variant,
+      radius: 999,
+      enableBlur: enableBlur,
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: LiquidGlassBlurScope(
+        enabled: false,
+        child: SizedBox(
+          height: height,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0)
+                  Container(width: 0.8, height: 18, color: dividerColor),
+                if (i > 0 && spacing > 0) SizedBox(width: spacing),
+                children[i],
+              ],
+            ],
           ),
         ),
       ),

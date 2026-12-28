@@ -194,40 +194,70 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
         .scale(1.0)
         .clamp(1.0, 3.0);
 
-    return Scaffold(
-      body: CustomScrollView(
+    final scrollView = CustomScrollView(
         slivers: [
           SliverAppBar(
             expandedHeight: 288 + 92 * (textScale - 1.0),
             pinned: true,
+            backgroundColor: liquidGlass ? AppTheme.transparent : null,
+            surfaceTintColor: liquidGlass ? AppTheme.transparent : null,
             leading: LiquidGlassBackButton(enabled: liquidGlass),
             actions: [
-              LiquidGlassIconButton(
-                enabled: liquidGlass,
-                icon: Icons.tune_rounded,
-                tooltip: l10n.podcastSettingsTooltip,
-                onPressed: _showPodcastSettings,
-              ),
-              LiquidGlassIconButton(
-                enabled: liquidGlass,
-                icon: Icons.open_in_new_rounded,
-                tooltip: l10n.commonOpenInAnotherApp,
-                onPressed: () => showOpenInAnotherAppSheet(
-                  context,
-                  '${displayShow.title} ${displayShow.author}',
-                  kind: MediaKind.podcast,
+              if (liquidGlass)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: LiquidGlassActionGroup(
+                    enabled: true,
+                    children: [
+                      LiquidGlassIconButton(
+                        bare: true,
+                        icon: Icons.tune_rounded,
+                        tooltip: l10n.podcastSettingsTooltip,
+                        onPressed: _showPodcastSettings,
+                      ),
+                      LiquidGlassIconButton(
+                        bare: true,
+                        icon: Icons.open_in_new_rounded,
+                        tooltip: l10n.commonOpenInAnotherApp,
+                        onPressed: () => showOpenInAnotherAppSheet(
+                          context,
+                          '${displayShow.title} ${displayShow.author}',
+                          kind: MediaKind.podcast,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else ...[
+                LiquidGlassIconButton(
+                  enabled: false,
+                  icon: Icons.tune_rounded,
+                  tooltip: l10n.podcastSettingsTooltip,
+                  onPressed: _showPodcastSettings,
                 ),
-              ),
+                LiquidGlassIconButton(
+                  enabled: false,
+                  icon: Icons.open_in_new_rounded,
+                  tooltip: l10n.commonOpenInAnotherApp,
+                  onPressed: () => showOpenInAnotherAppSheet(
+                    context,
+                    '${displayShow.title} ${displayShow.author}',
+                    kind: MediaKind.podcast,
+                  ),
+                ),
+              ],
             ],
             flexibleSpace: FlexibleSpaceBar(
               background: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [headerTint, scheme.surface],
-                  ),
-                ),
+                decoration: liquidGlass
+                    ? null
+                    : BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [headerTint, scheme.surface],
+                        ),
+                      ),
                 child: SafeArea(
                   bottom: false,
                   child: Padding(
@@ -456,7 +486,26 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
               ),
             ),
         ],
-      ),
+      );
+    return Scaffold(
+      body: liquidGlass
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.45, 0.80, 1.0],
+                  colors: [
+                    headerTint,
+                    headerTint.withValues(alpha: 0.35),
+                    scheme.surface.withValues(alpha: 0.94),
+                    scheme.surface,
+                  ],
+                ),
+              ),
+              child: scrollView,
+            )
+          : scrollView,
     );
   }
 }

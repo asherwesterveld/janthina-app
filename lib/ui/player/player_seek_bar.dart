@@ -86,10 +86,12 @@ class MiniPlayerProgressBar extends ConsumerWidget {
     super.key,
     required this.fg,
     required this.accent,
+    this.liquidGlass = false,
   });
 
   final Color fg;
   final Color accent;
+  final bool liquidGlass;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -99,11 +101,19 @@ class MiniPlayerProgressBar extends ConsumerWidget {
     final progress = totalMs > 0
         ? (pos.inMilliseconds / totalMs).clamp(0.0, 1.0)
         : 0.0;
-    return LinearProgressIndicator(
+    final bar = LinearProgressIndicator(
       value: progress,
       minHeight: 2.5,
-      backgroundColor: fg.withValues(alpha: 0.1),
+      backgroundColor: fg.withValues(alpha: liquidGlass ? 0.14 : 0.1),
       valueColor: AlwaysStoppedAnimation(accent),
+    );
+    if (!liquidGlass) return bar;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 0, 22, 2),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: bar,
+      ),
     );
   }
 }

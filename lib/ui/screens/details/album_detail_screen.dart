@@ -121,15 +121,17 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
     final useTwoPane =
         layout.isLandscape && MediaQuery.sizeOf(context).width >= 700;
 
-    Widget buildDownloadAction() => CollectionDownloadButton(
+    Widget buildDownloadAction({bool bare = false}) => CollectionDownloadButton(
       tracks: tracks,
       downloadTooltip: l10n.downloadAllTooltip,
       downloadingToastMessage: l10n.downloadingTracksCount(tracks.length),
       useLiquidGlass: liquidGlass,
+      bare: bare,
     );
 
-    Widget buildOpenAction() => LiquidGlassIconButton(
+    Widget buildOpenAction({bool bare = false}) => LiquidGlassIconButton(
       enabled: liquidGlass,
+      bare: bare,
       icon: Icons.open_in_new_rounded,
       tooltip: l10n.commonOpenInAnotherApp,
       onPressed: () => showOpenInAnotherAppSheet(
@@ -138,6 +140,30 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
         kind: widget.album.kind,
       ),
     );
+
+    Widget buildTopActions() {
+      if (_isUnowned) return const SizedBox.shrink();
+      final showDownload = tracks.isNotEmpty;
+      if (liquidGlass && showDownload) {
+        return Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: LiquidGlassActionGroup(
+            enabled: true,
+            children: [
+              buildDownloadAction(bare: true),
+              buildOpenAction(bare: true),
+            ],
+          ),
+        );
+      }
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showDownload) buildDownloadAction(),
+          buildOpenAction(),
+        ],
+      );
+    }
 
     VoidCallback? onArtistTap = widget.album.artistId != null
         ? () {
@@ -311,34 +337,33 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
       final isTab = layout.isTabletLandscape;
       final paneWidth = isTab ? 360.0 : 290.0;
       final artSize = isTab ? 220.0 : 150.0;
-      return Scaffold(
-        body: Row(
-          children: [
-            Container(
-              width: paneWidth,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [headerTint, scheme.surface],
-                ),
-              ),
-              child: SafeArea(
-                right: false,
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
-                      child: Row(
-                        children: [
-                          LiquidGlassBackButton(enabled: liquidGlass),
-                          const Spacer(),
-                          if (tracks.isNotEmpty && !_isUnowned)
-                            buildDownloadAction(),
-                          if (!_isUnowned) buildOpenAction(),
-                        ],
-                      ),
+      final scaffoldContent = Row(
+        children: [
+          Container(
+            width: paneWidth,
+            decoration: liquidGlass
+                ? null
+                : BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [headerTint, scheme.surface],
                     ),
+                  ),
+            child: SafeArea(
+              right: false,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
+                    child: Row(
+                      children: [
+                        LiquidGlassBackButton(enabled: liquidGlass),
+                        const Spacer(),
+                        buildTopActions(),
+                      ],
+                    ),
+                  ),
                     Expanded(
                       child: SingleChildScrollView(
                         padding: EdgeInsets.fromLTRB(
@@ -470,7 +495,25 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
               ),
             ),
           ],
-        ),
+        );
+      return Scaffold(
+        body: liquidGlass
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    stops: const [0.0, 0.55, 1.0],
+                    colors: [
+                      headerTint,
+                      headerTint.withValues(alpha: 0.22),
+                      scheme.surface,
+                    ],
+                  ),
+                ),
+                child: scaffoldContent,
+              )
+            : scaffoldContent,
       );
     }
 
@@ -478,26 +521,29 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
         .scale(1.0)
         .clamp(1.0, 3.0);
 
-    return Scaffold(
-      body: CustomScrollView(
+    final scrollView = CustomScrollView(
         slivers: [
           SliverAppBar(
             expandedHeight: 340 + 64 * (textScale - 1.0),
             pinned: true,
+            backgroundColor: liquidGlass ? AppTheme.transparent : null,
+            surfaceTintColor: liquidGlass ? AppTheme.transparent : null,
             leading: LiquidGlassBackButton(enabled: liquidGlass),
-            actions: [
-              if (tracks.isNotEmpty && !_isUnowned) buildDownloadAction(),
-              if (!_isUnowned) buildOpenAction(),
-            ],
+            actions: [buildTopActions()],
             flexibleSpace: FlexibleSpaceBar(
               background: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [headerTint, Theme.of(context).colorScheme.surface],
-                  ),
-                ),
+                decoration: liquidGlass
+                    ? null
+                    : BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            headerTint,
+                            Theme.of(context).colorScheme.surface,
+                          ],
+                        ),
+                      ),
                 child: SafeArea(
                   bottom: false,
                   child: Padding(
@@ -637,7 +683,26 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
             ),
           ),
         ],
-      ),
+      );
+    return Scaffold(
+      body: liquidGlass
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.45, 0.80, 1.0],
+                  colors: [
+                    headerTint,
+                    headerTint.withValues(alpha: 0.35),
+                    scheme.surface.withValues(alpha: 0.94),
+                    scheme.surface,
+                  ],
+                ),
+              ),
+              child: scrollView,
+            )
+          : scrollView,
     );
   }
 }

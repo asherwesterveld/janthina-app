@@ -259,6 +259,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
   Widget _buildFavoritesScope({
     required bool isGrid,
     required double bottomPadding,
+    double topPadding = 0,
   }) {
     final favTracks = ref.watch(favoritesProvider);
     final favIds = favTracks.map((t) => t.id).toSet();
@@ -300,7 +301,12 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
 
     if (_category == _LibraryCategory.songs) {
       final dlIds = ref.watch(downloadsProvider).items.keys.toSet();
-      return _buildSongsListView(songs, dlIds, bottomPadding);
+      return _buildSongsListView(
+        songs,
+        dlIds,
+        bottomPadding,
+        topPadding: topPadding,
+      );
     }
 
     final entries = <_LibEntry>[];
@@ -417,11 +423,20 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
     }
 
     return isGrid
-        ? _buildGrid(entries, bottomPadding: bottomPadding, bookAspect: false)
-        : _buildEntryListView(entries, bottomPadding: bottomPadding);
+        ? _buildGrid(
+            entries,
+            topPadding: topPadding,
+            bottomPadding: bottomPadding,
+            bookAspect: false,
+          )
+        : _buildEntryListView(
+            entries,
+            topPadding: topPadding,
+            bottomPadding: bottomPadding,
+          );
   }
 
-  Widget _buildBookmarksScope(double bottomPadding) {
+  Widget _buildBookmarksScope(double bottomPadding, {double topPadding = 0}) {
     final bookmarksAsync = ref.watch(allBookmarksProvider);
     final books = ref.watch(audiobooksProvider).value ?? const <AlbumItem>[];
     final podcastEps =
@@ -490,7 +505,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
         final liquidGlass = watchLiquidGlassUi(ref);
         return ListView.builder(
           controller: _scrollController,
-          padding: EdgeInsets.only(bottom: bottomPadding),
+          padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
           itemCount: filtered.length,
           itemBuilder: (context, i) {
             final item = filtered[i];
@@ -602,6 +617,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
   Widget _buildRequestsScope({
     required bool isGrid,
     required double bottomPadding,
+    double topPadding = 0,
   }) {
     final liquidGlass = watchLiquidGlassUi(ref);
     final allRequests = ref.watch(mediaRequestsProvider);
@@ -650,7 +666,12 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
             enabled: false,
             child: GridView.builder(
             controller: _scrollController,
-            padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomPadding),
+            padding: EdgeInsets.fromLTRB(
+              hPad,
+              topPadding + 4,
+              hPad,
+              bottomPadding,
+            ),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: metrics.crossAxisCount,
               crossAxisSpacing: spacing,
@@ -737,7 +758,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
 
     return ListView.builder(
       controller: _scrollController,
-      padding: EdgeInsets.only(bottom: bottomPadding),
+      padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
       itemCount: filtered.length,
       itemBuilder: (context, i) {
         final r = filtered[i];
@@ -852,7 +873,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
     );
   }
 
-  Widget _buildDislikesScope(double bottomPadding) {
+  Widget _buildDislikesScope(double bottomPadding, {double topPadding = 0}) {
     final l10n = l10nOf(context);
     final liquidGlass = watchLiquidGlassUi(ref);
     final dislikedIds = ref.watch(dislikedTracksProvider).toList();
@@ -874,7 +895,7 @@ extension _LibraryScopeViewsHelper on _LibraryScreenState {
 
     return ListView.builder(
       controller: _scrollController,
-      padding: EdgeInsets.only(bottom: bottomPadding),
+      padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
       itemCount: dislikedIds.length,
       itemBuilder: (context, i) {
         final id = dislikedIds[i];

@@ -391,6 +391,9 @@ class _AppShellState extends ConsumerState<AppShell>
 
     final minimizedPortraitGlass =
         liquidGlass && !isLandscape && _navMinimized && !_playerExpanded;
+    final minimizedHasTrack =
+        minimizedPortraitGlass &&
+        ref.watch(playbackProvider.select((s) => s.currentTrack != null));
     final playerSheet = NowPlayingSheet(
       controller: _playerController,
       minHeight: miniPlayerHeight,
@@ -401,6 +404,7 @@ class _AppShellState extends ConsumerState<AppShell>
                 : (liquidGlass
                       ? (_navHeight + 4 + math.max(0.0, 10.0 - bottomInset))
                       : _navHeight)),
+      minimizedLeftInset: minimizedHasTrack ? (_navHeight + 4 + 10.0 + 10.0) : 0.0,
       onOpenAlbum: (album) => _pushInActiveTab(AlbumDetailScreen(album: album)),
       onOpenArtist: (artist) =>
           _pushInActiveTab(ArtistDetailScreen(artist: artist)),
@@ -538,8 +542,9 @@ class _AppShellState extends ConsumerState<AppShell>
                     child: tabStack,
                   ),
 
-                  // YouTube Music–style compact bottom bar (auto-minimizes on
-                  // scroll down in portrait Liquid Glass mode)
+                  // YouTube Music–style compact bottom bar (auto-minimizes to a
+                  // circular active-tab pill beside the mini-player on scroll
+                  // down in portrait Liquid Glass mode)
                   AnimatedBuilder(
                     animation: _playerController,
                     builder: (context, child) {
@@ -551,21 +556,7 @@ class _AppShellState extends ConsumerState<AppShell>
                         alignment: Alignment.bottomCenter,
                         child: Transform.translate(
                           offset: Offset(0, slide),
-                          child: AnimatedSlide(
-                            offset: minimizedPortraitGlass
-                                ? const Offset(0, 1.35)
-                                : Offset.zero,
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeOutCubic,
-                            child: AnimatedOpacity(
-                              opacity: minimizedPortraitGlass ? 0.0 : 1.0,
-                              duration: const Duration(milliseconds: 190),
-                              child: IgnorePointer(
-                                ignoring: minimizedPortraitGlass,
-                                child: child!,
-                              ),
-                            ),
-                          ),
+                          child: child!,
                         ),
                       );
                     },
@@ -573,6 +564,13 @@ class _AppShellState extends ConsumerState<AppShell>
                       selectedIndex: _tabIndex,
                       height: _navHeight,
                       bottomInset: bottomInset,
+                      minimized: minimizedPortraitGlass,
+                      onExpandMinimized: () {
+                        setState(() {
+                          _navMinimized = false;
+                          _scrollDeltaAccum = 0;
+                        });
+                      },
                       onSelected: _onTabSelected,
                     ),
                   ),
@@ -664,12 +662,16 @@ class _YtmBottomBar extends ConsumerWidget {
     required this.height,
     required this.bottomInset,
     required this.onSelected,
+    this.minimized = false,
+    this.onExpandMinimized,
   });
 
   final int selectedIndex;
   final double height;
   final double bottomInset;
   final ValueChanged<int> onSelected;
+  final bool minimized;
+  final VoidCallback? onExpandMinimized;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -776,9 +778,47 @@ class _YtmBottomBar extends ConsumerWidget {
     final primaryTabs = [(0, items[0]), (2, items[2])];
     final capsuleIndex = selectedIndex == 2 ? 1 : (selectedIndex == 0 ? 0 : -1);
     final barHeight = height + 4;
+    final bottomPad = math.max(bottomInset, 10.0);
+
+    if (minimized) {
+      final activeItem = items[selectedIndex.clamp(0, items.length - 1)];
+      return Padding(
+        padding: EdgeInsets.fromLTRB(12, 0, 12, bottomPad),
+        child: Align(
+          alignment: Alignment.bottomLeft,
+          heightFactor: 1.0,
+          child: Semantics(
+            button: true,
+            label: activeItem.label,
+            child: LiquidGlassInteractive(
+              scaleOnPress: 0.90,
+              onTap: () {
+                unawaited(HapticFeedback.selectionClick());
+                onExpandMinimized?.call();
+              },
+              child: LiquidGlassSurface(
+                radius: 30,
+                tintColor: offlineMode ? scheme.primary : null,
+                borderColor: offlineMode ? scheme.primary : null,
+                borderWidth: offlineMode ? 1.6 : 1.0,
+                child: SizedBox(
+                  width: barHeight,
+                  height: barHeight,
+                  child: Icon(
+                    activeItem.activeIcon,
+                    size: 23,
+                    color: activeColor,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, math.max(bottomInset, 10.0)),
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
       child: Center(
         heightFactor: 1.0,
         child: ConstrainedBox(
@@ -1039,14 +1079,154 @@ class _YtmNavigationRail extends ConsumerWidget {
       ),
     );
     if (!liquidGlass) return rail;
+
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isSearchActive = selectedIndex == 1;
+    final capsuleIndex = selectedIndex == 2 ? 1 : (selectedIndex == 0 ? 0 : -1);
+    final capsuleW = compact ? 56.0 : 62.0;
+    final capsuleH = compact ? 116.0 : 132.0;
+    final searchSize = compact ? 52.0 : 56.0;
+    final primaryTabs = [(0, items[0]), (2, items[2])];
+
     return Padding(
-      padding: EdgeInsets.fromLTRB(0, 12, math.max(rightInset, 10.0), 12),
-      child: LiquidGlassSurface(
-        radius: 26,
-        tintColor: offlineMode ? Theme.of(context).colorScheme.primary : null,
-        borderColor: offlineMode ? Theme.of(context).colorScheme.primary : null,
-        borderWidth: offlineMode ? 1.6 : 1.0,
-        child: rail,
+      padding: EdgeInsets.only(right: math.max(rightInset, 10.0)),
+      child: SizedBox(
+        width: width,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LiquidGlassSurface(
+                radius: 30,
+                tintColor: offlineMode ? scheme.primary : null,
+                borderColor: offlineMode ? scheme.primary : null,
+                borderWidth: offlineMode ? 1.6 : 1.0,
+                child: SizedBox(
+                  width: capsuleW,
+                  height: capsuleH,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Stack(
+                      children: [
+                        if (capsuleIndex >= 0)
+                          AnimatedAlign(
+                            alignment: capsuleIndex == 0
+                                ? Alignment.topCenter
+                                : Alignment.bottomCenter,
+                            duration: const Duration(milliseconds: 280),
+                            curve: Curves.easeOutBack,
+                            child: FractionallySizedBox(
+                              widthFactor: 1.0,
+                              heightFactor: 0.5,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(26),
+                                  color: (isDark ? Colors.white : scheme.primary)
+                                      .withValues(alpha: 0.14),
+                                  border: Border.all(
+                                    color:
+                                        (isDark ? Colors.white : scheme.primary)
+                                            .withValues(
+                                              alpha: isDark ? 0.22 : 0.26,
+                                            ),
+                                    width: 0.7,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        Column(
+                          children: [
+                            for (final (tabIdx, item) in primaryTabs)
+                              Expanded(
+                                child: Semantics(
+                                  button: true,
+                                  selected: selectedIndex == tabIdx,
+                                  label: item.label,
+                                  child: LiquidGlassInteractive(
+                                    scaleOnPress: 0.94,
+                                    onTap: () => onSelected(tabIdx),
+                                    child: Center(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              selectedIndex == tabIdx
+                                                  ? item.activeIcon
+                                                  : item.icon,
+                                              size: compact ? 20 : 22,
+                                              color: selectedIndex == tabIdx
+                                                  ? chrome.activeColor
+                                                  : chrome.inactiveColor,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              item.label,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight:
+                                                    selectedIndex == tabIdx
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                                color: selectedIndex == tabIdx
+                                                    ? chrome.activeColor
+                                                    : chrome.inactiveColor,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Semantics(
+                button: true,
+                selected: isSearchActive,
+                label: items[1].label,
+                child: LiquidGlassInteractive(
+                  scaleOnPress: 0.92,
+                  onTap: () => onSelected(1),
+                  child: LiquidGlassSurface(
+                    radius: searchSize / 2,
+                    tintColor: isSearchActive
+                        ? scheme.primary
+                        : (offlineMode ? scheme.primary : null),
+                    tintOpacity: isSearchActive ? 0.36 : null,
+                    borderColor: isSearchActive
+                        ? scheme.primary.withValues(alpha: 0.65)
+                        : (offlineMode ? scheme.primary : null),
+                    borderWidth: (isSearchActive || offlineMode) ? 1.4 : 1.0,
+                    child: SizedBox(
+                      width: searchSize,
+                      height: searchSize,
+                      child: Icon(
+                        isSearchActive ? items[1].activeIcon : items[1].icon,
+                        size: compact ? 21 : 23,
+                        color: isSearchActive
+                            ? scheme.primary
+                            : chrome.activeColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -185,12 +185,13 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
     final textScale = MediaQuery.textScalerOf(context)
         .scale(1.0)
         .clamp(1.0, 2.5);
-    return Scaffold(
-      body: CustomScrollView(
+    final scrollView = CustomScrollView(
         slivers: [
           SliverAppBar(
             expandedHeight: 248 + 80 * (textScale - 1.0),
             pinned: true,
+            backgroundColor: liquidGlass ? AppTheme.transparent : null,
+            surfaceTintColor: liquidGlass ? AppTheme.transparent : null,
             leading: LiquidGlassBackButton(enabled: liquidGlass),
             actions: [
               LiquidGlassIconButton(
@@ -203,13 +204,15 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
             ],
             flexibleSpace: FlexibleSpaceBar(
               background: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [headerTint, scheme.surface],
-                  ),
-                ),
+                decoration: liquidGlass
+                    ? null
+                    : BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [headerTint, scheme.surface],
+                        ),
+                      ),
                 child: SafeArea(
                   bottom: false,
                   child: Padding(
@@ -460,7 +463,26 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
               ),
             ),
         ],
-      ),
+      );
+    return Scaffold(
+      body: liquidGlass
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.45, 0.80, 1.0],
+                  colors: [
+                    headerTint,
+                    headerTint.withValues(alpha: 0.35),
+                    scheme.surface.withValues(alpha: 0.94),
+                    scheme.surface,
+                  ],
+                ),
+              ),
+              child: scrollView,
+            )
+          : scrollView,
     );
   }
 }

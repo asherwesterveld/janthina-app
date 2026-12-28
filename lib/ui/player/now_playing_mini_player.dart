@@ -142,7 +142,9 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
                             return KeyedSubtree(
                               key: ValueKey('mini_${qTrack.id}_$idx'),
                               child: Padding(
-                                padding: const EdgeInsets.only(left: 12),
+                                padding: EdgeInsets.only(
+                                  left: liquidGlass ? 10 : 12,
+                                ),
                                 child: Row(
                                   children: [
                                     GrayscaleIf(
@@ -150,7 +152,7 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
                                       child: ArtworkImage(
                                         url: qTrack.artworkUrl,
                                         size: artSize,
-                                        radius: 4,
+                                        radius: liquidGlass ? 12 : 4,
                                         kind: qTrack.kind,
                                         fadeInDuration: Duration.zero,
                                         cacheWidth: 128,
@@ -165,7 +167,9 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
                           },
                         )
                       : Padding(
-                          padding: const EdgeInsets.only(left: 12),
+                          padding: EdgeInsets.only(
+                            left: liquidGlass ? 10 : 12,
+                          ),
                           child: Row(
                             children: [
                               if (showLeadingArtWhenNotPager)
@@ -174,7 +178,7 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
                                   child: ArtworkImage(
                                     url: track.artworkUrl,
                                     size: artSize,
-                                    radius: 4,
+                                    radius: liquidGlass ? 12 : 4,
                                     kind: track.kind,
                                     fadeInDuration: Duration.zero,
                                     cacheWidth: 128,
@@ -271,6 +275,7 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
     double artSize = 50,
     double bottomInset = 0,
   }) {
+    final liquidGlass = watchLiquidGlassUi(ref);
     return Column(
       children: [
         Expanded(
@@ -288,7 +293,11 @@ extension _NowPlayingMiniPlayer on _NowPlayingSheetState {
             pagerKeyPrefix: 'mini_pv',
           ),
         ),
-        MiniPlayerProgressBar(fg: fg, accent: accent),
+        MiniPlayerProgressBar(
+          fg: fg,
+          accent: accent,
+          liquidGlass: liquidGlass,
+        ),
         if (bottomInset > 0) SizedBox(height: bottomInset),
       ],
     );

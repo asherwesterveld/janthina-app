@@ -75,6 +75,49 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                   vertical: 6,
                 ),
               ),
+            ] else if (liquidGlass) ...[
+              LiquidGlassActionGroup(
+                enabled: true,
+                children: [
+                  DownloadActionButton(
+                    track: track,
+                    accentColor: accent,
+                    idleColor: fg,
+                    constraints: btnConstraints,
+                    padding: btnPadding,
+                    useLiquidGlass: true,
+                    bare: true,
+                  ),
+                  LiquidGlassIconButton(
+                    icon: Icons.open_in_new_rounded,
+                    iconSize: 19,
+                    iconColor: fg,
+                    tooltip: l10n.commonOpenInAnotherApp,
+                    bare: true,
+                    onPressed: () {
+                      showOpenInAnotherAppSheet(
+                        context,
+                        query,
+                        kind: track.kind,
+                      );
+                    },
+                  ),
+                  if (castSupported)
+                    LiquidGlassIconButton(
+                      active: castConnected,
+                      icon: castConnected
+                          ? Icons.cast_connected_rounded
+                          : Icons.cast_rounded,
+                      iconSize: 19,
+                      iconColor: castConnected ? accent : fg,
+                      tooltip: l10n.castTooltip,
+                      bare: true,
+                      onPressed: () {
+                        showCastPickerSheet(context, ref);
+                      },
+                    ),
+                ],
+              ),
             ] else ...[
               DownloadActionButton(
                 track: track,
@@ -82,38 +125,23 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                 idleColor: fg,
                 constraints: btnConstraints,
                 padding: btnPadding,
-                useLiquidGlass: liquidGlass,
               ),
               SizedBox(width: compact ? 2 : AppSpacing.xs),
-              liquidGlass
-                  ? LiquidGlassIconButton(
-                      icon: Icons.open_in_new_rounded,
-                      iconSize: 19,
-                      iconColor: fg,
-                      tooltip: l10n.commonOpenInAnotherApp,
-                      onPressed: () {
-                        showOpenInAnotherAppSheet(
-                          context,
-                          query,
-                          kind: track.kind,
-                        );
-                      },
-                    )
-                  : IconButton(
-                      constraints: btnConstraints,
-                      padding: btnPadding,
-                      icon: Icon(Icons.open_in_new_rounded, color: fg),
-                      tooltip: l10n.commonOpenInAnotherApp,
-                      onPressed: () {
-                        showOpenInAnotherAppSheet(
-                          context,
-                          query,
-                          kind: track.kind,
-                        );
-                      },
-                    ),
+              IconButton(
+                constraints: btnConstraints,
+                padding: btnPadding,
+                icon: Icon(Icons.open_in_new_rounded, color: fg),
+                tooltip: l10n.commonOpenInAnotherApp,
+                onPressed: () {
+                  showOpenInAnotherAppSheet(
+                    context,
+                    query,
+                    kind: track.kind,
+                  );
+                },
+              ),
             ],
-            if (castSupported) ...[
+            if (castSupported && (track.isUnowned || !liquidGlass)) ...[
               SizedBox(width: compact ? 2 : 4),
               liquidGlass
                   ? LiquidGlassIconButton(
@@ -139,9 +167,9 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                       ),
                       tooltip: l10n.castTooltip,
                       onPressed: () {
-                  showCastPickerSheet(context, ref);
-                },
-              ),
+                        showCastPickerSheet(context, ref);
+                      },
+                    ),
             ],
           ],
         ),

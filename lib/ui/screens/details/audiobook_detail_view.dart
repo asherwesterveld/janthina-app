@@ -200,43 +200,76 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
         .scale(1.0)
         .clamp(1.0, 3.0);
 
-    return Scaffold(
-      body: CustomScrollView(
+    final scrollView = CustomScrollView(
         slivers: [
           SliverAppBar(
             expandedHeight: 340 + 96 * (textScale - 1.0),
             pinned: true,
+            backgroundColor: liquidGlass ? AppTheme.transparent : null,
+            surfaceTintColor: liquidGlass ? AppTheme.transparent : null,
             leading: LiquidGlassBackButton(enabled: liquidGlass),
             actions: [
-              if (tracks.isNotEmpty)
-                CollectionDownloadButton(
-                  tracks: tracks,
-                  downloadTooltip: l10n.downloadBookTooltip,
-                  downloadingToastMessage: l10n.downloadingBookToast(
-                    book.title,
+              if (liquidGlass && tracks.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: LiquidGlassActionGroup(
+                    enabled: true,
+                    children: [
+                      CollectionDownloadButton(
+                        tracks: tracks,
+                        downloadTooltip: l10n.downloadBookTooltip,
+                        downloadingToastMessage: l10n.downloadingBookToast(
+                          book.title,
+                        ),
+                        useLiquidGlass: true,
+                        bare: true,
+                      ),
+                      LiquidGlassIconButton(
+                        bare: true,
+                        icon: Icons.open_in_new_rounded,
+                        tooltip: l10n.commonOpenInAnotherApp,
+                        onPressed: () => showOpenInAnotherAppSheet(
+                          context,
+                          '${book.title} ${book.artist}',
+                          kind: MediaKind.audiobook,
+                        ),
+                      ),
+                    ],
                   ),
-                  useLiquidGlass: liquidGlass,
+                )
+              else ...[
+                if (tracks.isNotEmpty)
+                  CollectionDownloadButton(
+                    tracks: tracks,
+                    downloadTooltip: l10n.downloadBookTooltip,
+                    downloadingToastMessage: l10n.downloadingBookToast(
+                      book.title,
+                    ),
+                    useLiquidGlass: liquidGlass,
+                  ),
+                LiquidGlassIconButton(
+                  enabled: liquidGlass,
+                  icon: Icons.open_in_new_rounded,
+                  tooltip: l10n.commonOpenInAnotherApp,
+                  onPressed: () => showOpenInAnotherAppSheet(
+                    context,
+                    '${book.title} ${book.artist}',
+                    kind: MediaKind.audiobook,
+                  ),
                 ),
-              LiquidGlassIconButton(
-                enabled: liquidGlass,
-                icon: Icons.open_in_new_rounded,
-                tooltip: l10n.commonOpenInAnotherApp,
-                onPressed: () => showOpenInAnotherAppSheet(
-                  context,
-                  '${book.title} ${book.artist}',
-                  kind: MediaKind.audiobook,
-                ),
-              ),
+              ],
             ],
             flexibleSpace: FlexibleSpaceBar(
               background: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [headerTint, scheme.surface],
-                  ),
-                ),
+                decoration: liquidGlass
+                    ? null
+                    : BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [headerTint, scheme.surface],
+                        ),
+                      ),
                 child: SafeArea(
                   bottom: false,
                   child: Padding(
@@ -709,7 +742,26 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
             ),
           ),
         ],
-      ),
+      );
+    return Scaffold(
+      body: liquidGlass
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.45, 0.80, 1.0],
+                  colors: [
+                    headerTint,
+                    headerTint.withValues(alpha: 0.35),
+                    scheme.surface.withValues(alpha: 0.94),
+                    scheme.surface,
+                  ],
+                ),
+              ),
+              child: scrollView,
+            )
+          : scrollView,
     );
   }
 }
