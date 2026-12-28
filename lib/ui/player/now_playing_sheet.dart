@@ -508,7 +508,14 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         : '${Object.hashAll(playback.queue.map((t) => t.id))}_${playback.queue.length}';
 
     final handler = ref.read(audioHandlerProvider);
-    final artScheme = ref.watch(albumArtSchemeProvider(track.artworkUrl)).value;
+    final artScheme = ref
+        .watch(
+          albumArtSchemeProvider((
+            url: track.artworkUrl,
+            brightness: Theme.of(context).brightness,
+          )),
+        )
+        .value;
     final themeScheme = Theme.of(context).colorScheme;
     final isLight = Theme.of(context).brightness == Brightness.light;
     final rawAccent = artScheme?.primary ?? themeScheme.primary;
@@ -535,28 +542,19 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final solidBase = themeScheme.surface;
     final miniSolid = themeScheme.surfaceContainerLow;
     final liquidGlass = watchLiquidGlassUi(ref);
-    final tintAlpha = isLight ? 0.16 : 0.62;
     final fullTop = Color.alphaBlend(
-      (isLight
-              ? rawAccent
-              : (artScheme?.primaryContainer ?? themeScheme.primaryContainer))
-          .withValues(alpha: tintAlpha),
+      (artScheme?.primaryContainer ?? themeScheme.primaryContainer).withValues(
+        alpha: isLight ? 0.78 : 0.62,
+      ),
       solidBase,
     );
     final fullMid = Color.alphaBlend(
-      (isLight
-              ? accent
-              : (artScheme?.surfaceContainerLow ??
-                    themeScheme.surfaceContainerLow))
-          .withValues(alpha: isLight ? 0.08 : 0.85),
+      (artScheme?.surfaceContainerHigh ?? themeScheme.surfaceContainerHigh)
+          .withValues(alpha: isLight ? 0.55 : 0.85),
       solidBase,
     );
-    final drawerTintBase = isLight
-        ? Color.alphaBlend(
-            accent.withValues(alpha: 0.08),
-            themeScheme.surfaceContainerHigh,
-          )
-        : (artScheme?.surfaceContainerHigh ?? themeScheme.surfaceContainerHigh);
+    final drawerTintBase =
+        artScheme?.surfaceContainerHigh ?? themeScheme.surfaceContainerHigh;
 
     final size = MediaQuery.sizeOf(context);
     final screenHeight = size.height;

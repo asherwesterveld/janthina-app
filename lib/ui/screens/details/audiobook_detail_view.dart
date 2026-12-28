@@ -156,7 +156,12 @@ class _AudiobookDetailViewState extends ConsumerState<AudiobookDetailView> {
     final liquidGlass = watchLiquidGlassUi(ref);
     final scheme = Theme.of(context).colorScheme;
     final artScheme = ref
-        .watch(albumArtSchemeProvider(widget.book.artworkUrl))
+        .watch(
+          albumArtSchemeProvider((
+            url: widget.book.artworkUrl,
+            brightness: Theme.of(context).brightness,
+          )),
+        )
         .value;
     final headerTint =
         artScheme?.primaryContainer.withValues(alpha: 0.55) ??

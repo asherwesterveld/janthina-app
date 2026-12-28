@@ -1301,12 +1301,16 @@ final lyricsProvider = FutureProvider.autoDispose
     });
 
 final albumArtSchemeProvider = FutureProvider.autoDispose
-    .family<ColorScheme?, String?>((ref, artworkUrl) async {
+    .family<ColorScheme?, ({String? url, Brightness brightness})>((
+      ref,
+      req,
+    ) async {
+      final artworkUrl = req.url;
       if (artworkUrl == null || artworkUrl.isEmpty) return null;
       try {
         return await ColorScheme.fromImageProvider(
           provider: CachedNetworkImageProvider(artworkUrl),
-          brightness: Brightness.dark,
+          brightness: req.brightness,
         );
       } catch (e) {
         AppLogger.instance.log(

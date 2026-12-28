@@ -88,7 +88,14 @@ class _AuthorDetailScreenState extends ConsumerState<AuthorDetailScreen> {
                   .firstOrNull
                   ?.artworkUrl);
 
-    final artScheme = ref.watch(albumArtSchemeProvider(effectiveArt)).value;
+    final artScheme = ref
+        .watch(
+          albumArtSchemeProvider((
+            url: effectiveArt,
+            brightness: Theme.of(context).brightness,
+          )),
+        )
+        .value;
     final scheme = Theme.of(context).colorScheme;
     final headerTint =
         artScheme?.primaryContainer.withValues(alpha: 0.55) ??

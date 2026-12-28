@@ -403,7 +403,14 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
     final tintSource = (widget.playlist.artworkUrl?.isNotEmpty == true)
         ? widget.playlist.artworkUrl
         : (collage.isNotEmpty ? collage.first : null);
-    final artScheme = ref.watch(albumArtSchemeProvider(tintSource)).value;
+    final artScheme = ref
+        .watch(
+          albumArtSchemeProvider((
+            url: tintSource,
+            brightness: Theme.of(context).brightness,
+          )),
+        )
+        .value;
     final headerTint =
         artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         scheme.primaryContainer.withValues(alpha: 0.35);

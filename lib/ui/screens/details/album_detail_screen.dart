@@ -98,7 +98,12 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
     final l10n = l10nOf(context);
     final liquidGlass = watchLiquidGlassUi(ref);
     final artScheme = ref
-        .watch(albumArtSchemeProvider(widget.album.artworkUrl))
+        .watch(
+          albumArtSchemeProvider((
+            url: widget.album.artworkUrl,
+            brightness: Theme.of(context).brightness,
+          )),
+        )
         .value;
     final currentTrackId = ref.watch(
       playbackProvider.select((s) => s.currentTrack?.id),

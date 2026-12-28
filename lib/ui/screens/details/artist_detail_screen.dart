@@ -151,7 +151,12 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
         ref.watch(artistsProvider).value ?? const <ArtistItem>[];
     final scheme = Theme.of(context).colorScheme;
     final artScheme = ref
-        .watch(albumArtSchemeProvider(widget.artist.artworkUrl))
+        .watch(
+          albumArtSchemeProvider((
+            url: widget.artist.artworkUrl,
+            brightness: Theme.of(context).brightness,
+          )),
+        )
         .value;
     final headerTint =
         artScheme?.primaryContainer.withValues(alpha: 0.55) ??

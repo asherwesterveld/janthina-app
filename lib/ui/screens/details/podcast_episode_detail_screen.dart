@@ -150,7 +150,14 @@ class _PodcastEpisodeDetailScreenState
     final liquidGlass = watchLiquidGlassUi(ref);
     final ep = widget.episode;
     final scheme = Theme.of(context).colorScheme;
-    final artScheme = ref.watch(albumArtSchemeProvider(ep.artworkUrl)).value;
+    final artScheme = ref
+        .watch(
+          albumArtSchemeProvider((
+            url: ep.artworkUrl,
+            brightness: Theme.of(context).brightness,
+          )),
+        )
+        .value;
     final headerTint =
         artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         scheme.primaryContainer.withValues(alpha: 0.35);

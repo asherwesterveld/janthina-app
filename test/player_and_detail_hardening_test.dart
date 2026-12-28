@@ -266,7 +266,7 @@ void main() {
         podcastsProvider.overrideWith(() => _FakePodcasts(podcasts)),
         audiobooksProvider.overrideWith((_) => Stream.value(audiobooks)),
         mediaRequestsProvider.overrideWith(_FakeMediaRequests.new),
-        albumArtSchemeProvider.overrideWith((ref, url) => null),
+        albumArtSchemeProvider.overrideWith((ref, req) => null),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,

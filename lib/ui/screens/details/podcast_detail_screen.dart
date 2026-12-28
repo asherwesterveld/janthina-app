@@ -175,7 +175,14 @@ class _PodcastDetailScreenState extends ConsumerState<PodcastDetailScreen> {
     final displayShow = _showMeta ?? widget.show;
     final artUrl = displayShow.artworkUrl ?? widget.show.artworkUrl;
     final scheme = Theme.of(context).colorScheme;
-    final artScheme = ref.watch(albumArtSchemeProvider(artUrl)).value;
+    final artScheme = ref
+        .watch(
+          albumArtSchemeProvider((
+            url: artUrl,
+            brightness: Theme.of(context).brightness,
+          )),
+        )
+        .value;
     final headerTint =
         artScheme?.primaryContainer.withValues(alpha: 0.55) ??
         scheme.primaryContainer.withValues(alpha: 0.35);
