@@ -165,5 +165,59 @@ void main() {
       final segs = await db.getAdSegments('ep-1');
       expect(segs.single.status, 'undone');
     });
+
+    test(
+      'buildFewShotPrompt covers intros, self-promos, and strict endMs boundary',
+      () {
+        final prompt = AdSkipService.buildFewShotPrompt(
+          cues: const [
+            TranscriptCue(
+              startTime: Duration.zero,
+              text: 'Coming up on today’s show...',
+            ),
+          ],
+          confirmedExamples: const [],
+          falsePositiveExamples: const [],
+        );
+        expect(prompt, contains('self-promotions'));
+        expect(prompt, contains('cold-open clip teasers'));
+        expect(prompt, contains('BOUNDARY RULE: endMs MUST'));
+      },
+    );
+
+    test('markAsAd merges adjacent user_marked segments within 5s', () async {
+      final appDb = AppDatabase(NativeDatabase.memory());
+      addTearDown(appDb.close);
+      final db = LibraryDb.forTesting(appDb);
+      final svc = AdSkipService(libraryDb: db);
+      const episode = AudioTrack(
+        id: 'ep-merge',
+        title: 'Episode Merge',
+        artist: 'My Show',
+        albumId: 'https://example.com/feed.xml',
+        kind: MediaKind.podcast,
+        source: MediaSource.podcast,
+        duration: Duration(minutes: 30),
+      );
+
+      await svc.markAsAd(
+        episode: episode,
+        startMs: 871000, // 14:31
+        endMs: 900000, // 15:00
+        snippet: 'My new book',
+      );
+      await svc.markAsAd(
+        episode: episode,
+        startMs: 900000, // 15:00
+        endMs: 930000, // 15:30
+        snippet: 'Pre-order now',
+      );
+
+      final segs = await db.getAdSegments('ep-merge');
+      final confirmed = segs.where((s) => s.status == 'confirmed').toList();
+      expect(confirmed, hasLength(1));
+      expect(confirmed.single.startMs, 871000);
+      expect(confirmed.single.endMs, 930000);
+    });
   });
 }

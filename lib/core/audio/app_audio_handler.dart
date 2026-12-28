@@ -209,9 +209,6 @@ abstract class _AppAudioHandlerCore extends BaseAudioHandler
   final Set<String> _autoSkippedOnceThisSession = {};
   final Set<String> _undoneSegmentIdsThisSession = {};
   int _lastAdSkipCheckMs = -1;
-  int? _scrubSessionStartMs;
-  int _scrubTapCount = 0;
-  DateTime? _lastScrubAt;
   Timer? _scrubConfirmTimer;
 
   String? _autoplayFetchedForTrackId;

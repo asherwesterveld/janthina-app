@@ -8,7 +8,8 @@ import '../../core/models/media_models.dart';
 import '../../core/podcasts/ad_skip_service.dart';
 import '../../core/podcasts/podcast_service.dart';
 import '../../core/providers/app_providers.dart';
-import '../../core/storage/app_database.dart' show PodcastLocalTranscript;
+import '../../core/storage/app_database.dart'
+    show PodcastAdSegment, PodcastLocalTranscript;
 import '../../core/storage/library_db.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_theme.dart';
@@ -222,8 +223,49 @@ class _ChaptersTranscriptPanelState
     return allCues.sublist(range.startIndex, range.endIndex);
   }
 
-  Widget _buildCueTile(TranscriptCue cue, {bool isActive = false}) {
+  double _estimateCueHeight(TranscriptCue cue) {
+    final lines = (cue.text.length / 40).ceil().clamp(1, 12);
+    return 24.0 + lines * 19.5;
+  }
+
+  double _estimateCuesOffset(List<TranscriptCue> list, int endIndex) {
+    var sum = 0.0;
+    final limit = endIndex.clamp(0, list.length);
+    for (var i = 0; i < limit; i++) {
+      sum += _estimateCueHeight(list[i]);
+    }
+    return sum;
+  }
+
+  PodcastAdSegment? _matchingAdForCue(
+    TranscriptCue cue,
+    List<PodcastAdSegment> ads,
+  ) {
+    final ms = cue.startTime.inMilliseconds;
+    for (final seg in ads) {
+      if (ms >= seg.startMs && ms < seg.endMs) return seg;
+    }
+    return null;
+  }
+
+  Widget _buildCueTile(
+    TranscriptCue cue, {
+    bool isActive = false,
+    PodcastAdSegment? adSegment,
+    int? nextCueMs,
+  }) {
     final handler = ref.read(audioHandlerProvider);
+    final adSkip = ref.read(adSkipServiceProvider);
+    final isAd = adSegment != null;
+    const adColor = Colors.amber;
+    final bgColor = isActive
+        ? widget.accent.withValues(alpha: 0.24)
+        : (isAd ? adColor.withValues(alpha: 0.20) : AppTheme.transparent);
+    final borderColor = isActive
+        ? widget.accent
+        : (isAd ? adColor : null);
+    final tsColor = isAd ? adColor : widget.accent;
+    final canMark = adSkip != null && cue.startTime > Duration.zero;
     return Semantics(
       button: cue.startTime > Duration.zero,
       label: cue.startTime > Duration.zero
@@ -236,28 +278,58 @@ class _ChaptersTranscriptPanelState
             : null,
         child: Container(
           decoration: BoxDecoration(
-            color: isActive
-                ? widget.accent.withValues(alpha: 0.24)
-                : AppTheme.transparent,
-            border: isActive
-                ? Border(left: BorderSide(color: widget.accent, width: 3))
+            color: bgColor,
+            border: borderColor != null
+                ? Border(left: BorderSide(color: borderColor, width: 3))
                 : null,
           ),
-          padding: EdgeInsets.fromLTRB(isActive ? 9 : 12, 6, 12, 6),
+          padding: EdgeInsets.fromLTRB(
+            borderColor != null ? 9 : 12,
+            6,
+            6,
+            6,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (cue.startTime > Duration.zero)
                 Container(
-                  width: 68,
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Text(
-                    formatDuration(cue.startTime),
-                    style: TextStyle(
-                      color: widget.accent,
-                      fontSize: 12,
-                      fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
-                    ),
+                  width: 66,
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        formatDuration(cue.startTime),
+                        style: TextStyle(
+                          color: tsColor,
+                          fontSize: 12,
+                          fontWeight:
+                              (isActive || isAd) ? FontWeight.w700 : FontWeight.w600,
+                        ),
+                      ),
+                      if (isAd)
+                        Container(
+                          margin: const EdgeInsets.only(top: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: adColor.withValues(alpha: 0.25),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'AD',
+                            style: TextStyle(
+                              color: adColor,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               Expanded(
@@ -273,6 +345,69 @@ class _ChaptersTranscriptPanelState
                   ),
                 ),
               ),
+              if (canMark)
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  tooltip: isAd ? 'Not an ad' : 'Mark as ad',
+                  icon: Icon(
+                    isAd
+                        ? Icons.close_rounded
+                        : Icons.outlined_flag_rounded,
+                    size: 16,
+                    color: isAd
+                        ? adColor
+                        : widget.fgMuted.withValues(alpha: 0.55),
+                  ),
+                  onPressed: () async {
+                    if (isAd) {
+                      await adSkip.recordUndoSkip(
+                        segmentId: adSegment.id,
+                        episode: widget.track,
+                        startMs: adSegment.startMs,
+                        endMs: adSegment.endMs,
+                        snippet: adSegment.snippet,
+                      );
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Marked as not an ad'),
+                            duration: Duration(seconds: 2),
+                          ),
+                        );
+                      }
+                    } else {
+                      final startMs = cue.startTime.inMilliseconds;
+                      final endMs = (nextCueMs != null && nextCueMs > startMs)
+                          ? nextCueMs
+                          : startMs + 30000;
+                      final localPath = ref
+                          .read(downloadManagerProvider)
+                          .getLocalPath(widget.track.id);
+                      await adSkip.markAsAd(
+                        episode: widget.track,
+                        startMs: startMs,
+                        endMs: endMs,
+                        snippet: cue.text.length > 140
+                            ? cue.text.substring(0, 140)
+                            : cue.text,
+                        localFilePath: localPath,
+                      );
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Marked segment as ad'),
+                            duration: Duration(seconds: 2),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                ),
             ],
           ),
         ),
@@ -280,7 +415,7 @@ class _ChaptersTranscriptPanelState
     );
   }
 
-  void _scrollToActiveCue(double fallbackOffset) {
+  void _scrollToActiveCue(double fallbackOffset, {int attemptsLeft = 3}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final ctx = _activeCueKey.currentContext;
@@ -288,7 +423,7 @@ class _ChaptersTranscriptPanelState
         unawaited(
           Scrollable.ensureVisible(
             ctx,
-            alignment: 0.35,
+            alignment: 0.30,
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
           ),
@@ -300,13 +435,10 @@ class _ChaptersTranscriptPanelState
         0.0,
         _scrollCtrl.position.maxScrollExtent,
       );
-      unawaited(
-        _scrollCtrl.animateTo(
-          clamped,
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
-        ),
-      );
+      _scrollCtrl.jumpTo(clamped);
+      if (attemptsLeft > 0) {
+        _scrollToActiveCue(fallbackOffset, attemptsLeft: attemptsLeft - 1);
+      }
     });
   }
 
@@ -426,10 +558,13 @@ class _ChaptersTranscriptPanelState
           ),
         );
 
+        return ValueListenableBuilder<List<PodcastAdSegment>>(
+          valueListenable: handler.activeAdSegmentsNotifier,
+          builder: (context, activeAds, _) {
         if (chapters.isEmpty) {
           if (_syncToAudio && activeCue >= 0 && activeCue != _lastSyncedCue) {
             _lastSyncedCue = activeCue;
-            _scrollToActiveCue(activeCue * 44.0 - 90.0);
+            _scrollToActiveCue(_estimateCuesOffset(cues, activeCue) - 90.0);
           }
           return Stack(
             children: [
@@ -444,8 +579,14 @@ class _ChaptersTranscriptPanelState
                   controller: _scrollCtrl,
                   padding: const EdgeInsets.only(top: 8, bottom: 56),
                   itemCount: cues.length,
-                  itemBuilder: (_, i) =>
-                      _buildCueTile(cues[i], isActive: i == activeCue),
+                  itemBuilder: (_, i) => _buildCueTile(
+                    cues[i],
+                    isActive: i == activeCue,
+                    adSegment: _matchingAdForCue(cues[i], activeAds),
+                    nextCueMs: i + 1 < cues.length
+                        ? cues[i + 1].startTime.inMilliseconds
+                        : null,
+                  ),
                 ),
               ),
               if (!_syncToAudio)
@@ -489,7 +630,9 @@ class _ChaptersTranscriptPanelState
             );
             final approxOffset =
                 (chIdx * 54.0) +
-                (cueInChapter > 0 ? cueInChapter * 44.0 : 0.0) -
+                (cueInChapter > 0
+                    ? _estimateCuesOffset(chCues, cueInChapter)
+                    : 0.0) -
                 72.0;
             _scrollToActiveCue(approxOffset);
           } else if (activeChapter >= 0 &&
@@ -820,6 +963,15 @@ class _ChaptersTranscriptPanelState
                                               return _buildCueTile(
                                                 cue,
                                                 isActive: isActive,
+                                                adSegment: _matchingAdForCue(
+                                                  cue,
+                                                  activeAds,
+                                                ),
+                                                nextCueMs: ci + 1 < chCues.length
+                                                    ? chCues[ci + 1]
+                                                          .startTime
+                                                          .inMilliseconds
+                                                    : null,
                                               );
                                             },
                                           ),
@@ -862,6 +1014,8 @@ class _ChaptersTranscriptPanelState
                     ),
             ),
           ],
+        );
+          },
         );
       },
     );

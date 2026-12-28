@@ -26,7 +26,7 @@ mixin _AudioHandlerAdSkipMixin on _AppAudioHandlerCore {
       _activeAdSegments = segs;
       _loadedAdSegmentsEpisodeId = episodeId;
       activeAdSegmentsNotifier.value = segs
-          .where((s) => s.status == 'active')
+          .where((s) => s.status == 'active' || s.status == 'confirmed')
           .toList(growable: false);
       _checkAdSkipAtPosition(positionNotifier.value, force: true);
     }
@@ -65,6 +65,7 @@ mixin _AudioHandlerAdSkipMixin on _AppAudioHandlerCore {
     PodcastAdSegment? insideSeg;
     for (final seg in _activeAdSegments) {
       if (seg.status != 'active' &&
+          seg.status != 'confirmed' &&
           !_undoneSegmentIdsThisSession.contains(seg.id)) {
         continue;
       }
@@ -82,7 +83,7 @@ mixin _AudioHandlerAdSkipMixin on _AppAudioHandlerCore {
     }
 
     final shouldAutoSkip =
-        insideSeg.status == 'active' &&
+        (insideSeg.status == 'active' || insideSeg.status == 'confirmed') &&
         _settings.smartAdSkipEnabled &&
         _engine.isPlaying &&
         AdSkipService.shouldAutoSkipSegment(
@@ -165,50 +166,12 @@ mixin _AudioHandlerAdSkipMixin on _AppAudioHandlerCore {
 
   @override
   void _handlePodcastScrubOnFastForward(AudioTrack? track, int beforeMs) {
-    if (track == null ||
-        track.kind != MediaKind.podcast ||
-        _adSkipService == null) {
-      return;
-    }
-    final now = DateTime.now();
-    if (_lastScrubAt != null && now.difference(_lastScrubAt!).inSeconds <= 12) {
-      _scrubTapCount++;
-    } else {
-      _scrubSessionStartMs = beforeMs;
-      _scrubTapCount = 1;
-    }
-    _lastScrubAt = now;
-    _scrubConfirmTimer?.cancel();
-    if (_scrubTapCount >= 2 &&
-        _scrubTapCount <= 5 &&
-        _scrubSessionStartMs != null) {
-      final startMs = _scrubSessionStartMs!;
-      final endMs = currentPosition.inMilliseconds;
-      _scrubConfirmTimer = Timer(const Duration(seconds: 10), () {
-        if (_snapshot.currentTrack?.id != track.id) return;
-        if (currentPosition.inMilliseconds >= endMs - 5000 &&
-            endMs - startMs >= 30000) {
-          unawaited(
-            _adSkipService?.markAsAd(
-              episode: track,
-              startMs: startMs,
-              endMs: endMs,
-              snippet: 'Rapid +30s scrub',
-              localFilePath: _downloads?.getLocalPath(track.id),
-              source: 'implicit_scrub',
-            ),
-          );
-        }
-        _scrubTapCount = 0;
-        _scrubSessionStartMs = null;
-      });
-    }
+    // Intentionally disabled: normal +30s skips are not always ads.
+    // Use explicit "Mark as Ad" / "Not an Ad" controls in the transcript.
   }
 
   @override
   void _cancelPodcastScrub() {
     _scrubConfirmTimer?.cancel();
-    _scrubTapCount = 0;
-    _scrubSessionStartMs = null;
   }
 }

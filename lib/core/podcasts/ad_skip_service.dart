@@ -48,6 +48,20 @@ class AnchorMatch {
 }
 
 /// Diagnostic breakdown returned by [AdSkipService.analyzeEpisodeDetailed].
+class AdAnalysisProgress {
+  const AdAnalysisProgress({
+    required this.episodeId,
+    required this.fraction,
+    required this.phase,
+    required this.startedAt,
+  });
+
+  final String episodeId;
+  final double fraction;
+  final String phase;
+  final DateTime startedAt;
+}
+
 class AdAnalysisReport {
   const AdAnalysisReport({
     required this.segments,
@@ -146,6 +160,8 @@ class AdSkipService {
   Future<void> Function({bool ignoreCharging})? onChargingSweepRequested;
   Future<void> Function()? onSmartDownloadRequested;
   final ValueNotifier<bool> sweepRunningNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<AdAnalysisProgress?> analysisProgressNotifier =
+      ValueNotifier<AdAnalysisProgress?>(null);
   bool _sweepRunning = false;
 
   static const _sponsorPatterns = <String>[
@@ -604,6 +620,17 @@ class AdSkipService {
     bool manageNotification = true,
     String notificationPrefix = '',
   }) async {
+    final startedAt = DateTime.now();
+    void emitAnalysisProgress(double fraction, String phase) {
+      analysisProgressNotifier.value = AdAnalysisProgress(
+        episodeId: episode.id,
+        fraction: fraction.clamp(0.0, 1.0),
+        phase: phase,
+        startedAt: startedAt,
+      );
+    }
+
+    emitAnalysisProgress(0.02, 'Preparing analysis...');
     if (manageNotification) {
       await updateAnalysisNotification(
         title: '${notificationPrefix}Analyzing podcast ads',
@@ -804,6 +831,10 @@ class AdSkipService {
             sponsors: sponsors,
           );
           for (var i = 0; i < chunks.length; i++) {
+            emitAnalysisProgress(
+              0.35 + (0.63 * (i / chunks.length)),
+              'Scanning chunk ${i + 1}/${chunks.length}',
+            );
             await updateAnalysisNotification(
               title:
                   '${notificationPrefix}Scanning ads ${i + 1}/${chunks.length}',
@@ -930,8 +961,12 @@ class AdSkipService {
       AppLogger.instance.log(
         'AdSkip Report [${episode.title}]:\n${report.toDiagnosticText()}',
       );
+      emitAnalysisProgress(1.0, 'Finalizing...');
       return report;
     } finally {
+      if (analysisProgressNotifier.value?.episodeId == episode.id) {
+        analysisProgressNotifier.value = null;
+      }
       if (manageNotification) {
         await stopAnalysisNotification();
       }
@@ -1128,7 +1163,9 @@ class AdSkipService {
     onSegmentsUpdated?.call();
   }
 
-  /// Explicit ("Mark as Ad") or implicit (rapid +30s scrubs) feedback.
+  /// Explicit ("Mark as Ad") feedback. Merges with adjacent/overlapping
+  /// `user_marked` segments for the same episode (within 5s) so marking
+  /// consecutive transcript cues creates one clean contiguous ad block.
   Future<void> markAsAd({
     required AudioTrack episode,
     required int startMs,
@@ -1140,31 +1177,56 @@ class AdSkipService {
     if (endMs <= startMs) return;
     final feedUrl = episode.albumId ?? episode.artist;
     final now = DateTime.now().millisecondsSinceEpoch;
-    final id = '${episode.id}:$startMs-$endMs';
+
+    var mergedStart = startMs;
+    var mergedEnd = endMs;
+    var mergedSnippet = snippet;
+    if (source == 'user_marked') {
+      final existing = await libraryDb.getAdSegments(episode.id);
+      final toRemove = <String>[];
+      for (final s in existing) {
+        if (s.source != 'user_marked' || s.status == 'undone') continue;
+        if (s.startMs <= mergedEnd + 5000 && s.endMs >= mergedStart - 5000) {
+          mergedStart = math.min(mergedStart, s.startMs);
+          mergedEnd = math.max(mergedEnd, s.endMs);
+          if (s.snippet.isNotEmpty && mergedSnippet.isEmpty) {
+            mergedSnippet = s.snippet;
+          }
+          toRemove.add(s.id);
+        }
+      }
+      for (final oldId in toRemove) {
+        await libraryDb.setAdSegmentStatus(oldId, 'undone');
+      }
+    }
+
+    final id = '${episode.id}:$mergedStart-$mergedEnd';
 
     await libraryDb.upsertAdSegments([
       PodcastAdSegmentsCompanion.insert(
         id: id,
         episodeId: episode.id,
         feedUrl: feedUrl,
-        startMs: startMs,
-        endMs: endMs,
+        startMs: mergedStart,
+        endMs: mergedEnd,
         source: source,
         confidence: const Value(1.0),
         status: const Value('confirmed'),
-        snippet: Value(snippet),
+        snippet: Value(mergedSnippet),
         createdAt: now,
       ),
     ]);
 
     await libraryDb.addAdExample(
-      id: 'ad:${episode.id}:$startMs-$endMs',
+      id: 'ad:${episode.id}:$mergedStart-$mergedEnd',
       feedUrl: feedUrl,
       episodeId: episode.id,
       isAd: true,
-      snippet: snippet.isEmpty ? 'User-marked ad segment' : snippet,
-      startMs: startMs,
-      endMs: endMs,
+      snippet: mergedSnippet.isEmpty
+          ? 'User-marked ad segment'
+          : mergedSnippet,
+      startMs: mergedStart,
+      endMs: mergedEnd,
     );
 
     if (isSupportedPlatform &&
@@ -1476,15 +1538,27 @@ class AdSkipService {
   }) {
     final sb = StringBuffer()
       ..writeln(
-        'Identify ONLY full paid podcast ad reads / sponsor breaks (15+ seconds long).',
+        'Identify ONLY non-content segments to skip (15+ seconds long):',
       )
       ..writeln(
-        'Return the FULL span from opening cue to closing cue. Ignore casual topic mentions, listener boosts/donations, and community events.',
+        '1. Paid podcast ad reads / sponsor breaks,',
+      )
+      ..writeln(
+        '2. Host self-promotions (book pre-orders, merch, newsletter, Patreon/membership plugs), and',
+      )
+      ..writeln(
+        '3. Opening intros, cold-open clip teasers, or trailer montages in the first 3 minutes before the main episode conversation begins.',
+      )
+      ..writeln(
+        'BOUNDARY RULE: endMs MUST be the exact timestamp of the FIRST cue where normal episode content resumes. Do NOT include normal conversation after the ad/intro ends.',
+      )
+      ..writeln(
+        'Ignore casual topic mentions, listener boosts/donations, and community events.',
       )
       ..writeln(
         'Return ONLY a JSON array: [{"startMs": int, "endMs": int, "snippet": "short quote"}].',
       )
-      ..writeln('If there are no paid ads, return [].');
+      ..writeln('If there are no ads, self-promos, or teasers, return [].');
 
     if (sponsors.isNotEmpty) {
       sb.writeln(

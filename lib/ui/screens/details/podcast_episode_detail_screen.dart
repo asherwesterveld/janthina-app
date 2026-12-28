@@ -204,6 +204,8 @@ class _PodcastEpisodeDetailScreenState
           SliverAppBar(
             expandedHeight: 280 + 92 * (textScale - 1.0),
             pinned: true,
+            backgroundColor: headerTint,
+            surfaceTintColor: AppTheme.transparent,
             leading: LiquidGlassBackButton(enabled: liquidGlass),
             actions: [
               DownloadActionButton(
@@ -447,17 +449,53 @@ class _PodcastEpisodeDetailScreenState
                     ),
                   ],
                 ),
-                if (liquidGlass) const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(
-                      child: LiquidGlassButton(
-                        enabled: liquidGlass,
-                        style: LiquidGlassButtonStyle.outlined,
-                        expand: true,
-                        onPressed: _analyzingAds
-                            ? null
-                            : () async {
+                      child: ValueListenableBuilder<AdAnalysisProgress?>(
+                        valueListenable:
+                            ref
+                                .watch(adSkipServiceProvider)
+                                ?.analysisProgressNotifier ??
+                            ValueNotifier<AdAnalysisProgress?>(null),
+                        builder: (context, prog, _) {
+                          final epProg =
+                              (_analyzingAds && prog?.episodeId == ep.id)
+                              ? prog
+                              : null;
+                          final pct = epProg != null
+                              ? (epProg.fraction * 100).round().clamp(1, 99)
+                              : null;
+                          String label = l10n.playerAnalyzeForAds;
+                          if (_analyzingAds) {
+                            if (epProg != null && epProg.fraction >= 0.08) {
+                              final elapsedMs = DateTime.now()
+                                  .difference(epProg.startedAt)
+                                  .inMilliseconds;
+                              if (elapsedMs >= 2000) {
+                                final totalEstMs =
+                                    elapsedMs / epProg.fraction;
+                                final remSec =
+                                    ((totalEstMs - elapsedMs) / 1000)
+                                        .round()
+                                        .clamp(1, 999);
+                                label =
+                                    'Analyzing for Ads · $pct% (~${remSec}s left)';
+                              } else {
+                                label = 'Analyzing for Ads · $pct%';
+                              }
+                            } else {
+                              label = l10n.playerAnalyzingForAds;
+                            }
+                          }
+                          final btn = LiquidGlassButton(
+                            enabled: liquidGlass,
+                            style: LiquidGlassButtonStyle.outlined,
+                            expand: true,
+                            onPressed: _analyzingAds
+                                ? null
+                                : () async {
                                 final adSkip = ref.read(adSkipServiceProvider);
                                 if (adSkip == null) return;
                                 final svc = ref.read(podcastServiceProvider);
@@ -523,10 +561,29 @@ class _PodcastEpisodeDetailScreenState
                               )
                             : const Icon(Icons.auto_awesome_rounded, size: 18),
                         label: Text(
-                          _analyzingAds
-                              ? l10n.playerAnalyzingForAds
-                              : l10n.playerAnalyzeForAds,
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
+                      );
+                          if (!_analyzingAds || epProg == null) return btn;
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              btn,
+                              const SizedBox(height: 6),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(3),
+                                child: LinearProgressIndicator(
+                                  value: epProg.fraction > 0.02
+                                      ? epProg.fraction
+                                      : null,
+                                  minHeight: 3,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ],
@@ -582,9 +639,8 @@ class _PodcastEpisodeDetailScreenState
                                   .where(
                                     (c) =>
                                         c.startTime.inMilliseconds >=
-                                            s.startMs - 2000 &&
-                                        c.startTime.inMilliseconds <=
-                                            s.endMs + 2000,
+                                            s.startMs &&
+                                        c.startTime.inMilliseconds < s.endMs,
                                   )
                                   .toList();
                               return Column(
