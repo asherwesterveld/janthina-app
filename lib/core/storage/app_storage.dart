@@ -942,6 +942,26 @@ class AppStorage {
     }
   }
 
+  static const _recentFavoriteIdsKey = 'recent_favorite_ids_v1';
+
+  List<String> loadRecentFavoriteIds() {
+    final list = _prefs.getStringList(_recentFavoriteIdsKey);
+    if (list == null || list.isEmpty) return const [];
+    return List<String>.unmodifiable(list);
+  }
+
+  Future<void> recordRecentFavorite(String itemId, bool isFavorite) async {
+    if (itemId.isEmpty) return;
+    final current = List<String>.from(
+      _prefs.getStringList(_recentFavoriteIdsKey) ?? const [],
+    )..remove(itemId);
+    if (isFavorite) {
+      current.insert(0, itemId);
+    }
+    final trimmed = current.length > 200 ? current.sublist(0, 200) : current;
+    await _prefs.setStringList(_recentFavoriteIdsKey, trimmed);
+  }
+
   Future<void> saveLibraryGridMode(String categoryKey, bool isGrid) async {
     final map = loadLibraryGridModes();
     map[categoryKey] = isGrid;

@@ -1204,6 +1204,10 @@ class FavoritesNotifier extends Notifier<List<AudioTrack>> {
   Future<void> _refresh() async {
     try {
       final list = await ref.read(jellyfinClientProvider).getFavoriteTracks();
+      AppLogger.instance.log(
+        'FavoritesNotifier refreshed: ${list.length} server tracks',
+        level: 'D',
+      );
       final now = DateTime.now();
       _pendingAdds.removeWhere((_, v) => now.difference(v.at) > _grace);
       _pendingRemoves.removeWhere((_, at) => now.difference(at) > _grace);
@@ -1211,12 +1215,24 @@ class FavoritesNotifier extends Notifier<List<AudioTrack>> {
       final filtered = list
           .where((t) => !_pendingRemoves.containsKey(t.id))
           .toList();
-      final existingIds = filtered.map((t) => t.id).toSet();
+      final byId = {for (final t in filtered) t.id: t};
+      final recentIds = ref.read(appStorageProvider).loadRecentFavoriteIds();
+      final recentTracks = <AudioTrack>[];
+      final placed = <String>{};
+      for (final id in recentIds) {
+        final match = byId[id];
+        if (match != null && placed.add(id)) {
+          recentTracks.add(match);
+        }
+      }
+      final rest = filtered.where((t) => !placed.contains(t.id)).toList();
+      final ordered = [...recentTracks, ...rest];
+      final existingIds = ordered.map((t) => t.id).toSet();
       final missingAdds = _pendingAdds.values
           .where((v) => !existingIds.contains(v.track.id))
           .map((v) => v.track)
           .toList();
-      state = [...missingAdds, ...filtered];
+      state = [...missingAdds, ...ordered];
     } catch (e) {
       AppLogger.instance.log(
         'FavoritesNotifier refresh failed: $e',
@@ -1229,6 +1245,11 @@ class FavoritesNotifier extends Notifier<List<AudioTrack>> {
 
   void toggleOptimistic(AudioTrack track) {
     final now = DateTime.now();
+    unawaited(
+      ref
+          .read(appStorageProvider)
+          .recordRecentFavorite(track.id, track.isFavorite),
+    );
     if (track.isFavorite) {
       _pendingRemoves.remove(track.id);
       _pendingAdds[track.id] = (track: track, at: now);

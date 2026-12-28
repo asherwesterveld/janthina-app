@@ -417,33 +417,29 @@ mixin _JellyfinLibraryMixin
     final primaryUrl = '${s.serverUrl}/UserFavoriteItems/$itemId';
     final legacyUrl = '${s.serverUrl}/Users/${s.userId}/FavoriteItems/$itemId';
     try {
-      if (makeFavorite) {
-        await _dio.post<void>(
-          primaryUrl,
-          queryParameters: {'userId': s.userId},
-          options: _authedOptions(),
-        );
-      } else {
-        await _dio.delete<void>(
-          primaryUrl,
-          queryParameters: {'userId': s.userId},
-          options: _authedOptions(),
-        );
-      }
+      final Response<dynamic> res = makeFavorite
+          ? await _dio.post<dynamic>(
+              primaryUrl,
+              queryParameters: {'userId': s.userId},
+              options: _authedOptions(),
+            )
+          : await _dio.delete<dynamic>(
+              primaryUrl,
+              queryParameters: {'userId': s.userId},
+              options: _authedOptions(),
+            );
+      final isFavResp = res.data is Map ? res.data['IsFavorite'] : null;
       AppLogger.instance.log(
-        'toggleFavorite($itemId, $makeFavorite) synced',
-        level: 'D',
+        'toggleFavorite($itemId, $makeFavorite) status=${res.statusCode} isFavorite=$isFavResp',
       );
     } on DioException catch (e) {
       if (e.response?.statusCode != 404) rethrow;
-      if (makeFavorite) {
-        await _dio.post<void>(legacyUrl, options: _authedOptions());
-      } else {
-        await _dio.delete<void>(legacyUrl, options: _authedOptions());
-      }
+      final Response<dynamic> res = makeFavorite
+          ? await _dio.post<dynamic>(legacyUrl, options: _authedOptions())
+          : await _dio.delete<dynamic>(legacyUrl, options: _authedOptions());
+      final isFavResp = res.data is Map ? res.data['IsFavorite'] : null;
       AppLogger.instance.log(
-        'toggleFavorite($itemId, $makeFavorite) synced via legacy endpoint',
-        level: 'D',
+        'toggleFavorite($itemId, $makeFavorite) legacy status=${res.statusCode} isFavorite=$isFavResp',
       );
     }
   }
