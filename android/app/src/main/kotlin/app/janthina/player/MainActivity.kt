@@ -30,6 +30,7 @@ class MainActivity : AudioServiceActivity() {
         super.onResume()
         com.ryanheise.audioservice.AudioServiceRebinder.rebindListener()
         CastBridge.syncMediaRouterSession()
+        AdSkipBridge.ensureNotificationPermission(this)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

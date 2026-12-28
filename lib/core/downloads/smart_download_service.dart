@@ -115,7 +115,7 @@ class SmartDownloadService {
       }
 
       await emitProgress(
-        title: 'Smart Downloads',
+        title: 'Smart Downloads in progress',
         body: 'Checking podcast inbox & music...',
         force: true,
       );

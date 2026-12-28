@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -72,6 +73,8 @@ object AdSkipBridge {
     private const val CHANNEL_NAME = "app.janthina.player/ad_skip"
     private const val PREFS_PENDING = "janthina_ad_skip_pending"
     private const val REQ_RECORD_AUDIO = 4107
+    private const val REQ_POST_NOTIFICATIONS = 9412
+    private const val PREF_NOTIF_PERM_ASKED = "notif_perm_asked"
     private const val NOTIF_CHANNEL_ANALYSIS = "janthina_ad_analysis"
     private const val NOTIF_CHANNEL_SMART_DL = "janthina_smart_downloads"
     internal const val NOTIF_ID_ANALYSIS = 4108
@@ -198,10 +201,20 @@ object AdSkipBridge {
             }
             mgr.createNotificationChannel(ch)
         }
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            NOTIF_ID_SMART_DL,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         return NotificationCompat.Builder(context, NOTIF_CHANNEL_SMART_DL)
             .setContentTitle(title)
             .setContentText(body)
             .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentIntent(contentIntent)
             .setProgress(total.coerceAtLeast(0), current.coerceAtLeast(0), total <= 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -328,7 +341,27 @@ object AdSkipBridge {
         }
     }
 
+    fun ensureNotificationPermission(activity: Activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(
+                activity,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val prefs = activity.getSharedPreferences(PREFS_PENDING, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(PREF_NOTIF_PERM_ASKED, false)) return
+        prefs.edit().putBoolean(PREF_NOTIF_PERM_ASKED, true).apply()
+        ActivityCompat.requestPermissions(
+            activity,
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            REQ_POST_NOTIFICATIONS,
+        )
+    }
+
     fun onRequestPermissionsResult(requestCode: Int, grantResults: IntArray): Boolean {
+        if (requestCode == REQ_POST_NOTIFICATIONS) return true
         if (requestCode != REQ_RECORD_AUDIO) return false
         val granted = grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED
@@ -619,6 +652,9 @@ object AdSkipBridge {
 
             "updateSmartDownloadNotification" -> {
                 if (ctx != null) {
+                    currentActivity?.let { act ->
+                        mainHandler.post { ensureNotificationPermission(act) }
+                    }
                     val title = call.argument<String>("title") ?: "Smart Downloads"
                     val body = call.argument<String>("body") ?: ""
                     val current = call.argument<Int>("current") ?: 0
