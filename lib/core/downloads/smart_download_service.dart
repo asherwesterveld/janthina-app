@@ -73,6 +73,14 @@ class SmartDownloadService {
       bool hasRoom() =>
           budgetBytes == null || downloadManager.state.totalBytes < budgetBytes;
 
+      bool hasRoomForPodcasts() {
+        if (budgetBytes == null) return true;
+        final nonEvictableBytes = downloadManager.state.items.values
+            .where((d) => !(d.isSmart && d.kind != MediaKind.podcast))
+            .fold<int>(0, (sum, d) => sum + d.sizeBytes);
+        return nonEvictableBytes < budgetBytes;
+      }
+
       DateTime? lastProgressAt;
       Future<void> emitProgress({
         required String title,
@@ -116,7 +124,7 @@ class SmartDownloadService {
             .map((s) => s.feedUrl)
             .toList();
         for (final feedUrl in enabledFeeds) {
-          if (!hasRoom()) break;
+          if (!hasRoomForPodcasts()) break;
           try {
             await podcastService.refreshFeedIntoDb(feedUrl, db);
           } catch (e) {
@@ -138,7 +146,7 @@ class SmartDownloadService {
           }).toList();
           var consecutiveFailures = 0;
           for (var i = 0; i < missingPods.length; i++) {
-            if (!hasRoom() || consecutiveFailures >= 3) break;
+            if (!hasRoomForPodcasts() || consecutiveFailures >= 3) break;
             final ep = missingPods[i];
             await emitProgress(
               title:

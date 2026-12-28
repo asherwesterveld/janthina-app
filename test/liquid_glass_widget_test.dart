@@ -26,8 +26,10 @@ import 'package:janthina/l10n/l10n.dart';
 import 'package:janthina/ui/player/now_playing_sheet.dart';
 import 'package:janthina/ui/screens/home_screen.dart';
 import 'package:janthina/ui/screens/library_screen.dart';
+import 'package:janthina/ui/screens/search_screen.dart';
 import 'package:janthina/ui/screens/settings_screen.dart';
 import 'package:janthina/ui/shell/app_shell.dart';
+import 'package:janthina/ui/widgets/account_sheet.dart';
 import 'package:janthina/ui/widgets/liquid_glass.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1383,6 +1385,44 @@ void main() {
           await tester.pumpWidget(const SizedBox());
           await tester.pump(const Duration(seconds: 3));
         }
+      },
+    );
+
+    testWidgets(
+      'AccountAvatarButton sits at identical (left, top) on Home, Search, and Library at textScale 1.3',
+      (tester) async {
+        const padding = EdgeInsets.only(top: 48);
+        const scaler = TextScaler.linear(1.3);
+
+        await pumpWithAppOverrides(
+          tester,
+          Scaffold(body: HomeScreen(onOpenLogin: () {})),
+          padding: padding,
+          textScaler: scaler,
+        );
+        final homeAvatar = tester.getRect(find.byType(AccountAvatarButton));
+
+        await pumpWithAppOverrides(
+          tester,
+          Scaffold(body: SearchScreen(onOpenLogin: () {})),
+          padding: padding,
+          textScaler: scaler,
+        );
+        final searchAvatar = tester.getRect(find.byType(AccountAvatarButton));
+
+        await pumpWithAppOverrides(
+          tester,
+          Scaffold(body: LibraryScreen(onOpenLogin: () {})),
+          padding: padding,
+          textScaler: scaler,
+        );
+        final libraryAvatar = tester.getRect(find.byType(AccountAvatarButton));
+
+        expect(searchAvatar.left, closeTo(homeAvatar.left, 0.1));
+        expect(searchAvatar.top, closeTo(homeAvatar.top, 0.1));
+        expect(libraryAvatar.left, closeTo(homeAvatar.left, 0.1));
+        expect(libraryAvatar.top, closeTo(homeAvatar.top, 0.1));
+        expect(tester.takeException(), isNull);
       },
     );
   });

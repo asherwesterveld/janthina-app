@@ -147,13 +147,18 @@ class _AppShellState extends ConsumerState<AppShell>
         if (!mounted) return;
         await ref.read(libraryRepositoryProvider).warmSync();
         if (mounted) ref.invalidate(audiobooksProvider);
+        Future<void>? pluginSync;
         if (mounted && !ref.read(settingsProvider).offlineMode) {
           unawaited(
             ref.read(offlineMutationServiceProvider).flushPendingMutations(),
           );
-          unawaited(_syncCompanionPlugin());
+          pluginSync = _syncCompanionPlugin();
         }
-        await Future<void>.delayed(const Duration(seconds: 5));
+        await Future.wait([
+          Future<void>.delayed(const Duration(seconds: 5)),
+          if (pluginSync != null)
+            pluginSync.timeout(const Duration(seconds: 30), onTimeout: () {}),
+        ]);
         if (!mounted) return;
         final settings = ref.read(settingsProvider);
         if (settings.offlineMode) return;

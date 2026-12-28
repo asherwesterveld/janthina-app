@@ -202,10 +202,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? const AsyncData(HomeFeedData.empty)
         : ref.watch(homeFeedProvider);
 
-    final textScale = MediaQuery.textScalerOf(context)
-        .scale(1.0)
-        .clamp(1.0, 2.0);
-    final barHeight = math.max(56.0, 38.0 + 18.0 * textScale);
+    const double barHeight = 56.0;
     final topInset = MediaQuery.paddingOf(context).top;
     final floatingTopPadding = topInset + barHeight;
 
@@ -333,12 +330,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 SliverAppBar(
                   pinned: true,
                   toolbarHeight: barHeight,
-                  surfaceTintColor: AppTheme.transparent,
                   backgroundColor: Theme.of(context).colorScheme.surface,
                   automaticallyImplyLeading: false,
                   titleSpacing: 0,
                   title: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: barHeight),
+                    constraints: const BoxConstraints(minHeight: barHeight),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                       child: topBarRow,
@@ -396,7 +392,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 bottom: false,
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(
+                    constraints: const BoxConstraints(
                       maxWidth: 1200,
                       minHeight: barHeight,
                     ),
