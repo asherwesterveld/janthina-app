@@ -193,7 +193,9 @@ mixin _JellyfinPlaybackMixin on _JellyfinClientCore, _JellyfinParsersMixin {
           'ItemId': itemId,
           'PositionTicks': position.inMicroseconds * 10,
           'IsPaused': false,
-          'PlayMethod': 'DirectStream',
+          'PlayMethod': _streamingQuality == StreamingQuality.original
+              ? 'DirectPlay'
+              : 'Transcode',
         },
         options: _authedOptions(),
       );
@@ -214,7 +216,9 @@ mixin _JellyfinPlaybackMixin on _JellyfinClientCore, _JellyfinParsersMixin {
         data: {
           'ItemId': itemId,
           'PositionTicks': position.inMicroseconds * 10,
-          'PlayMethod': 'DirectStream',
+          'PlayMethod': _streamingQuality == StreamingQuality.original
+              ? 'DirectPlay'
+              : 'Transcode',
         },
         options: _authedOptions(),
       );
@@ -237,7 +241,9 @@ mixin _JellyfinPlaybackMixin on _JellyfinClientCore, _JellyfinParsersMixin {
           'ItemId': itemId,
           'PositionTicks': position.inMicroseconds * 10,
           'IsPaused': isPaused,
-          'PlayMethod': 'DirectStream',
+          'PlayMethod': _streamingQuality == StreamingQuality.original
+              ? 'DirectPlay'
+              : 'Transcode',
         },
         options: _authedOptions(),
       );

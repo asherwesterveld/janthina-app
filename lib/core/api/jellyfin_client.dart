@@ -310,13 +310,17 @@ abstract class _JellyfinClientCore {
   }) {
     final s = _session!;
     final q = quality ?? _streamingQuality;
+    final isOriginal = q == StreamingQuality.original;
     return Uri.parse('${s.serverUrl}/Audio/$itemId/universal')
         .replace(
           queryParameters: {
             'UserId': s.userId,
             'DeviceId': s.deviceId,
             'MaxStreamingBitrate': '${q.maxBitrate}',
-            'Container': 'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg',
+            if (!isOriginal) 'AudioBitrate': '${q.maxBitrate}',
+            'Container': isOriginal
+                ? 'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg'
+                : 'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,ogg',
             'TranscodingContainer': 'mp3',
             'TranscodingProtocol': 'http',
             'AudioCodec': 'mp3',
