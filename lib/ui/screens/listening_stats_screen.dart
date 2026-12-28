@@ -19,6 +19,7 @@ class _WrappedSnapshot {
     required this.fromFallback,
     required this.topTracks,
     required this.topArtists,
+    required this.topAlbums,
   });
 
   final int totalPlays;
@@ -29,6 +30,8 @@ class _WrappedSnapshot {
   final List<({String name, String? artist, int plays, AudioTrack? track})>
   topTracks;
   final List<({String name, int plays})> topArtists;
+  final List<({String name, String artist, String? artworkUrl, int plays})>
+  topAlbums;
 
   bool get isEmpty => totalPlays == 0 && completedPodcasts == 0;
 }
@@ -80,10 +83,43 @@ class _ListeningStatsScreenState extends ConsumerState<ListeningStatsScreen> {
           results[1] as List<({AudioTrack track, int playCount})>;
     }
 
+    List<({String name, String artist, String? artworkUrl, int plays})>
+    aggregateAlbums(Iterable<({AudioTrack track, int playCount})> entries) {
+      final albums =
+          <String, ({String name, String artist, String? artworkUrl, int plays})>{};
+      for (final entry in entries) {
+        final albumName = entry.track.album?.trim() ?? '';
+        if (albumName.isEmpty) continue;
+        final key = (entry.track.albumId?.isNotEmpty == true)
+            ? entry.track.albumId!
+            : albumName.toLowerCase();
+        final prev = albums[key];
+        albums[key] = (
+          name: prev?.name ?? albumName,
+          artist: prev?.artist.isNotEmpty == true
+              ? prev!.artist
+              : entry.track.artist,
+          artworkUrl: prev?.artworkUrl ?? entry.track.artworkUrl,
+          plays: (prev?.plays ?? 0) + entry.playCount,
+        );
+      }
+      final list = albums.values.toList()
+        ..sort((a, b) => b.plays.compareTo(a.plays));
+      return list.take(10).toList();
+    }
+
     if (pluginStats != null && pluginStats.totalPlays > 0) {
       final trackLookup = {
         for (final entry in jellyfinMostPlayed) entry.track.id: entry.track,
       };
+      final matchedEntries = [
+        for (final t in pluginStats.topTracks)
+          if (trackLookup[t.id] case final track?)
+            (track: track, playCount: t.plays),
+      ];
+      final topAlbums = aggregateAlbums(
+        matchedEntries.isNotEmpty ? matchedEntries : jellyfinMostPlayed,
+      );
       return _WrappedSnapshot(
         totalPlays: pluginStats.totalPlays,
         estimatedMinutes: pluginStats.estimatedMinutes,
@@ -103,6 +139,7 @@ class _ListeningStatsScreenState extends ConsumerState<ListeningStatsScreen> {
           for (final a in pluginStats.topArtists.take(10))
             (name: a.name, plays: a.plays),
         ],
+        topAlbums: topAlbums,
       );
     }
 
@@ -142,6 +179,7 @@ class _ListeningStatsScreenState extends ConsumerState<ListeningStatsScreen> {
           ),
       ],
       topArtists: topArtists.take(10).toList(),
+      topAlbums: aggregateAlbums(jellyfinMostPlayed),
     );
   }
 
@@ -478,6 +516,46 @@ class _ListeningStatsScreenState extends ConsumerState<ListeningStatsScreen> {
                                   ),
                                 ),
                               ],
+                            ),
+                          ),
+                      ],
+                      if (stats.topAlbums.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        Text(
+                          'Top Albums',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 6),
+                        for (final album in stats.topAlbums)
+                          ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: ArtworkImage(
+                              url: album.artworkUrl,
+                              size: 42,
+                            ),
+                            title: Text(
+                              album.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: album.artist.isNotEmpty
+                                ? Text(
+                                    album.artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  )
+                                : null,
+                            trailing: Text(
+                              '${album.plays}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: scheme.primary,
+                              ),
                             ),
                           ),
                       ],

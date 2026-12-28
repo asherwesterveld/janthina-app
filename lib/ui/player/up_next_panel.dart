@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -125,7 +126,32 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
     final handler = ref.read(audioHandlerProvider);
     final result = await ref.read(radioServiceProvider).fetchRadio(current);
     if (!mounted || handler.snapshot.currentTrack?.id != current.id) return;
-    if (result == null) {
+    List<AudioTrack>? tracks = result?.tracks;
+    if ((tracks == null || tracks.isEmpty) &&
+        ref.read(settingsProvider).offlineMode) {
+      final disliked = ref.read(dislikedTracksProvider);
+      final currentArtist = current.artist.trim().toLowerCase();
+      final sameArtist = <AudioTrack>[];
+      final others = <AudioTrack>[];
+      for (final item in ref.read(downloadsProvider).items.values) {
+        if (item.kind != MediaKind.music) continue;
+        if (item.trackId == current.id) continue;
+        if (disliked.contains(item.trackId)) continue;
+        if (item.localPath.isEmpty) continue;
+        final track = item.toAudioTrack();
+        if (currentArtist.isNotEmpty &&
+            track.artist.trim().toLowerCase() == currentArtist) {
+          sameArtist.add(track);
+        } else {
+          others.add(track);
+        }
+      }
+      final rng = math.Random();
+      sameArtist.shuffle(rng);
+      others.shuffle(rng);
+      tracks = [...sameArtist, ...others].take(25).toList();
+    }
+    if (tracks == null || tracks.isEmpty) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           buildLiquidGlassSnackBar(
@@ -138,7 +164,7 @@ class _UpNextPanelState extends ConsumerState<UpNextPanel> {
       return;
     }
 
-    await handler.replaceUpcomingQueue(result.tracks);
+    await handler.replaceUpcomingQueue(tracks);
     if (context.mounted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()

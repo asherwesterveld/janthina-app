@@ -135,9 +135,7 @@ class _ForYouGridSection extends ConsumerWidget {
           .where((p) => p.kind == PinnedItemKind.song)
           .map((p) => _dialTrackId(p.id))
           .toSet();
-      final artwork = offline
-          ? null
-          : ref.watch(jellyfinClientProvider).artworkUrl;
+      final artwork = ref.watch(jellyfinClientProvider).artworkUrl;
       if (mood == null && !offline) {
         final widgetSync = ref.read(widgetSyncServiceProvider);
         if (widgetSync != null) {
@@ -173,15 +171,13 @@ class _ForYouGridSection extends ConsumerWidget {
             if (isSong && pinnedSongIds.contains(_dialTrackId(t.trackIds.first))) {
               continue;
             }
-            final primaryArt = artwork?.call(t.artworkItemId);
-            final previewUrls = artwork == null
-                ? const <String>[]
-                : t.previewArtworkIds
-                      .map((id) => artwork(id))
-                      .whereType<String>()
-                      .where((u) => u.isNotEmpty)
-                      .take(4)
-                      .toList();
+            final primaryArt = artwork(t.artworkItemId);
+            final previewUrls = t.previewArtworkIds
+                .map((id) => artwork(id))
+                .whereType<String>()
+                .where((u) => u.isNotEmpty)
+                .take(4)
+                .toList();
             final fallbackArt =
                 (primaryArt == null || primaryArt.isEmpty) &&
                     previewUrls.isNotEmpty
@@ -258,7 +254,7 @@ class _ForYouGridSection extends ConsumerWidget {
                   File(item.localPath).existsSync())
                 item.toAudioTrack(),
         ];
-        final minimum = tile.isMix ? 5 : 1;
+        const minimum = 1;
         final downloadedCount = offline ? offlineTracks().length : 0;
         if (offline && downloadedCount < minimum) continue;
 
@@ -266,13 +262,11 @@ class _ForYouGridSection extends ConsumerWidget {
           _ForYouTileData(
             key: ValueKey('speed-dial-${tile.id}'),
             title: tile.title,
-            artworkUrl: artwork?.call(tile.artworkItemId),
-            previewUrls: artwork == null
-                ? const []
-                : tile.previewArtworkIds
-                      .map((id) => artwork(id))
-                      .whereType<String>()
-                      .toList(),
+            artworkUrl: artwork(tile.artworkItemId),
+            previewUrls: tile.previewArtworkIds
+                .map((id) => artwork(id))
+                .whereType<String>()
+                .toList(),
             icon: tile.isMix ? Icons.graphic_eq_rounded : null,
             badge: tile.isMix ? tile.badge?.trim() : null,
             subtitle: !tile.isMix
@@ -293,7 +287,7 @@ class _ForYouGridSection extends ConsumerWidget {
                           route: (id: tile.mixId!, recommendation: true),
                           title: tile.title,
                           subtitle: tile.subtitle,
-                          artworkUrl: artwork?.call(tile.artworkItemId),
+                          artworkUrl: artwork(tile.artworkItemId),
                         ),
                       ),
                     );
@@ -316,7 +310,7 @@ class _ForYouGridSection extends ConsumerWidget {
                             RegExp(r'^featuring\s+', caseSensitive: false),
                             '',
                           ),
-                          artworkUrl: artwork?.call(tile.artworkItemId),
+                          artworkUrl: artwork(tile.artworkItemId),
                           kind: MediaKind.music,
                         );
                     showTrackOptionsSheet(context, ref, track);

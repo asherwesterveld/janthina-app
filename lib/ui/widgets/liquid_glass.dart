@@ -1126,6 +1126,7 @@ class LiquidGlassSegmentedControl<T> extends StatelessWidget {
 
     if (!enabled) {
       return SegmentedButton<T>(
+        showSelectedIcon: false,
         segments: [
           for (final seg in segments)
             ButtonSegment<T>(

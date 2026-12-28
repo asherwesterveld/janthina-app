@@ -37,6 +37,7 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _warmedUp = false;
   bool _playerExpanded = false;
   bool _autoEnabledOffline = false;
+  bool? _lastMeteredState;
   Timer? _podcastSyncDebounce;
   Timer? _networkPollTimer;
   late final AnimationController _playerController;
@@ -107,22 +108,28 @@ class _AppShellState extends ConsumerState<AppShell>
       final unmetered = await adSkip.isUnmeteredNetwork();
       if (!mounted) return;
       final metered = !unmetered;
+      final prevMetered = _lastMeteredState;
+      _lastMeteredState = metered;
       ref.read(isMeteredNetworkProvider.notifier).setMetered(metered);
       final settings = ref.read(settingsProvider);
       if (!settings.autoOfflineOnMetered) {
         _autoEnabledOffline = false;
         return;
       }
-      if (metered && !settings.offlineMode) {
-        _autoEnabledOffline = true;
-        await ref
-            .read(settingsProvider.notifier)
-            .update(settings.copyWith(offlineMode: true));
-      } else if (!metered && settings.offlineMode && _autoEnabledOffline) {
-        _autoEnabledOffline = false;
-        await ref
-            .read(settingsProvider.notifier)
-            .update(settings.copyWith(offlineMode: false));
+      // Only auto-toggle on initial detection or actual network transition so
+      // a manual Offline Mode override stays put until the network changes.
+      if (prevMetered == null || prevMetered != metered) {
+        if (metered && !settings.offlineMode) {
+          _autoEnabledOffline = true;
+          await ref
+              .read(settingsProvider.notifier)
+              .update(settings.copyWith(offlineMode: true));
+        } else if (!metered && settings.offlineMode && _autoEnabledOffline) {
+          _autoEnabledOffline = false;
+          await ref
+              .read(settingsProvider.notifier)
+              .update(settings.copyWith(offlineMode: false));
+        }
       }
     } catch (e) {
       AppLogger.instance.log('Network metered check failed: $e', level: 'D');

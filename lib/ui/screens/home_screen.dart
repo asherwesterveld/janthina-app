@@ -1314,6 +1314,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         SliverList(
           delegate: SliverChildListDelegate([
             if (_filter == _HomeFilter.all) _continueListening(),
+            if (_filter == _HomeFilter.all && showMusic)
+              _ForYouGridSection(
+                quickPicks: musicTracks,
+                offline: true,
+                showHeading: true,
+              ),
             if (musicTab) ..._musicControls(context, offline: true),
             if (showMusic && musicTracks.isNotEmpty) ...[
               _SectionTitle(l10n.homeDownloadedMusic),
