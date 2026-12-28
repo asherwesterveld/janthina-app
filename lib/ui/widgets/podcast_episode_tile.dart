@@ -29,6 +29,13 @@ class PodcastEpisodeTile extends ConsumerWidget {
   final bool? isDownloaded;
   final String keyPrefix;
 
+  static String _formatHm(Duration d) {
+    final totalMin = d.inMinutes.clamp(0, 99999);
+    final h = totalMin ~/ 60;
+    final m = (totalMin % 60).toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nOf(context);
@@ -141,6 +148,18 @@ class PodcastEpisodeTile extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            if (episode.duration > Duration.zero) ...[
+              const SizedBox(width: 8),
+              Text(
+                '${_formatHm(isPlayed ? episode.duration : effectivePos)}/${_formatHm(episode.duration)}',
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ],
         ),
         trailing: IconButton(

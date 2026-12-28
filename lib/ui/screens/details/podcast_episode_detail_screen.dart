@@ -481,10 +481,9 @@ class _PodcastEpisodeDetailScreenState
                                         .round()
                                         .clamp(1, 3599);
                                 final eta = remTotalSec >= 60
-                                    ? '${remTotalSec ~/ 60}m ${remTotalSec % 60}s'
-                                    : '${remTotalSec}s';
-                                label =
-                                    'Analyzing · $pct% (~$eta left)';
+                                    ? '~${(remTotalSec / 60).ceil()}m left'
+                                    : '<1m left';
+                                label = 'Analyzing · $pct% ($eta)';
                               } else {
                                 label = 'Analyzing · $pct%';
                               }

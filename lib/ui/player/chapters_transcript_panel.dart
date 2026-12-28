@@ -97,9 +97,10 @@ class _ChaptersTranscriptPanelState
   List<AnchorMatch> _localAnchors = const [];
   bool _syncToAudio = true;
   int? _manualExpandedChapter;
+  static const Key _centerKey = ValueKey('transcript_center_sliver');
   int _lastSyncedChapter = -1;
   int _lastSyncedCue = -1;
-  int _lastBuiltCueIdx = -1;
+  int _anchorCueIdx = 0;
   List<PodcastChapter>? _cachedChaptersRef;
   List<TranscriptCue>? _cachedCuesRef;
   int _cachedChaptersLen = -1;
@@ -120,6 +121,7 @@ class _ChaptersTranscriptPanelState
       _manualExpandedChapter = null;
       _lastSyncedChapter = -1;
       _lastSyncedCue = -1;
+      _anchorCueIdx = 0;
       _localCues = const [];
       _localAnchors = const [];
       _searchQuery = '';
@@ -224,23 +226,39 @@ class _ChaptersTranscriptPanelState
     return allCues.sublist(range.startIndex, range.endIndex);
   }
 
-  double _estimateCueHeight(TranscriptCue cue, {double textScale = 1.0}) {
-    final charsPerLine = (38 / textScale).round().clamp(14, 44);
-    final lines = (cue.text.length / charsPerLine).ceil().clamp(1, 14);
-    return 24.0 + lines * (20.0 * textScale);
-  }
-
-  double _estimateCuesOffset(
-    List<TranscriptCue> list,
-    int endIndex, {
-    double textScale = 1.0,
-  }) {
-    var sum = 0.0;
-    final limit = endIndex.clamp(0, list.length);
-    for (var i = 0; i < limit; i++) {
-      sum += _estimateCueHeight(list[i], textScale: textScale);
-    }
-    return sum;
+  void _syncToCue(int targetIdx, {bool forceReanchor = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _activeCueKey.currentContext;
+      if (!forceReanchor && ctx != null) {
+        unawaited(
+          Scrollable.ensureVisible(
+            ctx,
+            alignment: 0.25,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+        return;
+      }
+      if (_anchorCueIdx != targetIdx) {
+        setState(() => _anchorCueIdx = targetIdx);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scrollCtrl.hasClients) return;
+          final pos = _scrollCtrl.position;
+          final targetOffset = targetIdx > 0
+              ? (-48.0).clamp(pos.minScrollExtent, pos.maxScrollExtent)
+              : 0.0;
+          _scrollCtrl.jumpTo(targetOffset);
+        });
+      } else if (_scrollCtrl.hasClients) {
+        final pos = _scrollCtrl.position;
+        final targetOffset = targetIdx > 0
+            ? (-48.0).clamp(pos.minScrollExtent, pos.maxScrollExtent)
+            : 0.0;
+        _scrollCtrl.jumpTo(targetOffset);
+      }
+    });
   }
 
   PodcastAdSegment? _matchingAdForCue(
@@ -315,101 +333,88 @@ class _ChaptersTranscriptPanelState
                         ),
                       ),
                       if (canMark)
-                        Tooltip(
-                          message: isAd ? 'Not an ad' : 'Mark as ad',
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(4),
-                            onTap: () async {
-                              if (isAd) {
-                                await adSkip.recordUndoSkip(
-                                  segmentId: adSegment.id,
-                                  episode: widget.track,
-                                  startMs: adSegment.startMs,
-                                  endMs: adSegment.endMs,
-                                  snippet: adSegment.snippet,
-                                );
-                                if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Marked as not an ad'),
-                                      duration: Duration(seconds: 2),
-                                    ),
-                                  );
-                                }
-                              } else {
-                                final startMs = cue.startTime.inMilliseconds;
-                                final endMs =
-                                    (nextCueMs != null && nextCueMs > startMs)
-                                    ? nextCueMs
-                                    : startMs + 30000;
-                                final localPath = ref
-                                    .read(downloadManagerProvider)
-                                    .getLocalPath(widget.track.id);
-                                await adSkip.markAsAd(
-                                  episode: widget.track,
-                                  startMs: startMs,
-                                  endMs: endMs,
-                                  snippet: cue.text.length > 140
-                                      ? cue.text.substring(0, 140)
-                                      : cue.text,
-                                  localFilePath: localPath,
-                                );
-                                if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Marked segment as ad'),
-                                      duration: Duration(seconds: 2),
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                            child: isAd
-                                ? Container(
-                                    margin: const EdgeInsets.only(top: 3),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 5,
-                                      vertical: 1.5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: adColor.withValues(alpha: 0.28),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          'AD',
-                                          style: TextStyle(
-                                            color: adColor,
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 0.4,
-                                          ),
-                                        ),
-                                        SizedBox(width: 2),
-                                        Icon(
-                                          Icons.close_rounded,
-                                          size: 10,
-                                          color: adColor,
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                : Padding(
-                                    padding: const EdgeInsets.only(
-                                      top: 3,
-                                      right: 6,
-                                      bottom: 2,
-                                    ),
-                                    child: Icon(
-                                      Icons.outlined_flag_rounded,
-                                      size: 15,
-                                      color: widget.fgMuted.withValues(
-                                        alpha: 0.45,
-                                      ),
-                                    ),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () async {
+                            if (isAd) {
+                              await adSkip.recordUndoSkip(
+                                segmentId: adSegment.id,
+                                episode: widget.track,
+                                startMs: adSegment.startMs,
+                                endMs: adSegment.endMs,
+                                snippet: adSegment.snippet,
+                              );
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Marked as not an ad'),
+                                    duration: Duration(seconds: 2),
                                   ),
+                                );
+                              }
+                            } else {
+                              final startMs = cue.startTime.inMilliseconds;
+                              final endMs =
+                                  (nextCueMs != null && nextCueMs > startMs)
+                                  ? nextCueMs
+                                  : startMs + 30000;
+                              final localPath = ref
+                                  .read(downloadManagerProvider)
+                                  .getLocalPath(widget.track.id);
+                              await adSkip.markAsAd(
+                                episode: widget.track,
+                                startMs: startMs,
+                                endMs: endMs,
+                                snippet: cue.text.length > 140
+                                    ? cue.text.substring(0, 140)
+                                    : cue.text,
+                                localFilePath: localPath,
+                              );
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Marked segment as ad'),
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                          child: Container(
+                            constraints: const BoxConstraints(
+                              minWidth: 44,
+                              minHeight: 28,
+                            ),
+                            alignment: Alignment.centerLeft,
+                            padding: const EdgeInsets.only(top: 4, bottom: 2),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isAd
+                                    ? adColor.withValues(alpha: 0.30)
+                                    : AppTheme.transparent,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: isAd
+                                      ? adColor
+                                      : widget.fgMuted.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Text(
+                                'Ad',
+                                style: TextStyle(
+                                  color: isAd ? adColor : widget.fgMuted,
+                                  fontSize: 10.5,
+                                  fontWeight: isAd
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                     ],
@@ -433,49 +438,6 @@ class _ChaptersTranscriptPanelState
         ),
       ),
     );
-  }
-
-  void _scrollToActiveCue(
-    double fallbackOffset, {
-    int targetIdx = -1,
-    int hop = 0,
-  }) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final ctx = _activeCueKey.currentContext;
-      if (ctx != null) {
-        unawaited(
-          Scrollable.ensureVisible(
-            ctx,
-            alignment: 0.30,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-          ),
-        );
-        return;
-      }
-      if (!_scrollCtrl.hasClients || hop >= 10) return;
-      final pos = _scrollCtrl.position;
-      if (hop == 0) {
-        final clamped = fallbackOffset.clamp(0.0, pos.maxScrollExtent);
-        _scrollCtrl.jumpTo(clamped);
-        _scrollToActiveCue(
-          fallbackOffset,
-          targetIdx: targetIdx,
-          hop: hop + 1,
-        );
-        return;
-      }
-      if (targetIdx < 0 || _lastBuiltCueIdx < 0) return;
-      final step = pos.viewportDimension * 0.85;
-      final nextOffset = (_lastBuiltCueIdx < targetIdx
-              ? pos.pixels + step
-              : pos.pixels - step)
-          .clamp(0.0, pos.maxScrollExtent);
-      if ((nextOffset - pos.pixels).abs() < 1.0) return;
-      _scrollCtrl.jumpTo(nextOffset);
-      _scrollToActiveCue(fallbackOffset, targetIdx: targetIdx, hop: hop + 1);
-    });
   }
 
   void _scrollToOffset(double offset) {
@@ -598,16 +560,12 @@ class _ChaptersTranscriptPanelState
           valueListenable: handler.activeAdSegmentsNotifier,
           builder: (context, activeAds, _) {
         if (chapters.isEmpty) {
-          final textScale = MediaQuery.textScalerOf(context)
-              .scale(1.0)
-              .clamp(1.0, 2.5);
           if (_syncToAudio && activeCue >= 0 && activeCue != _lastSyncedCue) {
+            final isInitial = _lastSyncedCue < 0;
             _lastSyncedCue = activeCue;
-            _scrollToActiveCue(
-              _estimateCuesOffset(cues, activeCue, textScale: textScale) - 90.0,
-              targetIdx: activeCue,
-            );
+            _syncToCue(activeCue, forceReanchor: isInitial);
           }
+          final anchor = _anchorCueIdx.clamp(0, cues.length - 1);
           return Stack(
             children: [
               NotificationListener<UserScrollNotification>(
@@ -617,21 +575,42 @@ class _ChaptersTranscriptPanelState
                   }
                   return false;
                 },
-                child: ListView.builder(
+                child: CustomScrollView(
                   controller: _scrollCtrl,
-                  padding: const EdgeInsets.only(top: 8, bottom: 56),
-                  itemCount: cues.length,
-                  itemBuilder: (_, i) {
-                    _lastBuiltCueIdx = i;
-                    return _buildCueTile(
-                      cues[i],
-                      isActive: i == activeCue,
-                      adSegment: _matchingAdForCue(cues[i], activeAds),
-                      nextCueMs: i + 1 < cues.length
-                          ? cues[i + 1].startTime.inMilliseconds
-                          : null,
-                    );
-                  },
+                  center: _centerKey,
+                  slivers: [
+                    if (anchor > 0)
+                      SliverList.builder(
+                        itemCount: anchor,
+                        itemBuilder: (_, i) {
+                          final idx = anchor - 1 - i;
+                          return _buildCueTile(
+                            cues[idx],
+                            isActive: idx == activeCue,
+                            adSegment: _matchingAdForCue(cues[idx], activeAds),
+                            nextCueMs: idx + 1 < cues.length
+                                ? cues[idx + 1].startTime.inMilliseconds
+                                : null,
+                          );
+                        },
+                      ),
+                    SliverList.builder(
+                      key: _centerKey,
+                      itemCount: cues.length - anchor,
+                      itemBuilder: (_, i) {
+                        final idx = anchor + i;
+                        return _buildCueTile(
+                          cues[idx],
+                          isActive: idx == activeCue,
+                          adSegment: _matchingAdForCue(cues[idx], activeAds),
+                          nextCueMs: idx + 1 < cues.length
+                              ? cues[idx + 1].startTime.inMilliseconds
+                              : null,
+                        );
+                      },
+                    ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 56)),
+                  ],
                 ),
               ),
               if (!_syncToAudio)
@@ -666,6 +645,7 @@ class _ChaptersTranscriptPanelState
           if (activeCue >= 0 &&
               (activeCue != _lastSyncedCue ||
                   activeChapter != _lastSyncedChapter)) {
+            final isInitial = _lastSyncedCue < 0;
             _lastSyncedCue = activeCue;
             _lastSyncedChapter = activeChapter;
             final chIdx = expandedChapter ?? 0;
@@ -673,20 +653,9 @@ class _ChaptersTranscriptPanelState
             final cueInChapter = chCues.indexWhere(
               (c) => identical(c, cues[activeCue]),
             );
-            final textScale = MediaQuery.textScalerOf(context)
-                .scale(1.0)
-                .clamp(1.0, 2.5);
-            final approxOffset =
-                (chIdx * 54.0) +
-                (cueInChapter > 0
-                    ? _estimateCuesOffset(
-                        chCues,
-                        cueInChapter,
-                        textScale: textScale,
-                      )
-                    : 0.0) -
-                72.0;
-            _scrollToActiveCue(approxOffset, targetIdx: cueInChapter);
+            if (cueInChapter >= 0) {
+              _syncToCue(cueInChapter, forceReanchor: isInitial);
+            }
           } else if (activeChapter >= 0 &&
               activeChapter != _lastSyncedChapter) {
             _lastSyncedChapter = activeChapter;
@@ -826,216 +795,244 @@ class _ChaptersTranscriptPanelState
                             }
                             return false;
                           },
-                          child: CustomScrollView(
-                            controller: _scrollCtrl,
-                            slivers: [
-                              for (var i = 0; i < chapters.length; i++)
-                                Builder(
-                                  builder: (context) {
-                                    final ch = chapters[i];
-                                    final chCues = _cuesForChapter(
-                                      chapters,
-                                      i,
-                                      cues,
-                                    );
-                                    final isExpanded =
-                                        expandedChapter == i &&
-                                        chCues.isNotEmpty;
-                                    final isCurrentChapter = i == activeChapter;
-                                    final headerInner = Semantics(
-                                      button: true,
-                                      label: ch.title,
-                                      child: InkWell(
-                                        onTap: () {
-                                          if (chCues.isEmpty) {
-                                            unawaited(
-                                              handler.seek(ch.startTime),
-                                            );
-                                            return;
-                                          }
-                                          setState(() {
-                                            _syncToAudio = false;
-                                            _manualExpandedChapter = isExpanded
-                                                ? null
-                                                : i;
-                                          });
-                                        },
-                                        child: Container(
-                                          constraints: const BoxConstraints(
-                                            minHeight: 54,
-                                          ),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                          ),
-                                          decoration:
-                                              (!liquidGlass && isExpanded)
-                                              ? BoxDecoration(
-                                                  border: Border(
-                                                    bottom: BorderSide(
-                                                      color: widget.fgMuted
-                                                          .withValues(
-                                                            alpha: 0.2,
-                                                          ),
+                          child: Builder(
+                            builder: (context) {
+                              Widget buildChapterHeader(int i) {
+                                final ch = chapters[i];
+                                final chCues = _cuesForChapter(
+                                  chapters,
+                                  i,
+                                  cues,
+                                );
+                                final isExpanded =
+                                    expandedChapter == i && chCues.isNotEmpty;
+                                final isCurrentChapter = i == activeChapter;
+                                final headerInner = Semantics(
+                                  button: true,
+                                  label: ch.title,
+                                  child: InkWell(
+                                    onTap: () {
+                                      if (chCues.isEmpty) {
+                                        unawaited(handler.seek(ch.startTime));
+                                        return;
+                                      }
+                                      setState(() {
+                                        _syncToAudio = false;
+                                        _manualExpandedChapter = isExpanded
+                                            ? null
+                                            : i;
+                                        _anchorCueIdx = 0;
+                                      });
+                                    },
+                                    child: Container(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 54,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
+                                      decoration: (!liquidGlass && isExpanded)
+                                          ? BoxDecoration(
+                                              border: Border(
+                                                bottom: BorderSide(
+                                                  color: widget.fgMuted
+                                                      .withValues(alpha: 0.2),
+                                                ),
+                                              ),
+                                            )
+                                          : null,
+                                      child: Row(
+                                        children: [
+                                          Semantics(
+                                            button: true,
+                                            label: l10nOf(context)
+                                                .chaptersSeekTo(
+                                                  formatDuration(ch.startTime),
+                                                ),
+                                            child: InkWell(
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              onTap: () => unawaited(
+                                                handler.seek(ch.startTime),
+                                              ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 8,
                                                     ),
-                                                  ),
-                                                )
-                                              : null,
-                                          child: Row(
-                                            children: [
-                                              Semantics(
-                                                button: true,
-                                                label: l10nOf(context)
-                                                    .chaptersSeekTo(
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons.play_arrow_rounded,
+                                                      size: 16,
+                                                      color: widget.accent,
+                                                    ),
+                                                    const SizedBox(width: 2),
+                                                    Text(
                                                       formatDuration(
                                                         ch.startTime,
                                                       ),
+                                                      style: TextStyle(
+                                                        color: widget.accent,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        fontSize: 12,
+                                                      ),
                                                     ),
-                                                child: InkWell(
-                                                  borderRadius:
-                                                      BorderRadius.circular(6),
-                                                  onTap: () => unawaited(
-                                                    handler.seek(ch.startTime),
-                                                  ),
-                                                  child: Padding(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 6,
-                                                          vertical: 8,
-                                                        ),
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        Icon(
-                                                          Icons
-                                                              .play_arrow_rounded,
-                                                          size: 16,
-                                                          color: widget.accent,
-                                                        ),
-                                                        const SizedBox(
-                                                          width: 2,
-                                                        ),
-                                                        Text(
-                                                          formatDuration(
-                                                            ch.startTime,
-                                                          ),
-                                                          style: TextStyle(
-                                                            color:
-                                                                widget.accent,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                            fontSize: 12,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
+                                                  ],
                                                 ),
                                               ),
-                                              const SizedBox(width: 6),
-                                              Expanded(
-                                                child: Text(
-                                                  ch.title,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    color: isCurrentChapter
-                                                        ? widget.accent
-                                                        : widget.fg,
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ),
-                                              if (chCues.isNotEmpty)
-                                                Icon(
-                                                  isExpanded
-                                                      ? Icons
-                                                            .expand_less_rounded
-                                                      : Icons
-                                                            .expand_more_rounded,
-                                                  color: widget.fgMuted,
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                    final headerWidget = liquidGlass
-                                        ? LiquidGlassSurface(
-                                            enabled:
-                                                isExpanded || isCurrentChapter,
-                                            enableBlur: false,
-                                            variant: LiquidGlassVariant.clear,
-                                            radius: 12,
-                                            tintColor: widget.accent,
-                                            tintOpacity: isExpanded
-                                                ? 0.24
-                                                : 0.14,
-                                            enableShadow: false,
-                                            child: Material(
-                                              type: MaterialType.transparency,
-                                              child: headerInner,
                                             ),
-                                          )
-                                        : Material(
-                                            color: isExpanded
-                                                ? headerBg
-                                                : (isCurrentChapter
-                                                      ? widget.accent
-                                                            .withValues(
-                                                              alpha: 0.10,
-                                                            )
-                                                      : AppTheme.transparent),
-                                            child: headerInner,
-                                          );
-
-                                    return SliverMainAxisGroup(
-                                      slivers: [
-                                        SliverPersistentHeader(
-                                          pinned: isExpanded,
-                                          delegate:
-                                              _StickyChapterHeaderDelegate(
-                                                child: headerWidget,
-                                                height: 54,
-                                              ),
-                                        ),
-                                        if (isExpanded)
-                                          SliverList.builder(
-                                            itemCount: chCues.length,
-                                            itemBuilder: (_, ci) {
-                                              _lastBuiltCueIdx = ci;
-                                              final cue = chCues[ci];
-                                              final isActive =
-                                                  activeCue >= 0 &&
-                                                  identical(
-                                                    cue,
-                                                    cues[activeCue],
-                                                  );
-                                              return _buildCueTile(
-                                                cue,
-                                                isActive: isActive,
-                                                adSegment: _matchingAdForCue(
-                                                  cue,
-                                                  activeAds,
-                                                ),
-                                                nextCueMs: ci + 1 < chCues.length
-                                                    ? chCues[ci + 1]
-                                                          .startTime
-                                                          .inMilliseconds
-                                                    : null,
-                                              );
-                                            },
                                           ),
-                                      ],
-                                    );
-                                  },
-                                ),
-                              const SliverToBoxAdapter(
-                                child: SizedBox(height: 56),
-                              ),
-                            ],
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              ch.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: isCurrentChapter
+                                                    ? widget.accent
+                                                    : widget.fg,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                          if (chCues.isNotEmpty)
+                                            Icon(
+                                              isExpanded
+                                                  ? Icons.expand_less_rounded
+                                                  : Icons.expand_more_rounded,
+                                              color: widget.fgMuted,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                                return liquidGlass
+                                    ? LiquidGlassSurface(
+                                        enabled: isExpanded || isCurrentChapter,
+                                        enableBlur: false,
+                                        variant: LiquidGlassVariant.clear,
+                                        radius: 12,
+                                        tintColor: widget.accent,
+                                        tintOpacity: isExpanded ? 0.24 : 0.14,
+                                        enableShadow: false,
+                                        child: Material(
+                                          type: MaterialType.transparency,
+                                          child: headerInner,
+                                        ),
+                                      )
+                                    : Material(
+                                        color: isExpanded
+                                            ? headerBg
+                                            : (isCurrentChapter
+                                                  ? widget.accent.withValues(
+                                                      alpha: 0.10,
+                                                    )
+                                                  : AppTheme.transparent),
+                                        child: headerInner,
+                                      );
+                              }
+
+                              final expIdx = expandedChapter;
+                              final expCues = expIdx != null
+                                  ? _cuesForChapter(chapters, expIdx, cues)
+                                  : const <TranscriptCue>[];
+                              if (expIdx == null || expCues.isEmpty) {
+                                return CustomScrollView(
+                                  controller: _scrollCtrl,
+                                  slivers: [
+                                    for (var i = 0; i < chapters.length; i++)
+                                      SliverToBoxAdapter(
+                                        child: buildChapterHeader(i),
+                                      ),
+                                    const SliverToBoxAdapter(
+                                      child: SizedBox(height: 56),
+                                    ),
+                                  ],
+                                );
+                              }
+                              final anchor = _anchorCueIdx.clamp(
+                                0,
+                                expCues.length - 1,
+                              );
+                              return CustomScrollView(
+                                controller: _scrollCtrl,
+                                center: _centerKey,
+                                slivers: [
+                                  for (var i = 0; i < expIdx; i++)
+                                    SliverToBoxAdapter(
+                                      child: buildChapterHeader(i),
+                                    ),
+                                  SliverToBoxAdapter(
+                                    child: buildChapterHeader(expIdx),
+                                  ),
+                                  if (anchor > 0)
+                                    SliverList.builder(
+                                      itemCount: anchor,
+                                      itemBuilder: (_, ci) {
+                                        final idx = anchor - 1 - ci;
+                                        final cue = expCues[idx];
+                                        return _buildCueTile(
+                                          cue,
+                                          isActive:
+                                              activeCue >= 0 &&
+                                              identical(cue, cues[activeCue]),
+                                          adSegment: _matchingAdForCue(
+                                            cue,
+                                            activeAds,
+                                          ),
+                                          nextCueMs: idx + 1 < expCues.length
+                                              ? expCues[idx + 1]
+                                                    .startTime
+                                                    .inMilliseconds
+                                              : null,
+                                        );
+                                      },
+                                    ),
+                                  SliverList.builder(
+                                    key: _centerKey,
+                                    itemCount: expCues.length - anchor,
+                                    itemBuilder: (_, ci) {
+                                      final idx = anchor + ci;
+                                      final cue = expCues[idx];
+                                      return _buildCueTile(
+                                        cue,
+                                        isActive:
+                                            activeCue >= 0 &&
+                                            identical(cue, cues[activeCue]),
+                                        adSegment: _matchingAdForCue(
+                                          cue,
+                                          activeAds,
+                                        ),
+                                        nextCueMs: idx + 1 < expCues.length
+                                            ? expCues[idx + 1]
+                                                  .startTime
+                                                  .inMilliseconds
+                                            : null,
+                                      );
+                                    },
+                                  ),
+                                  for (
+                                    var i = expIdx + 1;
+                                    i < chapters.length;
+                                    i++
+                                  )
+                                    SliverToBoxAdapter(
+                                      child: buildChapterHeader(i),
+                                    ),
+                                  const SliverToBoxAdapter(
+                                    child: SizedBox(height: 56),
+                                  ),
+                                ],
+                              );
+                            },
                           ),
                         ),
                         if (!_syncToAudio)
@@ -1072,36 +1069,6 @@ class _ChaptersTranscriptPanelState
         );
       },
     );
-  }
-}
-
-class _StickyChapterHeaderDelegate extends SliverPersistentHeaderDelegate {
-  const _StickyChapterHeaderDelegate({
-    required this.child,
-    required this.height,
-  });
-
-  final Widget child;
-  final double height;
-
-  @override
-  double get minExtent => height;
-
-  @override
-  double get maxExtent => height;
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    return SizedBox(height: height, child: child);
-  }
-
-  @override
-  bool shouldRebuild(covariant _StickyChapterHeaderDelegate oldDelegate) {
-    return oldDelegate.child != child || oldDelegate.height != height;
   }
 }
 

@@ -445,130 +445,156 @@ extension _NowPlayingControls on _NowPlayingSheetState {
           ValueListenableBuilder<PodcastAdSegment?>(
             valueListenable: handler.activeManualSkipAdNotifier,
             builder: (context, manualAd, _) {
-              return AnimatedSize(
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                child: manualAd == null
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: liquidGlass
-                              ? Semantics(
-                                  button: true,
-                                  label: l10n.playerSkipAd,
-                                  child: LiquidGlassInteractive(
-                                    scaleOnPress: 0.94,
-                                    onTap: () {
-                                      unawaited(
-                                        HapticFeedback.selectionClick(),
-                                      );
-                                      unawaited(handler.skipActiveManualAd());
-                                    },
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        minHeight: 48,
-                                      ),
-                                      child: Center(
-                                        widthFactor: 1.0,
-                                        heightFactor: 1.0,
-                                        child: LiquidGlassSurface(
-                                          variant: LiquidGlassVariant.clear,
-                                          radius: 999,
-                                          tintColor: AppTheme.statusAdSkip,
-                                          tintOpacity: 0.22,
-                                          borderColor: AppTheme.statusAdSkip
-                                              .withValues(alpha: 0.7),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 8,
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const Icon(
-                                                Icons.fast_forward_rounded,
-                                                size: 15,
-                                                color: AppTheme.statusAdSkip,
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Flexible(
-                                                child: Text(
-                                                  l10n.playerSkipAd,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w700,
-                                                    color:
-                                                        AppTheme.statusAdSkip,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
+              return ValueListenableBuilder<
+                ({String trackId, Duration position})?
+              >(
+                valueListenable: handler.undoSeekNotifier,
+                builder: (context, undo, _) {
+                  final showUndo =
+                      manualAd == null &&
+                      undo != null &&
+                      undo.trackId == track.id;
+                  Widget pill = const SizedBox.shrink();
+                  if (manualAd != null) {
+                    pill = liquidGlass
+                        ? Semantics(
+                            button: true,
+                            label: l10n.playerSkipAd,
+                            child: LiquidGlassInteractive(
+                              scaleOnPress: 0.94,
+                              onTap: () {
+                                unawaited(HapticFeedback.selectionClick());
+                                unawaited(handler.skipActiveManualAd());
+                              },
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 40,
+                                ),
+                                child: Center(
+                                  widthFactor: 1.0,
+                                  heightFactor: 1.0,
+                                  child: LiquidGlassSurface(
+                                    variant: LiquidGlassVariant.clear,
+                                    radius: 999,
+                                    tintColor: AppTheme.statusAdSkip,
+                                    tintOpacity: 0.22,
+                                    borderColor: AppTheme.statusAdSkip
+                                        .withValues(alpha: 0.7),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 8,
                                     ),
-                                  ),
-                                )
-                              : Material(
-                                  color: AppTheme.statusAdSkip.withValues(
-                                    alpha: 0.18,
-                                  ),
-                                  borderRadius: BorderRadius.circular(999),
-                                  child: Semantics(
-                                    button: true,
-                                    label: l10n.playerSkipAd,
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(999),
-                                      onTap: () {
-                                        unawaited(handler.skipActiveManualAd());
-                                      },
-                                      child: Container(
-                                        constraints: const BoxConstraints(
-                                          minHeight: 48,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.fast_forward_rounded,
+                                          size: 15,
+                                          color: AppTheme.statusAdSkip,
                                         ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                          border: Border.all(
-                                            color: AppTheme.statusAdSkip
-                                                .withValues(alpha: 0.7),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            const Icon(
-                                              Icons.fast_forward_rounded,
-                                              size: 15,
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: Text(
+                                            l10n.playerSkipAd,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
                                               color: AppTheme.statusAdSkip,
                                             ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              l10n.playerSkipAd,
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w700,
-                                                color: AppTheme.statusAdSkip,
-                                              ),
-                                            ),
-                                          ],
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ),
                                   ),
                                 ),
-                        ),
-                      ),
+                              ),
+                            ),
+                          )
+                        : Material(
+                            color: AppTheme.statusAdSkip.withValues(
+                              alpha: 0.18,
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Semantics(
+                              button: true,
+                              label: l10n.playerSkipAd,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () {
+                                  unawaited(handler.skipActiveManualAd());
+                                },
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 40,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: AppTheme.statusAdSkip.withValues(
+                                        alpha: 0.7,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.fast_forward_rounded,
+                                        size: 15,
+                                        color: AppTheme.statusAdSkip,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        l10n.playerSkipAd,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.statusAdSkip,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                  } else if (showUndo) {
+                    pill = liquidGlass
+                        ? LiquidGlassPill(
+                            icon: Icons.undo_rounded,
+                            label: l10n.playerUndoSeek(
+                              formatDuration(undo.position),
+                            ),
+                            selected: false,
+                            onTap: () => unawaited(handler.undoLastSeek()),
+                          )
+                        : ActionChip(
+                            avatar: const Icon(Icons.undo_rounded, size: 16),
+                            label: Text(
+                              l10n.playerUndoSeek(
+                                formatDuration(undo.position),
+                              ),
+                            ),
+                            onPressed: () => unawaited(handler.undoLastSeek()),
+                          );
+                  }
+                  return AnimatedSize(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: (manualAd == null && !showUndo)
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Center(child: pill),
+                          ),
+                  );
+                },
               );
             },
           ),
@@ -588,7 +614,7 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                             : null,
                         child: Text(
                           track.title,
-                          maxLines: compact ? 1 : 2,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: titleSize,
