@@ -82,6 +82,7 @@ mixin _AudioHandlerQueueMixin on _AppAudioHandlerCore {
     int initialIndex = 0,
     Duration? startPosition,
     bool suppressAutoplayPrefetch = false,
+    String? queueId,
   }) async {
     if (tracks.isEmpty) return;
     _localSuppressedForCast = false;
@@ -127,6 +128,11 @@ mixin _AudioHandlerQueueMixin on _AppAudioHandlerCore {
     final safeIndex = _queueCtrl.currentIndex;
     final updatedQueue = _queueCtrl.queue;
     final firstTrack = _queueCtrl.currentTrack!;
+    _activeMusicQueueId = firstTrack.kind == MediaKind.music
+        ? ((queueId != null && queueId.isNotEmpty)
+              ? queueId
+              : 'q_${DateTime.now().microsecondsSinceEpoch}')
+        : null;
     // Offline filtering may substitute another song. Never transfer the
     // missing entry's timestamp to its replacement.
     final resumeAt =

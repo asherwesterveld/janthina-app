@@ -214,6 +214,7 @@ abstract class _AppAudioHandlerCore extends BaseAudioHandler
   String? _autoplayFetchedForTrackId;
   bool _isFetchingAutoplay = false;
   bool _isJumpingIndex = false;
+  String? _activeMusicQueueId;
 
   /// Suppresses local player events while handing off to Cast (replaces fixed
   /// timer). Cleared when Cast connects, fails connecting, or user plays locally.
@@ -319,6 +320,7 @@ abstract class _AppAudioHandlerCore extends BaseAudioHandler
     int initialIndex = 0,
     Duration? startPosition,
     bool suppressAutoplayPrefetch = false,
+    String? queueId,
   });
   Future<void> enqueueAllLast(List<AudioTrack> tracks);
   Future<void> jumpToQueueIndex(int index);
@@ -423,7 +425,14 @@ abstract class _AppAudioHandlerCore extends BaseAudioHandler
         _seekGeneration++;
         _seeking = false;
         _finishedEntry = _queueCtrl.currentEntry?.entryId;
-        unawaited(_storage.clearContinueListening(finished.kind, finished.id));
+        final isLastInQueue =
+            _snapshot.currentIndex + 1 >= _snapshot.queue.length &&
+            _snapshot.repeatMode != LoopMode.all;
+        if (finished.kind != MediaKind.music || isLastInQueue) {
+          unawaited(
+            _storage.clearContinueListening(finished.kind, finished.id),
+          );
+        }
         onRadioCompletion?.call(finished);
         if (_snapshot.sleepAtEndOfTrack) {
           unawaited(pause());

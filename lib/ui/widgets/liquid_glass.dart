@@ -1071,7 +1071,7 @@ class LiquidGlassCard extends StatelessWidget {
         tintOpacity: tintOpacity,
         enableBlur: enableBlur,
         padding: padding,
-        child: child,
+        child: Material(type: MaterialType.transparency, child: child),
       ),
     );
 

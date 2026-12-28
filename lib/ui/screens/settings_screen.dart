@@ -620,42 +620,77 @@ class _CustomColorRow extends StatelessWidget {
               .padLeft(6, '0')
               .toUpperCase()
         : '8A64CC';
-    final controller = TextEditingController(text: initial);
     final result = await showDialog<int>(
       context: context,
-      builder: (ctx) => LiquidGlassDialog(
-        enabled: liquidGlass,
-        title: const Text('Custom Theme Color'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 7,
-          decoration: const InputDecoration(
-            labelText: 'Hex color (e.g. 6F49B8)',
-            prefixText: '#',
-          ),
-          textCapitalization: TextCapitalization.characters,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final cleaned = controller.text.trim().replaceAll('#', '');
-              if (cleaned.length != 6) return;
-              final rgb = int.tryParse(cleaned, radix: 16);
-              if (rgb == null) return;
-              Navigator.pop(ctx, 0xFF000000 | rgb);
-            },
-            child: const Text('Apply'),
-          ),
-        ],
+      builder: (_) => _CustomHexColorDialog(
+        initialHex: initial,
+        liquidGlass: liquidGlass,
       ),
     );
-    controller.dispose();
     if (result != null) onSelect(result);
+  }
+}
+
+class _CustomHexColorDialog extends StatefulWidget {
+  const _CustomHexColorDialog({
+    required this.initialHex,
+    required this.liquidGlass,
+  });
+
+  final String initialHex;
+  final bool liquidGlass;
+
+  @override
+  State<_CustomHexColorDialog> createState() => _CustomHexColorDialogState();
+}
+
+class _CustomHexColorDialogState extends State<_CustomHexColorDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialHex);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LiquidGlassDialog(
+      enabled: widget.liquidGlass,
+      title: const Text('Custom Theme Color'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 7,
+        decoration: const InputDecoration(
+          labelText: 'Hex color (e.g. 6F49B8)',
+          prefixText: '#',
+        ),
+        textCapitalization: TextCapitalization.characters,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final cleaned = _controller.text.trim().replaceAll('#', '');
+            if (cleaned.length != 6) return;
+            final rgb = int.tryParse(cleaned, radix: 16);
+            if (rgb == null) return;
+            Navigator.pop(context, 0xFF000000 | rgb);
+          },
+          child: const Text('Apply'),
+        ),
+      ],
+    );
   }
 }
 

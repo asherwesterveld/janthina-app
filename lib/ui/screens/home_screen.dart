@@ -907,11 +907,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           continue;
         }
         final duration = track.duration.inMilliseconds;
+        final subtitle = saved.queue.length > 1
+            ? '${track.artist} • ${saved.currentIndex + 1}/${saved.queue.length}'
+            : track.artist;
         entries.add((
           updatedAt: q.updatedAtMs,
           item: _ContinueItem(
             title: track.title,
-            subtitle: track.artist,
+            subtitle: subtitle,
             artworkUrl: track.artworkUrl,
             kind: MediaKind.music,
             progress: duration > 0
@@ -930,6 +933,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       saved.queue,
                       initialIndex: saved.currentIndex,
                       startPosition: saved.position,
+                      queueId: q.queueId,
                     );
               }());
             },

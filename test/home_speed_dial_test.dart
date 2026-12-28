@@ -154,6 +154,7 @@ class _Audio implements AppAudioHandler {
     int initialIndex = 0,
     Duration? startPosition,
     bool suppressAutoplayPrefetch = false,
+    String? queueId,
   }) async {
     played = tracks.map((t) => t.id).toList();
   }

@@ -25,6 +25,7 @@ class _Audio extends Fake implements AppAudioHandler {
     int initialIndex = 0,
     bool suppressAutoplayPrefetch = false,
     Duration? startPosition,
+    String? queueId,
   }) async {
     played = tracks.map((t) => t.id).toList();
     index = initialIndex;

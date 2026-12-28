@@ -738,6 +738,7 @@ class AppStorage {
     required List<AudioTrack> queue,
     required int currentIndex,
     required int positionMs,
+    String? queueId,
   }) async {
     if (queue.isEmpty || currentIndex < 0 || currentIndex >= queue.length) {
       await _prefs.remove(_lastPlaybackStateKey);
@@ -762,9 +763,9 @@ class AppStorage {
     ];
     final current = queue[currentIndex];
     if (current.kind == MediaKind.music) {
-      final queueKey = (current.albumId != null && current.albumId!.isNotEmpty)
-          ? current.albumId!
-          : current.id;
+      final queueKey = (queueId != null && queueId.isNotEmpty)
+          ? queueId
+          : '${trimmedQueue.first.id}_${trimmedQueue.length}';
       final existing = _loadRawRecentMusicQueues()
           .where((entry) => entry['key'] != queueKey)
           .toList();
@@ -798,8 +799,9 @@ class AppStorage {
     }
   }
 
-  List<({SavedPlayback playback, int updatedAtMs})> loadRecentMusicQueues() {
-    final out = <({SavedPlayback playback, int updatedAtMs})>[];
+  List<({String queueId, SavedPlayback playback, int updatedAtMs})>
+  loadRecentMusicQueues() {
+    final out = <({String queueId, SavedPlayback playback, int updatedAtMs})>[];
     for (final map in _loadRawRecentMusicQueues()) {
       try {
         final qRaw = map['queue'];
@@ -815,7 +817,12 @@ class AppStorage {
         );
         final posMs = (map['positionMs'] as num?)?.toInt() ?? 0;
         final updatedAtMs = (map['updatedAtMs'] as num?)?.toInt() ?? 0;
+        final rawKey = map['key'] as String?;
+        final queueId = (rawKey != null && rawKey.isNotEmpty)
+            ? rawKey
+            : '${parsed.first.id}_${parsed.length}';
         out.add((
+          queueId: queueId,
           playback: (
             queue: parsed,
             currentIndex: idx,
@@ -855,6 +862,8 @@ class AppStorage {
         if (qRaw is! List<dynamic> || idx < 0 || idx >= qRaw.length) {
           return true;
         }
+        // Only remove a music queue entry when its final track finished.
+        if (idx < qRaw.length - 1) return true;
         final item = qRaw[idx];
         if (item is! Map<String, dynamic>) return true;
         return item['id'] != trackId;

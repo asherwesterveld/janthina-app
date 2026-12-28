@@ -2369,6 +2369,93 @@ Invalid line without timestamp
       expect(libTablet.crossAxisCount, 6);
       expect(libTablet.mainAxisExtent, libTablet.tileWidth + 68);
     });
+
+    test(
+      'AppStorage recent music queues deduplicate by queueId and keep latest 3',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final storage = AppStorage(prefs);
+
+        AudioTrack mkTrack(String id, String albumId) => AudioTrack(
+          id: id,
+          title: 'Track $id',
+          artist: 'Artist $id',
+          albumId: albumId,
+          kind: MediaKind.music,
+          duration: const Duration(minutes: 3),
+        );
+
+        final mix = [
+          mkTrack('m1', 'albA'),
+          mkTrack('m2', 'albB'),
+          mkTrack('m3', 'albC'),
+        ];
+
+        // Advancing through different albums in the same queueId keeps 1 entry.
+        await storage.saveLastPlaybackState(
+          queue: mix,
+          currentIndex: 0,
+          positionMs: 10000,
+          queueId: 'q_mix',
+        );
+        await storage.saveLastPlaybackState(
+          queue: mix,
+          currentIndex: 1,
+          positionMs: 25000,
+          queueId: 'q_mix',
+        );
+        await storage.saveLastPlaybackState(
+          queue: mix,
+          currentIndex: 2,
+          positionMs: 40000,
+          queueId: 'q_mix',
+        );
+
+        var recent = storage.loadRecentMusicQueues();
+        expect(recent.length, 1);
+        expect(recent.first.queueId, 'q_mix');
+        expect(recent.first.playback.currentIndex, 2);
+        expect(recent.first.playback.position, const Duration(seconds: 40));
+
+        // Mid-queue clearContinueListening should NOT remove the queue entry.
+        await storage.saveLastPlaybackState(
+          queue: mix,
+          currentIndex: 0,
+          positionMs: 5000,
+          queueId: 'q_mix',
+        );
+        await storage.clearContinueListening(MediaKind.music, 'm1');
+        expect(storage.loadRecentMusicQueues().length, 1);
+
+        // Saving 4 distinct queueIds retains only the latest 3.
+        await storage.saveLastPlaybackState(
+          queue: [mkTrack('a1', 'alb1')],
+          currentIndex: 0,
+          positionMs: 1000,
+          queueId: 'q_1',
+        );
+        await storage.saveLastPlaybackState(
+          queue: [mkTrack('b1', 'alb2')],
+          currentIndex: 0,
+          positionMs: 2000,
+          queueId: 'q_2',
+        );
+        await storage.saveLastPlaybackState(
+          queue: [mkTrack('c1', 'alb3')],
+          currentIndex: 0,
+          positionMs: 3000,
+          queueId: 'q_3',
+        );
+        recent = storage.loadRecentMusicQueues();
+        expect(recent.map((e) => e.queueId).toList(), ['q_3', 'q_2', 'q_1']);
+
+        // Finishing the final track of q_2 removes q_2.
+        await storage.clearContinueListening(MediaKind.music, 'b1');
+        recent = storage.loadRecentMusicQueues();
+        expect(recent.map((e) => e.queueId).toList(), ['q_3', 'q_1']);
+      },
+    );
   });
 }
 

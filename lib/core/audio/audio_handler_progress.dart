@@ -26,9 +26,14 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
     _seekGeneration++;
     _seeking = false;
     _finishedEntry = _queueCtrl.currentEntry?.entryId;
-    unawaited(
-      _write(() => _storage.clearContinueListening(track.kind, track.id)),
-    );
+    final isLastInQueue =
+        _snapshot.currentIndex + 1 >= _snapshot.queue.length &&
+        _snapshot.repeatMode != LoopMode.all;
+    if (track.kind != MediaKind.music || isLastInQueue) {
+      unawaited(
+        _write(() => _storage.clearContinueListening(track.kind, track.id)),
+      );
+    }
   }
 
   @override
@@ -266,6 +271,21 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
     final safeQueue = current.kind.isLongForm ? [current] : saved.queue;
     final safeIdx = current.kind.isLongForm ? 0 : saved.currentIndex;
     _queueCtrl.setQueue(safeQueue, initialIndex: safeIdx);
+    if (current.kind == MediaKind.music) {
+      final matching = _storage
+          .loadRecentMusicQueues()
+          .where(
+            (e) =>
+                e.playback.queue[e.playback.currentIndex].id == current.id &&
+                e.playback.queue.length == safeQueue.length,
+          )
+          .firstOrNull;
+      _activeMusicQueueId =
+          matching?.queueId ??
+          'q_restored_${DateTime.now().microsecondsSinceEpoch}';
+    } else {
+      _activeMusicQueueId = null;
+    }
     final resumePos = current.kind.isLongForm
         ? (_resumeCache[current.id] ?? saved.position)
         : saved.position;
@@ -300,6 +320,7 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
           queue: q,
           currentIndex: idx,
           positionMs: pos.inMilliseconds,
+          queueId: q[idx].kind == MediaKind.music ? _activeMusicQueueId : null,
         ),
       ),
     );

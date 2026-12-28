@@ -104,6 +104,7 @@ class _FakeAudioHandler extends Fake implements AppAudioHandler {
     int initialIndex = 0,
     Duration? startPosition,
     bool suppressAutoplayPrefetch = false,
+    String? queueId,
   }) async {}
 
   @override
