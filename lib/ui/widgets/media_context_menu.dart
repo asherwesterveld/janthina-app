@@ -812,16 +812,35 @@ class _MediaContextMenuSheetState
                 final parent = widget.parentContext;
                 final parentRef = widget.parentRef;
                 Navigator.pop(context);
-                parentRef.read(favoritesProvider.notifier).toggleOptimistic(tr);
-                final synced = await parentRef
-                    .read(offlineMutationServiceProvider)
-                    .toggleFavorite(tr.id, !isFav);
-                if (!synced && parent.mounted) {
-                  showAppToast(
-                    parent,
-                    parentRef,
-                    l10n.menuSavedOfflineSyncWhenConnected,
+                parentRef
+                    .read(favoritesProvider.notifier)
+                    .toggleOptimistic(tr.copyWith(isFavorite: !isFav));
+                try {
+                  final synced = await parentRef
+                      .read(offlineMutationServiceProvider)
+                      .toggleFavorite(tr.id, !isFav);
+                  if (!synced && parent.mounted) {
+                    showAppToast(
+                      parent,
+                      parentRef,
+                      l10n.menuSavedOfflineSyncWhenConnected,
+                    );
+                  }
+                } catch (e) {
+                  AppLogger.instance.log(
+                    'Context menu toggleFavorite failed: $e',
+                    level: 'W',
                   );
+                  parentRef
+                      .read(favoritesProvider.notifier)
+                      .toggleOptimistic(tr.copyWith(isFavorite: isFav));
+                  if (parent.mounted) {
+                    showAppToast(
+                      parent,
+                      parentRef,
+                      'Failed to update favorite',
+                    );
+                  }
                 }
               },
             ),

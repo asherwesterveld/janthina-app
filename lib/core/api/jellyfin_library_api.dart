@@ -414,11 +414,37 @@ mixin _JellyfinLibraryMixin
   Future<void> toggleFavorite(String itemId, bool makeFavorite) async {
     final s = _session;
     if (s == null) return;
-    final url = '${s.serverUrl}/Users/${s.userId}/FavoriteItems/$itemId';
-    if (makeFavorite) {
-      await _dio.post<void>(url, options: _authedOptions());
-    } else {
-      await _dio.delete<void>(url, options: _authedOptions());
+    final primaryUrl = '${s.serverUrl}/UserFavoriteItems/$itemId';
+    final legacyUrl = '${s.serverUrl}/Users/${s.userId}/FavoriteItems/$itemId';
+    try {
+      if (makeFavorite) {
+        await _dio.post<void>(
+          primaryUrl,
+          queryParameters: {'userId': s.userId},
+          options: _authedOptions(),
+        );
+      } else {
+        await _dio.delete<void>(
+          primaryUrl,
+          queryParameters: {'userId': s.userId},
+          options: _authedOptions(),
+        );
+      }
+      AppLogger.instance.log(
+        'toggleFavorite($itemId, $makeFavorite) synced',
+        level: 'D',
+      );
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 404) rethrow;
+      if (makeFavorite) {
+        await _dio.post<void>(legacyUrl, options: _authedOptions());
+      } else {
+        await _dio.delete<void>(legacyUrl, options: _authedOptions());
+      }
+      AppLogger.instance.log(
+        'toggleFavorite($itemId, $makeFavorite) synced via legacy endpoint',
+        level: 'D',
+      );
     }
   }
 

@@ -2238,7 +2238,7 @@ Invalid line without timestamp
         expect(flushed, 2);
         expect(await db.getPendingMutationCount(), 0);
         expect(calls, [
-          'POST https://jf.example.com/Users/u1/FavoriteItems/t1',
+          'POST https://jf.example.com/UserFavoriteItems/t1',
           'POST https://jf.example.com/Playlists/pl1/Items',
         ]);
       },

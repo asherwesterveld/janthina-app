@@ -359,6 +359,9 @@ extension _NowPlayingControls on _NowPlayingSheetState {
                   final favNotifier = ref.read(favoritesProvider.notifier);
                   await handler.toggleCurrentTrackFavorite();
                   if (!mounted) return;
+                  if (handler.snapshot.currentTrack?.isFavorite != !wasFav) {
+                    return;
+                  }
                   favNotifier.toggleOptimistic(
                     track.copyWith(isFavorite: !wasFav),
                   );
