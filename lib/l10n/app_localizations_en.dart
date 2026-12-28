@@ -1443,6 +1443,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSmartDownloadsUpToDate => 'Smart downloads up to date';
 
   @override
+  String settingsSmartDownloadsCapReached(String used, String cap) {
+    return 'Storage cap reached ($used / $cap) — increase cap to download more';
+  }
+
+  @override
   String get settingsStorageCapTitle => 'Smart Download Storage Cap';
 
   @override

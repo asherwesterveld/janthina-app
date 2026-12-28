@@ -51,6 +51,7 @@ class SmartDownloadService {
   final Future<void> Function()? onFinished;
 
   final ValueNotifier<bool> runningNotifier = ValueNotifier<bool>(false);
+  bool lastRunHitCap = false;
 
   Future<int> run({
     required AppSettings settings,
@@ -65,6 +66,7 @@ class SmartDownloadService {
     }
 
     runningNotifier.value = true;
+    lastRunHitCap = false;
     var added = 0;
 
     try {
@@ -129,7 +131,10 @@ class SmartDownloadService {
             .map((s) => s.feedUrl)
             .toList();
         for (final feedUrl in enabledFeeds) {
-          if (!hasRoomForPodcasts()) break;
+          if (!hasRoomForPodcasts()) {
+            lastRunHitCap = true;
+            break;
+          }
           try {
             await podcastService.refreshFeedIntoDb(feedUrl, db);
           } catch (e) {
@@ -151,7 +156,11 @@ class SmartDownloadService {
           }).toList();
           var consecutiveFailures = 0;
           for (var i = 0; i < missingPods.length; i++) {
-            if (!hasRoomForPodcasts() || consecutiveFailures >= 3) break;
+            if (!hasRoomForPodcasts()) {
+              lastRunHitCap = true;
+              break;
+            }
+            if (consecutiveFailures >= 3) break;
             final ep = missingPods[i];
             await emitProgress(
               title:
@@ -177,7 +186,9 @@ class SmartDownloadService {
       }
 
       // Phase 2: For You → My Mix / On Repeat → Favorites → Recently Played
-      if (jellyfin.isAuthenticated && hasRoom()) {
+      if (jellyfin.isAuthenticated && !hasRoom()) {
+        lastRunHitCap = true;
+      } else if (jellyfin.isAuthenticated) {
         final candidates = <AudioTrack>[];
         final seenIds = <String>{};
 

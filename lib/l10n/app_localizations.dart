@@ -2596,6 +2596,12 @@ abstract class AppLocalizations {
   /// **'Smart downloads up to date'**
   String get settingsSmartDownloadsUpToDate;
 
+  /// Snackbar when smart downloads stopped because the storage cap is full
+  ///
+  /// In en, this message translates to:
+  /// **'Storage cap reached ({used} / {cap}) — increase cap to download more'**
+  String settingsSmartDownloadsCapReached(String used, String cap);
+
   /// Storage cap title
   ///
   /// In en, this message translates to:

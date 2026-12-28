@@ -1875,6 +1875,14 @@
   "@settingsSmartDownloadsUpToDate": {
     "description": "Snackbar when smart downloads added 0 items"
   },
+  "settingsSmartDownloadsCapReached": "Storage cap reached ({used} / {cap}) — increase cap to download more",
+  "@settingsSmartDownloadsCapReached": {
+    "description": "Snackbar when smart downloads stopped because the storage cap is full",
+    "placeholders": {
+      "used": { "type": "String" },
+      "cap": { "type": "String" }
+    }
+  },
   "settingsStorageCapTitle": "Smart Download Storage Cap",
   "@settingsStorageCapTitle": {
     "description": "Storage cap title"

@@ -755,21 +755,39 @@ class _DownloadsSettingsPage extends ConsumerWidget {
               onTap: running
                   ? null
                   : () async {
-                      final count = await ref
-                          .read(smartDownloadServiceProvider)
-                          .run(
-                            settings: ref.read(settingsProvider),
-                            podcasts: ref.read(podcastsProvider),
-                          );
+                      final smartSvc = ref.read(smartDownloadServiceProvider);
+                      final currentSettings = ref.read(settingsProvider);
+                      final count = await smartSvc.run(
+                        settings: currentSettings,
+                        podcasts: ref.read(podcastsProvider),
+                      );
                       if (context.mounted) {
                         final cL10n = l10nOf(context);
+                        final String message;
+                        if (count > 0) {
+                          message = cL10n.settingsSmartDownloadsCached(count);
+                        } else if (smartSvc.lastRunHitCap &&
+                            currentSettings.smartDownloadCapMb > 0) {
+                          final capMb = currentSettings.smartDownloadCapMb;
+                          final capLabel = capMb >= 1024
+                              ? '${(capMb / 1024).toStringAsFixed(capMb % 1024 == 0 ? 0 : 1)} GB'
+                              : '$capMb MB';
+                          final usedLabel = ref
+                              .read(downloadManagerProvider)
+                              .state
+                              .formattedTotalSize;
+                          message = cL10n.settingsSmartDownloadsCapReached(
+                            usedLabel,
+                            capLabel,
+                          );
+                        } else {
+                          message = cL10n.settingsSmartDownloadsUpToDate;
+                        }
                         ScaffoldMessenger.of(context).showSnackBar(
                           buildLiquidGlassSnackBar(
                             context,
                             liquidGlass: liquidGlass,
-                            message: count > 0
-                                ? cL10n.settingsSmartDownloadsCached(count)
-                                : cL10n.settingsSmartDownloadsUpToDate,
+                            message: message,
                           ),
                         );
                       }

@@ -143,4 +143,57 @@ void main() {
       expect(manager.state.totalBytes, lessThanOrEqualTo(capMb * 1024 * 1024));
     },
   );
+
+  test(
+    'SmartDownloadService sets lastRunHitCap when non-evictable downloads fill the cap',
+    () async {
+      final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+      addTearDown(db.close);
+      final root = await Directory.systemTemp.createTemp('janthina-smart-cap-');
+      addTearDown(() => root.delete(recursive: true));
+
+      final manager = DownloadManager.forTesting(db, root.path);
+      const capMb = 1;
+      final podRel = '${AccountScope.device.directory}/pod_big.mp3';
+      final podFile = await File('${root.path}/$podRel')
+          .create(recursive: true);
+      await podFile.writeAsBytes(List<int>.filled(16, 1));
+      await db.upsertDownload(
+        DownloadsCompanion.insert(
+          trackId: 'pod:big',
+          title: 'Big Podcast Episode',
+          artist: 'Test Show',
+          relativePath: podRel,
+          sizeBytes: 1024 * 1024, // 100% of 1 MB cap
+          kind: MediaKind.podcast.name,
+          isSmart: const Value(true),
+          downloadedAt: 1000,
+          updatedAt: 1000,
+        ),
+      );
+      await manager.loadForTesting();
+
+      final smartService = SmartDownloadService(
+        downloadManager: manager,
+        jellyfin: _FakeJellyfin(),
+        podcastService: _FakePodcastService(),
+        db: db,
+        storage: _FakeAppStorage(),
+      );
+
+      final added = await smartService.run(
+        settings: const AppSettings(smartDownloadCapMb: capMb),
+        podcasts: const [
+          PodcastShow(
+            feedUrl: 'https://example.org/feed.xml',
+            title: 'Test Show',
+            author: 'Host',
+          ),
+        ],
+      );
+
+      expect(added, 0);
+      expect(smartService.lastRunHitCap, isTrue);
+    },
+  );
 }
