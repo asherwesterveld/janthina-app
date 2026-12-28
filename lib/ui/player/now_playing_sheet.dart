@@ -27,7 +27,6 @@ import 'chapters_transcript_panel.dart';
 import 'long_form_info_panel.dart';
 import 'lyrics_panel.dart';
 import 'player_seek_bar.dart';
-import 'progressive_bleed_artwork.dart';
 import 'track_details_panel.dart';
 import 'up_next_panel.dart';
 
@@ -646,6 +645,18 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final topColor = Color.lerp(miniSolid, fullTop, t)!;
         final midColor = Color.lerp(miniSolid, fullMid, t)!;
         final botColor = Color.lerp(miniSolid, solidBase, t)!;
+        final artTopFadeColor = Color.lerp(
+          topColor,
+          midColor,
+          (fullArtTop / math.max(1.0, screenHeight)).clamp(0.0, 1.0),
+        )!;
+        final artBottomFadeColor = Color.lerp(
+          midColor,
+          botColor,
+          (((fullArtTop + fullArtSize) / math.max(1.0, screenHeight)) - 0.5)
+              .clamp(0.0, 1.0) *
+              2.0,
+        )!;
 
         final miniArtSize = widget.minHeight <= 58.0 ? 40.0 : 50.0;
         const miniArtLeft = 12.0;
@@ -892,64 +903,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                   ),
                                   ),
                                 ),
-                              if (useFullBleedArt && t > 0.15 && d < 0.99)
-                                Positioned.fill(
-                                  child: ProgressiveBleedArtwork(
-                                    normalizedArtRect: Rect.fromLTWH(
-                                      artLeft / screenWidth,
-                                      artTop / screenHeight,
-                                      artW / screenWidth,
-                                      artH / screenHeight,
-                                    ),
-                                    bgColor: solidBase,
-                                    isLight: isLight,
-                                    strength:
-                                        (((t - 0.15) / 0.35).clamp(0.0, 1.0) *
-                                                (1.0 - midProgress))
-                                            .clamp(0.0, 1.0),
-                                    child: Stack(
-                                      children: [
-                                        if (useFullPager)
-                                          _buildQueueArtworkPager(
-                                            qKey: qKey,
-                                            playback: playback,
-                                            handler: handler,
-                                            d: d,
-                                            drawerArtLeft: drawerArtLeft,
-                                            drawerArtTop: drawerArtTop,
-                                            drawerArtW: drawerArtW,
-                                            drawerArtH: drawerArtH,
-                                            drawerArtRadius: drawerArtRadius,
-                                            midProgress: midProgress,
-                                          )
-                                        else if (showMorphArt)
-                                          _buildMorphArtwork(
-                                            context: context,
-                                            playback: playback,
-                                            handler: handler,
-                                            track: track,
-                                            accent: accent,
-                                            fg: fg,
-                                            isLandscape: isLandscape,
-                                            t: t,
-                                            d: d,
-                                            screenWidth: screenWidth,
-                                            screenHeight: screenHeight,
-                                            miniArtSize: miniArtSize,
-                                            miniArtLeft: miniArtLeft,
-                                            miniArtTop: miniArtTop,
-                                            artLeft: artLeft,
-                                            artTop: artTop,
-                                            artW: artW,
-                                            artH: artH,
-                                            artRadius: artRadius,
-                                            midProgress: midProgress,
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                )
-                              else if (useFullPager)
+                              if (useFullPager)
                                 _buildQueueArtworkPager(
                                   qKey: qKey,
                                   playback: playback,
@@ -961,6 +915,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                   drawerArtH: drawerArtH,
                                   drawerArtRadius: drawerArtRadius,
                                   midProgress: midProgress,
+                                  topFadeColor: artTopFadeColor,
+                                  bottomFadeColor: artBottomFadeColor,
                                 )
                               else if (showMorphArt)
                                 _buildMorphArtwork(
@@ -984,6 +940,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
                                   artH: artH,
                                   artRadius: artRadius,
                                   midProgress: midProgress,
+                                  topFadeColor: artTopFadeColor,
+                                  bottomFadeColor: artBottomFadeColor,
                                 ),
                               if (fullUiOpacity > 0.01)
                                 Opacity(

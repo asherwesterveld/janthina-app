@@ -13,6 +13,58 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     return screenWidth;
   }
 
+  Widget _wrapEdgeBleed(
+    Widget art, {
+    required double strength,
+    required Color topBg,
+    required Color bottomBg,
+  }) {
+    if (strength <= 0.01) return art;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        art,
+        ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (rect) => const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.black,
+              Colors.transparent,
+              Colors.transparent,
+              Colors.black,
+            ],
+            stops: [0.0, 0.18, 0.66, 0.94],
+          ).createShader(rect),
+          child: ImageFiltered(
+            imageFilter: ImageFilter.blur(
+              sigmaX: 30 * strength,
+              sigmaY: 30 * strength,
+              tileMode: TileMode.clamp,
+            ),
+            child: art,
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                topBg.withValues(alpha: strength),
+                topBg.withValues(alpha: 0.0),
+                bottomBg.withValues(alpha: 0.0),
+                bottomBg.withValues(alpha: strength),
+              ],
+              stops: const [0.0, 0.16, 0.68, 1.0],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildQueueArtworkPager({
     required String qKey,
     required PlaybackSnapshot playback,
@@ -24,8 +76,13 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     required double drawerArtH,
     required double drawerArtRadius,
     required double midProgress,
+    required Color topFadeColor,
+    required Color bottomFadeColor,
   }) {
     final liquidGlass = watchLiquidGlassUi(ref);
+    final bleedStrength = liquidGlass
+        ? (1.0 - midProgress).clamp(0.0, 1.0)
+        : 0.0;
     return Positioned(
       left: d <= 0.52 ? 0 : drawerArtLeft,
       right: d <= 0.52 ? 0 : null,
@@ -42,6 +99,24 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
         itemBuilder: (context, idx) {
           final qTrack = playback.queue[idx];
           final isUnowned = qTrack.isUnowned;
+          final art = ClipRRect(
+            borderRadius: BorderRadius.circular(drawerArtRadius),
+            child: FittedBox(
+              fit: BoxFit.cover,
+              child: GrayscaleIf(
+                enabled: isUnowned,
+                child: ArtworkImage(
+                  key: ValueKey('pv_art_${qTrack.id}'),
+                  url: highResArtworkUrl(qTrack.artworkUrl),
+                  size: math.max(drawerArtW, drawerArtH),
+                  radius: 0,
+                  kind: qTrack.kind,
+                  fadeInDuration: Duration.zero,
+                  cacheWidth: 1024,
+                ),
+              ),
+            ),
+          );
           return KeyedSubtree(
             key: ValueKey('full_${qTrack.id}_$idx'),
             child: Center(
@@ -63,23 +138,11 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                           ]
                         : null,
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(drawerArtRadius),
-                    child: FittedBox(
-                      fit: BoxFit.cover,
-                      child: GrayscaleIf(
-                        enabled: isUnowned,
-                        child: ArtworkImage(
-                          key: ValueKey('pv_art_${qTrack.id}'),
-                          url: highResArtworkUrl(qTrack.artworkUrl),
-                          size: math.max(drawerArtW, drawerArtH),
-                          radius: 0,
-                          kind: qTrack.kind,
-                          fadeInDuration: Duration.zero,
-                          cacheWidth: 1024,
-                        ),
-                      ),
-                    ),
+                  child: _wrapEdgeBleed(
+                    art,
+                    strength: bleedStrength,
+                    topBg: topFadeColor,
+                    bottomBg: bottomFadeColor,
                   ),
                 ),
               ),
@@ -111,8 +174,13 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     required double artH,
     required double artRadius,
     required double midProgress,
+    required Color topFadeColor,
+    required Color bottomFadeColor,
   }) {
     final liquidGlass = watchLiquidGlassUi(ref);
+    final morphBleed = (liquidGlass && !isLandscape)
+        ? (t * (1.0 - midProgress)).clamp(0.0, 1.0)
+        : 0.0;
     return Positioned(
       left: isLandscape
           ? lerpDouble(
@@ -193,23 +261,28 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                                   ]
                                 : null,
                           ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(artRadius),
-                            child: FittedBox(
-                              fit: BoxFit.cover,
-                              child: GrayscaleIf(
-                                enabled: track.isUnowned,
-                                child: ArtworkImage(
-                                  key: ValueKey('morph_${track.id}'),
-                                  url: highResArtworkUrl(track.artworkUrl),
-                                  size: math.max(artW, artH),
-                                  radius: 0,
-                                  kind: track.kind,
-                                  fadeInDuration: Duration.zero,
-                                  cacheWidth: 1024,
+                          child: _wrapEdgeBleed(
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(artRadius),
+                              child: FittedBox(
+                                fit: BoxFit.cover,
+                                child: GrayscaleIf(
+                                  enabled: track.isUnowned,
+                                  child: ArtworkImage(
+                                    key: ValueKey('morph_${track.id}'),
+                                    url: highResArtworkUrl(track.artworkUrl),
+                                    size: math.max(artW, artH),
+                                    radius: 0,
+                                    kind: track.kind,
+                                    fadeInDuration: Duration.zero,
+                                    cacheWidth: 1024,
+                                  ),
                                 ),
                               ),
                             ),
+                            strength: morphBleed,
+                            topBg: topFadeColor,
+                            bottomBg: bottomFadeColor,
                           ),
                         ),
                         if (t > 0.85 &&
