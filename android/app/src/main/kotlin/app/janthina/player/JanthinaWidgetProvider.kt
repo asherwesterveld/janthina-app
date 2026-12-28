@@ -454,16 +454,33 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
             val isLandscape = context.resources.configuration.orientation ==
                 Configuration.ORIENTATION_LANDSCAPE
-            val actualWidth = options.getInt(
+            var actualWidth = options.getInt(
                 if (isLandscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
                 else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
                 280
             )
-            val actualHeight = options.getInt(
+            var actualHeight = options.getInt(
                 if (isLandscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
                 else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,
                 140
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                @Suppress("DEPRECATION")
+                val sizes = options.getParcelableArrayList<android.util.SizeF>(
+                    AppWidgetManager.OPTION_APPWIDGET_SIZES
+                )
+                if (!sizes.isNullOrEmpty()) {
+                    val chosen = if (isLandscape) {
+                        sizes.maxByOrNull { it.width }
+                    } else {
+                        sizes.minByOrNull { it.width }
+                    }
+                    if (chosen != null && chosen.width > 0f && chosen.height > 0f) {
+                        actualWidth = chosen.width.toInt()
+                        actualHeight = chosen.height.toInt()
+                    }
+                }
+            }
 
             // Match YouTube Music responsive breakpoints; ensure narrower
             // 2.5-row / 5-column grids cleanly show 5 tiles instead of 6.
@@ -485,7 +502,7 @@ class JanthinaWidgetProvider : AppWidgetProvider() {
                     showCompactSpacer = false
                 }
                 else -> {
-                    cols = ((actualWidth - 24) / 70).coerceIn(4, MAX_COLS)
+                    cols = ((actualWidth - 20) / 76).coerceIn(4, MAX_COLS)
                     showMeta = true
                     showSecondaryBtn = true
                     showCompactSpacer = false
