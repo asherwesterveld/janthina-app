@@ -411,7 +411,11 @@ mixin _JellyfinLibraryMixin
     );
   }
 
-  Future<void> toggleFavorite(String itemId, bool makeFavorite) async {
+  Future<void> toggleFavorite(
+    String itemId,
+    bool makeFavorite, {
+    bool recordOverride = true,
+  }) async {
     final s = _session;
     if (s == null) return;
     final primaryUrl = '${s.serverUrl}/UserFavoriteItems/$itemId';
@@ -428,6 +432,7 @@ mixin _JellyfinLibraryMixin
               queryParameters: {'userId': s.userId},
               options: _authedOptions(),
             );
+      if (recordOverride) _sessionFavoriteOverrides[itemId] = makeFavorite;
       final isFavResp = res.data is Map ? res.data['IsFavorite'] : null;
       AppLogger.instance.log(
         'toggleFavorite($itemId, $makeFavorite) status=${res.statusCode} isFavorite=$isFavResp',
@@ -437,6 +442,7 @@ mixin _JellyfinLibraryMixin
       final Response<dynamic> res = makeFavorite
           ? await _dio.post<dynamic>(legacyUrl, options: _authedOptions())
           : await _dio.delete<dynamic>(legacyUrl, options: _authedOptions());
+      if (recordOverride) _sessionFavoriteOverrides[itemId] = makeFavorite;
       final isFavResp = res.data is Map ? res.data['IsFavorite'] : null;
       AppLogger.instance.log(
         'toggleFavorite($itemId, $makeFavorite) legacy status=${res.statusCode} isFavorite=$isFavResp',

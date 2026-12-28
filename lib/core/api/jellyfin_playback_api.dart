@@ -224,6 +224,23 @@ mixin _JellyfinPlaybackMixin on _JellyfinClientCore, _JellyfinParsersMixin {
         },
         options: _authedOptions(),
       );
+      final override = _sessionFavoriteOverrides.remove(itemId);
+      if (override != null) {
+        final primaryUrl = '${s.serverUrl}/UserFavoriteItems/$itemId';
+        if (override) {
+          await _dio.post<dynamic>(
+            primaryUrl,
+            queryParameters: {'userId': s.userId},
+            options: _authedOptions(),
+          );
+        } else {
+          await _dio.delete<dynamic>(
+            primaryUrl,
+            queryParameters: {'userId': s.userId},
+            options: _authedOptions(),
+          );
+        }
+      }
     } catch (e) {
       AppLogger.instance.log('reportPlaybackStopped failed: $e', level: 'D');
     }
@@ -250,6 +267,23 @@ mixin _JellyfinPlaybackMixin on _JellyfinClientCore, _JellyfinParsersMixin {
         },
         options: _authedOptions(),
       );
+      final override = _sessionFavoriteOverrides[itemId];
+      if (override != null) {
+        final primaryUrl = '${s.serverUrl}/UserFavoriteItems/$itemId';
+        if (override) {
+          await _dio.post<dynamic>(
+            primaryUrl,
+            queryParameters: {'userId': s.userId},
+            options: _authedOptions(),
+          );
+        } else {
+          await _dio.delete<dynamic>(
+            primaryUrl,
+            queryParameters: {'userId': s.userId},
+            options: _authedOptions(),
+          );
+        }
+      }
     } catch (e) {
       AppLogger.instance.log('reportProgress failed: $e', level: 'D');
     }

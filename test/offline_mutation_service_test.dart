@@ -16,7 +16,11 @@ class _FakeJellyfinClient extends JellyfinClient {
   bool get isAuthenticated => true;
 
   @override
-  Future<void> toggleFavorite(String itemId, bool makeFavorite) async {
+  Future<void> toggleFavorite(
+    String itemId,
+    bool makeFavorite, {
+    bool recordOverride = true,
+  }) async {
     calls.add('$itemId:$makeFavorite');
     final err = onToggleFavorite?.call(itemId, makeFavorite);
     if (err != null) throw err;

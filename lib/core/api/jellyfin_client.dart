@@ -86,6 +86,7 @@ abstract class _JellyfinClientCore {
   bool _verifyingAuth = false;
   StreamingQuality _streamingQuality = StreamingQuality.original;
   final Map<String, String> _playSessionIds = {};
+  final Map<String, bool> _sessionFavoriteOverrides = {};
 
   String? _artScope;
   String? _musicLibraryId;

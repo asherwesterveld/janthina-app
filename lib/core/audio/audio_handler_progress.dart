@@ -422,6 +422,17 @@ mixin _AudioHandlerProgressMixin on _AppAudioHandlerCore {
       } else {
         await _jellyfin.toggleFavorite(track.id, nextFav);
       }
+      if (!_disposed &&
+          track.source == MediaSource.jellyfin &&
+          _jellyfin.isAuthenticated &&
+          _activeReportedTrackId == track.id) {
+        unawaited(
+          _jellyfin.reportPlaybackStart(
+            itemId: track.id,
+            position: currentPosition,
+          ),
+        );
+      }
     } catch (e) {
       AppLogger.instance.log('Failed to toggle favorite: $e', level: 'W');
       if (_disposed) return;
