@@ -566,7 +566,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
     final availableArtHeight = (controlsTop - topBarBottom).clamp(120.0, 920.0);
     final useFullBleedArt = liquidGlass && !isLandscape;
     final maxArtSize = (availableArtHeight - 16).clamp(80.0, 820.0);
-    final fullArtSize = (screenWidth - 20).clamp(80.0, maxArtSize);
+    final fullArtSize = useFullBleedArt
+        ? math.min(screenWidth, availableArtHeight).clamp(80.0, 820.0)
+        : (screenWidth - 20).clamp(80.0, maxArtSize);
     final fullArtLeft = (screenWidth - fullArtSize) / 2;
     final fullArtTop =
         topBarBottom + math.max(8.0, (availableArtHeight - fullArtSize) * 0.5);
@@ -648,7 +650,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet>
         final midArtHeight = lerpDouble(fullArtSize, midArtH, midProgress)!;
         final midArtLeft = lerpDouble(fullArtLeft, 0.0, midProgress)!;
         final midArtTop = lerpDouble(fullArtTop, 0.0, midProgress)!;
-        final midArtRadius = lerpDouble(14.0, 0.0, midProgress)!;
+        final midArtRadius = useFullBleedArt
+            ? 0.0
+            : lerpDouble(14.0, 0.0, midProgress)!;
 
         const topMiniArtSize = 46.0;
         const topMiniArtLeft = 12.0;

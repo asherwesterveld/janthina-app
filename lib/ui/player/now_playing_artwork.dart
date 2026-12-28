@@ -13,6 +13,27 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     return screenWidth;
   }
 
+  Widget _wrapPureAlphaDissolve(Widget child, {required double strength}) {
+    if (strength <= 0.01) return child;
+    final topStop = (0.12 * strength).clamp(0.01, 0.14);
+    final bottomStart = (1.0 - 0.24 * strength).clamp(0.70, 0.99);
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: [0.0, topStop, bottomStart, 1.0],
+        colors: const [
+          Colors.transparent,
+          Colors.white,
+          Colors.white,
+          Colors.transparent,
+        ],
+      ).createShader(bounds),
+      child: child,
+    );
+  }
+
   Widget _buildQueueArtworkPager({
     required String qKey,
     required PlaybackSnapshot playback,
@@ -25,6 +46,10 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     required double drawerArtRadius,
     required double midProgress,
   }) {
+    final liquidGlass = watchLiquidGlassUi(ref);
+    final dissolveStrength = liquidGlass
+        ? (1.0 - midProgress).clamp(0.0, 1.0)
+        : 0.0;
     return Positioned(
       left: d <= 0.52 ? 0 : drawerArtLeft,
       right: d <= 0.52 ? 0 : null,
@@ -50,7 +75,7 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(drawerArtRadius),
-                    boxShadow: midProgress < 0.95
+                    boxShadow: (!liquidGlass && midProgress < 0.95)
                         ? [
                             BoxShadow(
                               color: AppTheme.scrimBlack.withValues(
@@ -62,23 +87,26 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                           ]
                         : null,
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(drawerArtRadius),
-                    child: FittedBox(
-                      fit: BoxFit.cover,
-                      child: GrayscaleIf(
-                        enabled: isUnowned,
-                        child: ArtworkImage(
-                          key: ValueKey('pv_art_${qTrack.id}'),
-                          url: highResArtworkUrl(qTrack.artworkUrl),
-                          size: math.max(drawerArtW, drawerArtH),
-                          radius: 0,
-                          kind: qTrack.kind,
-                          fadeInDuration: Duration.zero,
-                          cacheWidth: 1024,
+                  child: _wrapPureAlphaDissolve(
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(drawerArtRadius),
+                      child: FittedBox(
+                        fit: BoxFit.cover,
+                        child: GrayscaleIf(
+                          enabled: isUnowned,
+                          child: ArtworkImage(
+                            key: ValueKey('pv_art_${qTrack.id}'),
+                            url: highResArtworkUrl(qTrack.artworkUrl),
+                            size: math.max(drawerArtW, drawerArtH),
+                            radius: 0,
+                            kind: qTrack.kind,
+                            fadeInDuration: Duration.zero,
+                            cacheWidth: 1024,
+                          ),
                         ),
                       ),
                     ),
+                    strength: dissolveStrength,
                   ),
                 ),
               ),
@@ -111,6 +139,10 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
     required double artRadius,
     required double midProgress,
   }) {
+    final liquidGlass = watchLiquidGlassUi(ref);
+    final morphDissolve = (liquidGlass && !isLandscape)
+        ? (t * (1.0 - midProgress)).clamp(0.0, 1.0)
+        : 0.0;
     return Positioned(
       left: isLandscape
           ? lerpDouble(
@@ -175,7 +207,8 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                         DecoratedBox(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(artRadius),
-                            boxShadow: t > 0.25 && midProgress < 0.95
+                            boxShadow:
+                                (!liquidGlass && t > 0.25 && midProgress < 0.95)
                                 ? [
                                     BoxShadow(
                                       color: AppTheme.scrimBlack.withValues(
@@ -190,23 +223,26 @@ extension _NowPlayingArtwork on _NowPlayingSheetState {
                                   ]
                                 : null,
                           ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(artRadius),
-                            child: FittedBox(
-                              fit: BoxFit.cover,
-                              child: GrayscaleIf(
-                                enabled: track.isUnowned,
-                                child: ArtworkImage(
-                                  key: ValueKey('morph_${track.id}'),
-                                  url: highResArtworkUrl(track.artworkUrl),
-                                  size: math.max(artW, artH),
-                                  radius: 0,
-                                  kind: track.kind,
-                                  fadeInDuration: Duration.zero,
-                                  cacheWidth: 1024,
+                          child: _wrapPureAlphaDissolve(
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(artRadius),
+                              child: FittedBox(
+                                fit: BoxFit.cover,
+                                child: GrayscaleIf(
+                                  enabled: track.isUnowned,
+                                  child: ArtworkImage(
+                                    key: ValueKey('morph_${track.id}'),
+                                    url: highResArtworkUrl(track.artworkUrl),
+                                    size: math.max(artW, artH),
+                                    radius: 0,
+                                    kind: track.kind,
+                                    fadeInDuration: Duration.zero,
+                                    cacheWidth: 1024,
+                                  ),
                                 ),
                               ),
                             ),
+                            strength: morphDissolve,
                           ),
                         ),
                         if (t > 0.85 &&
