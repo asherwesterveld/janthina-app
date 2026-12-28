@@ -393,6 +393,41 @@ class _RuntimeHost {
               ),
         );
         AppLogger.instance.log('Smart Downloads sweep finished (added $added)');
+        if (cfg.notifyCompletedRequests && jellyfin.isAuthenticated) {
+          try {
+            final reqs = await pluginClient.getMediaRequests();
+            final fulfilled = reqs.where((r) => r.isFulfilled).toList();
+            if (!storage.hasSeededRequestAlerts) {
+              await storage.markFulfilledRequestsNotified(
+                fulfilled.map((r) => r.id),
+              );
+            } else {
+              final seen = storage.loadNotifiedFulfilledRequestIds();
+              final fresh = fulfilled
+                  .where((r) => !seen.contains(r.id))
+                  .toList();
+              for (final r in fresh.take(3)) {
+                await adSkipService.showAlertNotification(
+                  id: 6100 + (r.id.hashCode.abs() % 500),
+                  title: 'Request ready in your library',
+                  body: r.artist.isNotEmpty
+                      ? '${r.title} — ${r.artist}'
+                      : r.title,
+                );
+              }
+              if (fresh.isNotEmpty) {
+                await storage.markFulfilledRequestsNotified(
+                  fresh.map((r) => r.id),
+                );
+              }
+            }
+          } catch (e) {
+            AppLogger.instance.log(
+              'Background request alerts check failed: $e',
+              level: 'D',
+            );
+          }
+        }
       } catch (e) {
         AppLogger.instance.log('Smart Downloads sweep error: $e');
       } finally {

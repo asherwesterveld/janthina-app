@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/discovery/discovery_service.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/models/media_models.dart';
 import '../../core/providers/app_providers.dart';
@@ -39,6 +40,7 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _autoEnabledOffline = false;
   bool? _lastMeteredState;
   Timer? _podcastSyncDebounce;
+  Timer? _musicQueueSyncDebounce;
   Timer? _networkPollTimer;
   late final AnimationController _playerController;
   final ValueNotifier<int> _tabIndexNotifier = ValueNotifier<int>(0);
@@ -158,6 +160,10 @@ class _AppShellState extends ConsumerState<AppShell>
         unawaited(
           ref.read(offlineMutationServiceProvider).flushPendingMutations(),
         );
+        if (ref.read(authProvider) != null) {
+          unawaited(ref.read(janthinaPluginClientProvider).syncMusicQueues());
+          unawaited(_checkReleaseAndRequestAlerts());
+        }
       }
     }
   }
@@ -196,6 +202,7 @@ class _AppShellState extends ConsumerState<AppShell>
   void dispose() {
     if (_isIos) _bgRefreshChannel.setMethodCallHandler(null);
     _podcastSyncDebounce?.cancel();
+    _musicQueueSyncDebounce?.cancel();
     _networkPollTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _playerController.removeListener(_onPlayerControllerTick);
@@ -258,11 +265,13 @@ class _AppShellState extends ConsumerState<AppShell>
         if (merged != null && mounted) {
           ref.read(settingsProvider.notifier).applySynced(merged);
         }
+        await plugin.syncMusicQueues();
       }
       if (mounted) {
         await ref.read(followedArtistsProvider.notifier).syncWithPlugin();
       }
       if (mounted && !ref.read(settingsProvider).offlineMode) {
+        unawaited(_checkReleaseAndRequestAlerts());
         final storage = ref.read(appStorageProvider);
         final pending = storage.loadPendingTelemetryEvents();
         if (pending.isNotEmpty) {
@@ -274,6 +283,89 @@ class _AppShellState extends ConsumerState<AppShell>
       }
     } catch (e) {
       AppLogger.instance.log('Companion plugin sync failed: $e', level: 'W');
+    }
+  }
+
+  Future<void> _checkReleaseAndRequestAlerts() async {
+    if (!mounted) return;
+    final settings = ref.read(settingsProvider);
+    if (settings.offlineMode || ref.read(authProvider) == null) return;
+    final storage = ref.read(appStorageProvider);
+    final adSkip = ref.read(adSkipServiceProvider);
+
+    // 1. Completed media requests
+    if (settings.notifyCompletedRequests) {
+      final caps = ref.read(pluginCapabilitiesProvider).value;
+      if (caps?.features.mediaRequests == true) {
+        try {
+          await ref.read(mediaRequestsProvider.notifier).refresh();
+          if (!mounted) return;
+          final fulfilled = ref
+              .read(mediaRequestsProvider)
+              .where((r) => r.isFulfilled)
+              .toList();
+          if (!storage.hasSeededRequestAlerts) {
+            await storage.markFulfilledRequestsNotified(
+              fulfilled.map((r) => r.id),
+            );
+          } else {
+            final seen = storage.loadNotifiedFulfilledRequestIds();
+            final fresh = fulfilled.where((r) => !seen.contains(r.id)).toList();
+            if (fresh.isNotEmpty) {
+              if (adSkip != null) {
+                for (final req in fresh.take(3)) {
+                  await adSkip.showAlertNotification(
+                    id: 6100 + (req.id.hashCode.abs() % 500),
+                    title: 'Request ready in your library',
+                    body: req.artist.isNotEmpty
+                        ? '${req.title} — ${req.artist}'
+                        : req.title,
+                  );
+                }
+              }
+              await storage.markFulfilledRequestsNotified(
+                fresh.map((r) => r.id),
+              );
+            }
+          }
+        } catch (e) {
+          AppLogger.instance.log('Request alerts check failed: $e', level: 'D');
+        }
+      }
+    }
+
+    // 2. New releases from followed artists
+    if (settings.notifyNewReleases && settings.enableExternalDiscovery) {
+      try {
+        final releases =
+            ref.read(newReleasesProvider).value ?? const <NewReleaseItem>[];
+        if (releases.isNotEmpty) {
+          String keyOf(NewReleaseItem r) =>
+              '${r.album.artist}|${r.album.title}'.toLowerCase();
+          if (!storage.hasSeededNewReleaseAlerts) {
+            await storage.markNewReleasesNotified(releases.map(keyOf));
+          } else {
+            final seen = storage.loadNotifiedNewReleaseIds();
+            final fresh = releases
+                .where((r) => !seen.contains(keyOf(r)))
+                .toList();
+            if (fresh.isNotEmpty) {
+              if (adSkip != null) {
+                for (final r in fresh.take(3)) {
+                  await adSkip.showAlertNotification(
+                    id: 6600 + (keyOf(r).hashCode.abs() % 500),
+                    title: 'New release from ${r.album.artist}',
+                    body: r.album.title,
+                  );
+                }
+              }
+              await storage.markNewReleasesNotified(fresh.map(keyOf));
+            }
+          }
+        }
+      } catch (e) {
+        AppLogger.instance.log('New release alerts check failed: $e', level: 'D');
+      }
     }
   }
 
@@ -405,6 +497,22 @@ class _AppShellState extends ConsumerState<AppShell>
               }),
             );
           });
+        }
+        final pausedMusic =
+            prevKind == MediaKind.music && prevPlaying && !nextPlaying;
+        final leftMusic = prevKind == MediaKind.music && prevId != nextId;
+        if (pausedMusic || leftMusic) {
+          _musicQueueSyncDebounce?.cancel();
+          _musicQueueSyncDebounce = Timer(
+            const Duration(milliseconds: 2500),
+            () {
+              if (!mounted || ref.read(settingsProvider).offlineMode) return;
+              if (ref.read(authProvider) == null) return;
+              unawaited(
+                ref.read(janthinaPluginClientProvider).syncMusicQueues(),
+              );
+            },
+          );
         }
       },
     );

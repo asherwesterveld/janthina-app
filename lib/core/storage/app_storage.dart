@@ -950,6 +950,63 @@ class AppStorage {
     return List<String>.unmodifiable(list);
   }
 
+  List<Map<String, dynamic>> loadRawRecentMusicQueues() =>
+      _loadRawRecentMusicQueues();
+
+  Future<void> replaceRecentMusicQueues(
+    List<Map<String, dynamic>> entries,
+  ) async {
+    final trimmed = entries.take(3).toList();
+    if (trimmed.isEmpty) {
+      await _prefs.remove(_recentMusicQueuesKey);
+    } else {
+      await _prefs.setString(_recentMusicQueuesKey, jsonEncode(trimmed));
+    }
+    _continueRevision.value++;
+  }
+
+  static const _notifiedNewReleasesKey = 'notified_new_releases_v1';
+  static const _seededNewReleasesKey = 'seeded_new_releases_v1';
+  static const _notifiedFulfilledRequestsKey = 'notified_fulfilled_requests_v1';
+  static const _seededFulfilledRequestsKey = 'seeded_fulfilled_requests_v1';
+
+  bool get hasSeededNewReleaseAlerts =>
+      _prefs.getBool(_seededNewReleasesKey) ?? false;
+
+  Set<String> loadNotifiedNewReleaseIds() =>
+      (_prefs.getStringList(_notifiedNewReleasesKey) ?? const []).toSet();
+
+  Future<void> markNewReleasesNotified(Iterable<String> ids) async {
+    final merged = <String>{...loadNotifiedNewReleaseIds(), ...ids}.toList();
+    final trimmed = merged.length > 300
+        ? merged.sublist(merged.length - 300)
+        : merged;
+    await Future.wait([
+      _prefs.setStringList(_notifiedNewReleasesKey, trimmed),
+      _prefs.setBool(_seededNewReleasesKey, true),
+    ]);
+  }
+
+  bool get hasSeededRequestAlerts =>
+      _prefs.getBool(_seededFulfilledRequestsKey) ?? false;
+
+  Set<String> loadNotifiedFulfilledRequestIds() =>
+      (_prefs.getStringList(_notifiedFulfilledRequestsKey) ?? const []).toSet();
+
+  Future<void> markFulfilledRequestsNotified(Iterable<String> ids) async {
+    final merged = <String>{
+      ...loadNotifiedFulfilledRequestIds(),
+      ...ids,
+    }.toList();
+    final trimmed = merged.length > 300
+        ? merged.sublist(merged.length - 300)
+        : merged;
+    await Future.wait([
+      _prefs.setStringList(_notifiedFulfilledRequestsKey, trimmed),
+      _prefs.setBool(_seededFulfilledRequestsKey, true),
+    ]);
+  }
+
   Future<void> recordRecentFavorite(String itemId, bool isFavorite) async {
     if (itemId.isEmpty) return;
     final current = List<String>.from(

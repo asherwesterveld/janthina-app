@@ -290,6 +290,26 @@ class AdSkipService {
     }
   }
 
+  Future<void> showAlertNotification({
+    required int id,
+    required String title,
+    required String body,
+  }) async {
+    if (!isSupportedPlatform) return;
+    try {
+      await _channel.invokeMethod<bool>('showAlertNotification', {
+        'id': id,
+        'title': title,
+        'body': body,
+      });
+    } catch (e) {
+      AppLogger.instance.log(
+        'AdSkip showAlertNotification failed: $e',
+        level: 'D',
+      );
+    }
+  }
+
   Future<void> runSmartDownloadSweep() async {
     try {
       await onSmartDownloadRequested?.call();

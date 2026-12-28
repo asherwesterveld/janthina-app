@@ -281,6 +281,75 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onTap: () => _open(const _CompanionPluginSettingsPage()),
           ),
           if (!liquidGlass) const Divider(height: 24),
+          const _SettingsSection('Notifications'),
+          if (liquidGlass)
+            LiquidGlassCard(
+              enabled: true,
+              enableBlur: false,
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Column(
+                children: [
+                  SwitchListTile.adaptive(
+                    secondary: const Icon(Icons.new_releases_outlined),
+                    title: const Text('New release alerts'),
+                    subtitle: const Text(
+                      'Notify when followed artists drop a new album or single',
+                    ),
+                    value: settings.notifyNewReleases,
+                    onChanged: (v) => unawaited(
+                      ref
+                          .read(settingsProvider.notifier)
+                          .update(settings.copyWith(notifyNewReleases: v)),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile.adaptive(
+                    secondary: const Icon(Icons.task_alt_rounded),
+                    title: const Text('Completed request alerts'),
+                    subtitle: const Text(
+                      'Notify when a media request is added to your library',
+                    ),
+                    value: settings.notifyCompletedRequests,
+                    onChanged: (v) => unawaited(
+                      ref
+                          .read(settingsProvider.notifier)
+                          .update(
+                            settings.copyWith(notifyCompletedRequests: v),
+                          ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            SwitchListTile.adaptive(
+              secondary: const Icon(Icons.new_releases_outlined),
+              title: const Text('New release alerts'),
+              subtitle: const Text(
+                'Notify when followed artists drop a new album or single',
+              ),
+              value: settings.notifyNewReleases,
+              onChanged: (v) => unawaited(
+                ref
+                    .read(settingsProvider.notifier)
+                    .update(settings.copyWith(notifyNewReleases: v)),
+              ),
+            ),
+            SwitchListTile.adaptive(
+              secondary: const Icon(Icons.task_alt_rounded),
+              title: const Text('Completed request alerts'),
+              subtitle: const Text(
+                'Notify when a media request is added to your library',
+              ),
+              value: settings.notifyCompletedRequests,
+              onChanged: (v) => unawaited(
+                ref
+                    .read(settingsProvider.notifier)
+                    .update(settings.copyWith(notifyCompletedRequests: v)),
+              ),
+            ),
+          ],
+          if (!liquidGlass) const Divider(height: 24),
           _SettingsSection(l10n.settingsSectionLibraryCache),
           if (liquidGlass)
             LiquidGlassCard(

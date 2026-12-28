@@ -581,10 +581,20 @@ class JanthinaPluginClient {
       final pushTs = localTs > 0
           ? localTs
           : DateTime.now().millisecondsSinceEpoch;
+      final outgoing = Map<String, dynamic>.from(localSettings.toSyncedJson());
+      if (serverJson.isNotEmpty && serverJson != '{}') {
+        try {
+          final existing = jsonDecode(serverJson);
+          if (existing is Map<String, dynamic> &&
+              existing.containsKey('recentMusicQueues')) {
+            outgoing['recentMusicQueues'] = existing['recentMusicQueues'];
+          }
+        } catch (_) {}
+      }
       await jellyfin.dio.put<Map<String, dynamic>>(
         '$url/Janthina/preferences',
         data: {
-          'json': jsonEncode(localSettings.toSyncedJson()),
+          'json': jsonEncode(outgoing),
           'updatedAt': pushTs,
         },
         options: _options(),
@@ -596,6 +606,98 @@ class JanthinaPluginClient {
         level: 'W',
       );
       return null;
+    }
+  }
+
+  /// Cross-device music queue continuity synced inside the companion plugin's
+  /// existing preferences JSON store so zero server plugin upgrade is required.
+  Future<bool> syncMusicQueues() async {
+    final url = _baseUrl;
+    if (!jellyfin.isAuthenticated || url == null) return false;
+    try {
+      final getRes = await jellyfin.dio.get<Map<String, dynamic>>(
+        '$url/Janthina/preferences',
+        options: _options(),
+      );
+      final serverData = getRes.data;
+      final serverTs = serverData == null
+          ? 0
+          : (_jsonVal<num>(serverData, 'updatedAt', 'UpdatedAt')?.toInt() ?? 0);
+      final serverJson = serverData == null
+          ? '{}'
+          : (_jsonVal<String>(serverData, 'json', 'Json') ?? '{}');
+
+      final serverMap = <String, dynamic>{};
+      if (serverJson.isNotEmpty && serverJson != '{}') {
+        final decoded = jsonDecode(serverJson);
+        if (decoded is Map<String, dynamic>) {
+          serverMap.addAll(decoded);
+        }
+      }
+
+      final remoteRaw = serverMap['recentMusicQueues'];
+      final remoteQueues = remoteRaw is List<dynamic>
+          ? remoteRaw.whereType<Map<String, dynamic>>().toList()
+          : const <Map<String, dynamic>>[];
+      final localQueues = storage.loadRawRecentMusicQueues();
+
+      final byKey = <String, Map<String, dynamic>>{};
+      void mergeList(List<Map<String, dynamic>> source) {
+        for (final entry in source) {
+          final key = entry['key'] as String?;
+          if (key == null || key.isEmpty) continue;
+          final ts = (entry['updatedAtMs'] as num?)?.toInt() ?? 0;
+          final prev = byKey[key];
+          final prevTs = (prev?['updatedAtMs'] as num?)?.toInt() ?? -1;
+          if (prev == null || ts >= prevTs) {
+            final copy = Map<String, dynamic>.from(entry);
+            final qRaw = copy['queue'];
+            if (qRaw is List<dynamic> && qRaw.length > 50) {
+              final idx = ((copy['currentIndex'] as num?)?.toInt() ?? 0).clamp(
+                0,
+                qRaw.length - 1,
+              );
+              final start = (idx - 10).clamp(0, qRaw.length - 50);
+              copy['queue'] = qRaw.sublist(start, start + 50);
+              copy['currentIndex'] = idx - start;
+            }
+            byKey[key] = copy;
+          }
+        }
+      }
+
+      mergeList(remoteQueues);
+      mergeList(localQueues);
+      final merged = byKey.values.toList()
+        ..sort(
+          (a, b) => ((b['updatedAtMs'] as num?)?.toInt() ?? 0).compareTo(
+            (a['updatedAtMs'] as num?)?.toInt() ?? 0,
+          ),
+        );
+      final top = merged.take(3).toList();
+      final topEncoded = jsonEncode(top);
+
+      if (topEncoded != jsonEncode(localQueues)) {
+        await storage.replaceRecentMusicQueues(top);
+      }
+      if (topEncoded != jsonEncode(remoteQueues)) {
+        serverMap['recentMusicQueues'] = top;
+        await jellyfin.dio.put<Map<String, dynamic>>(
+          '$url/Janthina/preferences',
+          data: {
+            'json': jsonEncode(serverMap),
+            'updatedAt': serverTs,
+          },
+          options: _options(),
+        );
+      }
+      return true;
+    } catch (e) {
+      AppLogger.instance.log(
+        'Janthina plugin music queue sync error: $e',
+        level: 'D',
+      );
+      return false;
     }
   }
 

@@ -5,6 +5,7 @@ import Foundation
 import Network
 import Speech
 import UIKit
+import UserNotifications
 
 #if canImport(FoundationModels)
 import FoundationModels
@@ -192,6 +193,27 @@ final class AdSkipBridge: NSObject {
       "updateSmartDownloadNotification",
       "stopSmartDownloadNotification",
       "notifySmartDownloadComplete":
+      result(true)
+
+    case "showAlertNotification":
+      let args = call.arguments as? [String: Any]
+      let id = args?["id"] as? Int ?? Int(Date().timeIntervalSince1970)
+      let title = args?["title"] as? String ?? "Janthina"
+      let body = args?["body"] as? String ?? ""
+      let center = UNUserNotificationCenter.current()
+      center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+        guard granted else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let req = UNNotificationRequest(
+          identifier: "janthina_alert_\(id)",
+          content: content,
+          trigger: nil
+        )
+        center.add(req, withCompletionHandler: nil)
+      }
       result(true)
 
     default:

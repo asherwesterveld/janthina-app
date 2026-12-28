@@ -77,6 +77,7 @@ object AdSkipBridge {
     private const val PREF_NOTIF_PERM_ASKED = "notif_perm_asked"
     private const val NOTIF_CHANNEL_ANALYSIS = "janthina_ad_analysis"
     private const val NOTIF_CHANNEL_SMART_DL = "janthina_smart_downloads"
+    private const val NOTIF_CHANNEL_ALERTS = "janthina_alerts"
     internal const val NOTIF_ID_ANALYSIS = 4108
     internal const val NOTIF_ID_WORKER = 4109
     internal const val NOTIF_ID_SMART_DL = 4110
@@ -681,6 +682,50 @@ object AdSkipBridge {
                     try {
                         val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                         mgr.cancel(NOTIF_ID_SMART_DL)
+                    } catch (_: Throwable) {
+                    }
+                }
+                result.success(true)
+            }
+
+            "showAlertNotification" -> {
+                if (ctx != null) {
+                    currentActivity?.let { act ->
+                        mainHandler.post { ensureNotificationPermission(act) }
+                    }
+                    val id = call.argument<Int>("id") ?: (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+                    val title = call.argument<String>("title") ?: "Janthina"
+                    val body = call.argument<String>("body") ?: ""
+                    try {
+                        val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val ch = NotificationChannel(
+                                NOTIF_CHANNEL_ALERTS,
+                                "Releases & Requests",
+                                NotificationManager.IMPORTANCE_DEFAULT,
+                            ).apply {
+                                description = "Alerts for new releases from followed artists and completed media requests"
+                            }
+                            mgr.createNotificationChannel(ch)
+                        }
+                        val launchIntent = Intent(ctx, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                        val contentIntent = PendingIntent.getActivity(
+                            ctx,
+                            id,
+                            launchIntent,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                        )
+                        val notif = NotificationCompat.Builder(ctx, NOTIF_CHANNEL_ALERTS)
+                            .setContentTitle(title)
+                            .setContentText(body)
+                            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                            .setContentIntent(contentIntent)
+                            .setAutoCancel(true)
+                            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                            .build()
+                        mgr.notify(id, notif)
                     } catch (_: Throwable) {
                     }
                 }

@@ -2456,6 +2456,135 @@ Invalid line without timestamp
         expect(recent.map((e) => e.queueId).toList(), ['q_3', 'q_1']);
       },
     );
+
+    test(
+      'AppSettings notification toggles and AppStorage alert dedupe work',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final storage = AppStorage(prefs);
+
+        const s = AppSettings(notifyNewReleases: false);
+        final roundTrip = AppSettings.fromJson(s.toJson());
+        expect(roundTrip.notifyNewReleases, isFalse);
+        expect(roundTrip.notifyCompletedRequests, isTrue);
+
+        expect(storage.hasSeededNewReleaseAlerts, isFalse);
+        await storage.markNewReleasesNotified(['epica|omega']);
+        expect(storage.hasSeededNewReleaseAlerts, isTrue);
+        expect(storage.loadNotifiedNewReleaseIds(), {'epica|omega'});
+
+        expect(storage.hasSeededRequestAlerts, isFalse);
+        await storage.markFulfilledRequestsNotified(['req_1']);
+        expect(storage.hasSeededRequestAlerts, isTrue);
+        expect(storage.loadNotifiedFulfilledRequestIds(), {'req_1'});
+      },
+    );
+
+    test(
+      'JanthinaPluginClient syncMusicQueues merges by updatedAtMs and preserves prefs',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final storage = AppStorage(prefs);
+        final db = LibraryDb.forTesting(AppDatabase(NativeDatabase.memory()));
+        addTearDown(db.close);
+
+        await storage.replaceRecentMusicQueues([
+          {
+            'key': 'q_local',
+            'updatedAtMs': 200,
+            'queue': [
+              {'id': 'l1', 'title': 'Local', 'artist': 'A', 'kind': 'music'},
+            ],
+            'currentIndex': 0,
+            'positionMs': 1000,
+          },
+          {
+            'key': 'q_shared',
+            'updatedAtMs': 100,
+            'queue': [
+              {'id': 's1', 'title': 'Old', 'artist': 'A', 'kind': 'music'},
+            ],
+            'currentIndex': 0,
+            'positionMs': 500,
+          },
+        ]);
+
+        String? pushedJson;
+        final dio = Dio();
+        dio.httpClientAdapter = _CallbackAdapter((options) {
+          if (options.method == 'GET') {
+            return ResponseBody.fromString(
+              jsonEncode({
+                'updatedAt': 150,
+                'json': jsonEncode({
+                  'autoRewindSeconds': 10,
+                  'recentMusicQueues': [
+                    {
+                      'key': 'q_shared',
+                      'updatedAtMs': 300,
+                      'queue': [
+                        {
+                          'id': 's1',
+                          'title': 'New',
+                          'artist': 'A',
+                          'kind': 'music',
+                        },
+                      ],
+                      'currentIndex': 0,
+                      'positionMs': 9000,
+                    },
+                  ],
+                }),
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            );
+          }
+          pushedJson = (options.data as Map<String, dynamic>)['json'] as String;
+          return ResponseBody.fromString(
+            '{}',
+            200,
+            headers: {
+              Headers.contentTypeHeader: ['application/json'],
+            },
+          );
+        });
+
+        final jf = JellyfinClient(dio: dio)
+          ..setSession(
+            const JellyfinSession(
+              serverUrl: 'https://jf.example.com',
+              accessToken: 'tok',
+              userId: 'u1',
+              username: 'u',
+              deviceId: 'd1',
+            ),
+          );
+        final plugin = JanthinaPluginClient(
+          jellyfin: jf,
+          db: db,
+          storage: storage,
+        );
+
+        final ok = await plugin.syncMusicQueues();
+        expect(ok, isTrue);
+
+        final localAfter = storage.loadRawRecentMusicQueues();
+        expect(localAfter.map((e) => e['key']).toList(), [
+          'q_shared',
+          'q_local',
+        ]);
+        expect(localAfter.first['positionMs'], 9000);
+
+        expect(pushedJson, isNotNull);
+        final pushedMap = jsonDecode(pushedJson!) as Map<String, dynamic>;
+        expect(pushedMap['autoRewindSeconds'], 10);
+      },
+    );
   });
 }
 

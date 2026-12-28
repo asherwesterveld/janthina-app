@@ -276,7 +276,7 @@ Working reference for **Janthina** (`janthina.app`) — a lightweight, responsiv
 - [ ] **Next-level Mixes & `For You`**: deeper personalization, listening-session adaptation, richer mood/context signals, and curated server-wide featured playlists
 - [x] **Listening Stats / Year-in-Review ("Wrapped")** powered by the Janthina plugin play-history DB + Jellyfin play counts, podcast & audiobook progress
 - [ ] **Offline ListenBrainz scrobbling**: queue offline music plays locally and submit on reconnect (online plays are already covered by Jellyfin's server-side Last.fm/ListenBrainz plugins)
-- [ ] **Self-hosted device handoff (Continuity)**: sync active music queues (building on existing queue-level Continue Listening + cross-device podcast & audiobook sync) through the Janthina companion plugin so playback picks up seamlessly across phone, tablet, and desktop with zero cloud relay
+- [x] **Self-hosted device handoff (Continuity)**: sync active music queues (building on existing queue-level Continue Listening + cross-device podcast & audiobook sync) through the Janthina companion plugin so playback picks up seamlessly across phone, tablet, and desktop with zero cloud relay
 - [ ] Multi-server / quick account switching
 
 ### Audio Polish

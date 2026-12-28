@@ -66,6 +66,8 @@ class AppSettings {
     this.showPodcasts = true,
     this.enableExternalLyrics = true,
     this.enableExternalDiscovery = true,
+    this.notifyNewReleases = true,
+    this.notifyCompletedRequests = true,
   });
 
   final AppThemeMode themeMode;
@@ -98,6 +100,8 @@ class AppSettings {
   final bool showPodcasts;
   final bool enableExternalLyrics;
   final bool enableExternalDiscovery;
+  final bool notifyNewReleases;
+  final bool notifyCompletedRequests;
 
   /// Encodes the Christmas window as `MMDD-MMDD` for the plugin API.
   String get christmasWindowParam {
@@ -152,6 +156,8 @@ class AppSettings {
     bool? showPodcasts,
     bool? enableExternalLyrics,
     bool? enableExternalDiscovery,
+    bool? notifyNewReleases,
+    bool? notifyCompletedRequests,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -198,6 +204,9 @@ class AppSettings {
       enableExternalLyrics: enableExternalLyrics ?? this.enableExternalLyrics,
       enableExternalDiscovery:
           enableExternalDiscovery ?? this.enableExternalDiscovery,
+      notifyNewReleases: notifyNewReleases ?? this.notifyNewReleases,
+      notifyCompletedRequests:
+          notifyCompletedRequests ?? this.notifyCompletedRequests,
     );
   }
 
@@ -214,6 +223,8 @@ class AppSettings {
     'showPodcasts': showPodcasts,
     'enableExternalLyrics': enableExternalLyrics,
     'enableExternalDiscovery': enableExternalDiscovery,
+    'notifyNewReleases': notifyNewReleases,
+    'notifyCompletedRequests': notifyCompletedRequests,
   };
 
   AppSettings mergeSyncedJson(Map<String, dynamic> json) {
@@ -294,6 +305,8 @@ class AppSettings {
     'showPodcasts': showPodcasts,
     'enableExternalLyrics': enableExternalLyrics,
     'enableExternalDiscovery': enableExternalDiscovery,
+    'notifyNewReleases': notifyNewReleases,
+    'notifyCompletedRequests': notifyCompletedRequests,
   };
 
   /// Defaults to `true` on iOS/iPadOS so Liquid Glass feels native out of the
@@ -360,6 +373,9 @@ class AppSettings {
       enableExternalLyrics: (json['enableExternalLyrics'] as bool?) ?? true,
       enableExternalDiscovery:
           (json['enableExternalDiscovery'] as bool?) ?? true,
+      notifyNewReleases: (json['notifyNewReleases'] as bool?) ?? true,
+      notifyCompletedRequests:
+          (json['notifyCompletedRequests'] as bool?) ?? true,
     )._withWindow(json);
   }
 
@@ -396,7 +412,9 @@ class AppSettings {
           showAudiobooks == other.showAudiobooks &&
           showPodcasts == other.showPodcasts &&
           enableExternalLyrics == other.enableExternalLyrics &&
-          enableExternalDiscovery == other.enableExternalDiscovery;
+          enableExternalDiscovery == other.enableExternalDiscovery &&
+          notifyNewReleases == other.notifyNewReleases &&
+          notifyCompletedRequests == other.notifyCompletedRequests;
 
   @override
   int get hashCode => Object.hashAll([
@@ -430,5 +448,7 @@ class AppSettings {
     showPodcasts,
     enableExternalLyrics,
     enableExternalDiscovery,
+    notifyNewReleases,
+    notifyCompletedRequests,
   ]);
 }
